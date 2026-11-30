@@ -47,6 +47,15 @@ struct LayoutHooks final
          */
         void ( *listed )( void *context, const Layout &layout, const LayoutNode &node,
                           List &list ) noexcept = nullptr;
+
+        /**
+         * @brief Any node was built, as `widget`: once per node of `layout`,
+         * bound or not, while instantiating (and once per node of a list's
+         * row, as each row is built, with the row's layout). What an editor
+         * needs to know which widget a node became (`LayoutView`).
+         */
+        void ( *made )( void *context, const Layout &layout, std::size_t node,
+                        Widget &widget ) noexcept = nullptr;
 };
 
 /**

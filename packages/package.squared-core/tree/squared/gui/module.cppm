@@ -20,6 +20,7 @@ export import :instantiate;
 export import :label;
 export import :layout;
 export import :layout_file;
+export import :layout_view;
 export import :layout_writer;
 export import :linear_layout;
 export import :list;

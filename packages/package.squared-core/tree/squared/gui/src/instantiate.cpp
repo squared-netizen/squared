@@ -99,6 +99,9 @@ class Builder final
             if( node.bind.id != 0 && node.type != NodeType::list && hooks_.bound != nullptr ) {
                 hooks_.bound( hooks_.context, layout_, node, *made );
             }
+            if( hooks_.made != nullptr ) {
+                hooks_.made( hooks_.context, layout_, at, *made );
+            }
             return made;
         }
 

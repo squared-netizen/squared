@@ -114,6 +114,7 @@ local tests = {
   {"gui", "ui_keys_test", {"gui"}},
   {"gui", "pane_frame_test", {"gui"}},
   {"gui", "screen_layout_test", {"gui"}},
+  {"gui", "layout_view_test", {"gui"}},
   {"gui", "layout_file_test", {"gui"}, flags = {"-DLAYOUT_FILE_CASES=" .. quoted("gui/test/layout_file_cases.txt")}},
 
   {"font", "font_test", {"font"},
