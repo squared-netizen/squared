@@ -471,6 +471,28 @@ void Terminal::set_mode( const detail::CsiSequence &s, bool on ) noexcept
             case 2004:
                 modes_.bracketed_paste = on;
                 break;
+            case 9:
+            case 1000:
+            case 1002:
+            case 1003: {
+                const MouseTracking which = mode == 9      ? MouseTracking::press
+                                            : mode == 1000 ? MouseTracking::click
+                                            : mode == 1002 ? MouseTracking::drag
+                                                           : MouseTracking::motion;
+                // Set: that one (the last set wins). Reset: off, if it is the one on.
+                if( on ) {
+                    modes_.mouse = which;
+                } else if( modes_.mouse == which ) {
+                    modes_.mouse = MouseTracking::none;
+                }
+                break;
+            }
+            case 1006:
+                modes_.mouse_sgr = on;
+                break;
+            case 1007:
+                modes_.alternate_scroll = on;
+                break;
             default:
                 break;
         }
