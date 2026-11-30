@@ -100,7 +100,9 @@ void renders_what_a_person_sees()
 {
     sq::tui::Test t( 20, 4 );
     t.screen().put( 2, 1, "> Open" );
-    t.screen().put( 0, 3, "中文", Style{ .foreground = sq::tui::rgb( 0xFF8800 ), .background = {}, .attributes = {} } );
+    t.screen().put(
+        0, 3, "中文",
+        Style{ .foreground = sq::tui::rgb( 0xFF8800 ), .background = {}, .attributes = {} } );
     t.show();
     CHECK( t.text( 0, 1 ) == "  > Open" );
     CHECK( t.text( 2, 1 ) == "> Open" );
