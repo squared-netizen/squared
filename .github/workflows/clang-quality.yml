@@ -28,7 +28,7 @@ env:
   SQEDIT_VERSION: v0.2.0
   # sqmake builds build.lua (and reads build/toolchain.lua for Android):
   # bootstrapped from its tag.
-  SQMAKE_VERSION: v0.13.0
+  SQMAKE_VERSION: v0.13.2
 
 jobs:
   clang-quality:

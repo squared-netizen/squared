@@ -101,9 +101,16 @@ SECONDS=0
 
 # --- which files ---------------------------------------------------------------
 
+# squared-core's sources, and package.squared-tui's beside it in squared's
+# repository (named from here, three folders up: its own .clang-format and
+# .clang-tidy are squared-core's).
+TUI=../../../package.squared-tui/tree/sq_pkg/squared_tui
 all_sources() {
     (cd "$root" && find . \( -path ./third_party -o -path ./build -o -path ./docs \) -prune \
         -o -type f \( -name '*.hpp' -o -name '*.cpp' -o -name '*.cppm' \) -print | "$SQEDIT" pick -x '"./" {.*}' | LC_ALL=C sort)
+    if [ -f "$root/$TUI/module.cppm" ]; then
+        (cd "$root" && find "$TUI" -path "$TUI/docs" -prune -o -type f \( -name '*.cpp' -o -name '*.cppm' \) -print | LC_ALL=C sort)
+    fi
 }
 if [ ${#named[@]} -gt 0 ]; then
     printf '%s\n' "${named[@]}" >"$TMP/files"
@@ -177,10 +184,17 @@ dq      <- '"' (escape / [^"%nl] -> ' ')* '"'?
 sq      <- "'" (escape / [^'%nl] -> ' ')* "'"?
 escape  <- '\' [^%nl]? -> '  '
 PEG
+# Copied three folders down, so a name three folders up (the package's) stays
+# inside $TMP/stripped too.
+STRIPPED=$TMP/stripped/d/d/d
 strip_all() {
-    mkdir -p "$TMP/stripped"
-    (cd "$root" && tar -cf - -T "$TMP/files") | (cd "$TMP/stripped" && tar -xf -)
-    (cd "$TMP/stripped" && xargs "$SQEDIT" sub --whole --in-place -g "$TMP/strip.peg" 'strip' '{1}' <"$TMP/files") || true
+    mkdir -p "$STRIPPED"
+    local f
+    while IFS= read -r f; do
+        mkdir -p "$STRIPPED/$(dirname "$f")"
+        cp "$root/$f" "$STRIPPED/$f"
+    done <"$TMP/files"
+    (cd "$STRIPPED" && xargs "$SQEDIT" sub --whole --in-place -g "$TMP/strip.peg" 'strip' '{1}' <"$TMP/files") || true
 }
 
 # Rules, one per block: rule / why / match / files.
@@ -228,7 +242,7 @@ if run rules; then
             fi
             : >"$TMP/hits"
             # /dev/null too: sqedit names the file with each line when it reads more than one.
-            [ -s "$TMP/rulefiles" ] && (cd "$TMP/stripped" && xargs "$SQEDIT" match -nx -- "$match" /dev/null <"$TMP/rulefiles") \
+            [ -s "$TMP/rulefiles" ] && (cd "$STRIPPED" && xargs "$SQEDIT" match -nx -- "$match" /dev/null <"$TMP/rulefiles") \
                 >"$TMP/hits" 2>/dev/null
             # rule file count, then the files over the baseline: file count allowed
             cut -d: -f1 "$TMP/hits" | LC_ALL=C sort | uniq -c \
@@ -319,8 +333,10 @@ plan_db() { # plan_db <config> <build folder>; adds its units to $TMP/plan
         [ -z "${planned["$f"]+x}" ] || continue
         planned["$f"]=1
         printf '%s\037%s\037%s\n' "$f" "$cfg" "$dir" >>"$TMP/plan"
-    done < <("$SQEDIT" pick -x '[ ]* ["] "file" ["] ": " ["] "../squared/" {[a-z] [a-z0-9_]* "/" [^"]*} ["] .*' \
-                 "$root/$dir/compile_commands.json" |
+    done < <({ "$SQEDIT" pick -x '[ ]* ["] "file" ["] ": " ["] "../squared/" {[a-z] [a-z0-9_]* "/" [^"]*} ["] .*' \
+                   "$root/$dir/compile_commands.json"
+               "$SQEDIT" pick -x '[ ]* ["] "file" ["] ": " ["] {"../../../package." [^"]*} ["] .*' \
+                   "$root/$dir/compile_commands.json"; } |
              "$SQEDIT" match -vx '(!"/test/" .)* "/test/" .* / "third_party/" .* / "tools/" .* / [a-z0-9_]+ "/client/" .*' || true)
 }
 

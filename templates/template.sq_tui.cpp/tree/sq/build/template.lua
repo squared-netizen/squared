@@ -117,8 +117,8 @@ for _, f in ipairs(kit_srcs) do
   if f:match("%.cppm$") then modules[#modules + 1] = f else pkg_srcs[#pkg_srcs + 1] = f end
 end
 if #glob("sq/build/package_squared_tui.lua") == 0 then
-  error("sq/build/template.lua: no package.squared-tui (sq/build/package_squared_tui.lua): make the workspace with it,"
-        .. " sqpg new NAME --template TEMPLATE --package package.squared-tui", 0)
+  error("sq/build/template.lua: no package.squared-tui (sq/build/package_squared_tui.lua): make the workspace again"
+        .. " with sqpg, which adds it", 0)
 end
 
 local flags = {"-Wall", "-Wextra", "-Wpedantic", kit_flags, a.flags or {}}
