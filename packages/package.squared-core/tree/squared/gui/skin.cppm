@@ -10,6 +10,7 @@ export import :src.nine_patch_splits;
 export import :src.panel_style;
 export import :src.progress_bar_style;
 export import :src.slider_style;
+export import :src.touchpad_style;
 export import :src.text_field_style;
 export import :src.window_style;
 import sq.graphics;
@@ -155,6 +156,13 @@ class Skin
         void add_slider_style( std::string name, SliderStyle style );
 
         /**
+     * @brief Register or replace a named touchpad style (`Joystick`, `TrackPad`).
+     * @param name Style name.
+     * @param style Style value to store.
+     */
+        void add_touchpad_style( std::string name, TouchpadStyle style );
+
+        /**
      * @brief Register or replace a named progress-bar style.
      * @param name Style name.
      * @param style Style value to store.
@@ -217,6 +225,14 @@ class Skin
         [[nodiscard]] const SliderStyle &slider_style( std::string_view name ) const;
 
         /**
+     * @brief Look up a touchpad style.
+     * @param name Style name to look up.
+     * @return Named style, or `default` when the name is absent.
+     * @throws std::out_of_range only when `default` is also absent.
+     */
+        [[nodiscard]] const TouchpadStyle &touchpad_style( std::string_view name ) const;
+
+        /**
      * @brief Look up a progress-bar style.
      * @param name Style name to look up.
      * @return Named style, or `default` when the name is absent.
@@ -241,6 +257,7 @@ class Skin
         std::unordered_map<std::string, TextFieldStyle> text_field_styles_;
         std::unordered_map<std::string, CheckBoxStyle> check_box_styles_;
         std::unordered_map<std::string, SliderStyle> slider_styles_;
+        std::unordered_map<std::string, TouchpadStyle> touchpad_styles_;
         std::unordered_map<std::string, ProgressBarStyle> progress_bar_styles_;
         std::unordered_map<std::string, WindowStyle> window_styles_;
 };

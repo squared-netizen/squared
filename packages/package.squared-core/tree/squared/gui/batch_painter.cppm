@@ -89,6 +89,11 @@ class BatchPainter final : public Painter
         void draw_text( std::string_view text, float x, float y, const FontResource *font,
                         graphics::Color color ) override;
 
+        [[nodiscard]] const FontResource *default_font() const noexcept override
+        {
+            return default_font_;
+        }
+
         void push_clip( const Rectangle &rectangle ) override;
 
         void pop_clip() override;

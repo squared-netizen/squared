@@ -262,4 +262,14 @@ class Widget : public Group
         void input_event( InputEvent &event ) override;
 };
 
+/**
+ * @brief Paint `actor` and what is inside it, as the Ui paints its tree:
+ * each visible widget clipped to its bounds, then its children over it.
+ * `parent_x` and `parent_y` are where `actor`'s parent is. For a widget that
+ * paints widgets it keeps outside the tree, through a painter of its own
+ * (`LayoutView`, through a `ScaledPainter`).
+ */
+void paint_tree( const Actor &actor, Painter &painter, const Skin &skin, float parent_x,
+                 float parent_y );
+
 } // namespace sq::gui

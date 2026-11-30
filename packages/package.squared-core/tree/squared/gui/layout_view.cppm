@@ -15,16 +15,24 @@ class List;
 class Painter;
 class Skin;
 class Table;
+struct PinchEvent;
 struct PointerEvent;
 
 /**
  * @brief A layout shown as its widgets, for an editor: built as a screen
- * would build it, but nothing in it acts. A touch selects the node under
- * the finger instead, and the selected node is outlined.
+ * would build it, but nothing in it acts. It is laid out on a screen of its
+ * own size (`set_design_size`), seen through a camera that pans and zooms,
+ * and a node is selected by touching it or by a pointer steered from
+ * elsewhere (a `TrackPad`); the selected node is outlined.
+ *
+ * Two kinds of units: the view's, as for any widget (what a touch and the
+ * pointer are in), and the design's, the layout's own (what its widgets are
+ * laid out in). The camera maps one to the other.
  *
  * Taps send nothing (no hook hears them), and the widgets never see a
- * pointer: the view takes every one. A list shows `list_rows` rows, as its
- * row's layout writes them. The layout need only outlive `show`.
+ * pointer: the view takes every one. One finger dragged pans; one lifted
+ * without moving selects what was under it; a pinch zooms. A list shows
+ * `list_rows` rows. The layout need only outlive `show`.
  */
 class LayoutView final : public Widget
 {
@@ -37,7 +45,34 @@ class LayoutView final : public Widget
         /// Rows a list shows in the preview.
         static constexpr std::uint32_t list_rows = 3;
 
-        /// Told when the selection changes: the node, or `none`.
+        /// How far the camera zooms, out and in.
+        static constexpr float minimum_zoom = 0.1F;
+        static constexpr float maximum_zoom = 16.0F;
+
+        /// Further than this a finger moves, in view units, and it pans: no selecting.
+        static constexpr float tap_slop = 10.0F;
+
+        /// What the view shows: the design point at its top-left, and view units a design unit.
+        struct Camera
+        {
+                float x = 0.0F;
+                float y = 0.0F;
+                float zoom = 1.0F;
+        };
+
+        struct Colors
+        {
+                /// Around the screen.
+                graphics::Color backdrop = graphics::Color::from_rgba8( 0x3C, 0x3C, 0x3C );
+                /// The screen the layout is on, behind its widgets.
+                graphics::Color screen = graphics::Color::from_rgba8( 0x14, 0x10, 0x24 );
+                /// Around the selected node.
+                graphics::Color outline = graphics::Color::from_rgba8( 0xFF, 0x2E, 0x97 );
+                /// The pointer.
+                graphics::Color pointer = graphics::Color::from_rgba8( 0xC8, 0xFF, 0x00 );
+        };
+
+        /// Told when the selection changes by a touch or `select_at_pointer`: the node, or `none`.
         using Selected = void ( * )( void *context, std::size_t node ) noexcept;
 
         LayoutView();
@@ -54,7 +89,8 @@ class LayoutView final : public Widget
         }
 
         /**
-         * @brief Show `layout`, in place of what was shown; nothing selected.
+         * @brief Show `layout`, in place of what was shown; nothing selected,
+         * and the camera fitting the screen into the view at the next layout.
          * Only `custom` of `hooks` is used, to make custom types.
          * @return What `instantiate` says: a layout that fails `check` shows nothing.
          */
@@ -66,17 +102,43 @@ class LayoutView final : public Widget
         /// Nodes of the layout shown.
         [[nodiscard]] std::size_t node_count() const noexcept { return widgets_.size(); }
 
-        /// The widget node `node` became, or nullptr.
+        /// The widget node `node` became, or nullptr (a list's row's nodes have none).
         [[nodiscard]] Widget *widget_of( std::size_t node ) const noexcept;
 
-        /// The deepest node at (`local_x`, `local_y`), in this view's units, or `none`.
-        [[nodiscard]] std::size_t node_at( float local_x, float local_y ) const noexcept;
+        // --- the screen and the camera ---------------------------------------
 
-        /**
-         * @brief Where node `node`'s widget is, in this view's units; all zero
-         * when there is no such node.
-         */
+        /// The screen the layout is laid out on, in design units; zero: the view's size.
+        void set_design_size( Size size ) noexcept;
+
+        /// The screen's size as laid out.
+        [[nodiscard]] Size design_size() const noexcept;
+
+        [[nodiscard]] const Camera &camera() const noexcept { return camera_; }
+
+        /// Look through `camera`, its zoom kept between the bounds.
+        void set_camera( Camera camera ) noexcept;
+
+        /// Move what is shown by (`dx`, `dy`) view units, as a finger drags it.
+        void pan( float dx, float dy ) noexcept;
+
+        /// Zoom by `factor`, the view point (`x`, `y`) staying where it is.
+        void zoom_by( float factor, float x, float y ) noexcept;
+
+        /// The whole screen, as large as fits, centred.
+        void fit() noexcept;
+
+        // --- finding nodes ---------------------------------------------------
+
+        /// The deepest node at (`x`, `y`), in view units, or `none`.
+        [[nodiscard]] std::size_t node_at( float x, float y ) const noexcept;
+
+        /// Where node `node`'s widget is on the screen, in design units; all zero when none.
+        [[nodiscard]] Rectangle design_bounds_of( std::size_t node ) const noexcept;
+
+        /// Where node `node`'s widget is seen, in view units; all zero when none.
         [[nodiscard]] Rectangle bounds_of( std::size_t node ) const noexcept;
+
+        // --- selecting -------------------------------------------------------
 
         [[nodiscard]] std::size_t selected() const noexcept { return selected_; }
 
@@ -89,12 +151,40 @@ class LayoutView final : public Widget
             on_select_context_ = context;
         }
 
-        /// The outline's colour.
-        void set_outline( graphics::Color color ) noexcept { outline_ = color; }
+        // --- the pointer -----------------------------------------------------
+
+        /// Show the pointer (at the view's centre the first time) or hide it.
+        void set_pointer_shown( bool shown ) noexcept;
+
+        [[nodiscard]] bool pointer_shown() const noexcept { return pointer_shown_; }
+
+        /// Put the pointer at (`x`, `y`), view units, kept inside the view.
+        void set_pointer( float x, float y ) noexcept;
+
+        /// Move the pointer by (`dx`, `dy`) view units (a `TrackPad`'s movement).
+        void move_pointer( float dx, float dy ) noexcept;
+
+        [[nodiscard]] float pointer_x() const noexcept { return pointer_x_; }
+        [[nodiscard]] float pointer_y() const noexcept { return pointer_y_; }
+
+        /// Select the node under the pointer, telling the hook if it changed.
+        std::size_t select_at_pointer() noexcept;
+
+        // --- looks -----------------------------------------------------------
+
+        void set_colors( const Colors &colors ) noexcept { colors_ = colors; }
+
+        [[nodiscard]] const Colors &colors() const noexcept { return colors_; }
+
+        // --- a widget --------------------------------------------------------
 
         [[nodiscard]] Size preferred_size( Painter &painter, const Skin &skin ) const override;
 
         void layout( Painter &painter, const Skin &skin ) override;
+
+        void paint( Painter &painter, const Skin &skin, float x, float y ) const override;
+
+        void act( double delta_seconds ) override;
 
         /// Every pointer in the view is the view's: its widgets see none.
         [[nodiscard]] Actor *hit( float local_x, float local_y,
@@ -102,24 +192,40 @@ class LayoutView final : public Widget
 
         bool pointer_event( const PointerEvent &event ) override;
 
-    private:
-        class Outline;
-        friend class Outline;
+        bool pinch( const PinchEvent &event ) override;
 
+    private:
         static void made( void *context, const Layout &layout, std::size_t node,
                           Widget &widget ) noexcept;
         static std::unique_ptr<Widget> custom( void *context, std::string_view name );
         static void listed( void *context, const Layout &layout, const LayoutNode &node,
                             List &list ) noexcept;
 
-        Table *content_ = nullptr;
+        /// Select `node`, telling the hook if it changed.
+        void choose( std::size_t node ) noexcept;
+
+        std::unique_ptr<Table> content_;   ///< the layout's widgets: outside the tree
         const Layout *building_ = nullptr; ///< the layout `show` builds, while it does
         LayoutHooks given_{};              ///< the caller's, for `custom`
         std::vector<Widget *> widgets_;    ///< by node
         std::size_t selected_ = none;
         Selected on_select_ = nullptr;
         void *on_select_context_ = nullptr;
-        graphics::Color outline_ = graphics::Color::from_rgba8( 0xFF, 0x2E, 0x97 );
+        Size design_size_{};
+        Camera camera_{};
+        bool fit_pending_ = true;
+        bool pointer_shown_ = false;
+        bool pointer_placed_ = false;
+        float pointer_x_ = 0.0F;
+        float pointer_y_ = 0.0F;
+        std::optional<std::int64_t> finger_;
+        float finger_down_x_ = 0.0F;
+        float finger_down_y_ = 0.0F;
+        float finger_x_ = 0.0F;
+        float finger_y_ = 0.0F;
+        bool panning_ = false;
+        float pinch_scale_ = 1.0F; ///< the pinch's scale so far
+        Colors colors_{};
 };
 
 } // namespace sq::gui

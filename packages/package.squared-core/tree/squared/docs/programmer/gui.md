@@ -58,6 +58,13 @@ as they arrived, and `squared/gui/input.cppm` and `module.cppm` include them.
 | `NinePatchSplits` | `squared/gui/src/nine_patch_splits.cppm` | Scissor amounts used by nine-patch scaling |
 | `NinePatchDrawable` | `squared/gui/src/nine_patch_drawable.cppm` | Scalable drawable that preserves corners and stretches edges and center |
 | `BatchPainter` | `squared/gui/batch_painter.cppm` | The `Painter` that draws widgets through a `graphics::SpriteBatch` |
+| `ScaledPainter` | `squared/gui/scaled_painter.cppm` | A `Painter` that draws through another, moved and scaled: text measured unscaled, drawn scaled |
+
+`paint_tree( actor, painter, skin, x, y )` paints an actor and what is in it
+as the Ui does: what a widget keeping widgets outside the tree paints them
+with, through a `ScaledPainter` of its own (`LayoutView`'s camera).
+`Painter::default_font()` names the font text without one is drawn in, so a
+painter wrapping another can draw it.
 
 ## Fonts
 
@@ -210,6 +217,9 @@ own type.
 | `ButtonGroup` | `squared/gui/button_group.cppm` | Non-owning coordinator for toggle buttons and radio-style choices |
 | `TextField` | `squared/gui/text_field.cppm` | Single-line editable text input with cursor and composition support |
 | `Slider` | `squared/gui/slider.cppm` | Draggable one-axis value selector with an optional gradient fill |
+| `Joystick` | `squared/gui/joystick.cppm` | A knob dragged from the centre: a rate, told each frame while held |
+| `TrackPad` | `squared/gui/track_pad.cppm` | A laptop's track pad: movement times a speed, and taps (counted, for double taps) |
+| `LayoutView` | `squared/gui/layout_view.cppm` | A layout shown for an editor: inert widgets on a screen of their own size, a camera, a pointer, the selected node outlined |
 
 **When an edit is finished.** `TextField::set_on_commit( callback, context )`
 calls `callback( context, field )` on Enter (the keyboard's Done), and when
@@ -233,6 +243,41 @@ no longer than one the widget held allocates nothing.
 `Slider::dragging()` is true while a pointer holds the knob: what the Stage
 uses to keep a model's value off a slider being moved
 ([stage.md](stage.md#bound-values)).
+
+**Steering something else.** A `Joystick` is a rate: `set_on_held( held,
+context )` calls `held( context, x, y, seconds )` each frame the knob is out
+of its dead zone (`set_dead_zone`, a fraction of its travel), `x` and `y`
+inside the unit circle, right and down positive; let go, it springs back. A
+`TrackPad` is a distance: `set_on_move( moved, context )` hears the finger's
+movement times `speed()` (1.5), but only once it is past `tap_slop`, when all
+of the way it came is reported; a lift inside the slop is a tap,
+`set_on_tap( tapped, context )` counting taps closer together than
+`multi_tap_seconds` (1, then 2 for a double). Both are styled by the skin's
+`Touchpad$TouchpadStyle` (`background`, `knob`), libGDX's name.
+
+**An editor's view of a layout.** `LayoutView::show( layout, skin, hooks )`
+builds a layout as a screen would, but nothing in it acts: the view takes
+every pointer (taps send nothing), and only `hooks.custom` is used. It is
+laid out on a screen of `set_design_size` (the view's own size when zero),
+seen through a `Camera` (`x`, `y`: the design point at the view's top-left;
+`zoom`: view units a design unit), which `pan`, `zoom_by` (about a point that
+stays put) and `fit` move. One finger dragged pans, one lifted without
+moving selects the deepest node under it, a pinch zooms. A pointer
+(`set_pointer_shown`, `move_pointer`, `select_at_pointer`) selects from
+elsewhere: a `TrackPad`'s movement, its tap. `set_on_select( selected,
+context )` hears a selection a touch or the pointer changed; `select` changes
+it quietly. `node_at`, `bounds_of` are in view units, `design_bounds_of` in
+the layout's; a list's rows are the list's (`list_rows` of them shown), not
+nodes of their own.
+
+```cpp
+pad.set_on_move( []( void *view, float dx, float dy ) noexcept {
+    static_cast<sq::gui::LayoutView *>( view )->move_pointer( dx, dy );
+}, &view );
+pad.set_on_tap( []( void *view, int ) noexcept {
+    static_cast<sq::gui::LayoutView *>( view )->select_at_pointer();
+}, &view );
+```
 
 ## Panes and the host
 
@@ -267,8 +312,8 @@ the full libGDX class name (as a stock skin has them) or by its last part:
 `TextButton$TextButtonStyle` are the same table. Supported: `Color`,
 `BitmapFont`, `Skin$TintedDrawable`, `Button$ButtonStyle`,
 `TextButton$TextButtonStyle`, `TextField$TextFieldStyle`, `Label$LabelStyle`,
-`CheckBox$CheckBoxStyle`, `Slider$SliderStyle`, `ProgressBar$ProgressBarStyle`
-and `Window$WindowStyle`; any other class in the file is reported as a warning.
+`CheckBox$CheckBoxStyle`, `Slider$SliderStyle`, `ProgressBar$ProgressBarStyle`,
+`Window$WindowStyle` and `Touchpad$TouchpadStyle`; any other class in the file is reported as a warning.
 Giving one class twice, once in each form, is an error.
 
 Lua: not bound.

@@ -40,6 +40,9 @@ constexpr std::string_view k_full = R"({
   },
   com.badlogic.gdx.scenes.scene2d.ui.CheckBox$CheckBoxStyle: {
     emphasis: { checkboxOn: flat, checkboxOff: flat, font: default-font, fontColor: white }
+  },
+  com.badlogic.gdx.scenes.scene2d.ui.Touchpad$TouchpadStyle: {
+    emphasis: { background: flat, knob: flat }
   }
 })";
 
@@ -53,7 +56,8 @@ constexpr std::string_view k_short = R"({
   },
   CheckBox$CheckBoxStyle: {
     emphasis: { checkboxOn: flat, checkboxOff: flat, font: default-font, fontColor: white }
-  }
+  },
+  Touchpad$TouchpadStyle: { emphasis: { background: flat, knob: flat } }
 })";
 
 // One class named twice, once in each form: ambiguous, so refused.
@@ -99,6 +103,11 @@ void check_styles_load( std::string_view json, const char *which )
 
     const CheckBoxStyle &check_box = skin.check_box_style( "emphasis" );
     check( check_box.font != nullptr, "CheckBox$CheckBoxStyle is recognised", which );
+
+    const TouchpadStyle &touchpad = skin.touchpad_style( "emphasis" );
+    check( touchpad.background != skin.touchpad_style( "default" ).background &&
+               touchpad.knob != skin.touchpad_style( "default" ).knob,
+           "Touchpad$TouchpadStyle is recognised", which );
 
     for( const SkinLoadIssue &issue : report.issues ) {
         check( issue.message.find( "not used by this GUI slice" ) == std::string::npos,
