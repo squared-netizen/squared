@@ -66,15 +66,12 @@ action{name = "sizes", needs = {sizes}, desc = "the core types' sizes (docs/deve
 -- else it compiles (its stubs, a source the host's library leaves out) or
 -- says}. The source is <module>/test/<name>.cpp unless `src` says.
 -- package.squared-tui's sq.tui, beside squared-core in this repository
--- (packages/package.squared-tui). Named by its absolute path: sqmake 0.13
--- writes an object at <build>/obj/<source path>, so a relative path three
--- folders up would put objects beside this file; an absolute one keeps them
--- under the build folder.
--- Only in squared's repository: a copy of squared-core elsewhere (sqterm's,
--- the SDK's) has no package beside it, and is tested without it.
-local packages_dir = here:match("^(.*)/package%.squared%-core/tree/squared$")
-local tui_dir = packages_dir and packages_dir .. "/package.squared-tui/tree/sq_pkg/squared_tui"
-if tui_dir and #glob(tui_dir .. "/module.cppm") == 0 then tui_dir = nil end
+-- (packages/package.squared-tui), three folders up (sqmake 0.13.2 keeps its
+-- objects in the build folder all the same). Only in squared's repository: a
+-- copy of squared-core elsewhere (sqterm's, the SDK's) has no package beside
+-- it, and is tested without it.
+local tui_dir = "../../../package.squared-tui/tree/sq_pkg/squared_tui"
+if #glob(tui_dir .. "/module.cppm") == 0 then tui_dir = nil end
 if tui_dir then squared.tui = squared.add_module("tui", tui_dir, {"term", "keys"}) end
 
 local tests = {
