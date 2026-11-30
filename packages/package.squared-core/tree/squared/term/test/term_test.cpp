@@ -476,6 +476,22 @@ void alternate_screen_and_modes()
     t.feed( "\x1b[?1;2004l\x1b[?25h\x1b[4l" );
     CHECK( ( t.modes() == TerminalModes{} ) );
 
+    // Mouse tracking: the last set wins; a reset turns off only the one on.
+    CHECK( t.modes().mouse == sq::term::MouseTracking::none && t.modes().alternate_scroll );
+    t.feed( "\x1b[?1000h\x1b[?1006h" );
+    CHECK( t.modes().mouse == sq::term::MouseTracking::click && t.modes().mouse_sgr );
+    t.feed( "\x1b[?1002h" );
+    CHECK( t.modes().mouse == sq::term::MouseTracking::drag );
+    t.feed( "\x1b[?1000l" );
+    CHECK( t.modes().mouse == sq::term::MouseTracking::drag );
+    t.feed( "\x1b[?1002;1006l\x1b[?1007l" );
+    CHECK( t.modes().mouse == sq::term::MouseTracking::none && !t.modes().mouse_sgr );
+    CHECK( !t.modes().alternate_scroll );
+    t.feed( "\x1b[?1003h\x1b[?1007h" );
+    CHECK( t.modes().mouse == sq::term::MouseTracking::motion && t.modes().alternate_scroll );
+    t.feed( "\x1b[?1003l" );
+    CHECK( ( t.modes() == TerminalModes{} ) );
+
     // Insert mode pushes the line right.
     t = small();
     t.feed( "abc\r\x1b[4hX" );

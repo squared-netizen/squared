@@ -25,6 +25,10 @@ using sq::app::Key;
 using sq::app::KeyModifiers;
 using sq::term::key_bytes;
 using sq::term::key_text_bytes;
+using sq::term::mouse_bytes;
+using sq::term::MouseButton;
+using sq::term::MouseChange;
+using sq::term::MouseTracking;
 using sq::term::TerminalModes;
 
 constexpr TerminalModes normal{};
@@ -147,8 +151,64 @@ void text_with_modifiers()
 
 } // namespace
 
+void mouse()
+{
+    const KeyModifiers none{};
+    TerminalModes m;
+    // No tracking: nothing.
+    CHECK( mouse_bytes( MouseChange::press, MouseButton::left, 0, 0, none, m ).empty() );
+
+    // 1000, the three-byte form: press at (5, 2) -> CSI M, 32+0, 32+6, 32+3; release says 3.
+    m.mouse = MouseTracking::click;
+    CHECK( mouse_bytes( MouseChange::press, MouseButton::left, 5, 2, none, m ).view() ==
+           "\x1b[M &#" );
+    CHECK( mouse_bytes( MouseChange::release, MouseButton::left, 5, 2, none, m ).view() ==
+           "\x1b[M#&#" );
+    // A wheel's step: a press, never a release; no motion at 1000.
+    CHECK( mouse_bytes( MouseChange::press, MouseButton::wheel_up, 0, 0, none, m ).view() ==
+           "\x1b[M`!!" );
+    CHECK( mouse_bytes( MouseChange::release, MouseButton::wheel_up, 0, 0, none, m ).empty() );
+    CHECK( mouse_bytes( MouseChange::motion, MouseButton::left, 1, 1, none, m ).empty() );
+    // Past cell 223 the three bytes cannot say it.
+    CHECK( mouse_bytes( MouseChange::press, MouseButton::left, 223, 0, none, m ).empty() );
+    // Modifiers: Shift 4, Alt 8, Ctrl 16.
+    CHECK( mouse_bytes( MouseChange::press, MouseButton::right, 0, 0,
+                        KeyModifiers{ .control = true }, m )
+               .view() == "\x1b[M2!!" );
+
+    // SGR (1006): any size; the release keeps its button and ends in m.
+    m.mouse_sgr = true;
+    CHECK( mouse_bytes( MouseChange::press, MouseButton::left, 299, 9, none, m ).view() ==
+           "\x1b[<0;300;10M" );
+    CHECK( mouse_bytes( MouseChange::release, MouseButton::middle, 0, 0, none, m ).view() ==
+           "\x1b[<1;1;1m" );
+    CHECK( mouse_bytes( MouseChange::press, MouseButton::wheel_down, 3, 4, none, m ).view() ==
+           "\x1b[<65;4;5M" );
+    CHECK( mouse_bytes( MouseChange::press, MouseButton::wheel_right, 0, 0,
+                        KeyModifiers{ .shift = true }, m )
+               .view() == "\x1b[<71;1;1M" );
+
+    // 1002: motion with a button held (+32); 1003: any motion (none held is 3).
+    m.mouse = MouseTracking::drag;
+    CHECK( mouse_bytes( MouseChange::motion, MouseButton::left, 1, 1, none, m ).view() ==
+           "\x1b[<32;2;2M" );
+    CHECK( mouse_bytes( MouseChange::motion, MouseButton::none, 1, 1, none, m ).empty() );
+    m.mouse = MouseTracking::motion;
+    CHECK( mouse_bytes( MouseChange::motion, MouseButton::none, 1, 1, none, m ).view() ==
+           "\x1b[<35;2;2M" );
+
+    // X10 (9): presses alone, no modifiers.
+    m = TerminalModes{};
+    m.mouse = MouseTracking::press;
+    CHECK(
+        mouse_bytes( MouseChange::press, MouseButton::left, 0, 0, KeyModifiers{ .shift = true }, m )
+            .view() == "\x1b[M !!" );
+    CHECK( mouse_bytes( MouseChange::release, MouseButton::left, 0, 0, none, m ).empty() );
+}
+
 int main()
 {
+    mouse();
     cursor_keys();
     editing_keys();
     function_keys();

@@ -10,6 +10,7 @@ export import :cell_attributes;
 export import :cell_flags;
 export import :cursor;
 export import :key_bytes;
+export import :mouse_bytes;
 export import :paste_text;
 export import :process_exit;
 export import :pty;
