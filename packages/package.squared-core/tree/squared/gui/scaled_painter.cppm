@@ -28,6 +28,9 @@ class ScaledPainter final : public Painter
 
         ScaledPainter( const ScaledPainter & ) = delete;
         ScaledPainter &operator=( const ScaledPainter & ) = delete;
+        ScaledPainter( ScaledPainter && ) = delete;
+        ScaledPainter &operator=( ScaledPainter && ) = delete;
+        ~ScaledPainter() override = default;
 
         /// Where things go: `scale` greater than zero (other values are ignored).
         void set_transform( float offset_x, float offset_y, float scale ) noexcept;
