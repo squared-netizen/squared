@@ -30,6 +30,7 @@ constexpr std::string_view check_box_class = "CheckBox$CheckBoxStyle";
 constexpr std::string_view slider_class = "Slider$SliderStyle";
 constexpr std::string_view progress_bar_class = "ProgressBar$ProgressBarStyle";
 constexpr std::string_view window_class = "Window$WindowStyle";
+constexpr std::string_view touchpad_class = "Touchpad$TouchpadStyle";
 
 /// What follows the last dot of a class key: `Label$LabelStyle` for
 /// `com.badlogic.gdx.scenes.scene2d.ui.Label$LabelStyle`, and a name with no
@@ -328,6 +329,7 @@ class Importer final
             load_sliders( *classes );
             load_progress_bars( *classes );
             load_windows( *classes );
+            load_touchpads( *classes );
             report_unsupported( *classes );
             if( !report_.success() ) {
                 return false;
@@ -824,12 +826,27 @@ class Importer final
                 } );
         }
 
+        void load_touchpads( const JsonValue::Object &classes )
+        {
+            load_typed_styles(
+                classes, touchpad_class, "touchpad", candidate_.touchpad_style( "default" ),
+                [this]( TouchpadStyle &style, const JsonValue::Object &object,
+                        const std::string &path ) {
+                    style.background =
+                        drawable_value( object, "background", style.background, path );
+                    style.knob = drawable_value( object, "knob", style.knob, path );
+                },
+                [this]( const std::string &name, const TouchpadStyle &style ) {
+                    candidate_.add_touchpad_style( name, style );
+                } );
+        }
+
         void report_unsupported( const JsonValue::Object &classes )
         {
             static const std::unordered_set<std::string_view> supported{
                 color_class,       font_class,         tinted_class,     button_class,
                 text_button_class, label_class,        text_field_class, check_box_class,
-                slider_class,      progress_bar_class, window_class
+                slider_class,      progress_bar_class, window_class,     touchpad_class
             };
             for( const auto &[name, value] : classes ) {
                 static_cast<void>( value );

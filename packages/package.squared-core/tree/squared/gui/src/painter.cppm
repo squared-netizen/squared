@@ -87,6 +87,12 @@ class Painter
                                 graphics::Color color );
 
         /**
+     * @brief The font text without one is drawn in, when there is one to
+     * name (a painter wrapping this one draws it itself); nullptr otherwise.
+     */
+        [[nodiscard]] virtual const FontResource *default_font() const noexcept { return nullptr; }
+
+        /**
      * @brief Push a clipping rectangle.
      * @param rectangle Clip region in logical units; nested clips intersect.
      */

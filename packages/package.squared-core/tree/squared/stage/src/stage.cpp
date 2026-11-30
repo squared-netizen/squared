@@ -551,14 +551,15 @@ void Stage::attach( app::Runtime &runtime )
     // and the scratch a C++ screen writes into. The widgets hold standard
     // containers, whose sizes are the library's: libc++'s, everywhere since
     // 2026-11-02 (64-bit; libstdc++ made it 184 more). 1760 since 12.6b: the
-    // fingers a pinch follows (104) and the Ui's pinch owner (8).
+    // fingers a pinch follows (104) and the Ui's pinch owner (8); 1800 since
+    // the skin's touchpad styles (40).
     static_assert( sizeof( Drawing::Scratch ) == 17480 );
     static_assert( sizeof( Binding ) == 32 );
     static_assert( sizeof( ListBinding ) == 160 );
     static_assert( sizeof( Kept ) == 148 );
     static_assert( max_lists <= 4, "Binding::list is two bits" );
     constexpr std::size_t tables = sizeof( Drawing::Scratch ) + max_bindings * 32 + max_lists * 160;
-    static_assert( sizeof( Drawing ) == 1760 + tables );
+    static_assert( sizeof( Drawing ) == 1800 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;

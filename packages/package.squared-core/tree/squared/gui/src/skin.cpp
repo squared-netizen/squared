@@ -41,6 +41,7 @@ Skin::Skin()
     add_check_box_style( "default",
                          { normal, active, disabled, text, 8.0F, minimum_touch_size, nullptr } );
     add_slider_style( "default", { normal, active, active, 120.0F, minimum_touch_size } );
+    add_touchpad_style( "default", { normal, active, 120.0F } );
     add_progress_bar_style( "default", { normal, active, 120.0F, 12.0F } );
     add_window_style( "default",
                       { panel, normal, normal, hover, active, text, text,
@@ -131,6 +132,11 @@ void Skin::add_check_box_style( std::string name, CheckBoxStyle style )
     check_box_styles_[std::move( name )] = std::move( style );
 }
 
+void Skin::add_touchpad_style( std::string name, TouchpadStyle style )
+{
+    touchpad_styles_[std::move( name )] = std::move( style );
+}
+
 void Skin::add_slider_style( std::string name, SliderStyle style )
 {
     slider_styles_[std::move( name )] = std::move( style );
@@ -169,6 +175,11 @@ const TextFieldStyle &Skin::text_field_style( std::string_view name ) const
 const CheckBoxStyle &Skin::check_box_style( std::string_view name ) const
 {
     return style_or_default( check_box_styles_, name );
+}
+
+const TouchpadStyle &Skin::touchpad_style( std::string_view name ) const
+{
+    return style_or_default( touchpad_styles_, name );
 }
 
 const SliderStyle &Skin::slider_style( std::string_view name ) const

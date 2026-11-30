@@ -544,24 +544,7 @@ Widget *Ui::widget_at( float x, float y ) noexcept
 void Ui::paint_tree( const Actor &actor, Painter &painter, const Skin &skin, float parent_x,
                      float parent_y )
 {
-    if( !actor.visible() ) {
-        return;
-    }
-    const float x = parent_x + actor.x();
-    const float y = parent_y + actor.y();
-    const auto *widget = actor_cast<Widget>( &actor );
-    if( widget ) {
-        painter.push_clip( { x, y, widget->width(), widget->height() } );
-        widget->paint( painter, skin, x, y );
-    }
-    if( const auto *group = actor_cast<Group>( &actor ) ) {
-        for( std::size_t index = 0; index < group->child_count(); ++index ) {
-            paint_tree( *group->child_at( index ), painter, skin, x, y );
-        }
-    }
-    if( widget ) {
-        painter.pop_clip();
-    }
+    gui::paint_tree( actor, painter, skin, parent_x, parent_y );
 }
 
 void Ui::set_focus( Widget *widget )
