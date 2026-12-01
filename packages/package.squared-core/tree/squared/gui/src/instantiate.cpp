@@ -204,6 +204,8 @@ class Builder final
                     }
                     return list;
                 }
+                case NodeType::space:
+                    return std::make_unique<Space>( hooks_.space );
                 case NodeType::custom:
                     break;
             }

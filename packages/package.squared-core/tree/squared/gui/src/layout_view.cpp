@@ -28,6 +28,7 @@ void LayoutView::clear_layout()
 {
     content_ = std::make_unique<Table>();
     widgets_.clear();
+    spaces_.clear();
     selected_ = none;
     fit_pending_ = true;
     invalidate_layout();
@@ -45,6 +46,7 @@ LayoutCheck LayoutView::show( const Layout &layout, const Skin &skin, const Layo
     mine.context = this;
     mine.made = made;
     mine.listed = listed;
+    mine.space = space_size;
     if( hooks.custom != nullptr ) {
         mine.custom = custom;
     }
@@ -63,6 +65,9 @@ void LayoutView::made( void *context, const Layout &layout, std::size_t node,
         return;
     }
     view.widgets_[node] = &widget;
+    if( layout.nodes()[node].type == NodeType::space ) {
+        view.spaces_.push_back( node );
+    }
 }
 
 std::unique_ptr<Widget> LayoutView::custom( void *context, std::string_view name )
@@ -266,7 +271,13 @@ void LayoutView::paint( Painter &painter, const Skin &skin, float x, float y ) c
     through.fill_rectangle( { 0.0F, 0.0F, screen.width, screen.height }, colors_.screen );
     paint_tree( *content_, through, skin, 0.0F, 0.0F );
 
-    // Over it, in the view's units: lines as thick at any zoom.
+    // Over it, in the view's units: lines as thick at any zoom. The empty
+    // cells, where a widget can go; then the selection.
+    for( const std::size_t node : spaces_ ) {
+        const Rectangle at = bounds_of( node );
+        painter.stroke_rectangle( { x + at.x, y + at.y, at.width, at.height }, colors_.space,
+                                  1.0F );
+    }
     if( selected_ != none ) {
         const Rectangle at = bounds_of( selected_ );
         painter.stroke_rectangle( { x + at.x, y + at.y, at.width, at.height }, colors_.outline,

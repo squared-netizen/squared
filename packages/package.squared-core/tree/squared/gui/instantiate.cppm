@@ -1,6 +1,7 @@
 export module sq.gui:instantiate;
 
 export import :layout;
+export import :src.size;
 import std;
 
 export namespace sq::gui
@@ -56,6 +57,13 @@ struct LayoutHooks final
          */
         void ( *made )( void *context, const Layout &layout, std::size_t node,
                         Widget &widget ) noexcept = nullptr;
+
+        /**
+         * @brief The size a `space` asks for: none in an app, where an empty
+         * cell is only its cell's padding and growth. An editor gives spaces
+         * room, to be seen and dropped on (`LayoutView` does).
+         */
+        Size space{};
 };
 
 /**

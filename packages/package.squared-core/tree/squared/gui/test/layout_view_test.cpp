@@ -269,6 +269,48 @@ void track_pad_moves_and_taps()
 
 } // namespace
 
+/// An empty cell: nothing in the app; here a place with room, outlined.
+void spaces_have_room_and_an_outline()
+{
+    Ui ui( 400.0F, 600.0F );
+    Recording painter;
+    auto made = std::make_unique<LayoutView>();
+    LayoutView &view = *made;
+    ui.set_content( std::move( made ) );
+    Scratch scratch;
+    LayoutWriter writer( scratch.nodes, scratch.text, scratch.numbers );
+    writer.add<Label>( "A" );
+    writer.add<Space>();
+    writer.row();
+    writer.add<Space>().span( 2 );
+    CHECK( writer.complete() );
+    CHECK( view.show( writer.layout(), ui.skin(), {} ).ok() );
+    auto *space = actor_cast<Space>( view.widget_of( 1 ) );
+    CHECK( space != nullptr && actor_cast<Space>( view.widget_of( 2 ) ) != nullptr );
+    CHECK( space->preferred_size( painter, ui.skin() ).width == LayoutView::space_size.width );
+    ui.layout( painter );
+    ui.paint( painter );
+    CHECK( painter.strokes.size() == 2 ); // each space outlined; nothing selected
+    // A touch on one selects it, though it takes no touch in an app.
+    const Point on = middle( view.bounds_of( 1 ) );
+    CHECK( view.node_at( on.x, on.y ) == 1 );
+
+    // In an app a space asks for nothing.
+    Table root;
+    const Space *in_app = nullptr;
+    LayoutHooks app;
+    app.context = &in_app;
+    app.made = []( void *context, const Layout &, std::size_t node, Widget &widget ) noexcept {
+        if( node == 1 ) {
+            *static_cast<const Space **>( context ) = actor_cast<Space>( &widget );
+        }
+    };
+    CHECK( instantiate( writer.layout(), root, ui.skin(), app ).ok() );
+    CHECK( in_app != nullptr );
+    const Size none = in_app->preferred_size( painter, ui.skin() );
+    CHECK( none.width == 0.0F && none.height == 0.0F );
+}
+
 int main()
 {
     Ui ui( 400.0F, 600.0F );
@@ -444,6 +486,7 @@ int main()
     scales_what_it_paints();
     joystick_is_a_rate();
     track_pad_moves_and_taps();
+    spaces_have_room_and_an_outline();
 
     std::printf( "layout_view: all assertions passed\n" );
     return 0;

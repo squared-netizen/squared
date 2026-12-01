@@ -169,6 +169,7 @@ widget under the first finger, then its parents.
 | `Label` | `squared/gui/label.cppm` | Read-only text widget |
 | `Image` | `squared/gui/image.cppm` | Widget rendering one shared drawable |
 | `Separator` | `squared/gui/separator.cppm` | Thin vertical or horizontal divider line |
+| `Space` | `squared/gui/space.cppm` | An empty cell: shows nothing, keeps a place in a table (a layout's `space`) |
 | `ProgressBar` | `squared/gui/progress_bar.cppm` | Read-only determinate progress indicator |
 
 ## Containers

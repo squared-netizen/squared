@@ -25,10 +25,11 @@ enum class NodeType : std::uint8_t {
     stack,
     list,
     custom,
+    space, ///< an empty cell: nothing shown, a place kept (an editor drops widgets on it)
 };
 
 /** @brief How many node types there are. */
-inline constexpr std::size_t node_type_count = 13;
+inline constexpr std::size_t node_type_count = 14;
 
 /** @brief A type's name in a layout file: `check_box`. */
 [[nodiscard]] std::string_view node_type_name( NodeType type ) noexcept;

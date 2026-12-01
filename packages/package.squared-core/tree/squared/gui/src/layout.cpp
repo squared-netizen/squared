@@ -140,6 +140,8 @@ std::string_view node_type_name( NodeType type ) noexcept
             return "list";
         case NodeType::custom:
             return "custom";
+        case NodeType::space:
+            return "space";
     }
     return {};
 }
