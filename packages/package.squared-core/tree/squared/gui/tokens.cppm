@@ -1,0 +1,147 @@
+export module sq.gui:tokens;
+
+export import :skin;
+export import :src.drawable;
+export import :src.drawable_ptr;
+import std;
+import sq.graphics;
+
+export namespace sq::gui
+{
+
+/**
+ * @brief What a look is made of: its colours and its measures. A skin is
+ * drawn from them (`apply_tokens`): every style, new widgets' too, from the
+ * same few values, so none is ever without art. A look cartridge carries
+ * them (look.json); `dark_tokens()` is the default, sqterm's palette.
+ */
+struct Tokens final
+{
+        /// Behind everything: the screen.
+        graphics::Color background{ graphics::Color::from_rgba8( 0x0B, 0x07, 0x19 ) };
+        /// Panels, panes, fields: a step above the background.
+        graphics::Color surface{ graphics::Color::from_rgba8( 0x1B, 0x10, 0x35 ) };
+        /// Controls: buttons, tracks, the strips' items.
+        graphics::Color raised{ graphics::Color::from_rgba8( 0x2E, 0x1C, 0x54 ) };
+        /// A control held down.
+        graphics::Color pressed{ graphics::Color::from_rgba8( 0x5B, 0x2A, 0x86 ) };
+        /// What is chosen, on, focused: the look's one bright colour.
+        graphics::Color accent{ graphics::Color::from_rgba8( 0x05, 0xD9, 0xE8 ) };
+        /// Text on the accent.
+        graphics::Color accent_text{ graphics::Color::from_rgba8( 0x0B, 0x07, 0x19 ) };
+        /// Text.
+        graphics::Color text{ graphics::Color::from_rgba8( 0xE6, 0xE1, 0xFF ) };
+        /// Text that matters less: hints, units, what is off.
+        graphics::Color muted_text{ graphics::Color::from_rgba8( 0x9E, 0x94, 0xC7 ) };
+        /// Lines around fields and boxes.
+        graphics::Color border{ graphics::Color::from_rgba8( 0x5B, 0x4A, 0x8A ) };
+        /// What is wrong, or cannot be undone.
+        graphics::Color danger{ graphics::Color::from_rgba8( 0xFF, 0x2A, 0x6D ) };
+        /// Over what is beneath a modal pane.
+        graphics::Color shade{ graphics::Color::from_rgba8( 0x00, 0x00, 0x00, 0x73 ) };
+
+        /// A corner's radius, in logical units.
+        float radius{ 10.0F };
+        /// A line's width (an outline, a focus ring), in logical units.
+        float stroke{ 2.0F };
+        /// Inside a control, between its edge and its text.
+        float padding{ 12.0F };
+        /// Between one widget and the next.
+        float spacing{ 8.0F };
+        /// The least a finger is given: anything tapped is at least this tall.
+        float touch{ 48.0F };
+};
+
+/** @brief The default look's tokens: sqterm's dark palette. */
+[[nodiscard]] Tokens dark_tokens() noexcept;
+
+/**
+ * @brief The art a token skin draws with, made on the CPU: white shapes,
+ * coloured when drawn (tinted). One image, RGBA8888, its pieces where
+ * `TokenArt::Piece` says; a texture is made from it (`Texture::create_rgba`)
+ * and the pieces become regions of it.
+ */
+struct TokenArt final
+{
+        /** @brief A piece's place in the image, in pixels. */
+        struct Piece
+        {
+                int x = 0;
+                int y = 0;
+                int width = 0;
+                int height = 0;
+        };
+        int width = 0;
+        int height = 0;
+        std::vector<std::uint8_t> pixels; ///< width * height * 4, RGBA
+        Piece white;                      ///< a filled square: fills of any size
+        Piece round_fill;                 ///< a rounded square, filled: nine-patched
+        Piece round_line;                 ///< its outline, `stroke` wide
+        Piece circle_fill;                ///< a circle: knobs, pills (nine-patched at its middle)
+        Piece circle_line;                ///< its outline
+        int corner = 0;                   ///< each nine-patch's corner, in pixels (the radius)
+};
+
+/** @brief Draw the art for `tokens`' radius and stroke. */
+[[nodiscard]] TokenArt make_token_art( const Tokens &tokens );
+
+/** @brief The art's pieces, as regions of the texture made from it. */
+struct TokenRegions final
+{
+        graphics::TextureRegion white;
+        graphics::TextureRegion round_fill;
+        graphics::TextureRegion round_line;
+        graphics::TextureRegion circle_fill;
+        graphics::TextureRegion circle_line;
+        int corner = 0;
+};
+
+/** @brief The art's pieces, in `texture` (made from `art`'s pixels). */
+[[nodiscard]] TokenRegions token_regions( const graphics::Texture &texture, const TokenArt &art );
+
+/**
+ * @brief Another drawable, coloured: its colour multiplied by `color`. One
+ * white shape serves every colour of a look.
+ */
+class TintedDrawable final : public Drawable
+{
+    public:
+        TintedDrawable( DrawablePtr base, graphics::Color color ) noexcept;
+        [[nodiscard]] Size minimum_size() const noexcept override;
+        [[nodiscard]] Insets content_insets() const noexcept override;
+        void draw( Painter &painter, const Rectangle &rectangle,
+                   graphics::Color tint = graphics::Color::white() ) const override;
+
+    private:
+        DrawablePtr base_;
+        graphics::Color color_;
+};
+
+/**
+ * @brief Drawables over one another, the first beneath: a fill and its
+ * outline. The size is the largest, the insets the first's.
+ */
+class LayeredDrawable final : public Drawable
+{
+    public:
+        explicit LayeredDrawable( std::vector<DrawablePtr> layers ) noexcept;
+        [[nodiscard]] Size minimum_size() const noexcept override;
+        [[nodiscard]] Insets content_insets() const noexcept override;
+        void draw( Painter &painter, const Rectangle &rectangle,
+                   graphics::Color tint = graphics::Color::white() ) const override;
+
+    private:
+        std::vector<DrawablePtr> layers_;
+};
+
+/**
+ * @brief Fill `skin` from `tokens`, drawn with `regions`: its colours and
+ * measures, and every style's `default` (panel, label, button, text field,
+ * check box, slider, progress bar, touchpad, window), and `accent` and
+ * `danger` buttons. Each is the skin's own, changed: its colours, drawables
+ * and measures from the tokens; what tokens do not say (its font) is kept,
+ * and styles it does not name are left as they are.
+ */
+void apply_tokens( Skin &skin, const Tokens &tokens, const TokenRegions &regions );
+
+} // namespace sq::gui

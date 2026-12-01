@@ -33,6 +33,7 @@ export import :scaled_painter;
 export import :scroll_pane;
 export import :separator;
 export import :space;
+export import :tokens;
 export import :skin;
 export import :skin_loader;
 export import :slider;

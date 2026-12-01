@@ -130,9 +130,41 @@ So: **a new default skin is needed.** The proposal:
 The GUI editor's preview draws a layout with the app's skin, so an app that
 keeps uiskin sees its own look there.
 
+## Looks: a cartridge (decided 2026-12-01)
+
+More than a skin: a **look** is a cartridge (sqcart, `"kind": "look"`) of
+everything an app's appearance is, chosen in Settings like any preference,
+kept packed (`.sq`), installed by pkg or opened from shared storage.
+
+| In the look | What |
+|---|---|
+| `look.json` | its tokens (the palette, radius, stroke, spacing, touch size), and its fonts and icons by role |
+| `fonts/` | `.ttf` (sq.font, FreeType) or `.fnt` (bitmap) for text, mono and icons |
+| `icons/` | the icon font's names (Nerd Font's `glyphnames.json`, or a look's own set) |
+| `skin/` | optional: a libGDX skin (`skin.json`, an atlas) over the tokens, for art tokens cannot draw |
+| `shaders/` | later: a style's effects (a glow, a blur behind a pane) |
+
+- **Layers.** squared's built-in tokens (the default look, compiled in: an
+  app always has one, offline, with no cartridge) → the look's tokens → the
+  styles drawn from them → the look's skin, over them → the app's own
+  styles. Each layer changes only what it names.
+- **What it needs.** A look's manifest `requires` what it does not carry (a
+  font package, an icon set): pkg installs those, and a look whose needs are
+  not met is listed as such in Settings, not loaded.
+- **Choosing one.** A preference (`look`, the cartridge's id), read as the
+  Stage loads its skin; changing it builds the skin again, as a lost
+  context does.
+- **Apps can pin one** (their own look in their assets) or leave it to the
+  user.
+- **Safe to load.** Data only: no code. Shaders, when they come, are
+  checked and compiled by squared, a failed one dropped for the style's
+  plain look.
+
 ## Order
 
-1. The new default skin (tokens), with every existing widget's style.
+1. The new default skin (tokens), with every existing widget's style
+   (done: `gui::Tokens`, `make_token_art`, `apply_tokens`; the Stage draws
+   with it). Then looks as cartridges, chosen in Settings.
 2. Icons: the Nerd Font symbols, the names, the `icon` key, `IconPicker`.
 3. `Choice`, `NumberField`, `HelpMarker` (and tooltips), titled panes.
 4. `ContextStrip`; then the GUI editor's toolbar (D) from these.
