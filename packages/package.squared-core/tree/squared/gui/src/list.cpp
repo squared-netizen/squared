@@ -137,6 +137,29 @@ void List::measure( Painter &painter, const Skin &skin )
     row_height_ = std::max( size.height, 1.0F );
 }
 
+void List::build_rows( std::size_t wanted, const Skin &skin )
+{
+    while( tables_.size() < std::min( wanted, max_rows_built ) ) {
+        build_table();
+        Table &table = *tables_.back();
+        LayoutHooks hooks = hooks_;
+        if( row_context_ ) {
+            hooks.context = &table;
+        }
+        static_cast<void>( detail::build_row( row(), table, skin, hooks ) );
+    }
+}
+
+void List::reserve_rows( Painter &painter, const Skin &skin, float most_height )
+{
+    measure( painter, skin );
+    if( tables_.empty() || !( most_height > 0.0F ) ) {
+        return;
+    }
+    const auto fit = static_cast<std::size_t>( std::ceil( most_height / row_height_ ) );
+    build_rows( fit + 1, skin );
+}
+
 Size List::preferred_size( Painter &painter, const Skin &skin ) const
 {
     // Measuring builds the first row: a List is never made const.
@@ -157,15 +180,7 @@ void List::layout( Painter &painter, const Skin &skin )
     const auto fit = static_cast<std::size_t>( std::ceil( height() / row_height_ ) );
     const std::size_t wanted = fit + 1;
     short_ = wanted > max_rows_built;
-    while( tables_.size() < std::min( wanted, max_rows_built ) ) {
-        build_table();
-        Table &table = *tables_.back();
-        LayoutHooks hooks = hooks_;
-        if( row_context_ ) {
-            hooks.context = &table;
-        }
-        static_cast<void>( detail::build_row( row(), table, skin, hooks ) );
-    }
+    build_rows( wanted, skin );
     if( wanted_ >= 0.0F ) {
         // As far as the rows go: all the way, once the count reaches it.
         scroll_ = wanted_;

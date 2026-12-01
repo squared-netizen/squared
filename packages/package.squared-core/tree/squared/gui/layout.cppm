@@ -63,6 +63,10 @@ struct PaneShape final
 {
         PanePlace place = PanePlace::center;
         bool modal = false;
+        /// Sized to what it holds (a small confirmation). Without: a size the
+        /// screen gives it, whatever it holds, so it never grows as its
+        /// content does; what may not fit belongs in a scroll or a list.
+        bool fit = false;
 
         friend bool operator==( const PaneShape &, const PaneShape & ) noexcept = default;
 };

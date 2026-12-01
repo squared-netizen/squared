@@ -254,11 +254,12 @@ struct Crowded final
         }
 };
 
-/// A C++ pane: on the left, not modal.
+/// A C++ pane: on the left, not modal, as wide as what it holds (fit).
 struct Ask final
 {
         static constexpr std::string_view name = "ask";
         static constexpr sq::gui::PanePlace place = sq::gui::PanePlace::left;
+        static constexpr bool fit = true;
         static void build( sq::gui::LayoutWriter &root )
         {
             root.add<sq::gui::Label>( "Ask" );
@@ -1194,6 +1195,9 @@ void panes()
     CHECK( app.stage.pane_name() == "ask" && app.stage.panes() == 2 );
     const sq::gui::PaneFrame &left = window( app, 1 );
     CHECK( left.x() == 0.0F && left.height() == logical_height && !left.modal() );
+    // It fits what it holds; the side pane it is over has the screen's share.
+    CHECK( left.width() < logical_width * 0.5F );
+    CHECK( window( app, 0 ).width() == logical_width * 0.85F );
     tap( app, "Shut" );
     CHECK( app.stage.panes() == 1 && app.stage.pane_name() == "ask" );
     tap( app, "Done" );
@@ -1470,9 +1474,12 @@ void bound_lists()
     CHECK( app.stage.lists() == 1 );
     // Each row table's three values are bound; the list itself is not a value.
     CHECK( app.stage.bindings() == list.rows_built() * 3 );
-    // Built as it was laid out: the rows on screen and one more, empty until
+    // Built when the screen was: as many rows as the screen could show and one
+    // more (it may grow into more room, and a frame builds none), empty until
     // the model says. The count was in the cache already: the model's start.
-    CHECK( list.rows_built() == list.rows_on_screen() + 1 && list.rows_built() > 10 );
+    CHECK( list.rows_built() >= list.rows_on_screen() + 1 && list.rows_built() > 10 );
+    CHECK( list.rows_built() ==
+           static_cast<std::size_t>( std::ceil( logical_height / list.row_height() ) ) + 1 );
     CHECK( list.row_height() > 0.0F && list.count() == book_count );
     CHECK( title_at( list, 0 ).empty() );
 

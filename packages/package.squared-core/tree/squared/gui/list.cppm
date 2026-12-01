@@ -154,10 +154,20 @@ class List final : public Widget
         /** @brief Build the row tables it needs, and place the rows on screen. */
         void layout( Painter &painter, const Skin &skin ) override;
 
+        /**
+         * @brief Build now the rows `most_height` would show, so the list
+         * never builds one in a frame as it grows (its count arriving, a
+         * pane or a screen giving it more room). The Stage does this with the
+         * screen's height when it builds a screen or a pane.
+         */
+        void reserve_rows( Painter &painter, const Skin &skin, float most_height );
+
         /** @brief Drag to scroll, where no row's widget took the pointer. */
         bool pointer_event( const PointerEvent &event ) override;
 
     private:
+        /// Row tables until there are `wanted` (at most `max_rows_built`).
+        void build_rows( std::size_t wanted, const Skin &skin );
         void measure( Painter &painter, const Skin &skin );
         void build_table();
         void place( Painter &painter, const Skin &skin );

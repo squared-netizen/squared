@@ -66,7 +66,7 @@ struct ScreenEntry final
         gui::PaneShape pane{};
 };
 
-/** @brief How the screen type `S` shows as a pane: its `place` and `modal`, if it has them. */
+/** @brief How the screen type `S` shows as a pane: its `place`, `modal` and `fit`, if it has them. */
 template<typename S>
 [[nodiscard]] consteval gui::PaneShape shape_of() noexcept
 {
@@ -76,6 +76,9 @@ template<typename S>
     }
     if constexpr( requires { S::modal; } ) {
         shape.modal = S::modal;
+    }
+    if constexpr( requires { S::fit; } ) {
+        shape.fit = S::fit;
     }
     return shape;
 }
@@ -440,6 +443,8 @@ class Stage final
                 /// 0: free; else its place among the open panes, 1 the lowest.
                 std::uint8_t order = 0;
                 gui::PanePlace place = gui::PanePlace::center;
+                /// Sized to what it holds (PaneShape::fit); else the screen's share.
+                bool fit = false;
                 /// What it keeps while it is not built.
                 Kept kept;
         };
