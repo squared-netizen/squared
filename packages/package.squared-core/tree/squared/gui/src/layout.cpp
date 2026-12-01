@@ -142,6 +142,8 @@ std::string_view node_type_name( NodeType type ) noexcept
             return "custom";
         case NodeType::space:
             return "space";
+        case NodeType::choice:
+            return "choice";
     }
     return {};
 }

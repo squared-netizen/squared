@@ -599,6 +599,10 @@ class Stage final
         void edited( gui::Widget &widget, bool on ) noexcept;
         void edited( gui::Widget &widget, float value ) noexcept;
         void edited( gui::TextField &field ) noexcept;
+        /// A Choice's item chosen: its index, or its text, as bound.
+        static void chosen( void *context, gui::Choice &choice, std::size_t index ) noexcept;
+        /// `set` the binding's address to `text`.
+        void send_text( Binding &binding, std::string_view text ) noexcept;
         void send_edits() noexcept;
 
         // Lists.

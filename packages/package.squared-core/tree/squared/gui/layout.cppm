@@ -25,11 +25,12 @@ enum class NodeType : std::uint8_t {
     stack,
     list,
     custom,
-    space, ///< an empty cell: nothing shown, a place kept (an editor drops widgets on it)
+    space,  ///< an empty cell: nothing shown, a place kept (an editor drops widgets on it)
+    choice, ///< one of its items (its text, one a line): a Choice
 };
 
 /** @brief How many node types there are. */
-inline constexpr std::size_t node_type_count = 14;
+inline constexpr std::size_t node_type_count = 15;
 
 /** @brief A type's name in a layout file: `check_box`. */
 [[nodiscard]] std::string_view node_type_name( NodeType type ) noexcept;
@@ -158,6 +159,7 @@ static_assert( sizeof( LayoutNode ) == 32, "LayoutNode: see docs/developer/layou
         case NodeType::text_field:
         case NodeType::slider:
         case NodeType::progress_bar:
+        case NodeType::choice:
             return true;
         default:
             return false;
@@ -167,7 +169,8 @@ static_assert( sizeof( LayoutNode ) == 32, "LayoutNode: see docs/developer/layou
 /** @brief Whether a node of this type edits the value it shows: a check box, slider or text field. */
 [[nodiscard]] constexpr bool edits_value( NodeType type ) noexcept
 {
-    return type == NodeType::check_box || type == NodeType::slider || type == NodeType::text_field;
+    return type == NodeType::check_box || type == NodeType::slider ||
+           type == NodeType::text_field || type == NodeType::choice;
 }
 
 /**
@@ -188,6 +191,8 @@ static_assert( sizeof( LayoutNode ) == 32, "LayoutNode: see docs/developer/layou
         case NodeType::slider:
         case NodeType::progress_bar:
             return value == ValueType::integer || value == ValueType::number;
+        case NodeType::choice: // the item's index, or the item
+            return value == ValueType::integer || value == ValueType::text;
         default:
             return false;
     }

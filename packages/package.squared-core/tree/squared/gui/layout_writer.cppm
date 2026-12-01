@@ -21,6 +21,7 @@ class ProgressBar;
 class ScrollPane;
 class Separator;
 class Space;
+class Choice;
 class Slider;
 class Stack;
 class Table;
@@ -74,6 +75,11 @@ template<>
 struct NodeTypeOf<Space>
 {
         static constexpr NodeType type = NodeType::space;
+};
+template<>
+struct NodeTypeOf<Choice>
+{
+        static constexpr NodeType type = NodeType::choice;
 };
 template<>
 struct NodeTypeOf<Table>
