@@ -408,6 +408,20 @@ bool Ui::pinch( const PinchEvent &event )
     return true;
 }
 
+bool Ui::keeps_fingers( float x, float y ) noexcept
+{
+    for( Widget *widget = widget_at( x, y ); widget != nullptr;
+         widget = actor_cast<Widget>( widget->parent() ) ) {
+        float wx = 0.0F;
+        float wy = 0.0F;
+        stage_position( *widget, wx, wy );
+        if( widget->enabled() && widget->keeps_fingers( x - wx, y - wy ) ) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool Ui::key_down( app::Key key, app::KeyModifiers modifiers )
 {
     hide_tooltip();

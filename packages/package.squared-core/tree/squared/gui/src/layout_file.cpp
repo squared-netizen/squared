@@ -1035,20 +1035,26 @@ LayoutKind read_layout_kind( std::string_view file, const data::JsonValue &root,
 namespace
 {
 
-/// The keys a layout file has: `place` and `modal` a pane's only.
+/// The keys a layout file has: `place`, `modal` and `fit` a pane's only.
 [[nodiscard]] bool layout_key( std::string_view key ) noexcept
 {
-    constexpr std::array<std::string_view, 5> keys{ "kind", "rows", "note", "place", "modal" };
+    constexpr std::array<std::string_view, 6> keys{
+        "kind", "rows", "note", "place", "modal", "fit"
+    };
     return std::find( keys.begin(), keys.end(), key ) != keys.end();
 }
 
-/// A pane's `place` and `modal`; a screen has neither.
+/// A pane's `place`, `modal` and `fit`; a screen has none of them.
 [[nodiscard]] PaneShape read_pane_shape( Reader &reader, const JsonValue &root, LayoutKind kind )
 {
     PaneShape shape;
     const JsonValue *place = root.find( "place" );
     const JsonValue *modal = root.find( "modal" );
+    const JsonValue *fit = root.find( "fit" );
     if( kind != LayoutKind::pane ) {
+        if( fit != nullptr ) {
+            reader.problem( "fit", "a pane's: this is a screen (\"kind\": \"pane\")" );
+        }
         if( place != nullptr ) {
             reader.problem( "place", "a pane's: this is a screen (\"kind\": \"pane\")" );
         }
@@ -1075,6 +1081,14 @@ namespace
             shape.modal = *read;
         } else {
             reader.problem( "modal", "true or false" );
+        }
+    }
+    if( fit != nullptr ) {
+        const bool *read = fit->boolean_if();
+        if( read != nullptr ) {
+            shape.fit = *read;
+        } else {
+            reader.problem( "fit", "true or false" );
         }
     }
     return shape;

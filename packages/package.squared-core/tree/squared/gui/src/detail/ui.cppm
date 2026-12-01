@@ -163,6 +163,13 @@ class Ui
         bool pinch( const PinchEvent &event );
 
         /**
+     * @brief Whether the widget under (`x`, `y`), or one of its parents,
+     * keeps a second finger from pinching (`Widget::keeps_fingers`): the
+     * Stage asks before it makes two fingers a pinch.
+     */
+        [[nodiscard]] bool keeps_fingers( float x, float y ) noexcept;
+
+        /**
      * @brief Dispatch a key-down event.
      * @param key Portable key name.
      * @param modifiers Modifier state at the time of the event.

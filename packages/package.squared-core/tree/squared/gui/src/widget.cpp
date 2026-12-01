@@ -76,6 +76,11 @@ bool Widget::pinch( const PinchEvent & )
     return false;
 }
 
+bool Widget::keeps_fingers( float, float ) const
+{
+    return false;
+}
+
 bool Widget::key_down( app::Key, app::KeyModifiers )
 {
     return false;

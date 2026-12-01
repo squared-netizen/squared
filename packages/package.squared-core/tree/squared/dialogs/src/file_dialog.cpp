@@ -227,21 +227,71 @@ FileDialog *FileDialog::current() noexcept
     return the_dialog.has_value() ? &*the_dialog : nullptr;
 }
 
+namespace
+{
+
+/// Whether `path` is a folder this app can list.
+bool readable_folder( const std::string &path )
+{
+    std::error_code ec;
+    if( path.empty() || !std::filesystem::is_directory( path, ec ) ) {
+        return false;
+    }
+    std::filesystem::directory_iterator it( path, ec );
+    return !ec;
+}
+
+/// Shared storage itself (Android's /storage/emulated/0): above the app's
+/// own folder in it (…/Android/data/<app>/files), or $EXTERNAL_STORAGE. An
+/// app that may read it (sqterm: READ_EXTERNAL_STORAGE) gets it; one that
+/// may not, its own folder there.
+std::string shared_storage( const std::string &app_external )
+{
+    const std::size_t at = app_external.find( "/Android/data/" );
+    if( at != std::string::npos && at > 0 ) {
+        std::string root = app_external.substr( 0, at );
+        if( readable_folder( root ) ) {
+            return root;
+        }
+    }
+    if( const char *named = std::getenv( "EXTERNAL_STORAGE" ); named != nullptr ) {
+        if( readable_folder( named ) ) {
+            return named;
+        }
+    }
+    return app_external;
+}
+
+} // namespace
+
+std::string FileDialog::shared_folder( Stage &stage )
+{
+    files::FileSystem *fs = stage.files();
+    if( fs == nullptr ) {
+        return {};
+    }
+    const std::string external = fs->resolve_platform_path( files::FileType::External, "" );
+    if( external.empty() ) {
+        return {};
+    }
+    const std::string shared = shared_storage( external );
+    return readable_folder( shared ) ? normal( shared ) : std::string();
+}
+
 std::vector<FilePlace> FileDialog::places_of( Stage &stage )
 {
     std::vector<FilePlace> out;
     if( files::FileSystem *fs = stage.files(); fs != nullptr ) {
-        const std::array<std::pair<files::FileType, std::string_view>, 3> roots{
-            { { files::FileType::Local, "App" },
-              { files::FileType::External, "Shared" },
-              { files::FileType::Internal, "Given" } }
-        };
-        for( const auto &[type, label] : roots ) {
-            std::string path = fs->resolve_platform_path( type, "" );
-            std::error_code ec;
-            if( !path.empty() && std::filesystem::is_directory( path, ec ) ) {
-                out.push_back( { std::string( label ), normal( path ) } );
-            }
+        const std::string local = fs->resolve_platform_path( files::FileType::Local, "" );
+        if( readable_folder( local ) ) {
+            out.push_back( { "App", normal( local ) } );
+        }
+        if( const std::string shared = shared_folder( stage ); !shared.empty() ) {
+            out.push_back( { "Shared", shared } );
+        }
+        const std::string given = fs->resolve_platform_path( files::FileType::Internal, "" );
+        if( readable_folder( given ) ) {
+            out.push_back( { "Given", normal( given ) } );
         }
     }
     out.push_back( { "Top", "/" } );

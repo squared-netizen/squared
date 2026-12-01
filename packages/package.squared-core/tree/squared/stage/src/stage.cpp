@@ -862,9 +862,14 @@ bool Stage::pinched( const app::Event &event ) noexcept
         if( pinch.count != 2 ) {
             return false;
         }
-        // The second finger: a pinch. The first one's press ends without a click.
+        // The second finger: a pinch, unless what the first is on keeps its
+        // fingers (two pads held at once): then a press of its own.
         const Finger first = pinch.down[0];
         const Finger second = pinch.down[1];
+        if( drawing_->ui.keeps_fingers( first.x * to_x, first.y * to_y ) ) {
+            return false;
+        }
+        // A pinch. The first one's press ends without a click.
         pinch.pinching = true;
         pinch.zooming = false;
         pinch.first = first.id;
@@ -1786,6 +1791,7 @@ void Stage::build_pane( Pane &pane ) noexcept
     // A pane that did not build still opens, empty, so back closes it.
     static_cast<void>( built( *layout, check ) );
     pane.place = layout->pane().place;
+    pane.fit = layout->pane().fit;
     pane.frame = &widgets->show_pane( std::move( frame ) );
 }
 
@@ -1821,6 +1827,18 @@ void Stage::drop_panes() noexcept
     pane_count_ = 0;
 }
 
+namespace
+{
+
+/// A pane's share of the safe area, unless it fits what it holds: in the
+/// middle, across and down; at a side, across; at the top or bottom, down.
+constexpr float pane_share_across = 0.9F;
+constexpr float pane_share_down = 0.8F;
+constexpr float pane_share_side = 0.85F;
+constexpr float pane_share_edge = 0.5F;
+
+} // namespace
+
 void Stage::place_panes() noexcept
 {
     gui::Ui &widgets = drawing_->ui;
@@ -1834,7 +1852,18 @@ void Stage::place_panes() noexcept
             continue;
         }
         gui::PaneFrame &frame = *pane.frame;
-        const gui::Size wanted = frame.size_hints( drawing_->painter, widgets.skin() ).preferred;
+        // A share of the screen, whatever the pane holds, so it never grows
+        // with its content (a folder's files, a list): what may not fit is in
+        // a scroll or a list, and the zoom makes it all larger. A pane that
+        // fits (a confirmation) takes what it holds.
+        gui::Size wanted{ across * pane_share_across, down * pane_share_down };
+        if( pane.fit ) {
+            wanted = frame.size_hints( drawing_->painter, widgets.skin() ).preferred;
+        } else if( pane.place == gui::PanePlace::left || pane.place == gui::PanePlace::right ) {
+            wanted.width = across * pane_share_side;
+        } else if( pane.place == gui::PanePlace::top || pane.place == gui::PanePlace::bottom ) {
+            wanted.height = down * pane_share_edge;
+        }
         float width = std::min( wanted.width, across );
         float height = std::min( wanted.height, down );
         float x = left + ( across - width ) * 0.5F;
@@ -2470,6 +2499,10 @@ void Stage::size_lists() noexcept
         shown.window = messaging::ListWindow( static_cast<std::uint32_t>( most ) );
         shown.window.set_count( shown.list->count() );
         shown.kept.assign( most, 0 );
+        // Its rows, as many as the screen could show: a pane has a share of
+        // the screen whatever it holds, so the list may grow into it when its
+        // count comes, and a frame builds nothing.
+        shown.list->reserve_rows( drawing_->painter, drawing_->ui.skin(), logical_height_ );
     }
 }
 

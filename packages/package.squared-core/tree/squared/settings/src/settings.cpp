@@ -381,9 +381,7 @@ void Settings::transfer_dialog( bool exporting )
     options.title = exporting ? "Export preferences" : "Import preferences";
     options.extensions = { ".sq" };
     // Shared storage, where they travel from (as sqterm's packages do), when there is one.
-    if( files::FileSystem *fs = stage_.files(); fs != nullptr ) {
-        options.folder = fs->resolve_platform_path( files::FileType::External, "" );
-    }
+    options.folder = FileDialog::shared_folder( stage_ );
     if( exporting ) {
         options.name = export_name( options.folder );
     }

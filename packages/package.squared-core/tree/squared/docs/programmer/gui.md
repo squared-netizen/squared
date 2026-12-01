@@ -149,6 +149,12 @@ bool pinch(const sq::gui::PinchEvent& event) override
 A widget that leaves it (the default, false) changes nothing: the UI zooms
 over it as over anything else.
 
+A widget whose fingers are each its own (two joysticks, two pads held at
+once) says so where a finger is down: `keeps_fingers( x, y )` true there,
+and a second finger is a press of its own (`pointer_event`, its own
+`pointer_id`), not a pinch; the first is not cancelled. The Ui asks the
+widget under the first finger, then its parents.
+
 ## Widget base
 
 | Type | Header | Purpose |

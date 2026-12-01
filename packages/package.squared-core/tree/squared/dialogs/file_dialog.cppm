@@ -95,11 +95,18 @@ class FileDialog final
         [[nodiscard]] static FileDialog *current() noexcept;
 
         /**
-         * @brief The app's places: its files (Local), shared storage
-         * (External), the files the app was given (Internal), each where the
-         * platform has one; and the file system's top.
+         * @brief The app's places: its files (Local), shared storage, the
+         * files the app was given (Internal), each where the platform has one
+         * the app can read; and the file system's top.
          */
         [[nodiscard]] static std::vector<FilePlace> places_of( Stage &stage );
+
+        /**
+         * @brief Shared storage itself (Android's /storage/emulated/0), when
+         * the app may read it: else the app's own folder there (External);
+         * empty when there is none.
+         */
+        [[nodiscard]] static std::string shared_folder( Stage &stage );
 
         [[nodiscard]] const FileDialogOptions &options() const noexcept { return options_; }
         [[nodiscard]] const std::string &folder() const noexcept { return folder_; }

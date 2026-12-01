@@ -254,11 +254,12 @@ struct Crowded final
         }
 };
 
-/// A C++ pane: on the left, not modal.
+/// A C++ pane: on the left, not modal, as wide as what it holds (fit).
 struct Ask final
 {
         static constexpr std::string_view name = "ask";
         static constexpr sq::gui::PanePlace place = sq::gui::PanePlace::left;
+        static constexpr bool fit = true;
         static void build( sq::gui::LayoutWriter &root )
         {
             root.add<sq::gui::Label>( "Ask" );
@@ -349,6 +350,7 @@ struct Pinches final
         int cancelled = 0;
         int others = 0; ///< moves and ups
         bool take = true;
+        bool keep = false; ///< its left half keeps a second finger from pinching
 } pinches;
 
 class Pincher final : public sq::gui::Widget
@@ -370,6 +372,11 @@ class Pincher final : public sq::gui::Widget
                 ++pinches.others;
             }
             return true;
+        }
+
+        [[nodiscard]] bool keeps_fingers( float local_x, float /*local_y*/ ) const override
+        {
+            return pinches.keep && local_x < 200.0F;
         }
 
         bool pinch( const sq::gui::PinchEvent &event ) override
@@ -1194,6 +1201,9 @@ void panes()
     CHECK( app.stage.pane_name() == "ask" && app.stage.panes() == 2 );
     const sq::gui::PaneFrame &left = window( app, 1 );
     CHECK( left.x() == 0.0F && left.height() == logical_height && !left.modal() );
+    // It fits what it holds; the side pane it is over has the screen's share.
+    CHECK( left.width() < logical_width * 0.5F );
+    CHECK( window( app, 0 ).width() == logical_width * 0.85F );
     tap( app, "Shut" );
     CHECK( app.stage.panes() == 1 && app.stage.pane_name() == "ask" );
     tap( app, "Done" );
@@ -1470,9 +1480,12 @@ void bound_lists()
     CHECK( app.stage.lists() == 1 );
     // Each row table's three values are bound; the list itself is not a value.
     CHECK( app.stage.bindings() == list.rows_built() * 3 );
-    // Built as it was laid out: the rows on screen and one more, empty until
+    // Built when the screen was: as many rows as the screen could show and one
+    // more (it may grow into more room, and a frame builds none), empty until
     // the model says. The count was in the cache already: the model's start.
-    CHECK( list.rows_built() == list.rows_on_screen() + 1 && list.rows_built() > 10 );
+    CHECK( list.rows_built() >= list.rows_on_screen() + 1 && list.rows_built() > 10 );
+    CHECK( list.rows_built() ==
+           static_cast<std::size_t>( std::ceil( logical_height / list.row_height() ) ) + 1 );
     CHECK( list.row_height() > 0.0F && list.count() == book_count );
     CHECK( title_at( list, 0 ).empty() );
 
@@ -2400,6 +2413,26 @@ void a_pinch_zooms_the_ui()
     finger( app, Type::PointerDown, 9, left, middle );
     finger( app, Type::PointerUp, 9, left, middle );
     CHECK( pinches.pressed == 2 && pinches.begins == 1 && pinches.others == 1 );
+
+    // A first finger on what keeps its fingers (two pads at once): the
+    // second is a press of its own, no pinch, nothing cancelled.
+    pinches = {};
+    pinches.keep = true;
+    finger( app, Type::PointerDown, 7, left, middle );
+    finger( app, Type::PointerDown, 8, left + 200.0F * ppu, middle );
+    CHECK( pinches.pressed == 2 && pinches.begins == 0 && pinches.cancelled == 0 );
+    finger( app, Type::PointerMove, 8, left + 250.0F * ppu, middle );
+    finger( app, Type::PointerUp, 8, left + 250.0F * ppu, middle );
+    finger( app, Type::PointerUp, 7, left, middle );
+    CHECK( pinches.others == 3 && pinches.begins == 0 && app.stage.zoom() == 100 );
+    // The first finger where it does not keep them (its right half): a pinch.
+    pinches = {};
+    pinches.keep = true;
+    finger( app, Type::PointerDown, 7, left + 250.0F * ppu, middle );
+    finger( app, Type::PointerDown, 8, left + 280.0F * ppu, middle );
+    CHECK( pinches.begins == 1 && pinches.cancelled == 1 );
+    finger( app, Type::PointerUp, 8, left + 280.0F * ppu, middle );
+    finger( app, Type::PointerUp, 7, left + 250.0F * ppu, middle );
 
     // One that leaves it: the UI zooms, as over anything else.
     pinches = {};
