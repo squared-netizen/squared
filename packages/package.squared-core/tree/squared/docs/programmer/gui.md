@@ -323,11 +323,10 @@ content its owner is in, or when its owner closes it.
 
 ```cpp
 if (gui::Popups* popups = gui::popups_of(*this)) {          // the Ui this widget is in
-    gui::Widget& shown = popups->open(*this, std::make_unique<MyCard>(),
-                                      gui::root_bounds(*this), // placed by this
-                                      gui::PopupPlace::below,
-                                      [this] { card_ = nullptr; }); // told when it goes
-    card_ = &shown;
+    card_ = popups->open(*this, std::make_unique<MyCard>(),
+                         gui::root_bounds(*this),       // placed by this
+                         gui::PopupPlace::below,
+                         &MyWidget::card_closed, this); // told (this) when it goes
 }
 // ... popups->close(*card_);
 ```

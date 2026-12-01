@@ -64,8 +64,9 @@ class Ui final : public Popups
         ~Ui();
 
         // Popups: what a widget opens over everything (popups_of).
-        Widget &open( Widget &owner, std::unique_ptr<Widget> popup, Rectangle anchor,
-                      PopupPlace place = PopupPlace::below, Closed closed = {} ) override;
+        Widget *open( Widget &owner, std::unique_ptr<Widget> popup, Rectangle anchor,
+                      PopupPlace place = PopupPlace::below, Closed closed = nullptr,
+                      void *context = nullptr ) override;
         void close( Widget &popup ) override;
         [[nodiscard]] bool is_open( const Widget &popup ) const noexcept override;
         [[nodiscard]] std::size_t count() const noexcept override { return popups_.size(); }
@@ -349,6 +350,7 @@ class Ui final : public Popups
                 Widget *widget;
                 Widget *owner;
                 Closed closed;
+                void *context;
                 Rectangle anchor;
                 PopupPlace place;
         };
@@ -370,6 +372,8 @@ class Ui final : public Popups
         std::optional<std::size_t> closing_from_;
         /// Dispatch `event` to `target`; the closes asked for meanwhile after.
         bool dispatch( InputEvent &event, Actor *target );
+        /// The closes asked for while input was delivered, now it has been.
+        void close_waiting();
         TooltipConfig tooltip_config_;
         Widget *hover_tooltip_owner_{ nullptr };
         double hover_tooltip_elapsed_{ 0.0 };

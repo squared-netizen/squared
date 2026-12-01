@@ -19,10 +19,7 @@ Ui::Ui( float width, float height, Skin skin )
 
 Ui::~Ui()
 {
-    try {
-        close_popups_from( 0 );
-    } catch( ... ) { // NOLINT(bugprone-empty-catch): a closed callback threw; the Ui goes anyway
-    }
+    close_popups_from( 0 );
     root_.set_popups( nullptr );
 }
 
@@ -146,23 +143,18 @@ void Ui::forget( const Actor &subtree ) noexcept
 
 // ---- popups ---------------------------------------------------------------------------------------
 
-Widget &Ui::open( Widget &owner, std::unique_ptr<Widget> popup, Rectangle anchor, PopupPlace place,
-                  Closed closed )
+Widget *Ui::open( Widget &owner, std::unique_ptr<Widget> popup, Rectangle anchor, PopupPlace place,
+                  Closed closed, void *context )
 {
     if( !popup ) {
-        throw std::invalid_argument( "GUI popup must not be null" );
+        return nullptr;
     }
     hide_tooltip();
     reset_tooltip_candidates();
     Widget *reference = popup.get();
-    popups_.push_back( { reference, &owner, std::move( closed ), anchor, place } );
-    try {
-        static_cast<void>( root_.add_actor( std::move( popup ) ) );
-    } catch( ... ) {
-        popups_.pop_back();
-        throw;
-    }
-    return *reference;
+    static_cast<void>( root_.add_actor( std::move( popup ) ) );
+    popups_.push_back( { reference, &owner, closed, context, anchor, place } );
+    return reference;
 }
 
 void Ui::close( Widget &popup )
@@ -182,20 +174,19 @@ void Ui::close( Widget &popup )
 bool Ui::dispatch( InputEvent &event, Actor *target )
 {
     ++dispatching_;
-    bool handled = false;
-    try {
-        handled = root_.dispatch_input( event, target );
-    } catch( ... ) {
-        --dispatching_;
-        throw;
-    }
+    const bool handled = root_.dispatch_input( event, target );
     --dispatching_;
+    close_waiting();
+    return handled;
+}
+
+void Ui::close_waiting()
+{
     if( dispatching_ == 0 && closing_from_ ) {
         const std::size_t first = *closing_from_;
         closing_from_.reset();
-        close_popups_from( first );
+        close_popups_from( first ); // forgets their captures too
     }
-    return handled;
 }
 
 bool Ui::is_open( const Widget &popup ) const noexcept
@@ -220,8 +211,8 @@ void Ui::close_popups_from( std::size_t first )
         forget( *popup.widget );
         [[maybe_unused]] auto removed = root_.root().remove_actor( *popup.widget );
         removed.reset();
-        if( popup.closed ) {
-            popup.closed();
+        if( popup.closed != nullptr ) {
+            popup.closed( popup.context );
         }
     }
 }
@@ -530,24 +521,13 @@ bool Ui::pointer( PointerAction action, float x, float y, int button, std::int64
     routed.stage_y = y;
     routed.button = button;
     ++dispatching_; // the handler is read after: a popup it closes waits
-    bool handled = false;
-    Widget *handler = nullptr;
-    try {
-        handled = root_.dispatch_input( routed, target );
-        handler = actor_cast<Widget>( routed.handled_by() );
-    } catch( ... ) {
-        --dispatching_;
-        throw;
-    }
+    const bool handled = root_.dispatch_input( routed, target );
+    auto *handler = actor_cast<Widget>( routed.handled_by() );
     --dispatching_;
     if( action == PointerAction::down && handler ) {
         captures_[pointer_id] = handler;
     }
-    if( dispatching_ == 0 && closing_from_ ) {
-        const std::size_t first = *closing_from_;
-        closing_from_.reset();
-        close_popups_from( first ); // forgets its captures too
-    }
+    close_waiting();
     if( action == PointerAction::up || action == PointerAction::cancel ) {
         captures_.erase( pointer_id );
     }

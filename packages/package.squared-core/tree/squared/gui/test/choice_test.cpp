@@ -83,7 +83,11 @@ int main()
         std::make_unique<Choice>( std::vector<std::string>{ "Off", "On", "Auto" } ) ) );
     auto &button = static_cast<Button &>(
         content->add( std::make_unique<Button>( "Behind", [&taps] { ++taps; } ) ) );
-    choice.set_on_change( [&told]( std::size_t i ) { told.push_back( i ); } );
+    choice.set_on_change(
+        []( void *context, Choice &, std::size_t i ) {
+            static_cast<std::vector<std::size_t> *>( context )->push_back( i );
+        },
+        &told );
     ui.set_content( std::move( content ) );
     ui.layout( painter );
 

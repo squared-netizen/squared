@@ -216,8 +216,8 @@ void Choice::set_selected( std::size_t index )
         return;
     }
     selected_ = chosen;
-    if( callback_ ) {
-        callback_( selected_ );
+    if( callback_ != nullptr ) {
+        callback_( context_, *this, selected_ );
     }
 }
 
@@ -233,9 +233,18 @@ void Choice::set_placeholder( std::string placeholder )
     invalidate_layout();
 }
 
-void Choice::set_on_change( ChangeCallback callback )
+void Choice::set_on_change( ChangeCallback callback, void *context ) noexcept
 {
-    callback_ = std::move( callback );
+    callback_ = callback;
+    context_ = context;
+}
+
+void Choice::list_closed( void *choice ) noexcept
+{
+    auto &self = *static_cast<Choice *>( choice );
+    self.list_ = nullptr;
+    self.popups_ = nullptr;
+    self.highlighted_ = none;
 }
 
 void Choice::set_style( std::string style )
@@ -255,12 +264,11 @@ void Choice::open()
     }
     highlighted_ = selected_;
     popups_ = popups;
-    list_ = &popups->open( *this, std::make_unique<ChoiceList>( *this ), root_bounds( *this ),
-                           PopupPlace::below, [this] {
-                               list_ = nullptr;
-                               popups_ = nullptr;
-                               highlighted_ = none;
-                           } );
+    list_ = popups->open( *this, std::make_unique<ChoiceList>( *this ), root_bounds( *this ),
+                          PopupPlace::below, &Choice::list_closed, this );
+    if( list_ == nullptr ) {
+        popups_ = nullptr;
+    }
 }
 
 void Choice::close()

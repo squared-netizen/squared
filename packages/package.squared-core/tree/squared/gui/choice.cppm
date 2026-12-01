@@ -33,8 +33,8 @@ class Choice final : public Widget
         /** @brief No item: nothing is chosen. */
         static constexpr std::size_t none = SIZE_MAX;
 
-        /** @brief Told the index of the item chosen (or `none`). */
-        using ChangeCallback = std::function<void( std::size_t )>;
+        /** @brief What `set_on_change` takes: `context`, the choice, and the item chosen (or `none`). */
+        using ChangeCallback = void ( * )( void *context, Choice &choice, std::size_t index );
 
         /**
          * @brief A choice of `items`, `selected` chosen (`none`, or one past
@@ -81,8 +81,11 @@ class Choice final : public Widget
         /** @brief What the box shows when nothing is chosen. */
         void set_placeholder( std::string placeholder );
 
-        /** @brief Told each item chosen, by a tap, a key or `set_selected`. */
-        void set_on_change( ChangeCallback callback );
+        /**
+         * @brief Tell `callback` with `context` each item chosen, by a tap, a
+         * key or `set_selected`; null tells nothing.
+         */
+        void set_on_change( ChangeCallback callback, void *context ) noexcept;
 
         /** @brief The skin's choice style it is drawn with. */
         void set_style( std::string style );
@@ -120,7 +123,10 @@ class Choice final : public Widget
         std::size_t highlighted_ = none;
         std::string placeholder_;
         std::string style_{ "default" };
-        ChangeCallback callback_;
+        ChangeCallback callback_ = nullptr;
+        void *context_ = nullptr;
+        /// The open list's closed callback: it is gone.
+        static void list_closed( void *choice ) noexcept;
         Popups *popups_ = nullptr;
         Widget *list_ = nullptr;
         std::optional<std::int64_t> press_;
