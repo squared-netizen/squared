@@ -61,6 +61,19 @@ Skin::Skin()
     choice.minimum_height = minimum_touch_size;
     choice.item_height = minimum_touch_size;
     add_choice_style( "default", choice );
+    NumberFieldStyle number;
+    number.normal = normal;
+    number.active = active;
+    number.disabled = disabled;
+    number.step = normal;
+    number.step_pressed = hover;
+    number.text = text;
+    number.muted_text = muted_text;
+    number.step_text = text;
+    number.cursor = accent;
+    number.minimum_height = minimum_touch_size;
+    number.step_width = minimum_touch_size;
+    add_number_field_style( "default", number );
 }
 
 void Skin::add_drawable( std::string name, DrawablePtr drawable )
@@ -144,6 +157,16 @@ void Skin::add_choice_style( std::string name, ChoiceStyle style )
 const ChoiceStyle &Skin::choice_style( std::string_view name ) const
 {
     return style_or_default( choice_styles_, name );
+}
+
+void Skin::add_number_field_style( std::string name, NumberFieldStyle style )
+{
+    number_field_styles_[std::move( name )] = std::move( style );
+}
+
+const NumberFieldStyle &Skin::number_field_style( std::string_view name ) const
+{
+    return style_or_default( number_field_styles_, name );
 }
 
 void Skin::add_text_field_style( std::string name, TextFieldStyle style )

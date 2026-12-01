@@ -33,7 +33,7 @@ class Painter;
  * Internal (7.7): the Stage holds one per window; an app reaches widgets
  * through `sq::Stage`.
  */
-class Ui final : public Popups
+class Ui final : public Popups, public TextInputHost
 {
     public:
         /**
@@ -70,6 +70,9 @@ class Ui final : public Popups
         void close( Widget &popup ) override;
         [[nodiscard]] bool is_open( const Widget &popup ) const noexcept override;
         [[nodiscard]] std::size_t count() const noexcept override { return popups_.size(); }
+        // TextInputHost: a focused widget's wish for text, changed.
+        void text_input_changed( Widget &widget ) override;
+
         [[nodiscard]] Widget *top() noexcept override
         {
             return popups_.empty() ? nullptr : popups_.back().widget;

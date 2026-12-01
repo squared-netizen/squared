@@ -273,6 +273,20 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     choice.item_height = t.touch;
     skin.add_choice_style( "default", choice );
 
+    NumberFieldStyle number = skin.number_field_style( "default" );
+    number.normal = boxed( t.background, t.border );
+    number.active = boxed( t.background, t.accent );
+    number.disabled = line( t.muted_text );
+    number.step = fill( t.raised );
+    number.step_pressed = fill( t.pressed );
+    number.text = t.text;
+    number.muted_text = t.muted_text;
+    number.step_text = t.text;
+    number.cursor = t.accent;
+    number.minimum_height = t.touch;
+    number.step_width = t.touch;
+    skin.add_number_field_style( "default", number );
+
     WindowStyle window = skin.window_style( "default" );
     window.background = fill( t.surface );
     window.title_background = fill( t.raised );

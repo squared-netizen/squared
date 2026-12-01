@@ -221,6 +221,15 @@ class Widget : public Group
         [[nodiscard]] virtual bool keyboard_on_focus() const noexcept;
 
         /**
+         * @brief What kind of text it takes, for the soft keyboard: normal by
+         * default; a number field's is `number` (digits, a point, a sign).
+         */
+        [[nodiscard]] virtual app::TextInputPurpose text_input_purpose() const noexcept
+        {
+            return app::TextInputPurpose::normal;
+        }
+
+        /**
      * @brief Control the enabled state.
      * @param enabled false disables interaction and dims rendering.
      */
