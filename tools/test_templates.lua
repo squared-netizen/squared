@@ -1,0 +1,166 @@
+-- tools/test_templates.lua: the templates' builds read build.lua the same way.
+--
+--   lua tools/test_templates.lua [SQMAKE]
+--
+-- 1. Every template's sq/build/app.lua (the settings every template reads:
+--    name, std, optimize, uses, squared, ...) is the same file.
+-- 2. The terminal templates (template.terminal.cpp, template.term.edu.cpp,
+--    template.sq_tui.cpp and its .edu), made in a scratch folder with what
+--    they require, build (and run) with sqmake: as they come, with
+--    uses = {"sq.data"} (squared from this checkout, app.squared), and with
+--    square's list (sq/build/uses.lua); a test that imports a module passes.
+-- 3. What is wrong is refused with its message: a misspelt setting, uses at
+--    c++20, a module squared does not have, a version not installed.
+--
+-- SQMAKE is sqmake (default: sqmake on PATH); $CXX and $CC are the compiler,
+-- as for squared's own build. Run from the repository's root.
+
+local sqmake = arg[1] or "sqmake"
+local root = io.popen("pwd"):read("l")
+local squared = root .. "/packages/package.squared-core/tree/squared"
+local failed = 0
+
+local function read(path)
+  local f = io.open(path, "rb")
+  if not f then return nil end
+  local text = f:read("a")
+  f:close()
+  return text
+end
+
+local function write(path, text)
+  local f = assert(io.open(path, "wb"))
+  f:write(text)
+  f:close()
+end
+
+local function q(s) return "'" .. s:gsub("'", "'\\''") .. "'" end
+
+local function run(command)
+  local p = io.popen(command .. " 2>&1")
+  local out = p:read("a")
+  local ok, _, status = p:close()
+  return ok and 0 or status, out
+end
+
+local function check(what, ok, detail)
+  if ok then
+    print("ok   " .. what)
+  else
+    failed = failed + 1
+    print("FAIL " .. what .. (detail and ("\n" .. detail) or ""))
+  end
+end
+
+-- 1. One app.lua.
+local templates = {}
+for line in io.popen("ls templates"):lines() do templates[#templates + 1] = line end
+local first, first_name
+for _, t in ipairs(templates) do
+  local text = read("templates/" .. t .. "/tree/sq/build/app.lua")
+  check(t .. " has sq/build/app.lua", text ~= nil)
+  if text then
+    if not first then
+      first, first_name = text, t
+    else
+      check(t .. "'s app.lua is " .. first_name .. "'s", text == first)
+    end
+  end
+end
+
+-- Every template's build files are Lua that loads (template.android.cpp's
+-- is built by the SDK's toolchain alone, so here it is only read).
+for _, t in ipairs(templates) do
+  for _, f in ipairs({"template.lua", "app.lua"}) do
+    local path = "templates/" .. t .. "/tree/sq/build/" .. f
+    local chunk, why = loadfile(path)
+    check(path .. " loads", chunk ~= nil, why)
+  end
+end
+
+-- 2 and 3. The terminal templates, made and built.
+local scratch = os.tmpname()
+os.remove(scratch)
+assert(run("mkdir -p " .. q(scratch)) == 0)
+
+-- A template's tree, and the kits and packages it requires
+-- (template.terminal.cpp: kit.terminal), filled in as sqpg fills them.
+local function make(t, kits)
+  local ws = scratch .. "/" .. t
+  assert(run("cp -r " .. q("templates/" .. t .. "/tree") .. " " .. q(ws)) == 0)
+  for _, k in ipairs(kits or {}) do
+    assert(run("cp -r " .. q(k .. "/tree") .. "/. " .. q(ws)) == 0)
+  end
+  for file in io.popen("find " .. q(ws) .. " -type f"):lines() do
+    local text = read(file)
+    local changed = text:gsub("{{project_name}}", "hello"):gsub("{{[%w_]+}}", "")
+    if changed ~= text then write(file, changed) end
+  end
+  return ws
+end
+
+local function build(ws, settings, goal)
+  write(ws .. "/build.lua", "app = {" .. settings .. "}\ninclude(\"sq/build/template.lua\")\n")
+  -- quit: template.terminal.cpp's program reads commands until it is told to.
+  return run("cd " .. q(ws) .. " && printf 'quit\\n' | " .. sqmake .. " " .. (goal or "run"))
+end
+
+local json_main = [[
+import sq.data;
+import std;
+int main() {
+    auto r = sq::data::parse_json(R"({"name": "Ada"})");
+    std::println("Hello, {}!", *r.value.find("name")->string_if());
+}
+]]
+
+local here = 'squared = ' .. string.format("%q", squared)
+-- What each requires, and whether its program can run here: sq.tui's take
+-- the whole screen, so they are built, not run, as they come.
+local terminal = {
+  {"template.terminal.cpp", {"kits/kit.terminal"}, true},
+  {"template.term.edu.cpp", {}, true},
+  {"template.sq_tui.cpp", {"packages/package.squared-tui"}, false},
+  {"template.sq_tui.cpp.edu", {"packages/package.squared-tui"}, false},
+}
+for _, entry in ipairs(terminal) do
+  local t, needs, runs = entry[1], entry[2], entry[3]
+  local ws = make(t, needs)
+  -- sq.tui's are always on squared: this checkout's.
+  local status, out = build(ws, 'name = "hello"' .. (runs and "" or ", " .. here), runs and "run" or "")
+  check(t .. (runs and ": builds and runs as it comes" or ": builds as it comes"), status == 0, out)
+
+  write(ws .. "/sq_app/src/main.cpp", json_main)
+  status, out = build(ws, 'name = "hello", std = "c++23", optimize = false, uses = {"sq.data"}, ' .. here)
+  check(t .. ": uses = {\"sq.data\"}", status == 0 and out:find("Hello, Ada!", 1, true), out)
+
+  write(ws .. "/sq/build/uses.lua", 'return {"sq.data"}\n')
+  status, out = build(ws, 'name = "hello", ' .. here)
+  check(t .. ": sq/build/uses.lua (square's list)", status == 0 and out:find("Hello, Ada!", 1, true), out)
+
+  run("mkdir -p " .. q(ws .. "/sq_app/test"))
+  write(ws .. "/sq_app/test/json.cpp", 'import sq.data;\nint main() { return sq::data::parse_json("[1]") ? 0 : 1; }\n')
+  status, out = build(ws, 'name = "hello", ' .. here, "test")
+  check(t .. ": a test imports what is used", status == 0 and out:find("tests passed", 1, true), out)
+  os.remove(ws .. "/sq/build/uses.lua")
+
+  local refused = {
+    {'name = "hello", optimse = false', "app.optimse is not a setting"},
+    {'name = "hello", optimize = false, optimise = true', "say different things"},
+    {'name = "hello", std = "c++20", uses = {"sq.data"}, ' .. here, "c++23 or later"},
+    {'name = "hello", uses = {"sq.nope"}, ' .. here, "sq.nope is not one of squared's modules: sq.math, sq.data"},
+    {'name = "hello", uses = {"data"}', 'is not a module\'s name'},
+    {'name = "hello", uses = {"sq.data"}, squared = "0.0.1"', "squared 0.0.1 is not installed"},
+  }
+  for _, r in ipairs(refused) do
+    status, out = build(ws, r[1], "nothing-to-make")
+    local shown = r[1]
+    local at = shown:find(here, 1, true)
+    if at then shown = shown:sub(1, at - 1) .. "squared = ..." .. shown:sub(at + #here) end
+    check(t .. ": refuses {" .. shown .. "}", status ~= 0 and out:find(r[2], 1, true), out)
+  end
+end
+
+run("rm -r " .. q(scratch))
+print(failed == 0 and "templates: all passed" or ("templates: " .. failed .. " failed"))
+os.exit(failed == 0 and 0 or 1)

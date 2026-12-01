@@ -1,0 +1,149 @@
+{
+  "format": "squared-modules",
+  "format_version": 1,
+  "about": "squared's modules: what a workspace's `uses` names (square modules lists them, square use adds one). Kinds: terminal, a program in a terminal can use it; screen, an app with a screen.",
+  "modules": [
+    {
+      "name": "sq.math",
+      "summary": "Vector2 and Matrix4",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.data",
+      "summary": "JSON (read, change, write) and zstd compression",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.time",
+      "summary": "now, durations, time points, a timepiece and a deadline queue",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.dev",
+      "summary": "for development: the dev log, crash traces, frame allocations",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.files",
+      "summary": "files and folders, the same on Linux and Android",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.keys",
+      "summary": "keys and modifiers, on their own (what sq.term and sq.tui read)",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.term",
+      "summary": "a terminal's core: bytes in, cells out; a program in a pseudo-terminal",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.messaging",
+      "summary": "the Telegraph: messages between an app's threads, by address",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.font",
+      "summary": "font faces read and rendered at run time (FreeType)",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.assets",
+      "summary": "an app's assets, loaded and kept by an asset manager",
+      "kinds": [
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.graphics",
+      "summary": "drawing: textures, shaders, the frame",
+      "kinds": [
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.gles",
+      "summary": "OpenGL ES, under sq.graphics (Android only)",
+      "kinds": [
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.app",
+      "summary": "an app's life: its window, its input, its frames",
+      "kinds": [
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.gui",
+      "summary": "widgets, layouts and skins",
+      "kinds": [
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.stage",
+      "summary": "screens and panes over sq.gui: what most apps are built on",
+      "kinds": [
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.console",
+      "summary": "the debug build's Console, reached from sqconsole",
+      "kinds": [
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.preferences",
+      "summary": "an app's preferences, kept in one cartridge",
+      "kinds": [
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.dialogs",
+      "summary": "dialogs over an app's screen: the file dialog",
+      "kinds": [
+        "screen"
+      ]
+    },
+    {
+      "name": "sq.settings",
+      "summary": "every app's Settings screen, bound to its preferences",
+      "kinds": [
+        "screen"
+      ]
+    }
+  ]
+}

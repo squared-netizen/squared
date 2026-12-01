@@ -9,26 +9,26 @@
 --   app = {name = "mygame"}
 --   include("sq/build/template.lua")
 --
--- The settings (all but name optional):
+-- The settings: sq/build/app.lua's, every template's (name, std, optimize,
+-- uses, squared, exclude, flags, link), and Android's own (all optional):
 --   app = {
 --     name = "mygame",            -- libNAME.so, build/NAME.apk
---     squared = nil,              -- which squared (below): a version
---                                 -- ("1.0.0"), or a folder of its own
---                                 -- ("squared": vendored, the expert's way)
+--     uses = {},                  -- squared's modules outside squared.all
+--                                 -- (`import squared;`) the app imports:
+--                                 -- "sq.settings" (the Settings screen;
+--                                 -- brings sq.dialogs and sq.preferences),
+--                                 -- "sq.dialogs", "sq.preferences"
+--     squared = nil,              -- which squared: a version ("1.0.0"), or a
+--                                 -- folder of its own ("squared": vendored,
+--                                 -- the expert's way)
+--     optimize = true,            -- false: -O0 -g (squared's too) instead of -O2
 --     min_sdk = 28,               -- the sysroot package's API level
 --     target_sdk = 28,
 --     background = false,         -- the background service (BACKGROUND=1)
 --     debuggable = false,         -- a release build that run-as reaches
---     optimise = true,            -- false: -O0 -g (squared's too) instead of -O2
 --     console = true,             -- the debug build's Console (CONSOLE=app)
 --     dev_log = 5555,             -- and its log, to this UDP port (DEV_LOG=1)
---     exclude = {},               -- sources under sq_app/src not to build
---     flags = {},                 -- the app's own compile flags
---     link = {},                  -- and link flags
---     libraries = {},             -- squared's libraries outside squared.all
---                                 -- the app links, by name: "settings" (the
---                                 -- Settings screen; brings "dialogs" and
---                                 -- "preferences"), "dialogs", "preferences"
+--     libraries = {},             -- uses' old name, without "sq.": "settings"
 --     shared = {},                -- what the app and squared must agree on:
 --                                 -- -DSQUARED_TELEGRAPH_...=, -DSQUARED_CONSOLE=1
 --     key = nil,                  -- apkpack's key (~/.android/apkpack.pem)
@@ -50,51 +50,26 @@
 -- sq_app/names.json or sq_app/layouts/ needs sqgui-gen, the SDK's (pkg
 -- install sqgui).
 
-local a = app or error("sq/build/template.lua: set app = {name = ...} before including it")
-local name = a.name or error("sq/build/template.lua: app.name")
--- Which squared: the SDK's, installed by version (pkg install squared:
+-- The settings, read as every template reads them (sq/build/app.lua),
+-- and which squared: the SDK's, installed by version (pkg install squared:
 -- $PREFIX/share/squared/<version>/squared, the newest unless app.squared
 -- names one), so every workspace on the device shares one copy and one
 -- build cache. The escape hatch, for a workspace that changes squared
 -- itself: a copy of its own, a squared/ folder beside build.lua (squared-pg
 -- adds one when asked; app.squared = "squared" or any path says so too),
 -- which is used whenever it is there.
-local function version_less(x, y)
-  local xs, ys = {}, {}
-  for n in x:gmatch("%d+") do xs[#xs + 1] = tonumber(n) end
-  for n in y:gmatch("%d+") do ys[#ys + 1] = tonumber(n) end
-  for i = 1, math.max(#xs, #ys) do
-    if (xs[i] or 0) ~= (ys[i] or 0) then return (xs[i] or 0) < (ys[i] or 0) end
-  end
-  return false
+local libraries = {}
+for _, lib in ipairs(app and type(app) == "table" and app.libraries or {}) do
+  libraries[#libraries + 1] = "sq." .. tostring(lib)
 end
-local function installed_squared(version)
-  local base = (os.getenv("PREFIX") or "") .. "/share/squared"
-  if version then
-    local root = base .. "/" .. version .. "/squared"
-    if #glob(root .. "/build/squared.lua") == 0 then
-      error("sq/build/template.lua: squared " .. version .. " is not installed (" .. root .. "): pkg install squared", 0)
-    end
-    return root
-  end
-  local newest
-  for _, f in ipairs(glob(base .. "/*/squared/build/squared.lua")) do
-    local v = f:sub(#base + 2):match("^([^/]+)/")
-    if v and (not newest or version_less(newest, v)) then newest = v end
-  end
-  if not newest then
-    error("sq/build/template.lua: no squared here: pkg install squared (or a squared/ folder of the workspace's own)", 0)
-  end
-  return base .. "/" .. newest .. "/squared"
-end
-local sq
-if a.squared and not a.squared:match("^%d") then
-  sq = a.squared                                  -- a folder: vendored
-elseif not a.squared and #glob("squared/build/squared.lua") > 0 then
-  sq = "squared"                                  -- a squared/ of its own
-else
-  sq = installed_squared(a.squared)               -- the SDK's, by version
-end
+local s = include("sq/build/app.lua").read{
+  template = "template.android.cpp", squared = true, uses = libraries,
+  extra = {"min_sdk", "target_sdk", "background", "debuggable", "console", "dev_log", "libraries", "shared",
+           "key", "package", "device", "sqgui_gen", "sqgen", "sqconsole"},
+}
+local a = s.app
+local name = s.name
+local sq = s.root
 local api = a.min_sdk or 28
 
 -- POSIX cksum (what the Console's port is made from: the package's).
@@ -144,7 +119,7 @@ if mode.debug then
   end
   if a.dev_log ~= false then debug_flags[#debug_flags + 1] = "-DSQUARED_DEV_LOG=" .. tostring(a.dev_log or 5555) end
 end
-local optimise = a.optimise ~= false
+local optimise = s.optimise
 
 local t = toolchain.sdk(sq .. "/build/toolchain.lua")
 squared_settings = {root = sq, platform = "android", graphics = "gles", debug = not optimise, flags = a.shared or {}}
@@ -218,12 +193,9 @@ end
 -- Android's libraries, named by path in the sysroot (a bare -lEGL could bind
 -- another EGL, such as libglvnd's X11 one on a desktop sysroot).
 local platform = t.sysroot .. "/usr/lib/aarch64-linux-android/" .. api
--- squared's libraries outside squared.all the app asked for (app.libraries),
--- before it: what they use is in it.
-local deps = {}
-for _, lib in ipairs(a.libraries or {}) do
-  deps[#deps + 1] = squared[lib] or error("app.libraries: squared has no library \"" .. tostring(lib) .. "\"", 0)
-end
+-- squared's libraries the app uses (app.uses, sq/build/uses.lua), before
+-- squared.all: what they use is in it.
+local deps = s.link(squared)
 deps[#deps + 1] = squared.all
 local so = shlib{
   name = name,
@@ -231,7 +203,7 @@ local so = shlib{
   objs = {glue_obj},
   deps = deps,
   after = after,
-  flags = {gen_flags, debug_flags, optimise and {"-O2"} or {"-O0", "-g"}, "-Wall", "-Wextra", "-Wpedantic", "-fPIC", "-fvisibility=hidden", "-DANDROID", "-I" .. glue, kit_flags, a.flags or {}},
+  flags = {"-std=" .. s.std, gen_flags, debug_flags, optimise and {"-O2"} or {"-O0", "-g"}, "-Wall", "-Wextra", "-Wpedantic", "-fPIC", "-fvisibility=hidden", "-DANDROID", "-I" .. glue, kit_flags, a.flags or {}},
   link = {"-Wl,--hash-style=both", "-Wl,--gc-sections", "-Wl,--no-undefined",
           "-Wl,--exclude-libs,libsquared_font.a",
           "-Wl,--exclude-libs,libsquared_freetype.a", "-Wl,--exclude-libs,libc++.a:libc++abi.a:libunwind.a", "-pthread", "-landroid", "-llog",

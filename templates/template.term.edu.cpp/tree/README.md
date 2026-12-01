@@ -31,7 +31,9 @@ If `kit.edu_cpp` is in the kit list above, the lessons are in `lessons/cpp/`.
 ## Using squared's modules
 
 With squared installed (`pkg install squared`), a program can import its
-modules; nothing is copied into the workspace. Name them in `build.lua`:
+modules; nothing is copied into the workspace. `square modules` lists them,
+and `square use sq.data` adds one (`square use --remove sq.data` takes it
+away). Or name them in `build.lua` yourself:
 
 ```lua
 app = {name = "{{project_name}}", uses = {"sq.data"}}
@@ -41,7 +43,7 @@ include("sq/build/template.lua")
 then `import sq.data;` (and `import std;`) in your code. `uses` makes the
 program C++23, as squared is. `squared = "1.5.0"` picks an installed version;
 a `squared/` folder beside `build.lua` is used before the installed one.
-Every setting is listed at the top of `sq/build/template.lua`.
+Every setting is listed at the top of `sq/build/app.lua`.
 
 ## Adding files
 

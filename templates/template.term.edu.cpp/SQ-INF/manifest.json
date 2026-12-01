@@ -85,7 +85,8 @@
       "executable": [],
       "ownership": {
         "generated": [
-          "sq/build/template.lua"
+          "sq/build/template.lua",
+          "sq/build/app.lua"
         ],
         "user": [],
         "shared": [],

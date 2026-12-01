@@ -1,23 +1,18 @@
 -- sq/build/template.lua: template.sq_tui.cpp.edu's build, for sqmake (the
 -- same as template.sq_tui.cpp's): a character-cell program on squared-tui
 -- (sq.tui) and squared-core's sq.term.
--- GENERATED: the template owns this file and replaces it on update;
--- build.lua, which includes it, is yours.
+-- GENERATED: the template owns this file (and sq/build/app.lua, which
+-- reads the settings) and replaces it on update; build.lua, which includes
+-- it, is yours.
 --
 --   app = {name = "hello"}
 --   include("sq/build/template.lua")
 --
--- The settings (all but name optional):
---   app = {
---     name = "hello",         -- build/NAME
---     squared = nil,          -- which squared: a version ("1.3.0") of the
---                             -- SDK's, or a folder; else a squared/ folder
---                             -- beside build.lua, else the SDK's newest
---     optimise = true,        -- false: -O0 -g (sqmake --debug says so too)
---     exclude = {},           -- sources under sq_app/src not to build
---     flags = {},             -- your own compile flags
---     link = {},              -- and link flags
---   }
+-- The settings are sq/build/app.lua's, every template's: name, std (c++23),
+-- optimize, uses, squared, exclude, flags, link. sq.term is always linked;
+-- uses adds more of squared's modules:
+--
+--   app = {name = "hello", uses = {"sq.data"}}   -- then: import sq.data;
 --
 -- The verbs: `sqmake` builds build/NAME; `sqmake run` runs it; `sqmake test`
 -- builds and runs each sq_app/test/*.cpp, linked with the app's modules
@@ -29,65 +24,27 @@
 -- sq/build/package_*.lua (package.squared-tui's among them), returns what it
 -- adds ({id, flags, link, srcs}), in the order of their names.
 
-local a = app or error("sq/build/template.lua: set app = {name = ...} before including it")
-local name = a.name or error("sq/build/template.lua: app.name")
-local optimise = a.optimise ~= false and not mode.debug
+local s = include("sq/build/app.lua").read{template = "template.sq_tui.cpp.edu", squared = true}
+local name = s.name
+local optimise = s.optimise and not mode.debug
 local opt = optimise and "-O2" or {"-O0", "-g", "-fno-omit-frame-pointer"}
 
 -- squared's modules are C++23 with `import std;`, so the program is too.
-toolchain.cxxflags = {"-std=c++23", "-stdlib=libc++", opt}
+toolchain.cxxflags = {"-std=" .. s.std, "-stdlib=libc++", opt}
 toolchain.cflags = {opt}
 toolchain.ldflags = {"-stdlib=libc++", "-pthread"}
 
--- Which squared: the SDK's, installed by version (pkg install squared:
--- $PREFIX/share/squared/<version>/squared, the newest unless app.squared
--- names one), so every workspace on the device shares one copy and one
--- build cache; or a copy of the workspace's own, a squared/ folder beside
--- build.lua (app.squared = "squared" or any path says so too).
-local function version_less(x, y)
-  local xs, ys = {}, {}
-  for n in x:gmatch("%d+") do xs[#xs + 1] = tonumber(n) end
-  for n in y:gmatch("%d+") do ys[#ys + 1] = tonumber(n) end
-  for i = 1, math.max(#xs, #ys) do
-    if (xs[i] or 0) ~= (ys[i] or 0) then return (xs[i] or 0) < (ys[i] or 0) end
-  end
-  return false
-end
-local function installed_squared(version)
-  local base = (os.getenv("PREFIX") or "") .. "/share/squared"
-  if version then
-    local root = base .. "/" .. version .. "/squared"
-    if #glob(root .. "/build/squared.lua") == 0 then
-      error("sq/build/template.lua: squared " .. version .. " is not installed (" .. root .. "): pkg install squared", 0)
-    end
-    return root
-  end
-  local newest
-  for _, f in ipairs(glob(base .. "/*/squared/build/squared.lua")) do
-    local v = f:sub(#base + 2):match("^([^/]+)/")
-    if v and (not newest or version_less(newest, v)) then newest = v end
-  end
-  if not newest then
-    error("sq/build/template.lua: no squared here: pkg install squared (or a squared/ folder of the workspace's own)", 0)
-  end
-  return base .. "/" .. newest .. "/squared"
-end
-local sq
-if a.squared and not a.squared:match("^%d") then
-  sq = a.squared
-elseif not a.squared and #glob("squared/build/squared.lua") > 0 then
-  sq = "squared"
-else
-  sq = installed_squared(a.squared)
-end
+local sq = s.root
 if #glob(sq .. "/keys/module.cppm") == 0 then
   error("sq/build/template.lua: " .. sq .. " has no sq.keys: squared-tui needs squared-core 1.3.0 or later", 0)
 end
 
 -- squared for this machine: no graphics, no Android sources. Only what the
--- program links is built: sq.term and sq.keys.
+-- program links is built: sq.term and sq.keys, and what uses names.
 squared_settings = {root = sq, platform = "host", graphics = "null", debug = not optimise}
 local squared = include(sq .. "/build/squared.lua")
+local squared_deps = s.link(squared)
+squared_deps[#squared_deps + 1] = squared.term
 
 -- What the kits and packages add.
 local kit_flags, kit_link, kit_srcs = {}, {}, {}
@@ -102,7 +59,7 @@ for _, file in ipairs(parts) do
 end
 
 local excluded = {}
-for _, f in ipairs(a.exclude or {}) do excluded[f] = true end
+for _, f in ipairs(s.app.exclude or {}) do excluded[f] = true end
 -- The app's sources: its modules (*.cppm, ordered by what they import), built
 -- once as a library the program and each test link (a test may import them),
 -- and its *.cpp. The packages' modules (sq.tui) join them.
@@ -122,12 +79,12 @@ if #glob("sq/build/package_squared_tui.lua") == 0 then
         .. " with sqpg, which adds it", 0)
 end
 
-local flags = {"-Wall", "-Wextra", "-Wpedantic", kit_flags, a.flags or {}}
-local link = {kit_link, a.link or {}}
+local flags = {"-Wall", "-Wextra", "-Wpedantic", kit_flags, s.app.flags or {}}
+local link = {kit_link, s.app.link or {}}
 -- The modules (the app's and sq.tui) and sq.tui's sources, one library, on
 -- squared's sq.term (which brings sq.keys).
 for _, f in ipairs(pkg_srcs) do modules[#modules + 1] = f end
-local modules_lib = library{name = name .. "_modules", srcs = modules, deps = {squared.term},
+local modules_lib = library{name = name .. "_modules", srcs = modules, deps = squared_deps,
                             flags = flags, default = false}
 local bin = exe{name = name, srcs = srcs, deps = {modules_lib}, flags = flags, link = link}
 

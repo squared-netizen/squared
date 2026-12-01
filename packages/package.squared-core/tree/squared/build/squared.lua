@@ -99,7 +99,11 @@ local freetype = library{name = "squared_freetype", srcs = freetype_sources,
 
 -- One module: its interfaces, src/*.cpp, and what else it names.
 local libs = {}
+-- The modules' names, in the order made ("data" for sq.data): libs.modules,
+-- what a template's `uses` may name (build/modules.json says what each is).
+local listed = {}
 local function module(name, deps, extra, more)
+  listed[#listed + 1] = name
   local dir = (more or {}).dir or root .. "/" .. name
   local srcs = join(without_tests(glob(dir .. "/**/*.cppm")), sources(dir), extra or {})
   local use = {}
@@ -124,6 +128,7 @@ end
 libs.files = library{name = "squared_files",
                      srcs = join(without_tests(glob(root .. "/files/**/*.cppm")), files_srcs),
                      flags = {cxx, "-I" .. root .. "/files/src"}, public = {flags = shared}}
+listed[#listed + 1] = "files"
 module("assets", {"files"})
 module("graphics", {"dev", "math", "files", stb}, glob(root .. "/graphics/src/" .. graphics .. "/*.cpp"))
 if graphics == "gles" then module("gles", {"graphics"}) end
@@ -161,6 +166,7 @@ module("settings", {"stage", "gui", "preferences", "data", "files", "dialogs"})
 -- A module of squared's kind from another folder (a package's, such as
 -- package.squared-tui's sq.tui): built as squared's own are, with its flags,
 -- against the libraries named.
+libs.modules = listed
 libs.add_module = function(name, dir, deps) return module(name, deps, {}, {dir = dir}) end
 
 -- The umbrella: `import squared;`, and every library in one dependency.

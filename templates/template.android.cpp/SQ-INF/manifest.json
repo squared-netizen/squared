@@ -3,7 +3,7 @@
   "format_version": 3,
   "kind": "template",
   "id": "template.android.cpp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "tree": "tree/",
   "title": "Android C++ NativeActivity application",
   "description": "A plain NDK workspace: C++20, NativeActivity, no Java and no Gradle. Builds a signed APK with sqmake and a compiler.",
@@ -103,6 +103,7 @@
       "ownership": {
         "generated": [
           "sq/build/template.lua",
+          "sq/build/app.lua",
           "tools/docs-archive.sh"
         ],
         "user": [],
