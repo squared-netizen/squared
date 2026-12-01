@@ -15,12 +15,28 @@ Ui::Ui( float width, float height, Skin skin )
     , skin_( std::move( skin ) )
 {
     root_.set_popups( this );
+    root_.set_text_input_host( this );
 }
 
 Ui::~Ui()
 {
     close_popups_from( 0 );
     root_.set_popups( nullptr );
+    root_.set_text_input_host( nullptr );
+}
+
+void Ui::text_input_changed( Widget &widget )
+{
+    if( &widget != focused_ || text_input_service_ == nullptr ) {
+        return;
+    }
+    if( widget.wants_text_input() ) {
+        const Rectangle at = root_bounds( widget );
+        text_input_service_->start( { .area = { at.x, at.y, at.width, at.height },
+                                      .purpose = widget.text_input_purpose() } );
+    } else if( text_input_service_->active() ) {
+        text_input_service_->stop();
+    }
 }
 
 Widget &Ui::set_content( std::unique_ptr<Widget> content )
@@ -744,7 +760,8 @@ void Ui::set_focus( Widget *widget )
                 stage_y += current->y();
             }
             text_input_service_->start(
-                { .area = { stage_x, stage_y, focused_->width(), focused_->height() } } );
+                { .area = { stage_x, stage_y, focused_->width(), focused_->height() },
+                  .purpose = focused_->text_input_purpose() } );
         }
         return;
     }
@@ -772,6 +789,7 @@ void Ui::set_focus( Widget *widget )
         }
         text_input_service_->start(
             { .area = { stage_x, stage_y, focused_->width(), focused_->height() },
+              .purpose = focused_->text_input_purpose(),
               .keyboard = focused_->keyboard_on_focus() } );
     } else if( text_input_service_->active() ) {
         text_input_service_->stop();

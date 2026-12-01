@@ -217,9 +217,9 @@ class Builder final
                 case NodeType::choice: {
                     std::vector<std::string> items;
                     for( std::string_view rest = text; !rest.empty(); ) {
-                        const std::size_t end = std::min( rest.find( '\n' ), rest.size() );
-                        items.emplace_back( rest.substr( 0, end ) );
-                        rest.remove_prefix( std::min( end + 1, rest.size() ) );
+                        const std::size_t line = std::min( rest.find( '\n' ), rest.size() );
+                        items.emplace_back( rest.substr( 0, line ) );
+                        rest.remove_prefix( std::min( line + 1, rest.size() ) );
                     }
                     auto choice = std::make_unique<Choice>( std::move( items ) );
                     if( !style.empty() ) {
