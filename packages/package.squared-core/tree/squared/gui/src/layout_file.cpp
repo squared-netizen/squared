@@ -365,6 +365,8 @@ void read_screens( Reader &reader, const JsonValue &value, std::vector<std::stri
             return false; // a cell's keys only
         case NodeType::choice:
             return key == "items" || key == "bind" || key == "style";
+        case NodeType::number_field:
+            return key == "bind" || key == "style" || key == "min" || key == "max" || key == "step";
     }
     return false;
 }
@@ -681,7 +683,8 @@ class LayoutReader final
                 return;
             }
             node.range( static_cast<float>( *low ), static_cast<float>( *high ) );
-            if( step != nullptr && type == NodeType::slider ) {
+            if( step != nullptr &&
+                ( type == NodeType::slider || type == NodeType::number_field ) ) {
                 if( *by < 0.0 ) {
                     reader_.problem( field( path, "step" ), "a step of 0 or more" );
                     return;

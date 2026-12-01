@@ -375,7 +375,9 @@ NodeWriter &NodeWriter::range( float minimum, float maximum ) noexcept
 NodeWriter &NodeWriter::step( float step ) noexcept
 {
     const LayoutNode *n = node();
-    if( n != nullptr && ( n->type != NodeType::slider || !( step >= 0.0F ) ) ) {
+    const bool steps =
+        n != nullptr && ( n->type == NodeType::slider || n->type == NodeType::number_field );
+    if( n != nullptr && ( !steps || !( step >= 0.0F ) ) ) {
         writer_->refuse();
         return *this;
     }

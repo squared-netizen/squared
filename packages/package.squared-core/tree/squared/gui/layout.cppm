@@ -25,12 +25,13 @@ enum class NodeType : std::uint8_t {
     stack,
     list,
     custom,
-    space,  ///< an empty cell: nothing shown, a place kept (an editor drops widgets on it)
-    choice, ///< one of its items (its text, one a line): a Choice
+    space,        ///< an empty cell: nothing shown, a place kept (an editor drops widgets on it)
+    choice,       ///< one of its items (its text, one a line): a Choice
+    number_field, ///< a number stepped, dragged and typed: a NumberField
 };
 
 /** @brief How many node types there are. */
-inline constexpr std::size_t node_type_count = 15;
+inline constexpr std::size_t node_type_count = 16;
 
 /** @brief A type's name in a layout file: `check_box`. */
 [[nodiscard]] std::string_view node_type_name( NodeType type ) noexcept;
@@ -160,6 +161,7 @@ static_assert( sizeof( LayoutNode ) == 32, "LayoutNode: see docs/developer/layou
         case NodeType::slider:
         case NodeType::progress_bar:
         case NodeType::choice:
+        case NodeType::number_field:
             return true;
         default:
             return false;
@@ -170,7 +172,8 @@ static_assert( sizeof( LayoutNode ) == 32, "LayoutNode: see docs/developer/layou
 [[nodiscard]] constexpr bool edits_value( NodeType type ) noexcept
 {
     return type == NodeType::check_box || type == NodeType::slider ||
-           type == NodeType::text_field || type == NodeType::choice;
+           type == NodeType::text_field || type == NodeType::choice ||
+           type == NodeType::number_field;
 }
 
 /**
@@ -190,6 +193,7 @@ static_assert( sizeof( LayoutNode ) == 32, "LayoutNode: see docs/developer/layou
             return value == ValueType::text;
         case NodeType::slider:
         case NodeType::progress_bar:
+        case NodeType::number_field:
             return value == ValueType::integer || value == ValueType::number;
         case NodeType::choice: // the item's index, or the item
             return value == ValueType::integer || value == ValueType::text;
@@ -198,11 +202,15 @@ static_assert( sizeof( LayoutNode ) == 32, "LayoutNode: see docs/developer/layou
     }
 }
 
-/** @brief How many numbers a node of this type takes: a slider 3, a progress bar 2. */
+/**
+ * @brief How many numbers a node of this type takes: a slider or number
+ * field 3 (minimum, maximum, step), a progress bar 2.
+ */
 [[nodiscard]] constexpr std::size_t node_numbers( NodeType type ) noexcept
 {
     switch( type ) {
         case NodeType::slider:
+        case NodeType::number_field:
             return 3;
         case NodeType::progress_bar:
             return 2;

@@ -214,6 +214,19 @@ class Builder final
                 }
                 case NodeType::space:
                     return std::make_unique<Space>( hooks_.space );
+                case NodeType::number_field: {
+                    // Without numbers of its own: 0 to 100, no step.
+                    const double minimum = number( node, 0, 0.0F );
+                    const double maximum = number( node, 1, 100.0F );
+                    auto field = std::make_unique<NumberField>( minimum, maximum, minimum );
+                    if( const float step = number( node, 2, 0.0F ); step > 0.0F ) {
+                        field->set_step( step );
+                    }
+                    if( !style.empty() ) {
+                        field->set_style( style );
+                    }
+                    return field;
+                }
                 case NodeType::choice: {
                     std::vector<std::string> items;
                     for( std::string_view rest = text; !rest.empty(); ) {

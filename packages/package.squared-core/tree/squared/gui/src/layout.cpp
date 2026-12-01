@@ -41,7 +41,7 @@ struct Open
         return { LayoutProblem::bad_numbers, at };
     }
     if( count == 3 && !( own[2] >= 0.0F ) ) {
-        return { LayoutProblem::bad_numbers, at }; // a slider's step
+        return { LayoutProblem::bad_numbers, at }; // a slider's or number field's step
     }
     return {};
 }
@@ -144,6 +144,8 @@ std::string_view node_type_name( NodeType type ) noexcept
             return "space";
         case NodeType::choice:
             return "choice";
+        case NodeType::number_field:
+            return "number_field";
     }
     return {};
 }
