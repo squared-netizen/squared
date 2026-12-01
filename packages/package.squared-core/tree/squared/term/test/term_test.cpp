@@ -523,6 +523,16 @@ void replies_title_and_bell()
     CHECK( t.title().size() == 128 );
     t.feed( "\x1b]52;c;aGk=\x07" );
     CHECK( t.title().size() == 128 );
+
+    // A message for the app (OSC 7766): kept, told, not a title. One longer
+    // than an OSC may be is dropped whole, as every OSC is.
+    static_cast<void>( t.take_events() );
+    t.feed( "\x1b]7766;show settings.sound\x1b\\" );
+    CHECK( t.app_message() == "show settings.sound" );
+    events = t.take_events();
+    CHECK( events.app && !events.title );
+    t.feed( "\x1b]7766;" + std::string( 600, 'y' ) + "\x07" );
+    CHECK( t.app_message() == "show settings.sound" && !t.take_events() );
 }
 
 void tabs()

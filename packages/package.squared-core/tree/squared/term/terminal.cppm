@@ -130,7 +130,20 @@ class Terminal final
             return { title_.data(), title_size_ };
         }
 
-        /** What happened since the last call: the bell, a new title. */
+        /**
+         * The last message a program sent the app it runs in (OSC 7766;TEXT),
+         * UTF-8, at most 256 bytes: what it means is the app's to say
+         * (sqIDE's: `show settings.sound`, from neovim). A new one replaces it.
+         */
+        /** How long an app message may be: a longer one is cut. */
+        static constexpr std::size_t app_message_bytes = 256;
+
+        [[nodiscard]] std::string_view app_message() const noexcept
+        {
+            return { app_.get(), app_size_ };
+        }
+
+        /** What happened since the last call: the bell, a new title, a message. */
         [[nodiscard]] TerminalEvents take_events() noexcept { return std::exchange( events_, {} ); }
 
         /**
@@ -199,17 +212,22 @@ class Terminal final
         detail::Grid alternate_;
         detail::Scrollback scrollback_;
         std::unique_ptr<std::uint64_t[]> tabs_;
+        /// The app's message (OSC 7766), on the heap: inline it would pass
+        /// the size the class keeps to.
+        std::unique_ptr<char[]> app_;
         detail::Parser parser_;
         Cell pen_{};
         Palette palette_ = xterm_palette;
         Saved saved_{};
         Saved saved_primary_{};
         std::array<char, 128> title_{};
+
         std::array<char, 256> replies_{};
         Cursor cursor_{};
         std::uint16_t top_ = 0;
         std::uint16_t bottom_ = 0;
         std::uint16_t title_size_ = 0;
+        std::uint16_t app_size_ = 0;
         std::uint16_t replies_size_ = 0;
         char32_t last_printed_ = U' ';
         TerminalModes modes_{};
