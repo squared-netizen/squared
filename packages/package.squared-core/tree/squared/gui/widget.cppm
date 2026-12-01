@@ -148,6 +148,15 @@ class Widget : public Group
         virtual bool pinch( const PinchEvent &event );
 
         /**
+     * @brief Whether a finger down at (`local_x`, `local_y`) keeps a second
+     * finger from making a pinch: true, and the second finger comes to the
+     * widgets as a press of its own (two joysticks, two pads held at once).
+     * The Ui asks the widget under the first finger, then its parents. The
+     * base says no: two fingers pinch.
+     */
+        [[nodiscard]] virtual bool keeps_fingers( float local_x, float local_y ) const;
+
+        /**
      * @brief Handle a key-down event.
      * @param key Portable key name.
      * @param modifiers Modifier state at the time of the event.

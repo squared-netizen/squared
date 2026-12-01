@@ -350,6 +350,7 @@ struct Pinches final
         int cancelled = 0;
         int others = 0; ///< moves and ups
         bool take = true;
+        bool keep = false; ///< its left half keeps a second finger from pinching
 } pinches;
 
 class Pincher final : public sq::gui::Widget
@@ -371,6 +372,11 @@ class Pincher final : public sq::gui::Widget
                 ++pinches.others;
             }
             return true;
+        }
+
+        [[nodiscard]] bool keeps_fingers( float local_x, float /*local_y*/ ) const override
+        {
+            return pinches.keep && local_x < 200.0F;
         }
 
         bool pinch( const sq::gui::PinchEvent &event ) override
@@ -2407,6 +2413,26 @@ void a_pinch_zooms_the_ui()
     finger( app, Type::PointerDown, 9, left, middle );
     finger( app, Type::PointerUp, 9, left, middle );
     CHECK( pinches.pressed == 2 && pinches.begins == 1 && pinches.others == 1 );
+
+    // A first finger on what keeps its fingers (two pads at once): the
+    // second is a press of its own, no pinch, nothing cancelled.
+    pinches = {};
+    pinches.keep = true;
+    finger( app, Type::PointerDown, 7, left, middle );
+    finger( app, Type::PointerDown, 8, left + 200.0F * ppu, middle );
+    CHECK( pinches.pressed == 2 && pinches.begins == 0 && pinches.cancelled == 0 );
+    finger( app, Type::PointerMove, 8, left + 250.0F * ppu, middle );
+    finger( app, Type::PointerUp, 8, left + 250.0F * ppu, middle );
+    finger( app, Type::PointerUp, 7, left, middle );
+    CHECK( pinches.others == 3 && pinches.begins == 0 && app.stage.zoom() == 100 );
+    // The first finger where it does not keep them (its right half): a pinch.
+    pinches = {};
+    pinches.keep = true;
+    finger( app, Type::PointerDown, 7, left + 250.0F * ppu, middle );
+    finger( app, Type::PointerDown, 8, left + 280.0F * ppu, middle );
+    CHECK( pinches.begins == 1 && pinches.cancelled == 1 );
+    finger( app, Type::PointerUp, 8, left + 280.0F * ppu, middle );
+    finger( app, Type::PointerUp, 7, left + 250.0F * ppu, middle );
 
     // One that leaves it: the UI zooms, as over anything else.
     pinches = {};

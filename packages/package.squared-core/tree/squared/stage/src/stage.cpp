@@ -862,9 +862,14 @@ bool Stage::pinched( const app::Event &event ) noexcept
         if( pinch.count != 2 ) {
             return false;
         }
-        // The second finger: a pinch. The first one's press ends without a click.
+        // The second finger: a pinch, unless what the first is on keeps its
+        // fingers (two pads held at once): then a press of its own.
         const Finger first = pinch.down[0];
         const Finger second = pinch.down[1];
+        if( drawing_->ui.keeps_fingers( first.x * to_x, first.y * to_y ) ) {
+            return false;
+        }
+        // A pinch. The first one's press ends without a click.
         pinch.pinching = true;
         pinch.zooming = false;
         pinch.first = first.id;
