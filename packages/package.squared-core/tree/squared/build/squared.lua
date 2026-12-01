@@ -141,6 +141,9 @@ module("console", {"app", "dev", "messaging", "time"},
 module("stage", {"app", "gui", "graphics", "assets", "dev", "files", "messaging", "data", "time", "math"})
 module("term", {"keys"})
 module("font", {freetype}, {}, {flags = freetype_includes})
+-- Icons by name (Nerd Fonts' symbols), drawn as gui drawables: `import
+-- sq.icons;` (not in the umbrella: it brings FreeType).
+module("icons", {"gui", "font", "graphics"}, {}, {flags = freetype_includes})
 -- sq.drive and sq.cart (third_party/sqdrive, third_party/sqcart:
 -- tools/vendor_sqdrive.sh), for the preferences' export and import: sq.cart
 -- with squared's own sq.data and zstd, so there is one of each.

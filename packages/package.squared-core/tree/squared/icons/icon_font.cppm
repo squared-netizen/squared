@@ -1,0 +1,76 @@
+export module sq.icons:icon_font;
+
+export import :names;
+import std;
+export import sq.font; // open() says why in its words: font::FaceError
+export import sq.gui;  // icons are gui drawables
+import sq.graphics;
+
+export namespace sq::icons
+{
+
+/**
+ * @brief Icons drawn from a symbols font (Nerd Fonts'): each rendered once,
+ * the first time it is drawn, into an 8-bit atlas, its texture updated with
+ * what changed. `icon(name)` gives a gui drawable that draws it, its
+ * colour the tint it is drawn with (a button's text colour, a style's).
+ *
+ * UI thread only (it renders and uploads as it draws). Neither copied nor
+ * moved: its drawables point at it, and the face reads the font's bytes in
+ * place.
+ *
+ * @code
+ * sq::icons::IconFont icons;
+ * icons.open( ttf_bytes );                       // SymbolsNerdFontMono-Regular.ttf
+ * button.set_icon( icons.icon( "md-pencil" ) );
+ * @endcode
+ */
+class IconFont final
+{
+    public:
+        /** @brief How tall a glyph is rendered, in pixels: drawn scaled to its box. */
+        static constexpr std::uint16_t render_pixels = 64;
+
+        IconFont();
+        ~IconFont();
+        IconFont( const IconFont & ) = delete;
+        IconFont &operator=( const IconFont & ) = delete;
+        IconFont( IconFont && ) = delete;
+        IconFont &operator=( IconFont && ) = delete;
+
+        /** @brief Read the symbols font from its file's bytes (copied, kept). */
+        [[nodiscard]] font::FaceError open( std::span<const std::byte> ttf );
+
+        /** @brief Whether a font is open. */
+        [[nodiscard]] bool ready() const noexcept { return open_; }
+
+        /**
+         * @brief The icon `name` ("md-pencil"), a drawable `size` logical
+         * units square at least; nullptr for a name that is not one.
+         */
+        [[nodiscard]] gui::DrawablePtr icon( std::string_view name, float size = 24.0F );
+
+        /** @brief The same, by codepoint. */
+        [[nodiscard]] gui::DrawablePtr glyph( char32_t code, float size = 24.0F );
+
+        /**
+         * @brief Where `code` is in the atlas texture, rendered and uploaded
+         * now if it was not; nothing when the font has no such glyph (or no
+         * font is open). The drawables call it as they draw.
+         */
+        [[nodiscard]] std::optional<graphics::TextureRegion> region( char32_t code ) noexcept;
+
+        /** @brief The texture again, after a lost context (its pixels kept). */
+        [[nodiscard]] bool restore( const graphics::Context &graphics ) noexcept;
+
+    private:
+        std::vector<std::byte> bytes_;
+        font::FontSet fonts_;
+        font::GlyphAtlas atlas_;
+        graphics::Texture texture_;
+        std::uint32_t uploaded_generation_ = 0;
+        bool open_ = false;
+        bool texture_made_ = false;
+};
+
+} // namespace sq::icons

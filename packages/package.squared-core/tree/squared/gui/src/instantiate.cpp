@@ -126,6 +126,14 @@ class Builder final
                     if( node.tap != 0 ) {
                         button->set_on_click( tap_of( layout_.text( node.tap ), node.row_uid ) );
                     }
+                    if( node.icon != 0 && hooks_.icon != nullptr ) {
+                        if( DrawablePtr icon =
+                                hooks_.icon( hooks_.context, layout_.text( node.icon ) ) ) {
+                            button->set_icon( std::move( icon ) );
+                        } else {
+                            built_short( LayoutProblem::unknown_icon, at );
+                        }
+                    }
                     return button;
                 }
                 case NodeType::check_box: {

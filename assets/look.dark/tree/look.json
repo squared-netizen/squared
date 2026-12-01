@@ -1,0 +1,30 @@
+{
+  "note": "A look's tokens (squared's gui::Tokens): colours as #rrggbb or #rrggbbaa, measures in logical units; fonts by role, paths in this cartridge.",
+  "colors": {
+    "background": "#0b0719",
+    "surface": "#1b1035",
+    "raised": "#2e1c54",
+    "pressed": "#5b2a86",
+    "accent": "#05d9e8",
+    "accent_text": "#0b0719",
+    "text": "#e6e1ff",
+    "muted_text": "#9e94c7",
+    "border": "#5b4a8a",
+    "danger": "#ff2a6d",
+    "shade": "#00000073"
+  },
+  "measures": {
+    "radius": 10,
+    "stroke": 2,
+    "padding": 12,
+    "spacing": 8,
+    "touch": 48
+  },
+  "fonts": {
+    "icons": "fonts/SymbolsNerdFontMono-Regular.ttf"
+  },
+  "icons": {
+    "names": "nerd-fonts",
+    "version": "3.4.0"
+  }
+}

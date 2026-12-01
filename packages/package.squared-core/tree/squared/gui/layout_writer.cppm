@@ -169,6 +169,8 @@ class NodeWriter final
         NodeWriter &span( std::uint8_t columns ) noexcept;
         /** @brief A style from the skin, in place of `default`. */
         NodeWriter &style( std::string_view name ) noexcept;
+        /** @brief A button's icon, by name (sq.icons': "md-pencil"). */
+        NodeWriter &icon( std::string_view name ) noexcept;
         /** @brief A separator that runs up and down. */
         NodeWriter &vertical() noexcept;
         /** @brief A slider's or progress bar's range; `minimum` below `maximum`. */

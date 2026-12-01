@@ -350,6 +350,8 @@ std::string_view problem_text( LayoutProblem problem ) noexcept
             return "no custom type of that name";
         case LayoutProblem::unknown_drawable:
             return "the skin has no drawable of that name";
+        case LayoutProblem::unknown_icon:
+            return "no icon of that name (sq.icons' names: md-pencil)";
     }
     return "unknown";
 }

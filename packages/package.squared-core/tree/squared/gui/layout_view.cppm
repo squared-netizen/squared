@@ -203,6 +203,7 @@ class LayoutView final : public Widget
         static void made( void *context, const Layout &layout, std::size_t node,
                           Widget &widget ) noexcept;
         static std::unique_ptr<Widget> custom( void *context, std::string_view name );
+        static DrawablePtr icon( void *context, std::string_view name );
         static void listed( void *context, const Layout &layout, const LayoutNode &node,
                             List &list ) noexcept;
 

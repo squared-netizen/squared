@@ -40,6 +40,9 @@ class Button : public Widget
      */
         [[nodiscard]] const std::string &text() const noexcept { return text_; }
 
+        /** @brief Its drawable icon (`set_icon`); nullptr for none, or a glyph's. */
+        [[nodiscard]] const DrawablePtr &icon() const noexcept { return icon_drawable_; }
+
         /**
      * @brief Set the click action.
      * @param callback Action copied into the button; may be empty.

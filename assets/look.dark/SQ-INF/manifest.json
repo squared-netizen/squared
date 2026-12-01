@@ -1,0 +1,16 @@
+{
+  "format": "squared-cartridge",
+  "format_version": 3,
+  "kind": "look",
+  "id": "look.dark",
+  "version": "0.1.0",
+  "tree": "tree/",
+  "title": "Dark",
+  "description": "squared's default look: sqterm's dark palette (violet-black, lavender text, a cyan accent, neon magenta for danger), rounded corners, touch-sized controls, and Nerd Fonts' symbols for icons. Its tokens are the ones squared draws its default skin from (gui::dark_tokens); as a cartridge it is a look an app or a person can choose, and a pattern for others.",
+  "license": "MIT",
+  "consumers": {
+    "squared": {
+      "look": "look.json"
+    }
+  }
+}
