@@ -158,8 +158,10 @@ no alignment to think about; costs 24 bytes a line instead of 8.
 Members: the two grids, the scrollback, tab stops (a bit per column), the
 parser, the pen (a `Cell` whose colours and attributes the next character
 takes), the saved cursors (`ESC 7` and the one `?1049` keeps), the title
-(128 bytes) and replies (256 bytes) inline, the cursor, the region, the
-modes. 968 bytes (`static_assert`ed at most 1024).
+(128 bytes) and replies (256 bytes) inline, the app's message (OSC 7766,
+256 bytes, on the heap: it is read once in a while, and inline it would
+pass the limit), the cursor, the region, the modes. At most 1024 bytes
+(`static_assert`ed).
 
 - **Line numbers** (12.4). `screen_line()` is the scrollback's `pushed()`:
   every line that went up was pushed, so the screen's row 0 is that many

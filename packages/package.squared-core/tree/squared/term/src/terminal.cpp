@@ -39,6 +39,7 @@ Terminal::Terminal( const TerminalConfig &config )
     alternate_.resize( config.columns, config.rows, false, Cell{} );
     scrollback_.reset( config.scrollback_bytes );
     tabs_ = std::make_unique<std::uint64_t[]>( tab_words( primary_.columns() ) );
+    app_ = std::make_unique<char[]>( app_message_bytes );
     reset_tabs();
     bottom_ = static_cast<std::uint16_t>( primary_.rows() - 1U );
     palette_ = config.palette;
@@ -856,6 +857,7 @@ void Terminal::full_reset() noexcept
     alternate_.clear( Cell{} );
     reset_tabs();
     title_size_ = 0;
+    app_size_ = 0;
     last_printed_ = U' ';
 }
 
@@ -870,24 +872,35 @@ void Terminal::reply( std::string_view text ) noexcept
 
 void Terminal::osc( std::string_view text ) noexcept
 {
-    // OSC 0 (icon name and title) and OSC 2 (title); the rest is not taken.
+    // OSC 0 (icon name and title), OSC 2 (title), and OSC 7766 (a message
+    // for the app the terminal is in); the rest is not taken.
     const std::size_t semicolon = text.find( ';' );
     if( semicolon == std::string_view::npos ) {
         return;
     }
     const std::string_view number = text.substr( 0, semicolon );
+    // Cut at a character's start, not inside one.
+    const auto cut = []( std::string_view s, std::size_t most ) {
+        if( s.size() <= most ) {
+            return s;
+        }
+        std::size_t size = most;
+        while( size > 0 && ( static_cast<unsigned char>( s[size] ) & 0xC0U ) == 0x80U ) {
+            --size;
+        }
+        return s.substr( 0, size );
+    };
+    if( number == "7766" ) {
+        const std::string_view message = cut( text.substr( semicolon + 1 ), app_message_bytes );
+        std::copy( message.begin(), message.end(), app_.get() );
+        app_size_ = static_cast<std::uint16_t>( message.size() );
+        events_.app = true;
+        return;
+    }
     if( number != "0" && number != "2" ) {
         return;
     }
-    std::string_view title = text.substr( semicolon + 1 );
-    if( title.size() > title_.size() ) {
-        // Cut at a character's start, not inside one.
-        std::size_t size = title_.size();
-        while( size > 0 && ( static_cast<unsigned char>( title[size] ) & 0xC0U ) == 0x80U ) {
-            --size;
-        }
-        title = title.substr( 0, size );
-    }
+    const std::string_view title = cut( text.substr( semicolon + 1 ), title_.size() );
     std::copy( title.begin(), title.end(), title_.begin() );
     title_size_ = static_cast<std::uint16_t>( title.size() );
     events_.title = true;
