@@ -137,7 +137,7 @@ class LayeredDrawable final : public Drawable
 /**
  * @brief Fill `skin` from `tokens`, drawn with `regions`: its colours and
  * measures, and every style's `default` (panel, label, button, text field,
- * check box, slider, progress bar, touchpad, window, choice, number field), and `accent` and
+ * check box, slider, progress bar, touchpad, window, choice, number field, help marker), and `accent` and
  * `danger` buttons. Each is the skin's own, changed: its colours, drawables
  * and measures from the tokens; what tokens do not say (its font) is kept,
  * and styles it does not name are left as they are.

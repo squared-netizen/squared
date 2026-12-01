@@ -214,6 +214,13 @@ class Builder final
                 }
                 case NodeType::space:
                     return std::make_unique<Space>( hooks_.space );
+                case NodeType::help: {
+                    auto help = std::make_unique<HelpMarker>( text );
+                    if( !style.empty() ) {
+                        help->set_style( style );
+                    }
+                    return help;
+                }
                 case NodeType::number_field: {
                     // Without numbers of its own: 0 to 100, no step.
                     const double minimum = number( node, 0, 0.0F );

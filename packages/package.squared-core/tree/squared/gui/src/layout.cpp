@@ -146,6 +146,8 @@ std::string_view node_type_name( NodeType type ) noexcept
             return "choice";
         case NodeType::number_field:
             return "number_field";
+        case NodeType::help:
+            return "help";
     }
     return {};
 }

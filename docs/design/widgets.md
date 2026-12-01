@@ -245,7 +245,8 @@ A layout uses either kind the same way:
 2. Icons: the Nerd Font symbols, the names, the `icon` key, `IconPicker`.
 3. `Choice` (done, 1.10.0: on popups, `gui::Popups`, which a help marker's
    card and context menus will use too), `NumberField` (done, 1.11.0),
-   `HelpMarker` (and tooltips), titled panes.
+   `HelpMarker` (done, 1.13.0; long-press tooltips were the Ui's already),
+   titled panes.
 4. `ContextStrip`; then the GUI editor's toolbar (D) from these.
 5. Table's `space`, `uniform`, sizes and `defaults()`.
 6. `Tree`, `CollapsingHeader`, `Tabs`, context menus, `TextArea`, drag and

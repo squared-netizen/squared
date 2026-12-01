@@ -74,6 +74,13 @@ Skin::Skin()
     number.minimum_height = minimum_touch_size;
     number.step_width = minimum_touch_size;
     add_number_field_style( "default", number );
+    HelpMarkerStyle help;
+    help.marker = normal;
+    help.marker_open = active;
+    help.marker_text = text;
+    help.card = tooltip;
+    help.card_text = text;
+    add_help_marker_style( "default", help );
 }
 
 void Skin::add_drawable( std::string name, DrawablePtr drawable )
@@ -167,6 +174,16 @@ void Skin::add_number_field_style( std::string name, NumberFieldStyle style )
 const NumberFieldStyle &Skin::number_field_style( std::string_view name ) const
 {
     return style_or_default( number_field_styles_, name );
+}
+
+void Skin::add_help_marker_style( std::string name, HelpMarkerStyle style )
+{
+    help_marker_styles_[std::move( name )] = std::move( style );
+}
+
+const HelpMarkerStyle &Skin::help_marker_style( std::string_view name ) const
+{
+    return style_or_default( help_marker_styles_, name );
 }
 
 void Skin::add_text_field_style( std::string name, TextFieldStyle style )

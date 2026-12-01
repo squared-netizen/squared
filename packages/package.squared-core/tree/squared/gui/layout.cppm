@@ -28,10 +28,11 @@ enum class NodeType : std::uint8_t {
     space,        ///< an empty cell: nothing shown, a place kept (an editor drops widgets on it)
     choice,       ///< one of its items (its text, one a line): a Choice
     number_field, ///< a number stepped, dragged and typed: a NumberField
+    help,         ///< a "?" whose tap shows its text: a HelpMarker
 };
 
 /** @brief How many node types there are. */
-inline constexpr std::size_t node_type_count = 16;
+inline constexpr std::size_t node_type_count = 17;
 
 /** @brief A type's name in a layout file: `check_box`. */
 [[nodiscard]] std::string_view node_type_name( NodeType type ) noexcept;

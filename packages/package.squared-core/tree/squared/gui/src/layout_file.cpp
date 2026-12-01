@@ -367,6 +367,8 @@ void read_screens( Reader &reader, const JsonValue &value, std::vector<std::stri
             return key == "items" || key == "bind" || key == "style";
         case NodeType::number_field:
             return key == "bind" || key == "style" || key == "min" || key == "max" || key == "step";
+        case NodeType::help:
+            return key == "text" || key == "style";
     }
     return false;
 }
@@ -511,6 +513,8 @@ class LayoutReader final
                     reader_.problem( path, "a custom node names its type: \"name\": \"minimap\"" );
                 } else if( type == NodeType::image ) {
                     reader_.problem( path, "an image names its drawable in text" );
+                } else if( type == NodeType::help ) {
+                    reader_.problem( path, "a help marker's words: \"text\": \"What this does.\"" );
                 }
                 return {};
             }
