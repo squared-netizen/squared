@@ -75,9 +75,9 @@ gui::Rectangle IconPicker::cell_of( std::size_t i ) const noexcept
     const std::size_t n = columns();
     const float used = ( static_cast<float>( n ) * ( cell + gap ) ) - gap;
     const float left = std::max( 0.0F, ( width() - used ) * 0.5F );
-    const std::size_t row = i / n; // whole rows
+    const std::size_t line = i / n; // whole rows
     return { left + ( static_cast<float>( i % n ) * ( cell + gap ) ),
-             grid_top() + ( static_cast<float>( row ) * ( cell + gap ) ) - scroll_, cell, cell };
+             grid_top() + ( static_cast<float>( line ) * ( cell + gap ) ) - scroll_, cell, cell };
 }
 
 gui::Rectangle IconPicker::chip_of( std::size_t i ) const noexcept
