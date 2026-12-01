@@ -201,7 +201,7 @@ void Ui::close_popups_from( std::size_t first )
         closing_from_.reset();
     }
     while( popups_.size() > first ) {
-        Popup popup = std::move( popups_.back() );
+        const Popup popup = popups_.back();
         popups_.pop_back();
         for( Overlay &overlay : overlays_ ) {
             if( is_descendant_of( overlay.previous_focus, popup.widget ) ) {
