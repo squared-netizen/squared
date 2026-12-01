@@ -576,7 +576,8 @@ void Stage::attach( app::Runtime &runtime )
     static_assert( sizeof( Kept ) == 148 );
     static_assert( max_lists <= 4, "Binding::list is two bits" );
     constexpr std::size_t tables = sizeof( Drawing::Scratch ) + max_bindings * 32 + max_lists * 160;
-    static_assert( sizeof( Drawing ) == 1808 + tables );
+    // 1.10.0: 1912, the Ui's popups (64) and the skin's choice styles (40).
+    static_assert( sizeof( Drawing ) == 1912 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;

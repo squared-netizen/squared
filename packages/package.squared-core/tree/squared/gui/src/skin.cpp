@@ -47,6 +47,20 @@ Skin::Skin()
                       { panel, normal, normal, hover, active, text, text,
                         graphics::Color::from_rgba8( 0, 0, 0, 140 ),
                         Insets{ 8.0F, 8.0F, 8.0F, 8.0F }, 36.0F, 28.0F, 8.0F, nullptr } );
+    ChoiceStyle choice;
+    choice.normal = normal;
+    choice.open = hover;
+    choice.disabled = disabled;
+    choice.list = panel;
+    choice.selected = active;
+    choice.highlighted = hover;
+    choice.text = text;
+    choice.muted_text = muted_text;
+    choice.selected_text = text;
+    choice.arrow = muted_text;
+    choice.minimum_height = minimum_touch_size;
+    choice.item_height = minimum_touch_size;
+    add_choice_style( "default", choice );
 }
 
 void Skin::add_drawable( std::string name, DrawablePtr drawable )
@@ -120,6 +134,16 @@ void Skin::add_label_style( std::string name, LabelStyle style )
 void Skin::add_button_style( std::string name, ButtonStyle style )
 {
     button_styles_[std::move( name )] = std::move( style );
+}
+
+void Skin::add_choice_style( std::string name, ChoiceStyle style )
+{
+    choice_styles_[std::move( name )] = std::move( style );
+}
+
+const ChoiceStyle &Skin::choice_style( std::string_view name ) const
+{
+    return style_or_default( choice_styles_, name );
 }
 
 void Skin::add_text_field_style( std::string name, TextFieldStyle style )

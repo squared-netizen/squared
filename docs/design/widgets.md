@@ -31,7 +31,7 @@ squared lacks, what to take, what to leave, and what it asks of skins.
 | stage panes: center/side/top/bottom, modal (`PaneShape`), `PaneFrame` | `Window` (title, movable, modal), `Dialog` (content and button rows, result) | windows, **`BeginPopupModal`** |
 | `FileDialog`, the Settings screen | (none) | (none; ImGuiFileDialog is a separate project) |
 | `LayoutView` (an editor's preview) | (none) | (none) |
-| (none) | **`SelectBox`** | **`Combo`** |
+| `Choice` (1.10.0) | **`SelectBox`** | **`Combo`** |
 | (none) | **`Tree`** (nodes, expand, select) | **`TreeNode`**, **`CollapsingHeader`** |
 | (none) | **`Tooltip`**, `TooltipManager` | **`SetTooltip`**, the "(?)" help marker |
 | (none) | (none) | **`TabBar`**, `TabItem` |
@@ -166,7 +166,9 @@ kept packed (`.sq`), installed by pkg or opened from shared storage.
    (done: `gui::Tokens`, `make_token_art`, `apply_tokens`; the Stage draws
    with it). Then looks as cartridges, chosen in Settings.
 2. Icons: the Nerd Font symbols, the names, the `icon` key, `IconPicker`.
-3. `Choice`, `NumberField`, `HelpMarker` (and tooltips), titled panes.
+3. `Choice` (done, 1.10.0: on popups, `gui::Popups`, which a help marker's
+   card and context menus will use too), `NumberField`, `HelpMarker` (and
+   tooltips), titled panes.
 4. `ContextStrip`; then the GUI editor's toolbar (D) from these.
 5. Table's `space`, `uniform`, sizes and `defaults()`.
 6. `Tree`, `CollapsingHeader`, `Tabs`, context menus, `TextArea`, drag and
