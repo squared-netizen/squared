@@ -342,7 +342,7 @@ void read_screens( Reader &reader, const JsonValue &value, std::vector<std::stri
         case NodeType::text_field:
             return key == "text" || key == "bind" || key == "style";
         case NodeType::button:
-            return key == "text" || key == "tap" || key == "style";
+            return key == "text" || key == "tap" || key == "style" || key == "icon";
         case NodeType::slider:
             return key == "bind" || key == "style" || key == "min" || key == "max" || key == "step";
         case NodeType::progress_bar:
@@ -611,6 +611,14 @@ class LayoutReader final
                     reader_.problem( field( path, "style" ), "a style's name from the skin" );
                 } else {
                     node.style( *name );
+                }
+            }
+            if( const JsonValue *icon = value.find( "icon" ) ) {
+                const std::string *name = icon->string_if();
+                if( name == nullptr || name->empty() ) {
+                    reader_.problem( field( path, "icon" ), "an icon's name (md-pencil)" );
+                } else {
+                    node.icon( *name );
                 }
             }
             if( const JsonValue *vertical = value.find( "vertical" ) ) {

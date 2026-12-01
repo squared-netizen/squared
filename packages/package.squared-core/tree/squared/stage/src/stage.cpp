@@ -335,6 +335,9 @@ struct Stage::Drawing final
         Drawing( files::FileSystem &files, std::string &why );
 
         graphics::TextureAtlas atlas;
+        /// The look's art (gui::make_token_art), its pixels kept for a lost
+        /// context: the token skin's shapes, drawn tinted.
+        std::unique_ptr<graphics::Texture> look;
         gui::FontPtr font;
         graphics::SpriteBatch batch;
         gui::Ui ui{ logical_short_side, logical_short_side };
@@ -472,6 +475,20 @@ bool Stage::Drawing::load( files::FileSystem &files, std::string &why )
         why = "the sprite batch could not be made";
         return false;
     }
+    // The look, over the atlas skin: every style drawn from the tokens
+    // (gui::apply_tokens), the atlas keeping the font and what tokens do not
+    // name. The default look is sqterm's dark palette.
+    const gui::Tokens tokens = gui::dark_tokens();
+    const gui::TokenArt art = gui::make_token_art( tokens );
+    look = std::make_unique<graphics::Texture>();
+    if( !look->create_rgba(
+            art.width, art.height, art.pixels.data(),
+            { graphics::TextureRecoveryPolicy::RetainPixels, nullptr, nullptr } ) ) {
+        why = "the look's art could not be made into a texture";
+        return false;
+    }
+    look->set_filter( graphics::TextureFilter::Linear, graphics::TextureFilter::Linear );
+    gui::apply_tokens( ui.skin(), tokens, gui::token_regions( *look, art ) );
     return true;
 }
 
@@ -559,7 +576,7 @@ void Stage::attach( app::Runtime &runtime )
     static_assert( sizeof( Kept ) == 148 );
     static_assert( max_lists <= 4, "Binding::list is two bits" );
     constexpr std::size_t tables = sizeof( Drawing::Scratch ) + max_bindings * 32 + max_lists * 160;
-    static_assert( sizeof( Drawing ) == 1800 + tables );
+    static_assert( sizeof( Drawing ) == 1808 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
@@ -677,7 +694,8 @@ void Stage::surface_created( graphics::Context &graphics ) noexcept
         return;
     }
     // A first context loses nothing, and restore() knows it.
-    if( !drawing_->atlas.restore( graphics ) || !drawing_->batch.restore( graphics ) ) {
+    if( !drawing_->atlas.restore( graphics ) || !drawing_->batch.restore( graphics ) ||
+        ( drawing_->look && !drawing_->look->restore( graphics ) ) ) {
         say( "stage: the skin's textures did not come back" );
     }
     // The app's own textures, before its widgets are made again over them.
@@ -1359,6 +1377,8 @@ void Stage::show_top() noexcept
     hooks.bound = &Stage::bound;
     hooks.custom = &Stage::made;
     hooks.listed = &Stage::listed;
+    // Icons only when the app gave a source: without one they are not drawn.
+    hooks.icon = icon_source_ != nullptr ? &Stage::icon : nullptr;
     hooks.context = this;
     const gui::LayoutCheck check = gui::instantiate( *layout, root, widgets->skin(), hooks );
     broken_ = !built( *layout, check );
@@ -1785,6 +1805,7 @@ void Stage::build_pane( Pane &pane ) noexcept
     hooks.bound = &Stage::bound_in_pane;
     hooks.custom = &Stage::made_in_pane;
     hooks.listed = &Stage::listed_in_pane;
+    hooks.icon = icon_source_ != nullptr ? &Stage::icon_in_pane : nullptr;
     hooks.context = &pane;
     gui::Table &table = frame->content_table();
     const gui::LayoutCheck check = gui::instantiate( *layout, table, widgets->skin(), hooks );
@@ -2330,6 +2351,7 @@ void Stage::add_list( std::uint8_t owner, const gui::Layout &layout, const gui::
     hooks.tapped_row = &Stage::tapped_row_uid;
     hooks.bound = &Stage::bound_in_row;
     hooks.custom = &Stage::made_in_row;
+    hooks.icon = icon_source_ != nullptr ? &Stage::icon_in_row : nullptr;
     list.set_row_hooks( hooks, &shown );
     list.set_on_row( &Stage::row_shown, &shown );
     // Its count stays in the cache while it is shown.
@@ -2642,6 +2664,29 @@ void Stage::tapped_row_uid( void *context, std::string_view line ) noexcept
 std::unique_ptr<gui::Widget> Stage::made_in_row( void *context, std::string_view name )
 {
     return made( list_of_row( context ).stage, name );
+}
+
+void Stage::set_icons( IconSource source, void *context ) noexcept
+{
+    icon_source_ = source;
+    icon_context_ = context;
+}
+
+gui::DrawablePtr Stage::icon( void *context, std::string_view name )
+{
+    const auto &stage = *static_cast<Stage *>( context );
+    return stage.icon_source_ != nullptr ? stage.icon_source_( stage.icon_context_, name )
+                                         : nullptr;
+}
+
+gui::DrawablePtr Stage::icon_in_pane( void *context, std::string_view name )
+{
+    return icon( static_cast<Pane *>( context )->stage, name );
+}
+
+gui::DrawablePtr Stage::icon_in_row( void *context, std::string_view name )
+{
+    return icon( list_of_row( context ).stage, name );
 }
 
 std::unique_ptr<gui::Widget> Stage::made( void *context, std::string_view name )

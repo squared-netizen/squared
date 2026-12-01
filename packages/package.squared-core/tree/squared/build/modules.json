@@ -76,6 +76,13 @@
       ]
     },
     {
+      "name": "sq.icons",
+      "summary": "icons by name (Nerd Fonts' symbols) as gui drawables, and the icon picker",
+      "kinds": [
+        "screen"
+      ]
+    },
+    {
       "name": "sq.assets",
       "summary": "an app's assets, loaded and kept by an asset manager",
       "kinds": [

@@ -2,6 +2,7 @@ export module sq.gui:instantiate;
 
 export import :layout;
 export import :src.size;
+export import :src.drawable_ptr;
 import std;
 
 export namespace sq::gui
@@ -64,6 +65,13 @@ struct LayoutHooks final
          * room, to be seen and dropped on (`LayoutView` does).
          */
         Size space{};
+
+        /**
+         * @brief A button's icon (its `icon` key, "md-pencil"): the drawable
+         * that draws it, or nullptr for a name the app has none of. None set:
+         * icons are not shown, and not a problem (an app without sq.icons).
+         */
+        DrawablePtr ( *icon )( void *context, std::string_view name ) = nullptr;
 };
 
 /**

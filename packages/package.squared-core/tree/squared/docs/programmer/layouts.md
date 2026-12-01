@@ -79,6 +79,7 @@ its row (`"row": {...}`, built once for each row on screen:
 | `bind` | An address from `names.json`: the node shows its `state`, and a node that edits (check box, slider, text field) sends `set` when the address carries it ([stage.md](stage.md#bound-values)). On a `list`, the list it shows. In a list's row, an address that takes a uid (`item.name`) is the row's item's |
 | `tap` | A button's line: a telegram (`do file.open "a.txt"`) or a navigation (below) |
 | `style` | A style from the skin, in place of `default` |
+| `icon` | A button's icon, by name: `"md-pencil"` (Nerd Fonts' names, `sq.icons`). Drawn when the app gives the Stage its icons (`stage.set_icons`); a name it has none of is reported |
 | `min`, `max`, `step` | A slider's range and step; a progress bar's range |
 | `vertical` | A separator that runs up and down |
 | `note` | Words for people; ignored, here and in every object |
@@ -107,7 +108,7 @@ name in the build is its file's: `settings.json` is the layout `settings`
 | `type` | Widget | Takes |
 |---|---|---|
 | `label` | `Label` | `text`, `bind` |
-| `button` | `Button` | `text`, `tap` |
+| `button` | `Button` | `text`, `tap`, `icon` |
 | `check_box` | `CheckBox` | `text`, `bind` |
 | `text_field` | `TextField` | `text`, `bind` |
 | `slider` | `Slider` | `min`, `max`, `step`, `bind` |

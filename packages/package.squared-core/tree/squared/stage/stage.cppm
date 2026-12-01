@@ -55,6 +55,13 @@ using CustomMaker = std::unique_ptr<gui::Widget> ( * )( Stage &stage );
  */
 using SurfaceHook = void ( * )( void *context, graphics::Context &graphics ) noexcept;
 
+/**
+ * @brief Where a layout's icons come from (a button's `"icon": "md-pencil"`):
+ * the drawable for a name, or nullptr for one it has none of. An app with
+ * sq.icons gives its IconFont's (`sq::icons::IconFont::icon`).
+ */
+using IconSource = gui::DrawablePtr ( * )( void *context, std::string_view name );
+
 namespace detail
 {
 
@@ -305,6 +312,14 @@ class Stage final
          * null removes it. `context` must outlive the Stage or be removed.
          */
         void on_surface( SurfaceHook hook, void *context ) noexcept;
+
+        /**
+         * @brief Where icons come from, for every layout built after this
+         * (screens, panes, list rows): `source( context, name )`. None (the
+         * default): a layout's icons are not drawn, and that is no problem.
+         * `context` must outlive the Stage or be removed.
+         */
+        void set_icons( IconSource source, void *context ) noexcept;
 
         /** @brief How many widgets on the screen and its panes show a value of the model's. */
         [[nodiscard]] std::size_t bindings() const noexcept;
@@ -615,6 +630,9 @@ class Stage final
         static std::unique_ptr<gui::Widget> made( void *context, std::string_view name );
         static std::unique_ptr<gui::Widget> made_in_pane( void *context, std::string_view name );
         static std::unique_ptr<gui::Widget> made_in_row( void *context, std::string_view name );
+        static gui::DrawablePtr icon( void *context, std::string_view name );
+        static gui::DrawablePtr icon_in_pane( void *context, std::string_view name );
+        static gui::DrawablePtr icon_in_row( void *context, std::string_view name );
         void tap( std::string_view line ) noexcept;
         void send( std::string_view line, std::uint32_t uid = 0 ) noexcept;
 
@@ -630,6 +648,8 @@ class Stage final
         files::FileSystem *files_ = nullptr;
         SurfaceHook surface_hook_ = nullptr;
         void *surface_context_ = nullptr;
+        IconSource icon_source_ = nullptr;
+        void *icon_context_ = nullptr;
         std::unique_ptr<Drawing> drawing_;
         std::array<Shown, max_depth> screens_{};
         std::array<Change, 4> pending_{};
@@ -672,8 +692,9 @@ class Stage final
 // custom types, as a pointer and a name each; 4 pane slots of 192 bytes; 16
 // screens' and 4 panes' kept scrolls and edits (148 bytes each); the files
 // and the surface hook (12.3d, 24); the clipboard (12.4, 8); the zoom and
-// whether a pinch makes it, in the last byte of padding (12.6b). The
-// bindings, and the fingers a pinch follows, are the window's, in its Drawing.
-static_assert( sizeof( Stage ) == 4088 );
+// whether a pinch makes it, in the last byte of padding (12.6b); where icons
+// come from and its context (16). The bindings, and the fingers a pinch
+// follows, are the window's, in its Drawing.
+static_assert( sizeof( Stage ) == 4104 );
 
 } // namespace sq

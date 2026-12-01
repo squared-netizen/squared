@@ -306,6 +306,18 @@ NodeWriter &NodeWriter::style( std::string_view name ) noexcept
     return *this;
 }
 
+NodeWriter &NodeWriter::icon( std::string_view name ) noexcept
+{
+    if( LayoutNode *n = node() ) {
+        if( n->type == NodeType::button ) {
+            n->icon = writer_->put_text( name );
+        } else {
+            writer_->refuse();
+        }
+    }
+    return *this;
+}
+
 NodeWriter &NodeWriter::vertical() noexcept
 {
     if( LayoutNode *n = node() ) {

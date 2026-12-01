@@ -50,6 +50,9 @@ LayoutCheck LayoutView::show( const Layout &layout, const Skin &skin, const Layo
     if( hooks.custom != nullptr ) {
         mine.custom = custom;
     }
+    if( hooks.icon != nullptr ) {
+        mine.icon = icon;
+    }
     building_ = &layout;
     const LayoutCheck built = instantiate( layout, *content_, skin, mine );
     building_ = nullptr;
@@ -74,6 +77,12 @@ std::unique_ptr<Widget> LayoutView::custom( void *context, std::string_view name
 {
     const auto &view = *static_cast<LayoutView *>( context );
     return view.given_.custom( view.given_.context, name );
+}
+
+DrawablePtr LayoutView::icon( void *context, std::string_view name )
+{
+    const auto &view = *static_cast<LayoutView *>( context );
+    return view.given_.icon( view.given_.context, name );
 }
 
 void LayoutView::listed( void *, const Layout &, const LayoutNode &, List &list ) noexcept

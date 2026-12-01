@@ -118,11 +118,14 @@ struct LayoutNode final
         /// whose address carries `set`.
         bool sends_set : 1 = false;
         /// The type of the value `bind` shows (its key's, or names.json's); none without one.
-        messaging::ValueType value = messaging::ValueType::none;
+        messaging::ValueType value : 4 = messaging::ValueType::none;
         /// In a list's row: the address `bind` shows, or the telegram a
         /// button's tap sends, takes the row's uid (`item.name` of the item
         /// the row shows).
         bool row_uid : 1 = false;
+        /// A button's icon, by name ("md-pencil": sq.icons'); none: 0. Drawn
+        /// by what the app gives `LayoutHooks::icon`.
+        std::uint16_t icon = 0;
 
         friend bool operator==( const LayoutNode &, const LayoutNode & ) noexcept = default;
 };
@@ -330,6 +333,8 @@ enum class LayoutProblem : std::uint8_t {
     unknown_custom,
     /// An image's drawable is not in the skin: it shows nothing.
     unknown_drawable,
+    /// A button's icon is not one the app's icons have: the button has none.
+    unknown_icon,
 };
 
 /** @brief What `check` or `instantiate` found: the first problem, and its node. */
