@@ -220,6 +220,18 @@ struct Chosen final
         }
 };
 
+/// Two number fields: one bound to an integer, one to a number.
+struct Numbered final
+{
+        static constexpr std::string_view name = "numbered";
+        static void build( sq::gui::LayoutWriter &root )
+        {
+            root.add<sq::gui::NumberField>().range( 0.0F, 10.0F ).step( 1.0F ).bind( level );
+            root.row();
+            root.add<sq::gui::NumberField>().range( 0.0F, 10.0F ).bind( volume );
+        }
+};
+
 /// A list of 1,000 books: each row its title, its taps, whether it is kept,
 /// and a tap. Nothing else on it is bound, so nothing but the list itself
 /// lays it out again when its count comes.
@@ -1458,6 +1470,39 @@ void bound_choices()
     platform.frame( app );
     CHECK( named.selected() == sq::gui::Choice::none && index.selected() == sq::gui::Choice::none );
     CHECK( app.telegraph().value( player ) == "nobody" );
+
+    CHECK( app.stage.back() );
+    CHECK( app.stage.bindings() == 0 );
+    app.quit();
+    app.dispose();
+}
+
+void bound_numbers()
+{
+    start = Start::inline_model;
+    reports.clear();
+    Platform platform( assets_directory() );
+    sq::App &app = the_app;
+    platform.open( app );
+    CHECK( app.stage.push<Numbered>() );
+    sq::gui::Widget &root = *widgets_of( app )->content();
+    auto &whole = *static_cast<sq::gui::NumberField *>( root.child_at( 0 ) );
+    auto &real = *static_cast<sq::gui::NumberField *>( root.child_at( 1 ) );
+    CHECK( app.stage.bindings() == 2 );
+    CHECK( near( static_cast<float>( whole.maximum() ), 10.0F ) && whole.step() == 1.0 );
+
+    // What the model says, shown.
+    platform.frame( app );
+    CHECK( near( static_cast<float>( whole.value() ), 3.0F ) );
+    CHECK( near( static_cast<float>( real.value() ), 5.0F ) );
+
+    // Changed: an integer sends the whole number, a number the number.
+    whole.set_value( 7.0 );
+    real.set_value( 2.5 );
+    platform.frame( app );
+    platform.frame( app );
+    CHECK( app.telegraph().value( level ).value_or( -1 ) == 7 );
+    CHECK( near( static_cast<float>( app.telegraph().value( volume ).value_or( -1.0 ) ), 2.5F ) );
 
     CHECK( app.stage.back() );
     CHECK( app.stage.bindings() == 0 );
@@ -2733,6 +2778,7 @@ int main()
     panes();
     bound_values();
     bound_choices();
+    bound_numbers();
     bound_lists();
     rotation_lays_out_once();
     kept_beneath_the_top();

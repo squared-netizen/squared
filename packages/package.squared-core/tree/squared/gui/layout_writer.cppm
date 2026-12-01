@@ -22,6 +22,7 @@ class ScrollPane;
 class Separator;
 class Space;
 class Choice;
+class NumberField;
 class Slider;
 class Stack;
 class Table;
@@ -80,6 +81,11 @@ template<>
 struct NodeTypeOf<Choice>
 {
         static constexpr NodeType type = NodeType::choice;
+};
+template<>
+struct NodeTypeOf<NumberField>
+{
+        static constexpr NodeType type = NodeType::number_field;
 };
 template<>
 struct NodeTypeOf<Table>
@@ -181,7 +187,7 @@ class NodeWriter final
         NodeWriter &vertical() noexcept;
         /** @brief A slider's or progress bar's range; `minimum` below `maximum`. */
         NodeWriter &range( float minimum, float maximum ) noexcept;
-        /** @brief A slider's step; 0: none. */
+        /** @brief A slider's or number field's step; 0: none. */
         NodeWriter &step( float step ) noexcept;
 
         /**

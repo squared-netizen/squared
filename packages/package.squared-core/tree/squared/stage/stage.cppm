@@ -601,6 +601,8 @@ class Stage final
         void edited( gui::TextField &field ) noexcept;
         /// A Choice's item chosen: its index, or its text, as bound.
         static void chosen( void *context, gui::Choice &choice, std::size_t index ) noexcept;
+        /// A NumberField's value changed: sent as a slider's is.
+        static void numbered( void *context, gui::NumberField &field, double value ) noexcept;
         /// `set` the binding's address to `text`.
         void send_text( Binding &binding, std::string_view text ) noexcept;
         void send_edits() noexcept;
