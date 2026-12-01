@@ -49,6 +49,9 @@ node	{ "text": "x" }	t.json: rows[0][0]: a node is an object with a type
 node	{ "type": "lable" }	t.json: rows[0][0].type: not a type: label, button ...
 node	{ "type": "label", "tap": "back" }	t.json: rows[0][0].tap: not a key of a label
 node	{ "type": "label", "grwo": true }	t.json: rows[0][0].grwo: not a key of a label
+node	{ "type": "space" }	ok
+node	{ "type": "space", "pad": 8, "grow": true, "span": 2, "align": "end" }	ok
+node	{ "type": "space", "text": "x" }	t.json: rows[0][0].text: not a key of a space ...
 node	{ "type": "label", "text": 5 }	t.json: rows[0][0].text: words, in a string
 node	{ "type": "image" }	t.json: rows[0][0]: an image names its drawable in text
 node	{ "type": "custom" }	t.json: rows[0][0]: a custom node names its type: "name": "minimap"

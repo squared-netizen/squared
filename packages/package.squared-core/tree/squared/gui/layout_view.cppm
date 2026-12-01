@@ -44,6 +44,9 @@ class LayoutView final : public Widget
 
         /// Rows a list shows in the preview.
         static constexpr std::uint32_t list_rows = 3;
+        /// What each `space` (an empty cell) asks for here, to be seen and
+        /// dropped on; in the app it asks for nothing.
+        static constexpr Size space_size{ 48.0F, 48.0F };
 
         /// How far the camera zooms, out and in.
         static constexpr float minimum_zoom = 0.1F;
@@ -70,6 +73,8 @@ class LayoutView final : public Widget
                 graphics::Color outline = graphics::Color::from_rgba8( 0xFF, 0x2E, 0x97 );
                 /// The pointer.
                 graphics::Color pointer = graphics::Color::from_rgba8( 0xC8, 0xFF, 0x00 );
+                /// Around each empty cell (`space`).
+                graphics::Color space = graphics::Color::from_rgba8( 0x6E, 0x64, 0x96 );
         };
 
         /// Told when the selection changes by a touch or `select_at_pointer`: the node, or `none`.
@@ -208,6 +213,7 @@ class LayoutView final : public Widget
         const Layout *building_ = nullptr; ///< the layout `show` builds, while it does
         LayoutHooks given_{};              ///< the caller's, for `custom`
         std::vector<Widget *> widgets_;    ///< by node
+        std::vector<std::size_t> spaces_;  ///< the `space` nodes, outlined
         std::size_t selected_ = none;
         Selected on_select_ = nullptr;
         void *on_select_context_ = nullptr;

@@ -361,6 +361,8 @@ void read_screens( Reader &reader, const JsonValue &value, std::vector<std::stri
             return key == "bind" || key == "row";
         case NodeType::custom:
             return key == "name";
+        case NodeType::space:
+            return false; // a cell's keys only
     }
     return false;
 }

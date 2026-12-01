@@ -114,6 +114,7 @@ name in the build is its file's: `settings.json` is the layout `settings`
 | `progress_bar` | `ProgressBar` | `min`, `max`, `bind` |
 | `image` | `Image` | `text`: a drawable in the skin |
 | `separator` | `Separator` | `vertical` |
+| `space` | `Space` | nothing but the cell's keys: an empty cell (libGDX's `table.add()`), there to keep a place; how big is its `pad`, `grow` and `span`. sqIDE's GUI editor outlines it and drops widgets on it |
 | `table` | `Table` | `rows` |
 | `scroll` | `ScrollPane` | one node |
 | `stack` | `Stack` | nodes |
@@ -281,7 +282,7 @@ allocates nothing. Words are copied into the text storage, so a temporary
 | Call | Does |
 |---|---|
 | `LayoutWriter(nodes, text, numbers, name = {}, kind = screen)` | A writer over your storage |
-| `add<W>(text)` | Add a widget to the layout's own table: `Label`, `Button`, `CheckBox`, `TextField`, `Slider`, `ProgressBar`, `Image`, `Separator`, `Table`, `ScrollPane`, `Stack`. Another type does not compile |
+| `add<W>(text)` | Add a widget to the layout's own table: `Label`, `Button`, `CheckBox`, `TextField`, `Slider`, `ProgressBar`, `Image`, `Separator`, `Space`, `Table`, `ScrollPane`, `Stack`. Another type does not compile |
 | `add_custom(name)` | Add a custom node |
 | `add_list(rows)` | Add a list showing `rows`, a list's key (`names::inventory`); add its row to the `NodeWriter` it returns |
 | `row()` | The next node added to the layout's own table starts a new row |
