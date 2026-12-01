@@ -36,6 +36,23 @@ toolchain.build = mode.debug and "build/sqmake-debug" or "build/sqmake"
 -- Headers are <squared/...>: the root is named from the folder above.
 squared_settings = {root = "../squared", platform = "host", graphics = "null", debug = mode.debug}
 local squared = include("build/squared.lua")
+
+-- build/modules.json (what square lists, what `uses` names) and the modules
+-- built here say the same: each listed is made, each made is listed. sq.gles
+-- is Android's alone.
+do
+  local text = read_file("build/modules.json") or error("build/modules.json: missing", 0)
+  local in_json = {}
+  for m in text:gmatch('"name"%s*:%s*"sq%.([%w_]+)"') do in_json[m] = true end
+  local made = {}
+  for _, m in ipairs(squared.modules) do
+    made[m] = true
+    if not in_json[m] then error("build/modules.json: sq." .. m .. " is built but not listed", 0) end
+  end
+  for m in pairs(in_json) do
+    if not made[m] and m ~= "gles" then error("build/modules.json: sq." .. m .. " is listed but not built", 0) end
+  end
+end
 local root = "../squared"
 
 -- The tests are told where things are as absolute paths: each runs from its

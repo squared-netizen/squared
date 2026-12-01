@@ -9,6 +9,8 @@ name: Clang Quality Audit
 # builds sqedit.
 #
 #   build and test   must pass
+#   templates        tools/test_templates.lua: every template reads build.lua
+#                    alike (one sq/build/app.lua), and the terminal ones build
 #   lint             tools/lint.sh (format, source rules, clang-tidy) must
 #                    pass too: a finding fails the run (decided 2026-11-17,
 #                    with 0 findings); its report is kept as an artifact
@@ -48,7 +50,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install --yes --no-install-recommends \
             clang-$LLVM clang-format-$LLVM clang-tidy-$LLVM lld-$LLVM \
-            libc++-$LLVM-dev libc++abi-$LLVM-dev
+            libc++-$LLVM-dev libc++abi-$LLVM-dev lua5.4
           # Unversioned names (clang++, clang-format, clang-tidy) are what the
           # build and tools/lint.sh call.
           echo "/usr/lib/llvm-$LLVM/bin" >> "$GITHUB_PATH"
@@ -84,6 +86,12 @@ jobs:
           export CXX=clang++ CC=clang
           sqmake -j4 test
           sqmake headers
+
+      - name: Templates (tools/test_templates.lua)
+        shell: bash
+        run: |
+          set -euo pipefail
+          CXX=clang++ CC=clang lua5.4 tools/test_templates.lua
 
       - name: Lint (format, source rules, clang-tidy)
         id: lint

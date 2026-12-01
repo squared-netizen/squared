@@ -3,10 +3,10 @@
   "format_version": 3,
   "kind": "template",
   "id": "template.term.edu.cpp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "tree": "tree/",
   "title": "C++ terminal teaching workspace",
-  "description": "A minimal C++20 terminal workspace for learning to program: one program and a short build.lua. Needs only sqmake and a compiler. Optional kits: kit.edu_cpp (lessons), kit.terminal (input/output helpers).",
+  "description": "A minimal C++20 terminal workspace for learning to program: one program and a short build.lua. Needs only sqmake and a compiler; squared's modules (sq.data, ...) from the installed squared with app.uses. Optional kits: kit.edu_cpp (lessons), kit.terminal (input/output helpers).",
   "requires_features": [],
   "license": "MIT",
   "authors": [
@@ -85,7 +85,8 @@
       "executable": [],
       "ownership": {
         "generated": [
-          "sq/build/template.lua"
+          "sq/build/template.lua",
+          "sq/build/app.lua"
         ],
         "user": [],
         "shared": [],

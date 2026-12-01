@@ -3,7 +3,7 @@
   "format_version": 3,
   "kind": "template",
   "id": "template.sq_tui.cpp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "tree": "tree/",
   "title": "C++ character-cell program (squared-tui)",
   "description": "A C++23 program that takes the terminal's whole screen, draws in its cells and reads keys as they are pressed, on squared-tui (sq.tui): an @ moved inside a frame, a test that draws it with no terminal. Runs in sqterm, Termux and Linux. Needs sqmake, clang with libc++, and squared.",
@@ -78,7 +78,8 @@
       "executable": [],
       "ownership": {
         "generated": [
-          "sq/build/template.lua"
+          "sq/build/template.lua",
+          "sq/build/app.lua"
         ],
         "user": [],
         "shared": [],
