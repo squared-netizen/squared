@@ -363,6 +363,8 @@ void read_screens( Reader &reader, const JsonValue &value, std::vector<std::stri
             return key == "name";
         case NodeType::space:
             return false; // a cell's keys only
+        case NodeType::choice:
+            return key == "items" || key == "bind" || key == "style";
     }
     return false;
 }
@@ -497,6 +499,9 @@ class LayoutReader final
         [[nodiscard]] std::string words( const std::string &path, const JsonValue &value,
                                          NodeType type )
         {
+            if( type == NodeType::choice ) {
+                return items( path, value );
+            }
             const std::string_view key = type == NodeType::custom ? "name" : "text";
             const JsonValue *found = value.find( key );
             if( found == nullptr ) {
@@ -513,6 +518,30 @@ class LayoutReader final
                 return {};
             }
             return *text;
+        }
+
+        /// A choice's items, one a line: a list of one string or more.
+        [[nodiscard]] std::string items( const std::string &path, const JsonValue &value )
+        {
+            const JsonValue *found = value.find( "items" );
+            const JsonValue::Array *list = found != nullptr ? found->array_if() : nullptr;
+            if( list == nullptr || list->empty() ) {
+                reader_.problem( found != nullptr ? field( path, "items" ) : path,
+                                 "a choice's items: \"items\": [\"Off\", \"On\"]" );
+                return {};
+            }
+            std::string lines;
+            for( std::size_t i = 0; i < list->size(); ++i ) {
+                const std::string *item = ( *list )[i].string_if();
+                if( item == nullptr || item->empty() || item->find( '\n' ) != std::string::npos ) {
+                    reader_.problem( at( field( path, "items" ), i ),
+                                     "an item: words on one line" );
+                    return {};
+                }
+                lines += ( i == 0 ? "" : "\n" );
+                lines += *item;
+            }
+            return lines;
         }
 
         void cell( const std::string &path, const JsonValue &value, NodeWriter &node )

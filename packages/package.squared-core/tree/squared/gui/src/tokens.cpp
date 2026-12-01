@@ -257,6 +257,22 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     pad.knob = tinted( circle_fill, t.accent );
     skin.add_touchpad_style( "default", pad );
 
+    ChoiceStyle choice = skin.choice_style( "default" );
+    choice.normal = boxed( t.background, t.border );
+    choice.open = boxed( t.background, t.accent );
+    choice.disabled = line( t.muted_text );
+    choice.list = boxed( t.surface, t.border );
+    choice.selected = fill( t.accent );
+    choice.highlighted = fill( t.raised );
+    choice.text = t.text;
+    choice.muted_text = t.muted_text;
+    choice.selected_text = t.accent_text;
+    choice.arrow = t.muted_text;
+    choice.minimum_height = t.touch;
+    choice.horizontal_padding = t.padding;
+    choice.item_height = t.touch;
+    skin.add_choice_style( "default", choice );
+
     WindowStyle window = skin.window_style( "default" );
     window.background = fill( t.surface );
     window.title_background = fill( t.raised );

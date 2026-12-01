@@ -576,7 +576,8 @@ void Stage::attach( app::Runtime &runtime )
     static_assert( sizeof( Kept ) == 148 );
     static_assert( max_lists <= 4, "Binding::list is two bits" );
     constexpr std::size_t tables = sizeof( Drawing::Scratch ) + max_bindings * 32 + max_lists * 160;
-    static_assert( sizeof( Drawing ) == 1808 + tables );
+    // 1.10.0: 1912, the Ui's popups (64) and the skin's choice styles (40).
+    static_assert( sizeof( Drawing ) == 1912 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
@@ -2005,6 +2006,9 @@ Stage::Binding *Stage::bind( std::uint8_t owner, const gui::Layout &layout,
             case gui::NodeType::text_field:
                 static_cast<gui::TextField &>( widget ).set_on_commit( &Stage::committed, this );
                 break;
+            case gui::NodeType::choice:
+                static_cast<gui::Choice &>( widget ).set_on_change( &Stage::chosen, this );
+                break;
             default:
                 break;
         }
@@ -2068,6 +2072,8 @@ bool Stage::held( const Binding &binding ) noexcept
     switch( binding.type ) {
         case gui::NodeType::slider:
             return static_cast<const gui::Slider *>( binding.widget )->dragging();
+        case gui::NodeType::choice: // its list open: the user's still
+            return static_cast<const gui::Choice *>( binding.widget )->is_open();
         case gui::NodeType::text_field: {
             // An edit put back is the user's still, focused or not.
             const auto *field = static_cast<const gui::TextField *>( binding.widget );
@@ -2088,7 +2094,8 @@ void Stage::show( Binding &binding, const messaging::Telegram &telegram,
     // A value's text, when it is not text already: the longest, four floats.
     std::array<char, 128> scratch{};
     std::string_view text;
-    if( binding.type == gui::NodeType::label || binding.type == gui::NodeType::text_field ) {
+    if( binding.type == gui::NodeType::label || binding.type == gui::NodeType::text_field ||
+        binding.type == gui::NodeType::choice ) {
         text = text_of( telegram, data, scratch );
     }
     // The widgets tell of changes made here as of the user's: not sent back.
@@ -2109,6 +2116,22 @@ void Stage::show( Binding &binding, const messaging::Telegram &telegram,
         case gui::NodeType::text_field:
             static_cast<gui::TextField *>( binding.widget )->set_text( text );
             break;
+        case gui::NodeType::choice: {
+            // The item's index, or the item; one it does not have: none.
+            auto &choice = *static_cast<gui::Choice *>( binding.widget );
+            std::size_t index = gui::Choice::none;
+            if( binding.value == messaging::ValueType::integer ) {
+                const std::int64_t at = telegram.as_integer();
+                index = at >= 0 ? static_cast<std::size_t>( at ) : gui::Choice::none;
+            } else {
+                const auto found = std::ranges::find( choice.items(), text );
+                if( found != choice.items().end() ) {
+                    index = static_cast<std::size_t>( found - choice.items().begin() );
+                }
+            }
+            choice.set_selected( index );
+            break;
+        }
         default:
             break;
     }
@@ -2135,6 +2158,9 @@ void Stage::blank( Binding &binding ) noexcept
             break;
         case gui::NodeType::text_field:
             static_cast<gui::TextField *>( binding.widget )->set_text( {} );
+            break;
+        case gui::NodeType::choice:
+            static_cast<gui::Choice *>( binding.widget )->set_selected( gui::Choice::none );
             break;
         default:
             break;
@@ -2216,9 +2242,27 @@ void Stage::edited( gui::TextField &field ) noexcept
     if( binding == nullptr || !binding->sends_set ) {
         return;
     }
+    send_text( *binding, field.text() );
+}
+
+void Stage::chosen( void *context, gui::Choice &choice, std::size_t index ) noexcept
+{
+    auto &stage = *static_cast<Stage *>( context );
+    Binding *binding = stage.applying_ ? nullptr : stage.binding_of( choice );
+    if( binding == nullptr || !binding->sends_set || index == gui::Choice::none ) {
+        return;
+    }
+    if( binding->value == messaging::ValueType::integer ) {
+        stage.edited( choice, static_cast<float>( index ) );
+    } else {
+        stage.send_text( *binding, choice.items()[index] );
+    }
+}
+
+void Stage::send_text( Binding &binding, std::string_view text ) noexcept
+{
     std::array<std::byte, 1024> storage{};
     messaging::TelegramData data( storage );
-    const std::string &text = field.text();
     const auto *bytes = reinterpret_cast<const std::byte *>( text.data() );
     const std::optional<messaging::DataRef> where = data.append( { bytes, text.size() } );
     if( !where ) {
@@ -2226,7 +2270,7 @@ void Stage::edited( gui::TextField &field ) noexcept
         return;
     }
     const messaging::ValueType type = messaging::ValueType::text;
-    set( messaging::Telegram::data( messaging::Verb::set, binding->address, type, *where ),
+    set( messaging::Telegram::data( messaging::Verb::set, binding.address, type, *where ),
          data.bytes() );
 }
 

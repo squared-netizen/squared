@@ -2,12 +2,36 @@ export module sq.gui:src.detail.actor_root;
 
 export import :actor;
 export import :group;
+export import :popups;
 import std;
 
 export namespace sq::gui
 {
 
 class InputEvent;
+
+/**
+ * @brief The group at a tree's root: a Group that knows the popups of the Ui
+ * that holds it, which `popups_of` finds from any actor beneath it.
+ */
+class RootGroup final : public Group
+{
+    public:
+        static constexpr ActorInterfaceId actor_interface_id = 0x52'4F'4F'54U;
+
+        [[nodiscard]] void *actor_interface( ActorInterfaceId id ) noexcept override
+        {
+            return id == actor_interface_id ? this : Group::actor_interface( id );
+        }
+
+        [[nodiscard]] const void *actor_interface( ActorInterfaceId id ) const noexcept override
+        {
+            return id == actor_interface_id ? this : Group::actor_interface( id );
+        }
+
+        /** @brief The Ui's popups, or null. */
+        Popups *popups = nullptr;
+};
 
 /**
  * @brief The root of the widget tree the Ui holds: its group, hit testing,
@@ -79,8 +103,11 @@ class ActorRoot
      */
         [[nodiscard]] const Group &root() const noexcept { return root_; }
 
+        /** @brief Let the tree's actors find `popups` (`popups_of`). */
+        void set_popups( Popups *popups ) noexcept { root_.popups = popups; }
+
     private:
-        Group root_;
+        RootGroup root_;
 };
 
 } // namespace sq::gui

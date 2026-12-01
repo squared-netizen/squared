@@ -208,6 +208,18 @@ struct Bound final
         }
 };
 
+/// Two choices: one bound to an integer (the item's index), one to text (the item).
+struct Chosen final
+{
+        static constexpr std::string_view name = "chosen";
+        static void build( sq::gui::LayoutWriter &root )
+        {
+            root.add<sq::gui::Choice>( "zero\none\ntwo\nthree\nfour" ).bind( level );
+            root.row();
+            root.add<sq::gui::Choice>( "ann\nbob\nzed" ).bind( player );
+        }
+};
+
 /// A list of 1,000 books: each row its title, its taps, whether it is kept,
 /// and a tap. Nothing else on it is bound, so nothing but the list itself
 /// lays it out again when its count comes.
@@ -1409,6 +1421,48 @@ void bound_values()
     app.quit();
     app.dispose();
     CHECK( app.telegraph().cache_stats().bound == 0 );
+}
+
+void bound_choices()
+{
+    start = Start::inline_model;
+    reports.clear();
+    Platform platform( assets_directory() );
+    sq::App &app = the_app;
+    platform.open( app );
+    CHECK( app.stage.push<Chosen>() );
+    sq::gui::Widget &root = *widgets_of( app )->content();
+    auto &index = *static_cast<sq::gui::Choice *>( root.child_at( 0 ) );
+    auto &named = *static_cast<sq::gui::Choice *>( root.child_at( 1 ) );
+    CHECK( index.items().size() == 5 && named.items().size() == 3 );
+    CHECK( app.stage.bindings() == 2 );
+
+    // What the model says: the item at that index; the item with that text.
+    platform.frame( app );
+    CHECK( index.selected() == 3 && named.text() == "ann" );
+
+    // Chosen: an integer sends the index, text the item.
+    index.set_selected( 1 );
+    named.set_selected( 2 );
+    platform.frame( app );
+    platform.frame( app );
+    CHECK( app.telegraph().value( level ).value_or( -1 ) == 1 );
+    CHECK( app.telegraph().value( player ) == "zed" );
+    CHECK( index.selected() == 1 && named.text() == "zed" );
+
+    // A value that is no item: nothing chosen, and nothing sent back.
+    CHECK( app.telegraph().set( player, std::string_view( "nobody" ) ) ==
+           sq::messaging::SendResult::sent );
+    CHECK( app.telegraph().set( level, std::int64_t{ 9 } ) == sq::messaging::SendResult::sent );
+    platform.frame( app );
+    platform.frame( app );
+    CHECK( named.selected() == sq::gui::Choice::none && index.selected() == sq::gui::Choice::none );
+    CHECK( app.telegraph().value( player ) == "nobody" );
+
+    CHECK( app.stage.back() );
+    CHECK( app.stage.bindings() == 0 );
+    app.quit();
+    app.dispose();
 }
 
 /// The widget `which` of the row showing book row `row`: nullptr when no row table shows it.
@@ -2678,6 +2732,7 @@ int main()
     cpp_screens();
     panes();
     bound_values();
+    bound_choices();
     bound_lists();
     rotation_lays_out_once();
     kept_beneath_the_top();

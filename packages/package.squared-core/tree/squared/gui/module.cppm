@@ -14,6 +14,8 @@ export import :button_group;
 export import :cell;
 export import :check_box;
 export import :group;
+export import :popups;
+export import :choice;
 export import :image;
 export import :input;
 export import :instantiate;

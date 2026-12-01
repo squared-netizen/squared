@@ -9,6 +9,7 @@ export import :src.label_style;
 export import :src.nine_patch_splits;
 export import :src.panel_style;
 export import :src.progress_bar_style;
+export import :src.choice_style;
 export import :src.slider_style;
 export import :src.touchpad_style;
 export import :src.text_field_style;
@@ -177,6 +178,13 @@ class Skin
         void add_window_style( std::string name, WindowStyle style );
 
         /**
+     * @brief Register a choice style.
+     * @param name Style name; replaces an existing one.
+     * @param style Style copied into the skin.
+     */
+        void add_choice_style( std::string name, ChoiceStyle style );
+
+        /**
      * @brief Look up a panel style.
      * @param name Style name to look up.
      * @return Named style, or `default` when the name is absent.
@@ -248,6 +256,13 @@ class Skin
      */
         [[nodiscard]] const WindowStyle &window_style( std::string_view name ) const;
 
+        /**
+     * @brief Find a choice style.
+     * @param name Style name; one the skin lacks is its `default`.
+     * @return The style.
+     */
+        [[nodiscard]] const ChoiceStyle &choice_style( std::string_view name ) const;
+
     private:
         std::unordered_map<std::string, DrawablePtr> drawables_;
         std::unordered_map<std::string, FontPtr> fonts_;
@@ -260,6 +275,7 @@ class Skin
         std::unordered_map<std::string, TouchpadStyle> touchpad_styles_;
         std::unordered_map<std::string, ProgressBarStyle> progress_bar_styles_;
         std::unordered_map<std::string, WindowStyle> window_styles_;
+        std::unordered_map<std::string, ChoiceStyle> choice_styles_;
 };
 
 } // namespace sq::gui

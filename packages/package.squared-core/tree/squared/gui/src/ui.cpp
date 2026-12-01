@@ -13,13 +13,22 @@ using namespace detail;
 Ui::Ui( float width, float height, Skin skin )
     : root_( width, height )
     , skin_( std::move( skin ) )
-{}
+{
+    root_.set_popups( this );
+}
+
+Ui::~Ui()
+{
+    close_popups_from( 0 );
+    root_.set_popups( nullptr );
+}
 
 Widget &Ui::set_content( std::unique_ptr<Widget> content )
 {
     if( !content ) {
         throw std::invalid_argument( "GUI content must not be null" );
     }
+    close_popups_from( 0 );
     hide_tooltip();
     reset_tooltip_candidates();
     clear_focus();
@@ -89,33 +98,14 @@ void Ui::close_pane( PaneFrame &pane )
     if( found == overlays_.end() ) {
         return;
     }
-    if( is_descendant_of( tooltip_owner_, &pane ) ) {
-        hide_tooltip();
-    }
-    if( is_descendant_of( hover_tooltip_owner_, &pane ) ||
-        is_descendant_of( press_tooltip_owner_, &pane ) ||
-        is_descendant_of( focus_tooltip_owner_, &pane ) ) {
-        reset_tooltip_candidates();
-    }
+    close_popups_of( pane );
     Widget *restore = found->previous_focus;
     for( Overlay &overlay : overlays_ ) {
         if( is_descendant_of( overlay.previous_focus, &pane ) ) {
             overlay.previous_focus = restore;
         }
     }
-    if( is_descendant_of( focused_, &pane ) ) {
-        clear_focus();
-    }
-    if( is_descendant_of( pinch_owner_, &pane ) ) {
-        pinch_owner_ = nullptr;
-    }
-    for( auto capture = captures_.begin(); capture != captures_.end(); ) {
-        if( is_descendant_of( capture->second, &pane ) ) {
-            capture = captures_.erase( capture );
-        } else {
-            ++capture;
-        }
-    }
+    forget( pane );
     [[maybe_unused]] auto removed = root_.root().remove_actor( pane );
     overlays_.erase( found );
     if( !focused_ && restore && restore->focusable() ) {
@@ -124,6 +114,159 @@ void Ui::close_pane( PaneFrame &pane )
     if( !focused_ && top_modal() ) {
         static_cast<void>( focus_next( false ) );
     }
+}
+
+void Ui::forget( const Actor &subtree ) noexcept
+{
+    if( is_descendant_of( tooltip_owner_, &subtree ) ) {
+        hide_tooltip();
+    }
+    if( is_descendant_of( hover_tooltip_owner_, &subtree ) ||
+        is_descendant_of( press_tooltip_owner_, &subtree ) ||
+        is_descendant_of( focus_tooltip_owner_, &subtree ) ) {
+        reset_tooltip_candidates();
+    }
+    if( is_descendant_of( focused_, &subtree ) ) {
+        clear_focus();
+    }
+    if( is_descendant_of( pinch_owner_, &subtree ) ) {
+        pinch_owner_ = nullptr;
+    }
+    for( auto capture = captures_.begin(); capture != captures_.end(); ) {
+        if( is_descendant_of( capture->second, &subtree ) ) {
+            capture = captures_.erase( capture );
+        } else {
+            ++capture;
+        }
+    }
+}
+
+// ---- popups ---------------------------------------------------------------------------------------
+
+Widget *Ui::open( Widget &owner, std::unique_ptr<Widget> popup, Rectangle anchor, PopupPlace place,
+                  Closed closed, void *context )
+{
+    if( !popup ) {
+        return nullptr;
+    }
+    hide_tooltip();
+    reset_tooltip_candidates();
+    Widget *reference = popup.get();
+    static_cast<void>( root_.add_actor( std::move( popup ) ) );
+    popups_.push_back( { reference, &owner, closed, context, anchor, place } );
+    return reference;
+}
+
+void Ui::close( Widget &popup )
+{
+    for( std::size_t i = 0; i < popups_.size(); ++i ) {
+        if( popups_[i].widget == &popup ) {
+            if( dispatching_ > 0 ) {
+                closing_from_ = std::min( closing_from_.value_or( i ), i );
+            } else {
+                close_popups_from( i );
+            }
+            return;
+        }
+    }
+}
+
+bool Ui::dispatch( InputEvent &event, Actor *target )
+{
+    ++dispatching_;
+    const bool handled = root_.dispatch_input( event, target );
+    --dispatching_;
+    close_waiting();
+    return handled;
+}
+
+void Ui::close_waiting()
+{
+    if( dispatching_ == 0 && closing_from_ ) {
+        const std::size_t first = *closing_from_;
+        closing_from_.reset();
+        close_popups_from( first ); // forgets their captures too
+    }
+}
+
+bool Ui::is_open( const Widget &popup ) const noexcept
+{
+    return std::ranges::any_of( popups_,
+                                [&popup]( const Popup &p ) { return p.widget == &popup; } );
+}
+
+void Ui::close_popups_from( std::size_t first )
+{
+    if( closing_from_ && *closing_from_ >= first ) {
+        closing_from_.reset();
+    }
+    while( popups_.size() > first ) {
+        const Popup popup = popups_.back();
+        popups_.pop_back();
+        for( Overlay &overlay : overlays_ ) {
+            if( is_descendant_of( overlay.previous_focus, popup.widget ) ) {
+                overlay.previous_focus = popup.owner;
+            }
+        }
+        forget( *popup.widget );
+        [[maybe_unused]] auto removed = root_.root().remove_actor( *popup.widget );
+        removed.reset();
+        if( popup.closed != nullptr ) {
+            popup.closed( popup.context );
+        }
+    }
+}
+
+void Ui::close_popups_of( const Actor &subtree )
+{
+    for( std::size_t i = 0; i < popups_.size(); ++i ) {
+        if( is_descendant_of( popups_[i].owner, &subtree ) ) {
+            close_popups_from( i );
+            return;
+        }
+    }
+}
+
+std::optional<std::size_t> Ui::popup_holding( const Actor *actor ) const noexcept
+{
+    for( std::size_t i = popups_.size(); i-- > 0; ) {
+        if( is_descendant_of( actor, popups_[i].widget ) ) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+void Ui::place_popup( Popup &popup, Painter &painter )
+{
+    Widget &widget = *popup.widget;
+    const Size wanted = widget.size_hints( painter, skin_ ).preferred;
+    const float left = safe_area_.left;
+    const float top = safe_area_.top;
+    const float right = std::max( left, root_.root().width() - safe_area_.right );
+    const float bottom = std::max( top, root_.root().height() - safe_area_.bottom );
+    const Rectangle &a = popup.anchor;
+    Rectangle at;
+    const float below = bottom - ( a.y + a.height );
+    const float above = a.y - top;
+    if( popup.place == PopupPlace::below && ( wanted.height <= below || wanted.height <= above ) ) {
+        at.width = std::min( std::max( a.width, wanted.width ), right - left );
+        at.height = wanted.height;
+        at.x = std::clamp( a.x, left, right - at.width );
+        at.y = wanted.height <= below ? a.y + a.height : a.y - wanted.height;
+    } else {
+        // A sheet: the screen's width, at its bottom, at most most of it.
+        at.width = right - left;
+        at.height = std::min( wanted.height, ( bottom - top ) * 0.6F );
+        at.x = left;
+        at.y = bottom - at.height;
+    }
+    if( widget.x() != at.x || widget.y() != at.y || widget.width() != at.width ||
+        widget.height() != at.height ) {
+        widget.set_bounds( at.x, at.y, at.width, at.height );
+        widget.invalidate_layout();
+    }
+    widget.validate_layout( painter, skin_ );
 }
 
 void Ui::resize( float width, float height )
@@ -208,6 +351,9 @@ void Ui::layout( Painter &painter )
         }
         pane.validate_layout( painter, skin_ );
     }
+    for( Popup &popup : popups_ ) {
+        place_popup( popup, painter );
+    }
     if( text_input_service_ && text_input_service_->active() && focused_ &&
         focused_->wants_text_input() ) {
         float stage_x = 0.0F;
@@ -275,6 +421,17 @@ void Ui::set_text_input_service( app::TextInputService *service ) noexcept
 
 bool Ui::pointer( PointerAction action, float x, float y, int button, std::int64_t pointer_id )
 {
+    // A press outside the popups closes those it is outside, and does
+    // nothing else (a tap on a Choice that is open closes it).
+    if( action == PointerAction::down && !popups_.empty() && !captures_.contains( pointer_id ) ) {
+        const std::optional<std::size_t> held = popup_holding( root_.hit( x, y, true ) );
+        const std::size_t keep = held ? *held + 1 : 0;
+        if( keep < popups_.size() ) {
+            hide_tooltip();
+            close_popups_from( keep );
+            return true;
+        }
+    }
     tooltip_anchor_x_ = x;
     tooltip_anchor_y_ = y;
     const bool tooltip_was_visible = tooltip_widget_ != nullptr;
@@ -363,11 +520,14 @@ bool Ui::pointer( PointerAction action, float x, float y, int button, std::int64
     routed.stage_x = x;
     routed.stage_y = y;
     routed.button = button;
+    ++dispatching_; // the handler is read after: a popup it closes waits
     const bool handled = root_.dispatch_input( routed, target );
     auto *handler = actor_cast<Widget>( routed.handled_by() );
+    --dispatching_;
     if( action == PointerAction::down && handler ) {
         captures_[pointer_id] = handler;
     }
+    close_waiting();
     if( action == PointerAction::up || action == PointerAction::cancel ) {
         captures_.erase( pointer_id );
     }
@@ -431,7 +591,11 @@ bool Ui::key_down( app::Key key, app::KeyModifiers modifiers )
     routed.type = InputType::key_down;
     routed.key = key;
     routed.modifiers = modifiers;
-    bool handled = focused_ && root_.dispatch_input( routed, focused_ );
+    bool handled = focused_ && dispatch( routed, focused_ );
+    if( !handled && key == app::Key::escape && !popups_.empty() ) {
+        close_popups_from( popups_.size() - 1 ); // Escape, Back: the top one
+        handled = true;
+    }
     if( !handled && key == app::Key::tab ) {
         handled = focus_next( modifiers.shift );
     }
@@ -543,7 +707,8 @@ void Ui::set_tooltip_config( TooltipConfig config )
 Widget *Ui::widget_at( float x, float y ) noexcept
 {
     Actor *actor = root_.hit( x, y, true );
-    if( PaneFrame *modal = top_modal(); modal && !is_descendant_of( actor, modal ) ) {
+    if( PaneFrame *modal = top_modal();
+        modal && !is_descendant_of( actor, modal ) && !popup_holding( actor ) ) {
         return modal;
     }
     while( actor ) {

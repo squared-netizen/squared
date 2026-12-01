@@ -3,6 +3,7 @@ export module sq.gui:src.detail.ui;
 export import :skin;
 export import :src.detail.actor_root;
 export import :src.detail.pane_frame;
+export import :popups;
 export import :src.insets;
 export import :src.pinch_event;
 export import :src.pointer_action;
@@ -32,7 +33,7 @@ class Painter;
  * Internal (7.7): the Stage holds one per window; an app reaches widgets
  * through `sq::Stage`.
  */
-class Ui
+class Ui final : public Popups
 {
     public:
         /**
@@ -58,6 +59,21 @@ class Ui
      * @return Reference to the shown pane.
      */
         PaneFrame &show_pane( std::unique_ptr<PaneFrame> pane );
+
+        /** @brief Its popups closed first: each one's `closed` is told. */
+        ~Ui();
+
+        // Popups: what a widget opens over everything (popups_of).
+        Widget *open( Widget &owner, std::unique_ptr<Widget> popup, Rectangle anchor,
+                      PopupPlace place = PopupPlace::below, Closed closed = nullptr,
+                      void *context = nullptr ) override;
+        void close( Widget &popup ) override;
+        [[nodiscard]] bool is_open( const Widget &popup ) const noexcept override;
+        [[nodiscard]] std::size_t count() const noexcept override { return popups_.size(); }
+        [[nodiscard]] Widget *top() noexcept override
+        {
+            return popups_.empty() ? nullptr : popups_.back().widget;
+        }
 
         /**
      * @brief Close a pane now, freeing it and its widgets; the focus goes
@@ -329,6 +345,35 @@ class Ui
                 Widget *previous_focus;
         };
         std::vector<Overlay> overlays_;
+        struct Popup
+        {
+                Widget *widget;
+                Widget *owner;
+                Closed closed;
+                void *context;
+                Rectangle anchor;
+                PopupPlace place;
+        };
+        /// Open popups, the last on top; above every pane.
+        std::vector<Popup> popups_;
+        /// Forget what in `subtree` the Ui points at: focus, captures,
+        /// tooltips, a pinch. Before it is freed.
+        void forget( const Actor &subtree ) noexcept;
+        /// Close the popups from `first` up, the top one first.
+        void close_popups_from( std::size_t first );
+        /// Close the popups whose owner is in `subtree`.
+        void close_popups_of( const Actor &subtree );
+        /// The popup `actor` is in, by index, or none.
+        [[nodiscard]] std::optional<std::size_t> popup_holding( const Actor *actor ) const noexcept;
+        void place_popup( Popup &popup, Painter &painter );
+        /// While input is dispatched a popup is not freed (its widgets may be
+        /// the ones handling it): a close asked for then waits for the end.
+        int dispatching_ = 0;
+        std::optional<std::size_t> closing_from_;
+        /// Dispatch `event` to `target`; the closes asked for meanwhile after.
+        bool dispatch( InputEvent &event, Actor *target );
+        /// The closes asked for while input was delivered, now it has been.
+        void close_waiting();
         TooltipConfig tooltip_config_;
         Widget *hover_tooltip_owner_{ nullptr };
         double hover_tooltip_elapsed_{ 0.0 };

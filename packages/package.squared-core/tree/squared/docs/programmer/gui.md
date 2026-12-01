@@ -84,6 +84,7 @@ painter wrapping another can draw it.
 | `CheckBoxStyle` | `squared/gui/src/check_box_style.cppm` | Style data for a CheckBox widget |
 | `SliderStyle` | `squared/gui/src/slider_style.cppm` | Style data for a Slider widget |
 | `ProgressBarStyle` | `squared/gui/src/progress_bar_style.cppm` | Style data for a non-interactive ProgressBar widget |
+| `ChoiceStyle` | `squared/gui/src/choice_style.cppm` | Style data for a Choice: its closed box (normal, open, disabled), the list it opens, the chosen and the highlighted item, the arrow (1.10.0) |
 | `WindowStyle` | `squared/gui/src/window_style.cppm` | Style data for a pane's frame: its background, insets and the dim behind a modal one (a skin's `Window$WindowStyle`) |
 | `Skin` | `squared/gui/skin.cppm` | Named, reusable skin resources and widget styles |
 
@@ -223,6 +224,7 @@ own type.
 | `RadioButton` | `squared/gui/radio_button.cppm` | CheckBox-shaped choice intended for a one-of-many ButtonGroup |
 | `ButtonGroup` | `squared/gui/button_group.cppm` | Non-owning coordinator for toggle buttons and radio-style choices |
 | `TextField` | `squared/gui/text_field.cppm` | Single-line editable text input with cursor and composition support |
+| `Choice` | `squared/gui/choice.cppm` | One value from a short list: a box showing it, which opens the list as a popup (scene2d's `SelectBox`, ImGui's `Combo`; 1.10.0) |
 | `Slider` | `squared/gui/slider.cppm` | Draggable one-axis value selector with an optional gradient fill |
 | `Joystick` | `squared/gui/joystick.cppm` | A knob dragged from the centre: a rate, told each frame while held |
 | `TrackPad` | `squared/gui/track_pad.cppm` | A laptop's track pad: movement times a speed, and taps (counted, for double taps) |
@@ -310,6 +312,36 @@ the screen the user can see, from what the platform says
 **Navigation waits for the tap.** A tap's `push`, `back` or `open` is applied
 after the tap has been delivered, since building the next screen frees the
 tapped button ([stage.md](stage.md#custom-nodes)).
+
+## Popups
+
+What a widget opens over everything (1.10.0): a `Choice`'s list, and later a
+help marker's card or a context menu. Not a pane: a popup has no frame of its
+own, belongs to the widget that opened it, and goes when a tap lands outside
+it (that tap does nothing else), on Escape (Android's Back), with the pane or
+content its owner is in, or when its owner closes it.
+
+```cpp
+if (gui::Popups* popups = gui::popups_of(*this)) {          // the Ui this widget is in
+    card_ = popups->open(*this, std::make_unique<MyCard>(),
+                         gui::root_bounds(*this),       // placed by this
+                         gui::PopupPlace::below,
+                         &MyWidget::card_closed, this); // told (this) when it goes
+}
+// ... popups->close(*card_);
+```
+
+`PopupPlace::below` puts it under its anchor, at least as wide; over it when
+there is no room beneath; and when there is room neither side, a **sheet**:
+the screen's width, at its bottom (a phone's way). `PopupPlace::sheet` is
+always a sheet. A close asked for while input is being delivered (a list's
+item tapped, which chooses and closes) waits until the input has been.
+
+| Type | Header | Purpose |
+|---|---|---|
+| `Popups` | `squared/gui/popups.cppm` | Open, close and count a Ui's popups (`popups_of(actor)` finds them) |
+| `PopupPlace` | `squared/gui/popups.cppm` | Under the anchor (else over it, else a sheet), or a sheet |
+| `root_bounds` | `squared/gui/popups.cppm` | An actor's bounds in its root's (the screen's) coordinates |
 
 ## Skin loading
 

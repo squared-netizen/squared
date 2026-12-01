@@ -52,6 +52,13 @@ node	{ "type": "label", "grwo": true }	t.json: rows[0][0].grwo: not a key of a l
 node	{ "type": "space" }	ok
 node	{ "type": "space", "pad": 8, "grow": true, "span": 2, "align": "end" }	ok
 node	{ "type": "space", "text": "x" }	t.json: rows[0][0].text: not a key of a space ...
+node	{ "type": "choice", "items": ["Off", "On"], "bind": "settings.name", "style": "big", "grow": true }	ok
+node	{ "type": "choice", "items": ["Low", "High"], "bind": "counter.ticks" }	ok
+node	{ "type": "choice" }	t.json: rows[0][0]: a choice's items: "items": ["Off", "On"]
+node	{ "type": "choice", "items": [] }	t.json: rows[0][0].items: a choice's items: "items": ["Off", "On"]
+node	{ "type": "choice", "items": ["Off", ""] }	t.json: rows[0][0].items[1]: an item: words on one line
+node	{ "type": "choice", "items": ["Off"], "text": "x" }	t.json: rows[0][0].text: not a key of a choice ...
+node	{ "type": "choice", "items": ["Off"], "bind": "settings.sound" }	t.json: rows[0][0].bind: a choice cannot show a bool (settings.sound)
 node	{ "type": "button", "text": "Edit", "icon": "md-pencil" }	ok
 node	{ "type": "button", "icon": "" }	t.json: rows[0][0].icon: an icon's name (md-pencil)
 node	{ "type": "label", "icon": "md-pencil" }	t.json: rows[0][0].icon: not a key of a label ...

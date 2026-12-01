@@ -31,7 +31,7 @@ squared lacks, what to take, what to leave, and what it asks of skins.
 | stage panes: center/side/top/bottom, modal (`PaneShape`), `PaneFrame` | `Window` (title, movable, modal), `Dialog` (content and button rows, result) | windows, **`BeginPopupModal`** |
 | `FileDialog`, the Settings screen | (none) | (none; ImGuiFileDialog is a separate project) |
 | `LayoutView` (an editor's preview) | (none) | (none) |
-| (none) | **`SelectBox`** | **`Combo`** |
+| `Choice` (1.10.0) | **`SelectBox`** | **`Combo`** |
 | (none) | **`Tree`** (nodes, expand, select) | **`TreeNode`**, **`CollapsingHeader`** |
 | (none) | **`Tooltip`**, `TooltipManager` | **`SetTooltip`**, the "(?)" help marker |
 | (none) | (none) | **`TabBar`**, `TabItem` |
@@ -160,14 +160,95 @@ kept packed (`.sq`), installed by pkg or opened from shared storage.
   checked and compiled by squared, a failed one dropped for the style's
   plain look.
 
+## Hand-made widgets: one standard for the palette (decided 2026-12-01)
+
+The GUI editor's palette lists squared's widgets and every hand-made one
+that conforms to this standard: a **widget descriptor**, a JSON file beside
+the widget. Two kinds share it:
+
+- **Code widgets**: a C++ `gui::Widget` the app registers by name
+  (`stage.custom("swatch", make)`), used in a layout as a `custom` node.
+- **Components**: no C++ at all, a layout fragment with parameters, built
+  from nodes that exist (a labelled slider, a card). Previewed exactly.
+
+### Where they come from
+
+- The workspace's own: `widgets/<name>.json` (a code widget's sources beside
+  it, in `sq_app/src/widgets/` as any other).
+- Packages: sqcart cartridges of kind `widget`, installed with pkg, carrying
+  the descriptor and, for a code widget, its sources (built into the app as
+  `uses` builds squared's modules). A workspace's own wins over a package's
+  of the same name, which is said.
+
+### The descriptor
+
+```json
+{
+  "name": "swatch",
+  "label": "Swatch",
+  "icon": "md-palette",
+  "group": "Pickers",
+  "note": "A colour, in a square.",
+  "keys": {
+    "size":  { "type": "number", "min": 16, "max": 128, "default": 48, "note": "Its side" },
+    "round": { "type": "bool", "default": true },
+    "shape": { "type": "text", "one_of": ["square", "circle"], "default": "square" }
+  },
+  "preview": { "type": "image", "text": "white" }
+}
+```
+
+| Key | What |
+|---|---|
+| `name` | Its node's name: lowercase words, digits and `_`; unique in the app |
+| `label`, `icon`, `group`, `note` | The palette's entry: its words, a Nerd Font icon (sq.icons), the group it is listed under, and what a long press says |
+| `keys` | Its properties, each with a `type` (`bool`, `int`, `number`, `text`, `icon`, `style`), a `default`, and `min`/`max` or `one_of` when it has them: the editor's properties sheet edits them with the right control (a check box, a NumberField, a Choice, the IconPicker), and the build checks a layout's against them |
+| `preview` | A code widget's stand-in for the editor, which cannot run the app's C++: one node of squared's own (a table of them for more), drawn at its place. `{"key": "size"}` in a number's place takes that key's value |
+| `layout` | A component's whole: one node of squared's own, `{"key": "label"}` where a parameter goes. Instead of `preview` (it is its own) |
+
+A layout uses either kind the same way:
+
+```json
+{ "type": "custom", "name": "swatch", "size": 64, "grow": true }
+```
+
+### What squared does
+
+- **A custom node carries its keys.** The layout keeps them (beside the
+  node's words), the build checks them against the descriptor (unknown key,
+  wrong type, out of range: refused by name, as built-in nodes' are), and
+  the widget's maker reads them: `make(stage, keys)`, `keys.number("size",
+  48)`.
+- **A component is expanded** where it is used, by the build: its `layout`
+  with the node's keys in place, its cell keys the node's. The app needs no
+  registration.
+- **sqgui-gen** reads `widgets/` and installed widget packages; the editor
+  reads the same.
+- **Binding** (a hand-made widget showing a model's value and sending
+  `set`) comes later: an interface a widget implements, `bind` in the
+  descriptor saying which value types it shows.
+
+### The editor
+
+- The palette: squared's widgets, then the workspace's, then packages', by
+  `group`; scrolled sideways when they do not fit.
+- The properties sheet: a widget's cell keys, then its descriptor's keys.
+- A code widget is drawn from its `preview`, outlined as hand-made; a
+  component from its `layout`.
+- A descriptor that is wrong is listed with its problem, not offered.
+
 ## Order
 
 1. The new default skin (tokens), with every existing widget's style
    (done: `gui::Tokens`, `make_token_art`, `apply_tokens`; the Stage draws
    with it). Then looks as cartridges, chosen in Settings.
 2. Icons: the Nerd Font symbols, the names, the `icon` key, `IconPicker`.
-3. `Choice`, `NumberField`, `HelpMarker` (and tooltips), titled panes.
+3. `Choice` (done, 1.10.0: on popups, `gui::Popups`, which a help marker's
+   card and context menus will use too), `NumberField`, `HelpMarker` (and
+   tooltips), titled panes.
 4. `ContextStrip`; then the GUI editor's toolbar (D) from these.
 5. Table's `space`, `uniform`, sizes and `defaults()`.
 6. `Tree`, `CollapsingHeader`, `Tabs`, context menus, `TextArea`, drag and
    drop, as the editors need them.
+7. Hand-made widgets: descriptors, custom nodes' keys, components, the
+   palette from them (above); then binding them.
