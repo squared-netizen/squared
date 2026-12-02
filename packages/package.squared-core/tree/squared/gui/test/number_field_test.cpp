@@ -65,10 +65,12 @@ class Keyboard final : public sq::app::TextInputService
     return std::abs( a - b ) < 1e-9;
 }
 
+/// A tap as a finger makes it: never still, it moves a little between down and up.
 void tap( Ui &ui, float x, float y )
 {
     static_cast<void>( ui.pointer( PointerAction::down, x, y ) );
-    static_cast<void>( ui.pointer( PointerAction::up, x, y ) );
+    static_cast<void>( ui.pointer( PointerAction::move, x + 1.0F, y + 1.0F ) );
+    static_cast<void>( ui.pointer( PointerAction::up, x + 1.0F, y + 1.0F ) );
 }
 
 } // namespace

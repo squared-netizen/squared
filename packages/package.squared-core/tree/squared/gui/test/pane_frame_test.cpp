@@ -117,6 +117,16 @@ class Pinched final : public Widget
 
 } // namespace
 
+/// A tap as a finger makes it: never still, it moves a little between down and
+/// up. True when the Ui took both the down and the up.
+bool tap( Ui &ui, float x, float y )
+{
+    const bool down = ui.pointer( PointerAction::down, x, y );
+    static_cast<void>( ui.pointer( PointerAction::move, x + 1.0F, y + 1.0F ) );
+    const bool up = ui.pointer( PointerAction::up, x + 1.0F, y + 1.0F );
+    return down && up;
+}
+
 int main()
 {
     Ui ui( 720.0F, 1280.0F, pane_skin() );
@@ -155,15 +165,13 @@ int main()
     CHECK( !filled( painter, dim, { 0.0F, 0.0F, 720.0F, 1280.0F } ) ); // not modal: no dim
 
     // A tap on the frame, between its widgets, stays in the pane.
-    CHECK( ui.pointer( PointerAction::down, 105.0F, 795.0F ) );
-    CHECK( ui.pointer( PointerAction::up, 105.0F, 795.0F ) );
+    CHECK( tap( ui, 105.0F, 795.0F ) );
     CHECK( screen_taps == 0 );
     // Not modal: a tap outside it reaches the screen.
     const float bx = behind.x() + behind.width() * 0.5F;
     const float by = behind.y() + behind.height() * 0.5F;
     CHECK( by < 600.0F ); // the button is above the pane
-    static_cast<void>( ui.pointer( PointerAction::down, bx, by ) );
-    static_cast<void>( ui.pointer( PointerAction::up, bx, by ) );
+    static_cast<void>( tap( ui, bx, by ) );
     CHECK( screen_taps == 1 );
 
     // Modal: the screen dims, and a tap outside goes nowhere.
@@ -171,8 +179,7 @@ int main()
     painter.fills.clear();
     ui.paint( painter );
     CHECK( filled( painter, dim, { 0.0F, 0.0F, 720.0F, 1280.0F } ) );
-    CHECK( ui.pointer( PointerAction::down, bx, by ) );
-    CHECK( ui.pointer( PointerAction::up, bx, by ) );
+    CHECK( tap( ui, bx, by ) );
     CHECK( screen_taps == 1 );
 
     // A style the skin does not have is its default.
@@ -184,8 +191,7 @@ int main()
     // Closed: freed, and the screen takes taps again.
     ui.close_pane( pane );
     CHECK( ui.pane_count() == 0 );
-    static_cast<void>( ui.pointer( PointerAction::down, bx, by ) );
-    static_cast<void>( ui.pointer( PointerAction::up, bx, by ) );
+    static_cast<void>( tap( ui, bx, by ) );
     CHECK( screen_taps == 2 && pane_taps == 0 );
 
     // A pinch over a label in a pane: the label leaves it, its table takes
@@ -245,13 +251,11 @@ int main()
         CHECK( near( close.y + close.height, 300.0F ) ); // in the bottom corner
         // A tap on the title stays in the pane; one on the "x" tells.
         const float title_y = 100.0F + 300.0F - ( style.title_height * 0.5F );
-        CHECK( titled.pointer( PointerAction::down, 120.0F, title_y ) );
-        CHECK( titled.pointer( PointerAction::up, 120.0F, title_y ) );
+        CHECK( tap( titled, 120.0F, title_y ) );
         CHECK( closed == 0 );
         const float cx = 100.0F + close.x + ( close.width * 0.5F );
         const float cy = 100.0F + close.y + ( close.height * 0.5F );
-        CHECK( titled.pointer( PointerAction::down, cx, cy ) );
-        CHECK( titled.pointer( PointerAction::up, cx, cy ) );
+        CHECK( tap( titled, cx, cy ) );
         CHECK( closed == 1 );
         // Down on it and up elsewhere: not told.
         CHECK( titled.pointer( PointerAction::down, cx, cy ) );
