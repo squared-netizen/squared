@@ -314,6 +314,13 @@ class Stage final
         [[nodiscard]] bool keyboard_shown() noexcept;
 
         /**
+         * @brief The window's size classes (compact, medium, expanded; in dp,
+         * from the screen's density), as its widgets read them
+         * (`gui::layout_class_of`). The default before a window.
+         */
+        [[nodiscard]] gui::LayoutClass layout_class() noexcept;
+
+        /**
          * @brief Pixels to one logical unit (the drawable's shorter side is
          * 720 units), for a custom widget that draws pixel-exact, as a
          * terminal's glyphs are; 0 before the first window.
@@ -539,6 +546,13 @@ class Stage final
         void render( graphics::Context &graphics ) noexcept;
         void resize( int pixel_width, int pixel_height ) noexcept;
         void set_safe_area( const app::SafeArea &area ) noexcept;
+        /**
+         * @brief The screen's density, in dots an inch (Android's
+         * `AConfiguration_getDensity`): what the window's size classes are
+         * measured with (dp, a 160th of an inch). Before one is given, a
+         * phone's is assumed (a shorter side of 400 dp).
+         */
+        void set_density( int dots_per_inch ) noexcept;
         void surface_created( graphics::Context &graphics ) noexcept;
         void set_report( app::Report report ) noexcept { report_ = report; }
         void set_text_input_service( app::TextInputService *service ) noexcept;
@@ -581,6 +595,8 @@ class Stage final
         void write( const detail::ScreenEntry &screen, gui::LayoutKind kind ) noexcept;
         [[nodiscard]] bool built( const gui::Layout &layout, gui::LayoutCheck check ) noexcept;
         void lay_out() noexcept;
+        /// The window's size classes, from its pixels, the safe area and the density, to the Ui.
+        void classify() noexcept;
 
         // Panes.
         void open_pane( Shown shown ) noexcept;
@@ -692,6 +708,8 @@ class Stage final
         std::uint8_t added_count_ = 0;
         std::uint8_t custom_count_ = 0;
         std::uint8_t pane_count_ = 0;
+        /// The screen's density, dots an inch (`set_density`); 0: not told.
+        std::uint16_t density_ = 0;
         bool dispatching_ = false;
         bool applying_ = false;
         bool bindings_full_ = false;

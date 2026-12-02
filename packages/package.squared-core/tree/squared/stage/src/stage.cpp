@@ -580,7 +580,8 @@ void Stage::attach( app::Runtime &runtime )
     // 1.11.0: 1968, the Ui's text input host (16) and the skin's number field styles (40).
     // 1.13.0: 2008, the skin's help marker styles (40).
     // 1.16.0: 2048, the skin's tabbed pane styles (40).
-    static_assert( sizeof( Drawing ) == 2048 + tables );
+    // 1.17.0: 2056, the window's size classes in the Ui's root (2, padded to 8).
+    static_assert( sizeof( Drawing ) == 2056 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
@@ -689,7 +690,37 @@ void Stage::set_safe_area( const app::SafeArea &area ) noexcept
     const float right = static_cast<float>( area.right ) * x;
     const float bottom = static_cast<float>( area.bottom ) * y;
     widgets->set_safe_area( gui::Insets{ left, top, right, bottom } );
+    classify();
     layout_due_ = true;
+}
+
+void Stage::set_density( int dots_per_inch ) noexcept
+{
+    density_ = static_cast<std::uint16_t>( std::clamp( dots_per_inch, 0, 4000 ) );
+    classify();
+}
+
+gui::LayoutClass Stage::layout_class() noexcept
+{
+    gui::Ui *widgets = ui();
+    return widgets != nullptr ? widgets->layout_class() : gui::LayoutClass{};
+}
+
+void Stage::classify() noexcept
+{
+    gui::Ui *widgets = ui();
+    if( widgets == nullptr || pixel_width_ <= 0 || pixel_height_ <= 0 ) {
+        return;
+    }
+    // In dp, a 160th of an inch, from the density: squared's own units make
+    // every shorter side 720, so a tablet would read as a big phone. Not told
+    // the density: a phone's, its shorter side 400 dp.
+    const auto shorter = static_cast<float>( std::min( pixel_width_, pixel_height_ ) );
+    const float dp = density_ > 0 ? 160.0F / static_cast<float>( density_ ) : 400.0F / shorter;
+    const auto across = static_cast<float>( pixel_width_ - safe_area_.left - safe_area_.right );
+    const auto down = static_cast<float>( pixel_height_ - safe_area_.top - safe_area_.bottom );
+    widgets->set_layout_class(
+        gui::layout_class_for( std::max( 0.0F, across ) * dp, std::max( 0.0F, down ) * dp ) );
 }
 
 void Stage::surface_created( graphics::Context &graphics ) noexcept

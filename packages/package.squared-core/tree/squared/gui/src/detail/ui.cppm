@@ -126,6 +126,14 @@ class Ui final : public Popups, public TextInputHost
         [[nodiscard]] Insets safe_area() const noexcept { return safe_area_; }
 
         /**
+     * @brief The window's size classes (dp, from the screen's density: the
+     * Stage's), which every widget in the tree reads with `layout_class_of`.
+     * A change lays the content out again; the widgets and their state stay.
+     */
+        void set_layout_class( LayoutClass classes );
+        [[nodiscard]] LayoutClass layout_class() const noexcept { return root_.layout_class(); }
+
+        /**
      * @brief Resize the virtual viewport.
      * @param width New width in logical pixels.
      * @param height New height in logical pixels.

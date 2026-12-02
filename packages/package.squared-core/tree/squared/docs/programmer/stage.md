@@ -542,6 +542,15 @@ The Stage draws in **logical units**: the drawable's shorter side is 720 (at
 and a unit is square either way up. Touches arrive in pixels and are scaled
 once, here. The safe area (the bars over the screen's edges) is kept clear.
 
+**Size classes say how big the window really is** (1.17.0): units make a
+tablet look like a big phone, so a layout that should change with the room
+asks `layout_class_of( *this )` (or `app.stage.layout_class()`): width
+`compact` under 600 dp, `medium` to 840, `expanded` beyond; height
+`compact` under 480 dp, `medium` to 900. They come from the screen's density
+(the Android entry tells the App, `density_changed`), after the safe area,
+and change only with a resize, a rotation or new bars; a change lays the
+screen out again and keeps every widget.
+
 **The skin comes with the framework**: the default one, libGDX's uiskin, is
 compiled into the stage library, so an app ships no skin files and has
 nothing to load or say where. Its files are in the package at

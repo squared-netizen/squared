@@ -152,6 +152,15 @@ class Application
      */
         virtual void safe_area_changed( const SafeArea &area ) { static_cast<void>( area ); }
 
+        /**
+         * @brief The screen's density, in dots an inch, at start and when it
+         * changes (a move to another display). What the window's size
+         * classes are measured with; ignored by default.
+         *
+         * @param dots_per_inch Android's `AConfiguration_getDensity` (160 is 1 dp a pixel).
+         */
+        virtual void density_changed( int dots_per_inch ) { static_cast<void>( dots_per_inch ); }
+
         /** @brief Restore or validate GPU resources after a surface becomes usable. */
         virtual void surface_created( graphics::Context & ) {}
 

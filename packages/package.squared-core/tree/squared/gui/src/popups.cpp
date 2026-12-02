@@ -25,6 +25,29 @@ TextInputHost *text_input_host_of( Actor &actor ) noexcept
     return root != nullptr ? root->text_input : nullptr;
 }
 
+LayoutClass layout_class_of( const Actor &actor ) noexcept
+{
+    const Actor *top = &actor;
+    while( top->parent() != nullptr ) {
+        top = top->parent();
+    }
+    const auto *root = actor_cast<RootGroup>( top );
+    return root != nullptr ? root->layout_class : LayoutClass{};
+}
+
+std::string_view width_class_name( WidthClass width ) noexcept
+{
+    switch( width ) {
+        case WidthClass::compact:
+            return "compact";
+        case WidthClass::medium:
+            return "medium";
+        case WidthClass::expanded:
+            return "expanded";
+    }
+    return {};
+}
+
 Rectangle root_bounds( const Actor &actor ) noexcept
 {
     float x = 0.0F;

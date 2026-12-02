@@ -325,7 +325,6 @@ void process_name(char* out, std::size_t size) {
 constexpr int kInsetsApi = 23;
 constexpr int kCutoutApi = 28;
 
-#ifdef SQUARED_CONSOLE
 /// The screen's density in dpi. A configuration without a number (default,
 /// any, none) counts as 160.
 int screen_dpi(AConfiguration* config) {
@@ -333,6 +332,8 @@ int screen_dpi(AConfiguration* config) {
     return dpi <= 0 || dpi >= ACONFIGURATION_DENSITY_ANY ? ACONFIGURATION_DENSITY_MEDIUM
                                                           : static_cast<int>(dpi);
 }
+
+#ifdef SQUARED_CONSOLE
 
 /// The Console's character cell: 8 pixels for each 160 dpi, rounded, so the
 /// 8-pixel font is only ever scaled by whole steps.
@@ -466,6 +467,16 @@ template <class Application>
 void notify_safe_area(Application& application, const sq::app::SafeArea& area) {
     if constexpr (requires { application.safe_area_changed(area); }) {
         application.safe_area_changed(area);
+    }
+}
+
+/// Tell an application the screen's density (its size classes are measured
+/// with it), if it has a use for it: as notify_safe_area, an application
+/// written before it keeps compiling.
+template <class Application>
+void notify_density(Application& application, int dots_per_inch) {
+    if constexpr (requires { application.density_changed(dots_per_inch); }) {
+        application.density_changed(dots_per_inch);
     }
 }
 
@@ -764,7 +775,8 @@ struct Platform {
         , vm(native->activity->vm)
         , activity(native->activity->clazz)
         , native_activity(native->activity)
-        , api_level(native->config != nullptr ? AConfiguration_getSdkVersion(native->config) : 0) {
+        , api_level(native->config != nullptr ? AConfiguration_getSdkVersion(native->config) : 0)
+        , config(native->config) {
         // What Android kept for this activity. The glue frees it at the first
         // resume, before there is a window to start the App in: taken now,
         // and freed once the App has read it.
@@ -1412,6 +1424,10 @@ struct Platform {
     JNIEnv* env{nullptr};
     bool env_attached{false};
     sq::app::SafeArea reported_area{};
+    /// The glue's configuration (it refreshes it in place on CONFIG_CHANGED),
+    /// and the density last told to the application; 0: not yet.
+    AConfiguration* config = nullptr;
+    int reported_dpi = 0;
     int frames_since_measure{0};
     int fast_measure_frames{0};
 
@@ -1496,6 +1512,7 @@ struct Platform {
             return false;
         }
         created = true;
+        sync_density();
         last_frame = Clock::now();
         app.set_text_input_service(&text_input);
         app.set_clipboard_service(&clipboard);
@@ -1545,6 +1562,16 @@ struct Platform {
                 static_cast<int>(measured.left), static_cast<int>(measured.top),
                 static_cast<int>(measured.right), static_cast<int>(measured.bottom));
         if (created) notify_safe_area(app, measured);
+    }
+
+    /// Tell the application the screen's density when it is new: at start,
+    /// and after a configuration change (a move to another display).
+    void sync_density() {
+        const int now = screen_dpi(config);
+        if (now == reported_dpi || !created) return;
+        reported_dpi = now;
+        SQ_LOGI("density: %d dpi", now);
+        notify_density(app, now);
     }
 
     /// Re-measure the surface, and tell the application if its size changed.
@@ -1832,6 +1859,7 @@ void on_command(android_app* app, int32_t command) {
             // The size may not have changed yet; frame() re-measures every
             // frame and catches it when it does.
             if (platform.surface_ready) platform.sync_size(false);
+            platform.sync_density();
             break;
 
         case APP_CMD_GAINED_FOCUS: {
