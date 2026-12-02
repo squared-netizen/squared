@@ -65,6 +65,9 @@ node	{ "type": "number_field", "min": 2, "max": 1 }	t.json: rows[0][0]: min is n
 node	{ "type": "number_field", "step": -1 }	t.json: rows[0][0].step: a step of 0 or more
 node	{ "type": "number_field", "bind": "settings.name" }	t.json: rows[0][0].bind: a number_field cannot show text (settings.name)
 node	{ "type": "number_field", "text": "5" }	t.json: rows[0][0].text: not a key of a number_field ...
+node	{ "type": "help", "text": "Frames shown at once.", "style": "small", "pad": 4 }	ok
+node	{ "type": "help" }	t.json: rows[0][0]: a help marker's words: "text": "What this does."
+node	{ "type": "help", "text": "x", "icon": "md-help" }	t.json: rows[0][0].icon: not a key of a help ...
 node	{ "type": "button", "text": "Edit", "icon": "md-pencil" }	ok
 node	{ "type": "button", "icon": "" }	t.json: rows[0][0].icon: an icon's name (md-pencil)
 node	{ "type": "label", "icon": "md-pencil" }	t.json: rows[0][0].icon: not a key of a label ...

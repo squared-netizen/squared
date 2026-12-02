@@ -578,7 +578,8 @@ void Stage::attach( app::Runtime &runtime )
     constexpr std::size_t tables = sizeof( Drawing::Scratch ) + max_bindings * 32 + max_lists * 160;
     // 1.10.0: 1912, the Ui's popups (64) and the skin's choice styles (40).
     // 1.11.0: 1968, the Ui's text input host (16) and the skin's number field styles (40).
-    static_assert( sizeof( Drawing ) == 1968 + tables );
+    // 1.13.0: 2008, the skin's help marker styles (40).
+    static_assert( sizeof( Drawing ) == 2008 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;

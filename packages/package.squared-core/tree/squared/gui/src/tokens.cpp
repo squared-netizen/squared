@@ -287,6 +287,15 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     number.step_width = t.touch;
     skin.add_number_field_style( "default", number );
 
+    HelpMarkerStyle help = skin.help_marker_style( "default" );
+    help.marker = tinted( circle_fill, t.raised );
+    help.marker_open = tinted( circle_fill, t.accent );
+    help.marker_text = t.text;
+    help.card = boxed( t.surface, t.border );
+    help.card_text = t.text;
+    help.padding = t.padding;
+    skin.add_help_marker_style( "default", help );
+
     WindowStyle window = skin.window_style( "default" );
     window.background = fill( t.surface );
     window.title_background = fill( t.raised );

@@ -23,6 +23,7 @@ class Separator;
 class Space;
 class Choice;
 class NumberField;
+class HelpMarker;
 class Slider;
 class Stack;
 class Table;
@@ -86,6 +87,11 @@ template<>
 struct NodeTypeOf<NumberField>
 {
         static constexpr NodeType type = NodeType::number_field;
+};
+template<>
+struct NodeTypeOf<HelpMarker>
+{
+        static constexpr NodeType type = NodeType::help;
 };
 template<>
 struct NodeTypeOf<Table>

@@ -11,6 +11,7 @@ export import :src.panel_style;
 export import :src.progress_bar_style;
 export import :src.choice_style;
 export import :src.number_field_style;
+export import :src.help_marker_style;
 export import :src.slider_style;
 export import :src.touchpad_style;
 export import :src.text_field_style;
@@ -193,6 +194,13 @@ class Skin
         void add_number_field_style( std::string name, NumberFieldStyle style );
 
         /**
+     * @brief Register a help marker style.
+     * @param name Style name; replaces an existing one.
+     * @param style Style copied into the skin.
+     */
+        void add_help_marker_style( std::string name, HelpMarkerStyle style );
+
+        /**
      * @brief Look up a panel style.
      * @param name Style name to look up.
      * @return Named style, or `default` when the name is absent.
@@ -278,6 +286,13 @@ class Skin
      */
         [[nodiscard]] const NumberFieldStyle &number_field_style( std::string_view name ) const;
 
+        /**
+     * @brief Find a help marker style.
+     * @param name Style name; one the skin lacks is its `default`.
+     * @return The style.
+     */
+        [[nodiscard]] const HelpMarkerStyle &help_marker_style( std::string_view name ) const;
+
     private:
         std::unordered_map<std::string, DrawablePtr> drawables_;
         std::unordered_map<std::string, FontPtr> fonts_;
@@ -292,6 +307,7 @@ class Skin
         std::unordered_map<std::string, WindowStyle> window_styles_;
         std::unordered_map<std::string, ChoiceStyle> choice_styles_;
         std::unordered_map<std::string, NumberFieldStyle> number_field_styles_;
+        std::unordered_map<std::string, HelpMarkerStyle> help_marker_styles_;
 };
 
 } // namespace sq::gui

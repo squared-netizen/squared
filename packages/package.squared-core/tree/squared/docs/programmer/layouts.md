@@ -115,6 +115,7 @@ name in the build is its file's: `settings.json` is the layout `settings`
 | `progress_bar` | `ProgressBar` | `min`, `max`, `bind` |
 | `image` | `Image` | `text`: a drawable in the skin |
 | `separator` | `Separator` | `vertical` |
+| `help` | `HelpMarker` | `text`: what its card says. A "?" beside what it explains; a tap shows the card, a tap anywhere hides it (1.13.0). A long-press tooltip is a widget's own, in C++: `set_tooltip` |
 | `number_field` | `NumberField` | `min`, `max` (0 and 100 without), `step`, `bind`: an `int` or a `number` address; stepped, dragged and typed, it sends `set` as a slider does (1.12.0) |
 | `choice` | `Choice` | `items` (`["Off", "On"]`), `bind`: an `int` address (the item's index) or a `text` one (the item); a value that is no item shows nothing chosen. Chosen, it sends `set` when the address takes it. In C++: `add<Choice>("Off\nOn")`, an item a line (1.10.0) |
 | `space` | `Space` | nothing but the cell's keys: an empty cell (libGDX's `table.add()`), there to keep a place; how big is its `pad`, `grow` and `span`. sqIDE's GUI editor outlines it and drops widgets on it |
