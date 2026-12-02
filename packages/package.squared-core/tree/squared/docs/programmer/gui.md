@@ -87,7 +87,7 @@ painter wrapping another can draw it.
 | `ChoiceStyle` | `squared/gui/src/choice_style.cppm` | Style data for a Choice: its closed box (normal, open, disabled), the list it opens, the chosen and the highlighted item, the arrow (1.10.0) |
 | `NumberFieldStyle` | `squared/gui/src/number_field_style.cppm` | Style data for a NumberField: the value's box (normal, active, disabled), − and + (normal, pressed), the text and the caret (1.11.0) |
 | `HelpMarkerStyle` | `squared/gui/src/help_marker_style.cppm` | Style data for a HelpMarker: its "?" (normal, open), and the card it opens (1.13.0) |
-| `TabbedPaneStyle` | `squared/gui/src/tabbed_pane_style.cppm` | Style data for a TabbedPane: its strip, a tab (normal, shown, held), the titles' colours, the strip's height (1.16.0) |
+| `TabbedPaneStyle` | `squared/gui/src/tabbed_pane_style.cppm` | Style data for a TabbedPane: its strip, a tab (normal, shown, held), the titles' colours, the strip's height (1.16.0); `drawn_height`, `indicator`, `hide_single` (1.19.0) |
 | `WindowStyle` | `squared/gui/src/window_style.cppm` | Style data for a pane's frame: its background, insets and the dim behind a modal one (a skin's `Window$WindowStyle`) |
 | `Skin` | `squared/gui/skin.cppm` | Named, reusable skin resources and widget styles |
 
@@ -233,7 +233,7 @@ own type.
 | `Drawer` | `squared/gui/drawer.cppm` | A panel waiting at the left or right edge behind a small tag (an arrow button, drawn small, touched at the touch size). Closed, every other touch passes through; a tap or a pull on the tag opens it and the tag is gone; a tap beside it or a swipe toward its edge closes it. Never opened by an edge swipe, so the system's back gesture is left alone. `set_pinned( true )`: open beside the content (a tablet). Put it over the content in a `Stack` (1.18.0) |
 | `DrawerStyle` | `squared/gui/src/drawer_style.cppm` | Style data for a Drawer: the panel, the shade, the tag and its arrow, the tag's drawn size, the panel's largest share, the slide's speed (1.18.0) |
 | `LayoutClass` | `squared/gui/layout_class.cppm` | The window's size classes, as Android's: width compact (under 600 dp), medium (to 840), expanded; height compact (under 480), medium (to 900), expanded. In dp from the screen's density, not squared's units (every shorter side is 720 of those, so a tablet reads as a big phone). A widget reads `layout_class_of( *this )` in its layout; the Stage sets it, and a change lays the content out again (1.17.0) |
-| `TabbedPane` | `squared/gui/tabbed_pane.cppm` | Pages, one shown, chosen by tabs along the bottom (a thumb's reach); `add_tab`, `remove_tab`, `select`, `set_on_change`; `set_closable`: an "x" on each tab tells `set_on_close`'s callback, which removes it or not (1.16.0) |
+| `TabbedPane` | `squared/gui/tabbed_pane.cppm` | Pages, one shown, chosen by tabs along the bottom (a thumb's reach); `add_tab`, `remove_tab`, `select`, `set_on_change`; `set_closable`: an "x" on each tab tells `set_on_close`'s callback, which removes it or not (1.16.0). The skin's `quiet` style (1.19.0): words in a thin band at the foot, touched in the whole strip, the shown tab lit and lined, no strip for one tab |
 | `Slider` | `squared/gui/slider.cppm` | Draggable one-axis value selector with an optional gradient fill |
 | `Joystick` | `squared/gui/joystick.cppm` | A knob dragged from the centre: a rate, told each frame while held |
 | `TrackPad` | `squared/gui/track_pad.cppm` | A laptop's track pad: movement times a speed, and taps (counted, for double taps) |

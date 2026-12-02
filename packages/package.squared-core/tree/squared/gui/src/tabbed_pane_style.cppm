@@ -30,6 +30,17 @@ struct TabbedPaneStyle
         float spacing{ 2.0F };
         /** @brief The titles' font, or empty for the painter's. */
         FontPtr font;
+        /**
+         * @brief Small to see, big to touch: the tabs drawn in a band this
+         * high at the strip's foot; the strip above it is still the tabs'
+         * to touch. 0: drawn the strip's full height.
+         */
+        float drawn_height{ 0.0F };
+        /** @brief A line along the shown tab's top edge; transparent: none. */
+        graphics::Color indicator{ graphics::Color::from_rgba8( 0, 0, 0, 0 ) };
+        float indicator_thickness{ 2.0F };
+        /** @brief With one tab, no strip at all: the page has the whole pane. */
+        bool hide_single{ false };
 };
 
 } // namespace sq::gui

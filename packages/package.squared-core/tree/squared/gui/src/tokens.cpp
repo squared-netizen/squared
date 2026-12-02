@@ -307,6 +307,21 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     tabs.padding = t.padding;
     skin.add_tabbed_pane_style( "default", tabs );
 
+    TabbedPaneStyle quiet = skin.tabbed_pane_style( "quiet" );
+    quiet.strip = nullptr;
+    quiet.tab = nullptr;
+    quiet.tab_selected = nullptr;
+    quiet.tab_pressed = fill( t.pressed );
+    quiet.text = t.muted_text;
+    quiet.selected_text = t.text;
+    quiet.indicator = t.accent;
+    quiet.tab_height = t.touch;
+    quiet.padding = t.padding;
+    quiet.drawn_height = 24.0F;
+    quiet.spacing = 0.0F;
+    quiet.hide_single = true;
+    skin.add_tabbed_pane_style( "quiet", quiet );
+
     DrawerStyle drawer = skin.drawer_style( "default" );
     drawer.panel = fill( t.surface );
     drawer.tag = fill( t.raised );

@@ -25,11 +25,15 @@ class Recording final : public Painter
 {
     public:
         std::vector<std::string> texts;
+        std::vector<std::pair<Rectangle, sq::graphics::Color>> fills;
         [[nodiscard]] Size measure_text( std::string_view text ) override
         {
             return { 8.0F * static_cast<float>( text.size() ), 16.0F };
         }
-        void fill_rectangle( const Rectangle &, sq::graphics::Color ) override {}
+        void fill_rectangle( const Rectangle &r, sq::graphics::Color c ) override
+        {
+            fills.emplace_back( r, c );
+        }
         void stroke_rectangle( const Rectangle &, sq::graphics::Color, float ) override {}
         void draw_region( const sq::graphics::TextureRegion &, const Rectangle &,
                           sq::graphics::Color ) override
@@ -172,6 +176,40 @@ int main()
     const Size preferred = sized.preferred_size( painter, ui.skin() );
     const Size page_size = sized.page( 0 )->preferred_size( painter, ui.skin() );
     CHECK( preferred.height >= page_size.height + ui.skin().minimum_touch_size );
+
+    // The quiet style: one tab, no strip at all; two, the words in a thin band
+    // at the foot, the whole strip still touched, the shown one lined.
+    {
+        Ui quiet_ui( 400.0F, 800.0F );
+        auto made_quiet = std::make_unique<TabbedPane>();
+        TabbedPane &quiet = *made_quiet;
+        quiet.set_style( "quiet" );
+        quiet.add_tab( "main.cpp", std::make_unique<Button>( "Code", [] {} ) );
+        quiet_ui.set_content( std::move( made_quiet ) );
+        quiet_ui.layout( painter );
+        CHECK( std::fabs( quiet.page( 0 )->height() - quiet.height() ) < 0.01F );
+        CHECK( quiet.tab_bounds( 0 ).height == 0.0F );
+        quiet.add_tab( "app.lua", std::make_unique<Button>( "More", [] {} ) );
+        quiet_ui.layout( painter );
+        const Rectangle strip = quiet.tab_bounds( 1 );
+        const TabbedPaneStyle &style = quiet_ui.skin().tabbed_pane_style( "quiet" );
+        CHECK( strip.height >= quiet_ui.skin().minimum_touch_size );
+        CHECK( style.drawn_height > 0.0F && style.drawn_height < strip.height );
+        // Above the drawn band, still the tab's to touch.
+        const Rectangle at = root_bounds( quiet );
+        tap( quiet_ui, at.x + strip.x + ( strip.width * 0.5F ), at.y + strip.y + 2.0F );
+        CHECK( quiet.selected() == 1 );
+        painter.fills.clear();
+        quiet_ui.paint( painter );
+        const bool lined = std::ranges::any_of( painter.fills, [&]( const auto &f ) {
+            const sq::graphics::Color &c = f.second;
+            const bool same = c.red == style.indicator.red && c.green == style.indicator.green &&
+                              c.blue == style.indicator.blue && c.alpha == style.indicator.alpha;
+            return same && f.first.height == style.indicator_thickness &&
+                   f.first.y >= at.y + at.height - style.drawn_height - 0.01F;
+        } );
+        CHECK( lined );
+    }
 
     std::printf( "tabbed_pane_test: all passed  sizeof(TabbedPane)=%zu\n", sizeof( TabbedPane ) );
     return 0;
