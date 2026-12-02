@@ -87,6 +87,9 @@ In the order the GUI editor's toolbar needs them (task D), then the rest.
    (1.16.0): the tabs along the bottom, as every exit is, in a thumb's
    reach; a tab's "x" (closable) tells its owner. A layout node for it
    comes when a layout needs one.
+9b. **`Drawer`** (done, 1.18.0): a panel behind a small tag at an edge,
+   opened by a tap or a pull on the tag, never by an edge swipe; pinned
+   beside the content when there is room. The rebuild's "quiet by default".
 10. **Context menus**: a long press opens a small menu at the finger
     (ImGui's `BeginPopupContextItem`). sqterm made one for its sessions;
     it belongs in squared.

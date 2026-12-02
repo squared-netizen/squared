@@ -90,6 +90,12 @@ Skin::Skin()
     tabs.selected_text = text;
     tabs.tab_height = minimum_touch_size;
     add_tabbed_pane_style( "default", tabs );
+    DrawerStyle drawer;
+    drawer.panel = panel;
+    drawer.tag = normal;
+    drawer.tag_pressed = hover;
+    drawer.arrow = text;
+    add_drawer_style( "default", drawer );
 }
 
 void Skin::add_drawable( std::string name, DrawablePtr drawable )
@@ -203,6 +209,16 @@ void Skin::add_tabbed_pane_style( std::string name, TabbedPaneStyle style )
 const TabbedPaneStyle &Skin::tabbed_pane_style( std::string_view name ) const
 {
     return style_or_default( tabbed_pane_styles_, name );
+}
+
+void Skin::add_drawer_style( std::string name, DrawerStyle style )
+{
+    drawer_styles_[std::move( name )] = std::move( style );
+}
+
+const DrawerStyle &Skin::drawer_style( std::string_view name ) const
+{
+    return style_or_default( drawer_styles_, name );
 }
 
 void Skin::add_text_field_style( std::string name, TextFieldStyle style )
