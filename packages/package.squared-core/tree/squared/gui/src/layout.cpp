@@ -148,6 +148,12 @@ std::string_view node_type_name( NodeType type ) noexcept
             return "number_field";
         case NodeType::help:
             return "help";
+        case NodeType::flow:
+            return "flow";
+        case NodeType::tabs:
+            return "tabs";
+        case NodeType::drawer:
+            return "drawer";
     }
     return {};
 }
@@ -258,13 +264,25 @@ LayoutCheck check( const Layout &layout ) noexcept
 
     std::array<Open, layout_depth> open{};
     std::size_t depth = 0;
-    // Close every container that ends at `at`: a scroll holds one node at
-    // most, and a list its row. Empty, either shows nothing.
-    const auto close_until = [&open, &depth]( std::size_t at ) -> LayoutCheck {
+    // Close every container that ends at `at`: a scroll or a drawer holds one
+    // node at most, a list its row, and tabs a page for each title. Empty,
+    // each shows nothing.
+    const auto close_until = [&open, &depth, &nodes, &layout]( std::size_t at ) -> LayoutCheck {
         while( depth > 0 && open[depth - 1].end <= at ) {
             const Open &closing = open[--depth];
-            if( closing.type == NodeType::scroll && closing.children > 1 ) {
+            const bool one = closing.type == NodeType::scroll || closing.type == NodeType::drawer;
+            if( one && closing.children > 1 ) {
                 return { LayoutProblem::scroll_holds_one, closing.node };
+            }
+            if( closing.type == NodeType::tabs ) {
+                const std::string_view titles = layout.text( nodes[closing.node].text );
+                const auto count =
+                    titles.empty()
+                        ? std::size_t{ 0 }
+                        : static_cast<std::size_t>( std::ranges::count( titles, '\n' ) + 1 );
+                if( count != closing.children ) {
+                    return { LayoutProblem::bad_tree, closing.node }; // a page for each title
+                }
             }
             if( closing.type == NodeType::list && closing.children > 1 ) {
                 return { LayoutProblem::bad_list, closing.node };
@@ -333,13 +351,15 @@ std::string_view problem_text( LayoutProblem problem ) noexcept
         case LayoutProblem::bad_text:
             return "its text is not words each ended by '\\0', or an offset is outside it";
         case LayoutProblem::bad_tree:
-            return "a node's inside runs past its container's end";
+            return "a node's inside runs past its container's end, or tabs without a page for each "
+                   "title";
         case LayoutProblem::too_deep:
             return "containers nested more than 16 deep";
         case LayoutProblem::not_a_container:
-            return "nodes inside one that is not a table, scroll, stack or list";
+            return "nodes inside one that is not a table, scroll, stack, list, flow, tabs or "
+                   "drawer";
         case LayoutProblem::scroll_holds_one:
-            return "a scroll holds more than one node";
+            return "a scroll or a drawer holds more than one node";
         case LayoutProblem::bad_list:
             return "a list without one row or the list it shows, a list in a row, or a row's uid "
                    "outside a row";

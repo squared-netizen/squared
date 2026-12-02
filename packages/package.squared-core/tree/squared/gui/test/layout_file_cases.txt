@@ -121,6 +121,12 @@ node	{ "type": "list", "bind": "inventory", "row": { "type": "button", "tap": "d
 node	{ "type": "list", "bind": "inventory", "row": { "type": "list", "bind": "inventory", "row": { "type": "label" } } }	t.json: rows[0][0].row: a list in a list's row: one level of list for now
 node	{ "type": "list", "bind": "inventory", "row": { "type": "check_box", "bind": "item.count" } }	t.json: rows[0][0].row.bind: a check_box cannot show an int (item.count)
 
+node	{ "type": "tabs", "nodes": [ { "type": "label" } ] }	t.json: rows[0][0]: its pages' titles: "items": ["Frames", "Layers"]
+node	{ "type": "tabs", "items": ["A", "B"], "nodes": [ { "type": "label" } ] }	t.json: rows[0][0].nodes: a page for each of its items
+node	{ "type": "drawer", "edge": "top", "node": { "type": "label" } }	t.json: rows[0][0].edge: "left" or "right"
+node	{ "type": "drawer", "nodes": [] }	t.json: rows[0][0].nodes: not a key of a drawer
+node	{ "type": "flow", "text": "x" }	t.json: rows[0][0].text: not a key of a flow
+
 # Accepted
 layout	{ "rows": [] }	ok
 layout	{ "note": "words", "rows": [ [ { "type": "label", "note": "more words" } ] ] }	ok
@@ -131,3 +137,6 @@ layout	{ "rows": [ [ { "type": "scroll" }, { "type": "stack" }, { "type": "table
 node	{ "type": "label", "align": ["end", "start"], "grow": true, "pad": 0, "span": 3, "style": "big" }	ok
 node	{ "type": "slider", "min": -1, "max": 1.5, "step": 0.25, "bind": "settings.volume" }	ok
 node	{ "type": "list", "bind": "inventory", "grow": true, "row": { "type": "table", "rows": [ [ { "type": "label", "bind": "item.name" }, { "type": "slider", "bind": "item.count" }, { "type": "button", "tap": "do item.use" }, { "type": "button", "tap": "push landing" }, { "type": "label", "bind": "settings.name" } ] ] } }	ok
+node	{ "type": "flow", "vertical": true, "nodes": [ { "type": "button", "text": "Edit" }, { "type": "button", "text": "Undo" } ] }	ok
+node	{ "type": "tabs", "style": "quiet", "items": ["Tree", "Model"], "nodes": [ { "type": "label" }, { "type": "table", "rows": [] } ] }	ok
+node	{ "type": "stack", "nodes": [ { "type": "label" }, { "type": "drawer", "edge": "right", "node": { "type": "table", "rows": [] } } ] }	ok

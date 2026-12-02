@@ -27,6 +27,9 @@ class HelpMarker;
 class Slider;
 class Stack;
 class Table;
+class Flow;
+class TabbedPane;
+class Drawer;
 class TextField;
 
 /** @brief The node type a widget is written as: `add<CheckBox>` writes a `check_box`. */
@@ -107,6 +110,21 @@ template<>
 struct NodeTypeOf<Stack>
 {
         static constexpr NodeType type = NodeType::stack;
+};
+template<>
+struct NodeTypeOf<Flow>
+{
+        static constexpr NodeType type = NodeType::flow;
+};
+template<>
+struct NodeTypeOf<TabbedPane>
+{
+        static constexpr NodeType type = NodeType::tabs;
+};
+template<>
+struct NodeTypeOf<Drawer>
+{
+        static constexpr NodeType type = NodeType::drawer;
 };
 
 namespace detail
@@ -189,7 +207,7 @@ class NodeWriter final
         NodeWriter &style( std::string_view name ) noexcept;
         /** @brief A button's icon, by name (sq.icons': "md-pencil"). */
         NodeWriter &icon( std::string_view name ) noexcept;
-        /** @brief A separator that runs up and down. */
+        /** @brief A separator that runs up and down; a flow that wraps in columns. */
         NodeWriter &vertical() noexcept;
         /** @brief A slider's or progress bar's range; `minimum` below `maximum`. */
         NodeWriter &range( float minimum, float maximum ) noexcept;

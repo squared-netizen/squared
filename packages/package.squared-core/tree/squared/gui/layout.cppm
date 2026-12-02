@@ -29,10 +29,13 @@ enum class NodeType : std::uint8_t {
     choice,       ///< one of its items (its text, one a line): a Choice
     number_field, ///< a number stepped, dragged and typed: a NumberField
     help,         ///< a "?" whose tap shows its text: a HelpMarker
+    flow,         ///< its nodes in a row that wraps (a column, vertical): a Flow
+    tabs,         ///< its nodes as pages, their titles its items: a TabbedPane
+    drawer,       ///< its node in a panel behind a tag at an edge: a Drawer
 };
 
 /** @brief How many node types there are. */
-inline constexpr std::size_t node_type_count = 17;
+inline constexpr std::size_t node_type_count = 20;
 
 /** @brief A type's name in a layout file: `check_box`. */
 [[nodiscard]] std::string_view node_type_name( NodeType type ) noexcept;
@@ -151,6 +154,9 @@ static_assert( sizeof( LayoutNode ) == 32, "LayoutNode: see docs/developer/layou
         case NodeType::scroll:
         case NodeType::stack:
         case NodeType::list:
+        case NodeType::flow:
+        case NodeType::tabs:
+        case NodeType::drawer:
             return true;
         default:
             return false;
