@@ -516,6 +516,8 @@ enum class UiJob : std::uint8_t {
     to_back = 3,
     /// What the App asked of the background service (sq_android::Background::apply).
     background = 4,
+    /// The drawer tags the App keeps clear of the system gestures (gesture_exclusion).
+    gesture_exclusion = 5,
 };
 
 /// One activity's way to its UI thread.
@@ -527,6 +529,63 @@ struct UiThread {
 
 /// Two: Android may make the next activity before the last one is destroyed.
 std::array<UiThread, 2> ui_threads;
+
+/// The rectangles the App keeps clear of the system gestures (a drawer's tag
+/// on an edge, which the back gesture would take a pull on): written on the
+/// App's thread, read on the UI thread when it is told (UiJob::gesture_exclusion).
+struct GestureExclusion {
+    std::mutex lock;
+    std::array<sq::app::PixelRect, 4> rects{};
+    std::size_t count{0};
+};
+GestureExclusion gesture_exclusion;
+
+/// View.setSystemGestureExclusionRects (API 29) on the decor view: those
+/// rectangles are the App's, not the back gesture's. On the UI thread.
+void set_gesture_exclusion(JNIEnv* env, jobject activity, int api_level) {
+    constexpr int kExclusionApi = 29;
+    if (env == nullptr || activity == nullptr || api_level < kExclusionApi) return;
+    std::array<sq::app::PixelRect, 4> rects{};
+    std::size_t count = 0;
+    {
+        const std::lock_guard<std::mutex> held(gesture_exclusion.lock);
+        rects = gesture_exclusion.rects;
+        count = gesture_exclusion.count;
+    }
+    jobject window = call_object(env, activity, "getWindow", "()Landroid/view/Window;");
+    jobject decor = call_object(env, window, "getDecorView", "()Landroid/view/View;");
+    jclass list_type = env->FindClass("java/util/ArrayList");
+    jclass rect_type = env->FindClass("android/graphics/Rect");
+    if (env->ExceptionCheck() != JNI_FALSE) env->ExceptionClear();
+    if (decor != nullptr && list_type != nullptr && rect_type != nullptr) {
+        jmethodID make_list = env->GetMethodID(list_type, "<init>", "()V");
+        jmethodID add = env->GetMethodID(list_type, "add", "(Ljava/lang/Object;)Z");
+        jmethodID make_rect = env->GetMethodID(rect_type, "<init>", "(IIII)V");
+        jclass view_type = env->GetObjectClass(decor);
+        jmethodID set = view_type != nullptr
+            ? env->GetMethodID(view_type, "setSystemGestureExclusionRects", "(Ljava/util/List;)V")
+            : nullptr;
+        jobject list = make_list != nullptr ? env->NewObject(list_type, make_list) : nullptr;
+        for (std::size_t i = 0; list != nullptr && add != nullptr && make_rect != nullptr &&
+                                i < count; ++i) {
+            const sq::app::PixelRect& r = rects[i];
+            jobject rect = env->NewObject(rect_type, make_rect, jint{r.left}, jint{r.top},
+                                          jint{r.left} + r.width, jint{r.top} + r.height);
+            if (rect != nullptr) {
+                static_cast<void>(env->CallBooleanMethod(list, add, rect));
+                env->DeleteLocalRef(rect);
+            }
+        }
+        if (set != nullptr && list != nullptr) env->CallVoidMethod(decor, set, list);
+        if (env->ExceptionCheck() != JNI_FALSE) env->ExceptionClear();
+        if (list != nullptr) env->DeleteLocalRef(list);
+        if (view_type != nullptr) env->DeleteLocalRef(view_type);
+    }
+    if (rect_type != nullptr) env->DeleteLocalRef(rect_type);
+    if (list_type != nullptr) env->DeleteLocalRef(list_type);
+    if (decor != nullptr) env->DeleteLocalRef(decor);
+    if (window != nullptr) env->DeleteLocalRef(window);
+}
 
 /// The glue's onDestroy, which squared_on_destroy calls first.
 void (*glue_on_destroy)(ANativeActivity*) = nullptr;
@@ -598,6 +657,9 @@ int on_ui_jobs(int fd, int events, void* data) {
                 case UiJob::background:
                     sq_android::background().apply(activity->env);
                     break;
+                case UiJob::gesture_exclusion:
+                    set_gesture_exclusion(activity->env, activity->clazz, activity->sdkVersion);
+                    break;
             }
         }
     }
@@ -614,6 +676,20 @@ bool post_ui_job(const ANativeActivity* activity, UiJob job) {
     }
     return false;
 }
+
+/// The App's way to the system gestures: the rectangles kept for the UI
+/// thread, which is told to hand them to the decor view.
+struct SystemGestures final : sq::app::SystemGestureService {
+    const ANativeActivity* activity{nullptr};
+    void exclude_gestures(std::span<const sq::app::PixelRect> rects) noexcept override {
+        {
+            const std::lock_guard<std::mutex> held(gesture_exclusion.lock);
+            gesture_exclusion.count = std::min(rects.size(), gesture_exclusion.rects.size());
+            std::copy_n(rects.begin(), gesture_exclusion.count, gesture_exclusion.rects.begin());
+        }
+        static_cast<void>(post_ui_job(activity, UiJob::gesture_exclusion));
+    }
+};
 
 /// sq_android::Background's way to the UI thread: the activity's pipe.
 bool post_background(void* activity) noexcept {
@@ -867,6 +943,8 @@ struct Platform {
     sq_android::AndroidText text;
     sq_android::TextInput text_input{text};
     sq_android::Clipboard clipboard{text};
+    /// The drawer tags kept clear of the system gestures (API 29 and later).
+    SystemGestures gestures;
 
 #ifdef SQUARED_CONSOLE
     /// The Console and what draws it, inside this object's one allocation
@@ -1516,6 +1594,8 @@ struct Platform {
         last_frame = Clock::now();
         app.set_text_input_service(&text_input);
         app.set_clipboard_service(&clipboard);
+        gestures.activity = native_activity;
+        app.set_system_gesture_service(&gestures);
         return true;
     }
 

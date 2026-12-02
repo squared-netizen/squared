@@ -188,6 +188,7 @@ class App final : public app::Application
         // sq::app::Application, for the platform.
         void set_text_input_service( app::TextInputService *service ) noexcept override;
         void set_clipboard_service( app::ClipboardService *service ) noexcept override;
+        void set_system_gesture_service( app::SystemGestureService *service ) noexcept override;
         void set_background_service( app::BackgroundService *service ) noexcept override;
         void set_report( app::Report report ) noexcept override;
         [[nodiscard]] bool create( app::Runtime &runtime ) override;
@@ -234,11 +235,12 @@ class App final : public app::Application
 };
 
 // The Telegraph line (88,576 bytes at the default knobs, which size it), then
-// the Stage (4,088 bytes, 2,960 of them what screens and panes keep), the
+// the Stage (4,152 bytes, 2,960 of them what screens and panes keep), the
 // model's runner, the path, the saved state's view, and the App's own few
 // bytes, rounded to the line's 64: 92,864 since 12.4 (the Stage's clipboard
-// pointer crossed a 64-byte step), the bound exactly.
-static_assert( sizeof( App ) <= sizeof( messaging::TelegraphLine ) + 4288 );
+// pointer crossed a 64-byte step); 92,928 since 1.21.0 (the system gestures
+// and the drawer tags kept clear of them crossed the next), the bound exactly.
+static_assert( sizeof( App ) <= sizeof( messaging::TelegraphLine ) + 4352 );
 
 } // namespace sq
 

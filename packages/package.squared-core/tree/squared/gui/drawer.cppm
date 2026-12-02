@@ -81,6 +81,8 @@ class Drawer final : public Widget
         /** @brief The tag as drawn, and as touched (at least the touch size); empty while open. */
         [[nodiscard]] Rectangle tag_bounds() const noexcept;
         [[nodiscard]] Rectangle tag_touch_bounds() const noexcept;
+        /** @brief Where the tag is touched when it shows, open or not; empty when pinned. */
+        [[nodiscard]] Rectangle tag_area() const noexcept;
         /** @brief The panel where it is now (after a layout). */
         [[nodiscard]] Rectangle panel_bounds() const noexcept;
 

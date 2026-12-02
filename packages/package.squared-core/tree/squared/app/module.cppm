@@ -8,6 +8,7 @@ export import :runtime;
 export import :safe_area;
 export import :src.background_service;
 export import :src.clipboard_service;
+export import :src.system_gesture_service;
 export import :src.navigation;
 export import :src.report;
 export import :src.text_input;

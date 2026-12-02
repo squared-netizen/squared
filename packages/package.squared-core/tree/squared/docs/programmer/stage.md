@@ -551,6 +551,15 @@ asks `layout_class_of( *this )` (or `app.stage.layout_class()`): width
 and change only with a resize, a rotation or new bars; a change lays the
 screen out again and keeps every widget.
 
+**A drawer's tag is kept clear of the system's gestures** (1.21.0): on
+Android 10 and later the edges belong to the back gesture, and a pull on a
+tag there would be taken for "back". After each frame's layout the Stage
+tells the platform (`app::SystemGestureService`, given through
+`Application::set_system_gesture_service`) where each drawer's tag is
+touched, in pixels, when that changed; the Android entry hands them to
+`View.setSystemGestureExclusionRects`. Four tags at most (Android honours
+200 dp of each edge).
+
 **The skin comes with the framework**: the default one, libGDX's uiskin, is
 compiled into the stage library, so an app ships no skin files and has
 nothing to load or say where. Its files are in the package at

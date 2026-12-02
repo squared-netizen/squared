@@ -98,10 +98,20 @@ Rectangle Drawer::tag_bounds() const noexcept
 
 Rectangle Drawer::tag_touch_bounds() const noexcept
 {
-    const Rectangle tag = tag_bounds();
-    if( tag.width <= 0.0F ) {
+    if( tag_bounds().width <= 0.0F ) {
         return {};
     }
+    return tag_area();
+}
+
+Rectangle Drawer::tag_area() const noexcept
+{
+    if( pinned_ ) {
+        return {};
+    }
+    const float y_tag = ( height() - tag_size_.height ) * tag_along_;
+    const Rectangle tag{ edge_ == Edge::left ? 0.0F : width() - tag_size_.width, y_tag,
+                         tag_size_.width, tag_size_.height };
     // Small to see, big to touch: at least the touch size, against the edge.
     const float w = std::max( tag.width, touch_ );
     const float h = std::max( tag.height, touch_ );

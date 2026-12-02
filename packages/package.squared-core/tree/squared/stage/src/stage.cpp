@@ -1045,6 +1045,7 @@ void Stage::render( graphics::Context &graphics ) noexcept
     // new text, a list scrolled. Nothing, when nothing did.
     settle();
     drawing_->ui.layout( drawing_->painter );
+    exclude_gestures();
     if( !drawing_->batch.begin( drawing_->camera ) ) {
         return;
     }
@@ -1459,6 +1460,60 @@ void Stage::write( const detail::ScreenEntry &screen, gui::LayoutKind kind ) noe
              scratch_text, scratch_numbers );
     }
     scratch.written = writer.layout();
+}
+
+void Stage::set_system_gestures( app::SystemGestureService *service ) noexcept
+{
+    gestures_ = service;
+    excluded_count_ = 0xFF; // none told yet: the next frame tells it what there is
+}
+
+void Stage::exclude_gestures() noexcept
+{
+    gui::Ui *widgets = ui();
+    if( gestures_ == nullptr || widgets == nullptr || widgets->content() == nullptr ||
+        pixel_width_ <= 0 || pixel_height_ <= 0 || logical_width_ <= 0.0F ) {
+        return;
+    }
+    // Each drawer's tag, where a finger pulls it from the edge: the back
+    // gesture would take that pull without this.
+    const float sx = static_cast<float>( pixel_width_ ) / logical_width_;
+    const float sy = static_cast<float>( pixel_height_ ) / logical_height_;
+    const auto px = []( float v ) {
+        return static_cast<std::int16_t>( std::clamp( std::lround( v ), 0L, 32767L ) );
+    };
+    std::array<app::PixelRect, 4> found{};
+    std::size_t count = 0;
+    const auto visit = [&]( const auto &self, gui::Actor &actor ) -> void {
+        if( !actor.visible() ) {
+            return;
+        }
+        if( const auto *drawer = gui::actor_cast<gui::Drawer>( &actor ) ) {
+            const gui::Rectangle area = drawer->tag_area();
+            if( area.width > 0.0F && count < found.size() ) {
+                const gui::Rectangle at = gui::root_bounds( *drawer );
+                found.at( count ) = { px( ( at.x + area.x ) * sx ), px( ( at.y + area.y ) * sy ),
+                                      px( area.width * sx ), px( area.height * sy ) };
+                ++count;
+            }
+        }
+        if( auto *group = gui::actor_cast<gui::Group>( &actor ) ) {
+            for( std::size_t i = 0; i < group->child_count(); ++i ) {
+                self( self, *group->child_at( i ) );
+            }
+        }
+    };
+    visit( visit, *widgets->content() );
+    const bool same =
+        excluded_count_ == count &&
+        std::equal( found.begin(), found.begin() + static_cast<std::ptrdiff_t>( count ),
+                    excluded_.begin() );
+    if( same ) {
+        return;
+    }
+    excluded_ = found;
+    excluded_count_ = static_cast<std::uint8_t>( count );
+    gestures_->exclude_gestures( std::span<const app::PixelRect>( found.data(), count ) );
 }
 
 void Stage::lay_out() noexcept

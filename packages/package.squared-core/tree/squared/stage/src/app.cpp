@@ -50,6 +50,11 @@ void App::set_text_input_service( app::TextInputService *service ) noexcept
     stage.set_text_input_service( service );
 }
 
+void App::set_system_gesture_service( app::SystemGestureService *service ) noexcept
+{
+    stage.set_system_gestures( service );
+}
+
 void App::set_clipboard_service( app::ClipboardService *service ) noexcept
 {
     stage.set_clipboard( service );
@@ -279,6 +284,7 @@ void App::dispose()
     // one hands its own (reopened from the recent apps, the process lives on).
     stage.set_text_input_service( nullptr );
     stage.set_clipboard( nullptr );
+    stage.set_system_gestures( nullptr );
     set_report( {} );
 }
 

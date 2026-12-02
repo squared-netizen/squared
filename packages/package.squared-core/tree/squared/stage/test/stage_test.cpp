@@ -345,6 +345,33 @@ static_assert( sq::detail::screen_entry<Titled>.title == "Animation" );
 static_assert( sq::ScreenType<About> );
 static_assert( !sq::ScreenType<Written> );
 
+/// A screen with a drawer over its content: its tag kept clear of the system's gestures.
+struct Tagged final
+{
+        static constexpr std::string_view name = "tagged";
+        static void build( sq::gui::LayoutWriter &root ) { root.add_custom( "tagged" ).grow(); }
+};
+
+std::unique_ptr<sq::gui::Widget> make_tagged( sq::Stage & /*stage*/ )
+{
+    auto stack = std::make_unique<sq::gui::Stack>();
+    stack->add( std::make_unique<sq::gui::Label>( "the work" ) );
+    stack->add( std::make_unique<sq::gui::Drawer>( sq::gui::Drawer::Edge::left ) );
+    return stack;
+}
+
+/// The platform's system gestures, as a test sees them: what it was told.
+struct Gestures final : sq::app::SystemGestureService
+{
+        std::vector<sq::app::PixelRect> rects;
+        int told = 0;
+        void exclude_gestures( std::span<const sq::app::PixelRect> given ) noexcept override
+        {
+            rects.assign( given.begin(), given.end() );
+            ++told;
+        }
+};
+
 std::unique_ptr<sq::gui::Widget> make_gauge( sq::Stage & /*stage*/ )
 {
     return std::make_unique<sq::gui::Label>( "made gauge" );
@@ -738,6 +765,8 @@ void squared_main( sq::App &app )
     CHECK( !app.stage.add<BadName>() );
     CHECK( !app.stage.add<Clash>() );
     CHECK( app.stage.custom( "gauge", make_gauge ) );
+    CHECK( app.stage.custom( "tagged", make_tagged ) );
+    CHECK( app.stage.add<Tagged>() );
     CHECK( app.stage.custom( "opener", make_opener ) );
     CHECK( app.stage.custom( "pincher", make_pincher ) );
     app.stage.on_surface( &count_surface, &surfaces );
@@ -1914,7 +1943,7 @@ void size_classes_follow_the_density()
     platform.open( app );
     platform.frame( app );
     const sq::gui::Widget &content = *widgets_of( app )->content();
-    const auto classes = [&app] { return app.stage.layout_class(); };
+    const auto classes = [] { return the_app.stage.layout_class(); };
 
     // No density told: a phone's (its shorter side 400 dp): compact, upright.
     CHECK( ( classes() == LayoutClass{ WidthClass::compact, HeightClass::medium } ) );
@@ -1940,6 +1969,41 @@ void size_classes_follow_the_density()
     app.resize( pixel_width, pixel_height );
     app.density_changed( 420 );
     platform.frame( app );
+    app.quit();
+    app.dispose();
+}
+
+void drawer_tags_stand_clear_of_gestures()
+{
+    start = Start::inline_model;
+    Platform platform( assets_directory() );
+    sq::App &app = the_app;
+    platform.open( app );
+    Gestures gestures;
+    app.set_system_gesture_service( &gestures );
+    platform.frame( app );
+    CHECK( gestures.told == 1 && gestures.rects.empty() ); // told there are none yet
+
+    // A screen with a drawer: its tag's touch area, in pixels, on the left edge.
+    CHECK( app.stage.push<Tagged>() );
+    platform.frame( app );
+    CHECK( gestures.told == 2 && gestures.rects.size() == 1 );
+    const sq::app::PixelRect tag = gestures.rects.at( 0 );
+    const float scale = static_cast<float>( pixel_width ) / logical_width;
+    // Where the drawer is (the screen's table pads its cell), at least the touch size.
+    const float touch = widgets_of( app )->skin().minimum_touch_size * scale;
+    CHECK( tag.left >= 0 && tag.left < 40 && tag.width >= touch - 1.0F &&
+           tag.height >= touch - 1.0F );
+    CHECK( tag.top > 0 && tag.top + tag.height < pixel_height );
+    // Unchanged: not told again.
+    platform.frame( app );
+    CHECK( gestures.told == 2 );
+    // Back to a screen with none: told so.
+    CHECK( app.stage.back() );
+    platform.frame( app );
+    CHECK( gestures.told == 3 && gestures.rects.empty() );
+
+    app.set_system_gesture_service( nullptr );
     app.quit();
     app.dispose();
 }
@@ -2859,6 +2923,7 @@ int main()
     bound_lists();
     rotation_lays_out_once();
     size_classes_follow_the_density();
+    drawer_tags_stand_clear_of_gestures();
     kept_beneath_the_top();
     kept_after_the_process();
     the_clipboard_comes_and_goes();
