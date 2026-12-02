@@ -897,6 +897,11 @@ void tap_point( sq::App &app, float x, float y )
     event.y = y * static_cast<float>( pixel_height ) / logical_height;
     event.type = sq::app::Event::Type::PointerDown;
     app.handle_event( event );
+    // A finger is never still: it moves a little before it lifts.
+    event.x += 1.0F;
+    event.y += 1.0F;
+    event.type = sq::app::Event::Type::PointerMove;
+    app.handle_event( event );
     event.type = sq::app::Event::Type::PointerUp;
     app.handle_event( event );
 }
@@ -909,13 +914,7 @@ void tap_on( sq::App &app, const sq::gui::Actor &pressed )
     stage_position( pressed, x, y );
     x += pressed.width() * 0.5F;
     y += pressed.height() * 0.5F;
-    sq::app::Event event;
-    event.x = x * static_cast<float>( pixel_width ) / logical_width;
-    event.y = y * static_cast<float>( pixel_height ) / logical_height;
-    event.type = sq::app::Event::Type::PointerDown;
-    app.handle_event( event );
-    event.type = sq::app::Event::Type::PointerUp;
-    app.handle_event( event );
+    tap_point( app, x, y );
 }
 
 /// Press or release on `pressed`, at `across` (0 to 1) of its width, as a finger would.
