@@ -13,6 +13,7 @@ export import :src.choice_style;
 export import :src.number_field_style;
 export import :src.help_marker_style;
 export import :src.tabbed_pane_style;
+export import :src.drawer_style;
 export import :src.slider_style;
 export import :src.touchpad_style;
 export import :src.text_field_style;
@@ -209,6 +210,13 @@ class Skin
         void add_tabbed_pane_style( std::string name, TabbedPaneStyle style );
 
         /**
+     * @brief Register a drawer style.
+     * @param name Style name; replaces an existing one.
+     * @param style Style copied into the skin.
+     */
+        void add_drawer_style( std::string name, DrawerStyle style );
+
+        /**
      * @brief Look up a panel style.
      * @param name Style name to look up.
      * @return Named style, or `default` when the name is absent.
@@ -308,6 +316,13 @@ class Skin
      */
         [[nodiscard]] const TabbedPaneStyle &tabbed_pane_style( std::string_view name ) const;
 
+        /**
+     * @brief Find a drawer style.
+     * @param name Style name; one the skin lacks is its `default`.
+     * @return The style.
+     */
+        [[nodiscard]] const DrawerStyle &drawer_style( std::string_view name ) const;
+
     private:
         std::unordered_map<std::string, DrawablePtr> drawables_;
         std::unordered_map<std::string, FontPtr> fonts_;
@@ -324,6 +339,7 @@ class Skin
         std::unordered_map<std::string, NumberFieldStyle> number_field_styles_;
         std::unordered_map<std::string, HelpMarkerStyle> help_marker_styles_;
         std::unordered_map<std::string, TabbedPaneStyle> tabbed_pane_styles_;
+        std::unordered_map<std::string, DrawerStyle> drawer_styles_;
 };
 
 } // namespace sq::gui

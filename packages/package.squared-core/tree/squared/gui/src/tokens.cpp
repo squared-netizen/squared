@@ -307,6 +307,13 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     tabs.padding = t.padding;
     skin.add_tabbed_pane_style( "default", tabs );
 
+    DrawerStyle drawer = skin.drawer_style( "default" );
+    drawer.panel = fill( t.surface );
+    drawer.tag = fill( t.raised );
+    drawer.tag_pressed = fill( t.pressed );
+    drawer.arrow = t.muted_text;
+    skin.add_drawer_style( "default", drawer );
+
     WindowStyle window = skin.window_style( "default" );
     window.background = fill( t.surface );
     window.title_background = fill( t.raised );
