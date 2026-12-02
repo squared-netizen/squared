@@ -644,6 +644,50 @@ void instantiates_a_list()
     CHECK( row.text( row.nodes()[2].tap ) == "do item.use" && row.nodes()[2].row_uid );
 }
 
+void instantiates_flows_tabs_and_drawers()
+{
+    const Skin skin;
+    Table root;
+    Scratch scratch;
+    LayoutWriter writer( scratch.nodes, scratch.text, scratch.numbers );
+    NodeWriter flow = writer.add<Flow>().vertical();
+    flow.add<Button>( "Edit" );
+    flow.add<Button>( "Undo" );
+    writer.row();
+    NodeWriter tabs = writer.add<TabbedPane>( "Tree\nModel" ).style( "quiet" );
+    tabs.add<Label>( "the tree" );
+    tabs.add<Table>().add<Label>( "the model" );
+    writer.row();
+    NodeWriter over = writer.add<Stack>();
+    over.add<Label>( "the work" );
+    over.add<Drawer>().align( Alignment::end ).add<Label>( "inside" );
+    CHECK( writer.complete() && check( writer.layout() ).ok() );
+    CHECK( instantiate( writer.layout(), root, skin, {} ).ok() );
+
+    const auto *made_flow = actor_cast<Flow>( root.child_at( 0 ) );
+    CHECK( made_flow != nullptr && made_flow->direction() == Flow::Direction::column &&
+           made_flow->child_count() == 2 );
+    const auto *made_tabs = actor_cast<TabbedPane>( root.child_at( 1 ) );
+    CHECK( made_tabs != nullptr && made_tabs->tab_count() == 2 && made_tabs->style() == "quiet" );
+    CHECK( made_tabs->title( 0 ) == "Tree" && made_tabs->title( 1 ) == "Model" );
+    const auto *stack = actor_cast<Stack>( root.child_at( 2 ) );
+    const auto *drawer = stack != nullptr ? actor_cast<Drawer>( stack->child_at( 1 ) ) : nullptr;
+    CHECK( drawer != nullptr && drawer->edge() == Drawer::Edge::right &&
+           drawer->content() != nullptr );
+
+    // Tabs without a page for each title, and a drawer holding two: refused.
+    Scratch short_of;
+    LayoutWriter bad( short_of.nodes, short_of.text, short_of.numbers );
+    bad.add<TabbedPane>( "One\nTwo" ).add<Label>( "only one" );
+    CHECK( check( bad.layout() ).problem == LayoutProblem::bad_tree );
+    Scratch two;
+    LayoutWriter crowded( two.nodes, two.text, two.numbers );
+    NodeWriter full = crowded.add<Drawer>();
+    full.add<Label>( "a" );
+    full.add<Label>( "b" );
+    CHECK( check( crowded.layout() ).problem == LayoutProblem::scroll_holds_one );
+}
+
 void instantiates_every_kind()
 {
     const Skin skin;
@@ -830,6 +874,7 @@ int main()
     instantiates_a_compiled_layout();
     instantiates_a_list();
     instantiates_every_kind();
+    instantiates_flows_tabs_and_drawers();
     fuzz();
     std::printf( "screen_layout_test: ok (LayoutNode %zu, Layout %zu, LayoutWriter %zu bytes)\n",
                  sizeof( LayoutNode ), sizeof( Layout ), sizeof( LayoutWriter ) );

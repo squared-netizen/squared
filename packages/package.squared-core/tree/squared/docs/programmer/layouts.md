@@ -125,6 +125,9 @@ name in the build is its file's: `settings.json` is the layout `settings`
 | `table` | `Table` | `rows` |
 | `scroll` | `ScrollPane` | one node |
 | `stack` | `Stack` | nodes |
+| `flow` | `Flow` | `nodes`, `vertical` (a column): its nodes in a row that wraps to the next line, each at its preferred size (1.23.0) |
+| `tabs` | `TabbedPane` | `items` (the titles, `["Tree", "Model"]`), `nodes` (a page for each title), `style` (`"quiet"`: thin, as neovim's). Tabs along the bottom. In C++: `add<TabbedPane>("Tree\nModel")` (1.23.0) |
+| `drawer` | `Drawer` | `node` (its panel), `edge` (`"left"`, the default, or `"right"`), `style`. Behind a small tag at the edge; put it over the content in a `stack`: `{"type": "stack", "nodes": [the work, {"type": "drawer", ...}]}` (1.23.0) |
 | `list` | `List` | `bind` (a list from `names.json`), `row` |
 | `custom` | your type | `name`: the name you register it by |
 

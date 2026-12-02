@@ -204,6 +204,40 @@ class Builder final
                     }
                     return stack;
                 }
+                case NodeType::flow: {
+                    auto flow = std::make_unique<Flow>( node.vertical ? Flow::Direction::column
+                                                                      : Flow::Direction::row );
+                    for( std::size_t inner = at + 1; inner < end; inner = after( inner ) ) {
+                        static_cast<void>( flow->add( make( inner ) ) );
+                    }
+                    return flow;
+                }
+                case NodeType::tabs: {
+                    // Its pages in order, each titled by its line of the items (check(): as many).
+                    auto tabs = std::make_unique<TabbedPane>();
+                    if( !style.empty() ) {
+                        tabs->set_style( style );
+                    }
+                    std::string_view rest = text;
+                    for( std::size_t inner = at + 1; inner < end; inner = after( inner ) ) {
+                        const std::size_t line = std::min( rest.find( '\n' ), rest.size() );
+                        static_cast<void>(
+                            tabs->add_tab( std::string( rest.substr( 0, line ) ), make( inner ) ) );
+                        rest.remove_prefix( std::min( line + 1, rest.size() ) );
+                    }
+                    return tabs;
+                }
+                case NodeType::drawer: {
+                    auto drawer = std::make_unique<Drawer>(
+                        node.align_x == Alignment::end ? Drawer::Edge::right : Drawer::Edge::left );
+                    if( !style.empty() ) {
+                        drawer->set_style( style );
+                    }
+                    if( node.inside != 0 ) {
+                        static_cast<void>( drawer->set_content( make( at + 1 ) ) ); // one at most
+                    }
+                    return drawer;
+                }
                 case NodeType::list: {
                     // Its row is built later, once for each row on screen.
                     auto list = std::make_unique<List>( layout_, at + 1, hooks_ );

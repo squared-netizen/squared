@@ -369,6 +369,12 @@ void read_screens( Reader &reader, const JsonValue &value, std::vector<std::stri
             return key == "bind" || key == "style" || key == "min" || key == "max" || key == "step";
         case NodeType::help:
             return key == "text" || key == "style";
+        case NodeType::flow:
+            return key == "nodes" || key == "vertical";
+        case NodeType::tabs:
+            return key == "items" || key == "nodes" || key == "style";
+        case NodeType::drawer:
+            return key == "node" || key == "edge" || key == "style";
     }
     return false;
 }
@@ -504,7 +510,11 @@ class LayoutReader final
                                          NodeType type )
         {
             if( type == NodeType::choice ) {
-                return items( path, value );
+                return items( path, value, "a choice's items: \"items\": [\"Off\", \"On\"]" );
+            }
+            if( type == NodeType::tabs ) {
+                return items( path, value,
+                              "its pages' titles: \"items\": [\"Frames\", \"Layers\"]" );
             }
             const std::string_view key = type == NodeType::custom ? "name" : "text";
             const JsonValue *found = value.find( key );
@@ -527,13 +537,14 @@ class LayoutReader final
         }
 
         /// A choice's items, one a line: a list of one string or more.
-        [[nodiscard]] std::string items( const std::string &path, const JsonValue &value )
+        [[nodiscard]] std::string items( const std::string &path, const JsonValue &value,
+                                         std::string_view what )
         {
             const JsonValue *found = value.find( "items" );
             const JsonValue::Array *list = found != nullptr ? found->array_if() : nullptr;
             if( list == nullptr || list->empty() ) {
                 reader_.problem( found != nullptr ? field( path, "items" ) : path,
-                                 "a choice's items: \"items\": [\"Off\", \"On\"]" );
+                                 std::string( what ) );
                 return {};
             }
             std::string lines;
@@ -654,6 +665,14 @@ class LayoutReader final
                     reader_.problem( field( path, "icon" ), "an icon's name (md-pencil)" );
                 } else {
                     node.icon( *name );
+                }
+            }
+            if( const JsonValue *edge = value.find( "edge" ) ) {
+                const std::string *side = edge->string_if();
+                if( side == nullptr || ( *side != "left" && *side != "right" ) ) {
+                    reader_.problem( field( path, "edge" ), "\"left\" or \"right\"" );
+                } else if( *side == "right" ) {
+                    node.align( Alignment::end ); // a drawer's edge: its cell's alignment unused
                 }
             }
             if( const JsonValue *vertical = value.find( "vertical" ) ) {
@@ -928,11 +947,12 @@ class LayoutReader final
                 if( const JsonValue *rows = value.find( "rows" ) ) {
                     this->rows( field( path, "rows" ), *rows, &node );
                 }
-            } else if( type == NodeType::scroll ) {
+            } else if( type == NodeType::scroll || type == NodeType::drawer ) {
                 if( const JsonValue *one = value.find( "node" ) ) {
                     this->node( field( path, "node" ), *one, &node );
                 }
-            } else if( type == NodeType::stack ) {
+            } else if( type == NodeType::stack || type == NodeType::flow ||
+                       type == NodeType::tabs ) {
                 if( const JsonValue *many = value.find( "nodes" ) ) {
                     const JsonValue::Array *list = many->array_if();
                     if( list == nullptr ) {
@@ -941,6 +961,13 @@ class LayoutReader final
                     }
                     for( std::size_t i = 0; i < list->size(); ++i ) {
                         this->node( at( field( path, "nodes" ), i ), ( *list )[i], &node );
+                    }
+                    const JsonValue *titles = value.find( "items" );
+                    const JsonValue::Array *named =
+                        titles != nullptr ? titles->array_if() : nullptr;
+                    if( type == NodeType::tabs && named != nullptr &&
+                        named->size() != list->size() ) {
+                        reader_.problem( field( path, "nodes" ), "a page for each of its items" );
                     }
                 }
             }

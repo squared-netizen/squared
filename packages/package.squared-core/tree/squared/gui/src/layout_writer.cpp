@@ -321,8 +321,8 @@ NodeWriter &NodeWriter::icon( std::string_view name ) noexcept
 NodeWriter &NodeWriter::vertical() noexcept
 {
     if( LayoutNode *n = node() ) {
-        if( n->type == NodeType::separator ) {
-            n->vertical = true;
+        if( n->type == NodeType::separator || n->type == NodeType::flow ) {
+            n->vertical = true; // a separator up and down; a flow in a column
         } else {
             writer_->refuse();
         }
