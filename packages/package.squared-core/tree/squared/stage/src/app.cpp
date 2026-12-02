@@ -256,6 +256,11 @@ void App::safe_area_changed( const app::SafeArea &area )
     stage.set_safe_area( area );
 }
 
+void App::density_changed( int dots_per_inch )
+{
+    stage.set_density( dots_per_inch );
+}
+
 void App::surface_created( graphics::Context &graphics )
 {
     stage.surface_created( graphics );

@@ -1903,6 +1903,47 @@ void rotation_lays_out_once()
     app.dispose();
 }
 
+void size_classes_follow_the_density()
+{
+    using sq::gui::HeightClass;
+    using sq::gui::LayoutClass;
+    using sq::gui::WidthClass;
+    start = Start::inline_model;
+    Platform platform( assets_directory() );
+    sq::App &app = the_app;
+    platform.open( app );
+    platform.frame( app );
+    const sq::gui::Widget &content = *widgets_of( app )->content();
+    const auto classes = [&app] { return app.stage.layout_class(); };
+
+    // No density told: a phone's (its shorter side 400 dp): compact, upright.
+    CHECK( ( classes() == LayoutClass{ WidthClass::compact, HeightClass::medium } ) );
+    // A 420 dpi phone, 1080 by 2340 pixels: 411 by 891 dp.
+    app.density_changed( 420 );
+    CHECK( ( classes() == LayoutClass{ WidthClass::compact, HeightClass::medium } ) );
+    // On its side: 891 by 411 dp; a notch of 90 pixels leaves 857 across.
+    app.resize( pixel_height, pixel_width );
+    sq::app::SafeArea notch{};
+    notch.left = 90;
+    app.safe_area_changed( notch );
+    CHECK( ( classes() == LayoutClass{ WidthClass::expanded, HeightClass::compact } ) );
+    // Every widget reads the same.
+    CHECK( sq::gui::layout_class_of( content ) == classes() );
+    // A tablet, 320 dpi, 1600 by 2560: 800 by 1280 dp upright, 1280 by 800 on its side.
+    app.safe_area_changed( {} );
+    app.density_changed( 320 );
+    app.resize( 1600, 2560 );
+    CHECK( ( classes() == LayoutClass{ WidthClass::medium, HeightClass::expanded } ) );
+    app.resize( 2560, 1600 );
+    CHECK( ( classes() == LayoutClass{ WidthClass::expanded, HeightClass::medium } ) );
+
+    app.resize( pixel_width, pixel_height );
+    app.density_changed( 420 );
+    platform.frame( app );
+    app.quit();
+    app.dispose();
+}
+
 void kept_beneath_the_top()
 {
     start = Start::inline_model;
@@ -2817,6 +2858,7 @@ int main()
     bound_numbers();
     bound_lists();
     rotation_lays_out_once();
+    size_classes_follow_the_density();
     kept_beneath_the_top();
     kept_after_the_process();
     the_clipboard_comes_and_goes();

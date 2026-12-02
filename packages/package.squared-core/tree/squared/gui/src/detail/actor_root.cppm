@@ -2,6 +2,7 @@ export module sq.gui:src.detail.actor_root;
 
 export import :actor;
 export import :group;
+export import :layout_class;
 export import :popups;
 export import :text_input_host;
 import std;
@@ -34,6 +35,8 @@ class RootGroup final : public Group
         Popups *popups = nullptr;
         /** @brief The Ui's text input, or null. */
         TextInputHost *text_input = nullptr;
+        /** @brief The window's size classes (`layout_class_of`). */
+        LayoutClass layout_class{};
 };
 
 /**
@@ -111,6 +114,10 @@ class ActorRoot
 
         /** @brief Let the tree's actors find `host` (`text_input_host_of`). */
         void set_text_input_host( TextInputHost *host ) noexcept { root_.text_input = host; }
+
+        /** @brief The window's size classes, for the tree's actors (`layout_class_of`). */
+        void set_layout_class( LayoutClass classes ) noexcept { root_.layout_class = classes; }
+        [[nodiscard]] LayoutClass layout_class() const noexcept { return root_.layout_class; }
 
     private:
         RootGroup root_;

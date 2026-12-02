@@ -285,6 +285,17 @@ void Ui::place_popup( Popup &popup, Painter &painter )
     widget.validate_layout( painter, skin_ );
 }
 
+void Ui::set_layout_class( LayoutClass classes )
+{
+    if( classes == root_.layout_class() ) {
+        return;
+    }
+    root_.set_layout_class( classes );
+    if( content_ ) {
+        content_->invalidate_layout(); // the same widgets, laid out for the new classes
+    }
+}
+
 void Ui::resize( float width, float height )
 {
     root_.resize( width, height );

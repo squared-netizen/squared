@@ -199,6 +199,7 @@ class App final : public app::Application
         void low_memory() override;
         void resize( int width, int height ) override;
         void safe_area_changed( const app::SafeArea &area ) override;
+        void density_changed( int dots_per_inch ) override;
         void surface_created( graphics::Context &graphics ) override;
         void dispose() override;
         [[nodiscard]] bool quit_requested() const noexcept override;
