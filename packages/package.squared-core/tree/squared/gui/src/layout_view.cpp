@@ -290,12 +290,15 @@ void LayoutView::paint( Painter &painter, const Skin &skin, float x, float y ) c
     for( const std::size_t node : spaces_ ) {
         const Rectangle at = bounds_of( node );
         painter.push_clip( { x + at.x, y + at.y, at.width, at.height } );
-        for( float row = 0.0F; row * square < at.height; row += 1.0F ) {
-            for( float column = 0.0F; column * square < at.width; column += 1.0F ) {
-                const bool light = std::fmod( row + column, 2.0F ) < 1.0F;
-                painter.fill_rectangle(
-                    { x + at.x + ( column * square ), y + at.y + ( row * square ), square, square },
-                    light ? colors_.space : colors_.space_alt );
+        const int rows = static_cast<int>( std::ceil( at.height / square ) );
+        const int columns = static_cast<int>( std::ceil( at.width / square ) );
+        for( int row = 0; row < rows; ++row ) {
+            for( int column = 0; column < columns; ++column ) {
+                const bool light = ( row + column ) % 2 == 0;
+                painter.fill_rectangle( { x + at.x + ( static_cast<float>( column ) * square ),
+                                          y + at.y + ( static_cast<float>( row ) * square ), square,
+                                          square },
+                                        light ? colors_.space : colors_.space_alt );
             }
         }
         painter.pop_clip();
