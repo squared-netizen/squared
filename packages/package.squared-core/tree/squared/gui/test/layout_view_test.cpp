@@ -269,7 +269,7 @@ void track_pad_moves_and_taps()
 
 } // namespace
 
-/// An empty cell: nothing in the app; here a place with room, outlined.
+/// An empty cell: nothing in the app; here a place with room, checkered.
 void spaces_have_room_and_an_outline()
 {
     Ui ui( 400.0F, 600.0F );
@@ -290,7 +290,19 @@ void spaces_have_room_and_an_outline()
     CHECK( space->preferred_size( painter, ui.skin() ).width == LayoutView::space_size.width );
     ui.layout( painter );
     ui.paint( painter );
-    CHECK( painter.strokes.size() == 2 ); // each space outlined; nothing selected
+    CHECK( painter.strokes.empty() ); // nothing selected, and spaces are not outlined
+    for( const std::size_t space_node : { std::size_t{ 1 }, std::size_t{ 2 } } ) {
+        const Rectangle b = view.bounds_of( space_node ); // each space checkered, inside itself
+        CHECK( std::ranges::any_of( painter.clips, [&]( const Rectangle &c ) {
+            return c.x == b.x && c.y == b.y && c.width == b.width && c.height == b.height;
+        } ) );
+    }
+    const Rectangle first = view.bounds_of( 1 );
+    const auto inside_first = std::ranges::count_if( painter.fills, [&]( const Rectangle &r ) {
+        return r.x >= first.x - 0.001F && r.y >= first.y - 0.001F && r.x < first.x + first.width &&
+               r.y < first.y + first.height && r.width == 8.0F;
+    } );
+    CHECK( inside_first >= 4 ); // squares of 8, across and down
     // A touch on one selects it, though it takes no touch in an app.
     const Point on = middle( view.bounds_of( 1 ) );
     CHECK( view.node_at( on.x, on.y ) == 1 );
@@ -309,6 +321,96 @@ void spaces_have_room_and_an_outline()
     CHECK( in_app != nullptr );
     const Size none = in_app->preferred_size( painter, ui.skin() );
     CHECK( none.width == 0.0F && none.height == 0.0F );
+
+    // Preview: as the app shows it. Spaces take no room; nothing but the
+    // layout is drawn; a tap selects nothing.
+    view.set_preview( true );
+    CHECK( view.show( writer.layout(), ui.skin(), {} ).ok() );
+    ui.layout( painter );
+    const Size room = view.widget_of( 1 )->preferred_size( painter, ui.skin() );
+    CHECK( room.width == 0.0F && room.height == 0.0F );
+    painter.strokes.clear();
+    painter.clips.clear();
+    ui.paint( painter );
+    CHECK( painter.strokes.empty() );
+    const Point label = middle( view.bounds_of( 0 ) );
+    static_cast<void>( ui.pointer( PointerAction::down, label.x, label.y ) );
+    static_cast<void>( ui.pointer( PointerAction::up, label.x, label.y ) );
+    CHECK( view.selected() == LayoutView::none );
+    view.set_preview( false );
+}
+
+/// The selected node dragged: told as it goes, where it is let go; a drag
+/// that starts anywhere else pans.
+void the_selected_node_is_grabbed()
+{
+    Ui ui( 400.0F, 600.0F );
+    Recording painter;
+    auto made = std::make_unique<LayoutView>();
+    LayoutView &view = *made;
+    ui.set_content( std::move( made ) );
+    Scratch scratch;
+    LayoutWriter writer( scratch.nodes, scratch.text, scratch.numbers );
+    writer.add<Label>( "Drag me" );
+    writer.add<Space>();
+    CHECK( writer.complete() );
+    CHECK( view.show( writer.layout(), ui.skin(), {} ).ok() );
+    ui.layout( painter );
+
+    struct Seen
+    {
+            std::vector<LayoutView::GrabPhase> phases;
+            std::size_t node = LayoutView::none;
+            float x = 0.0F;
+    } seen;
+    view.set_on_grab(
+        []( void *context, LayoutView::GrabPhase phase, std::size_t node, float x,
+            float ) noexcept {
+            auto &s = *static_cast<Seen *>( context );
+            s.phases.push_back( phase );
+            s.node = node;
+            s.x = x;
+        },
+        &seen );
+
+    // Not selected yet: a drag on it pans.
+    const Point at = middle( view.bounds_of( 0 ) );
+    const LayoutView::Camera before = view.camera();
+    static_cast<void>( ui.pointer( PointerAction::down, at.x, at.y ) );
+    static_cast<void>( ui.pointer( PointerAction::move, at.x + 40.0F, at.y ) );
+    static_cast<void>( ui.pointer( PointerAction::up, at.x + 40.0F, at.y ) );
+    CHECK( seen.phases.empty() && view.camera().x != before.x );
+
+    // Selected: the same drag grabs it.
+    view.fit();
+    ui.layout( painter );
+    view.select( 0 );
+    const Point now = middle( view.bounds_of( 0 ) );
+    const LayoutView::Camera still = view.camera();
+    static_cast<void>( ui.pointer( PointerAction::down, now.x, now.y ) );
+    static_cast<void>( ui.pointer( PointerAction::move, now.x + 3.0F, now.y ) ); // within the slop
+    CHECK( seen.phases.empty() );
+    static_cast<void>( ui.pointer( PointerAction::move, now.x + 60.0F, now.y ) );
+    CHECK( view.grabbing() );
+    static_cast<void>( ui.pointer( PointerAction::up, now.x + 60.0F, now.y ) );
+    CHECK( !view.grabbing() );
+    CHECK( seen.phases.size() == 3 && seen.phases[0] == LayoutView::GrabPhase::begin &&
+           seen.phases[1] == LayoutView::GrabPhase::move &&
+           seen.phases[2] == LayoutView::GrabPhase::drop );
+    CHECK( seen.node == 0 && seen.x == now.x + 60.0F );
+    CHECK( view.camera().x == still.x && view.camera().y == still.y ); // not panned
+
+    // In preview nothing is grabbed.
+    seen.phases.clear();
+    view.set_preview( true );
+    CHECK( view.show( writer.layout(), ui.skin(), {} ).ok() );
+    ui.layout( painter );
+    view.select( 0 );
+    const Point p = middle( view.bounds_of( 0 ) );
+    static_cast<void>( ui.pointer( PointerAction::down, p.x, p.y ) );
+    static_cast<void>( ui.pointer( PointerAction::move, p.x + 60.0F, p.y ) );
+    static_cast<void>( ui.pointer( PointerAction::up, p.x + 60.0F, p.y ) );
+    CHECK( seen.phases.empty() );
 }
 
 int main()
@@ -487,6 +589,7 @@ int main()
     joystick_is_a_rate();
     track_pad_moves_and_taps();
     spaces_have_room_and_an_outline();
+    the_selected_node_is_grabbed();
 
     std::printf( "layout_view: all assertions passed\n" );
     return 0;
