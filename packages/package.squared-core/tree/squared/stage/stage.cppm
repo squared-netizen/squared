@@ -557,6 +557,10 @@ class Stage final
         void set_report( app::Report report ) noexcept { report_ = report; }
         void set_text_input_service( app::TextInputService *service ) noexcept;
         void set_clipboard( app::ClipboardService *service ) noexcept { clipboard_ = service; }
+        /// The platform's system gestures: each drawer tag's touch area is
+        /// kept clear of them (the back gesture's edges), told at each layout.
+        void set_system_gestures( app::SystemGestureService *service ) noexcept;
+        void exclude_gestures() noexcept;
         [[nodiscard]] bool leave_requested() const noexcept { return leave_; }
         [[nodiscard]] bool take_background_request() noexcept
         {
@@ -682,6 +686,10 @@ class Stage final
         app::Report report_{};
         app::TextInputService *text_input_ = nullptr;
         app::ClipboardService *clipboard_ = nullptr;
+        app::SystemGestureService *gestures_ = nullptr;
+        /// The drawer tags last kept clear of the system gestures, in pixels.
+        std::array<app::PixelRect, 4> excluded_{};
+        std::uint8_t excluded_count_ = 0;
         /// Where the skin is read from; nullptr: the compiled-in default. A test's.
         files::FileSystem *skin_files_ = nullptr;
         /// The platform's files, from the window's runtime (files()).
@@ -735,8 +743,9 @@ class Stage final
 // screens' and 4 panes' kept scrolls and edits (148 bytes each); the files
 // and the surface hook (12.3d, 24); the clipboard (12.4, 8); the zoom and
 // whether a pinch makes it, in the last byte of padding (12.6b); where icons
-// come from and its context (16). The bindings, and the fingers a pinch
-// follows, are the window's, in its Drawing.
-static_assert( sizeof( Stage ) == 4104 );
+// come from and its context (16); the system gestures and the drawer tags
+// kept clear of them (1.21.0, 48: a pointer, four 8-byte rects, a count). The
+// bindings, and the fingers a pinch follows, are the window's, in its Drawing.
+static_assert( sizeof( Stage ) == 4152 );
 
 } // namespace sq

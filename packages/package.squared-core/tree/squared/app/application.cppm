@@ -5,6 +5,7 @@ export import :runtime;
 export import :safe_area;
 export import :src.background_service;
 export import :src.clipboard_service;
+export import :src.system_gesture_service;
 export import :src.report;
 export import :src.text_input;
 export import :src.text_input_service;
@@ -34,6 +35,13 @@ class Application
          * create(), and nullptr again before dispose() returns.
          */
         virtual void set_clipboard_service( ClipboardService * ) noexcept {}
+
+        /**
+         * Supply the platform's system gestures (nullptr: none), where the
+         * application asks them to stand aside. Given after create(), and
+         * nullptr again before dispose() returns.
+         */
+        virtual void set_system_gesture_service( SystemGestureService * ) noexcept {}
 
         /**
          * Supply the platform's way of running in the background (nullptr:
