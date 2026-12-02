@@ -57,7 +57,7 @@ class Skin
         /** @brief Default border thickness in logical units. */
         float border_width{ 1.0F };
         /** @brief Minimum touch target size in logical units. */
-        float minimum_touch_size{ 44.0F };
+        float minimum_touch_size{ 48.0F }; // Android's figure, as the token skin's (1.22.0; was 44)
 
         /**
      * @brief Register a named drawable.
