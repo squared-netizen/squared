@@ -71,6 +71,11 @@ struct PaneShape final
         /// screen gives it, whatever it holds, so it never grows as its
         /// content does; what may not fit belongs in a scroll or a list.
         bool fit = false;
+        /// An "×" in a title bar across its top that closes it (1.15.0).
+        bool close = false;
+        /// The words in that bar, an offset into the layout's text; 0: none
+        /// (with `close`, the bar is there, its words none).
+        std::uint16_t title = 0;
 
         friend bool operator==( const PaneShape &, const PaneShape & ) noexcept = default;
 };

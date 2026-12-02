@@ -252,6 +252,9 @@ LayoutCheck check( const Layout &layout ) noexcept
     if( !text.empty() && ( text.front() != '\0' || text.back() != '\0' ) ) {
         return { LayoutProblem::bad_text, 0 };
     }
+    if( layout.pane().title != 0 && layout.pane().title >= text.size() ) {
+        return { LayoutProblem::bad_text, 0 }; // a pane's title, outside the text
+    }
 
     std::array<Open, layout_depth> open{};
     std::size_t depth = 0;

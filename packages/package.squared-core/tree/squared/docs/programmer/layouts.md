@@ -85,12 +85,15 @@ its row (`"row": {...}`, built once for each row on screen:
 | `note` | Words for people; ignored, here and in every object |
 
 A file's own keys are `kind` (`"screen"`, the default, or `"pane"`), `rows`
-and `note`; a pane's also `place` and `modal`:
+and `note`; a pane's also `place`, `modal`, `fit`, `title` and `close`:
 
 | Key | Means |
 |---|---|
 | `place` | Where the pane sits: `"center"` (the default), `"left"`, `"right"` (the screen's height), `"top"`, `"bottom"` (its width) |
 | `modal` | `true`: the screen beneath dims and takes no taps until the pane closes. Default `false` |
+| `fit` | `true`: a `left` or `right` pane is as wide as what it holds, not a share of the screen. Default `false` |
+| `title` | Words for a title bar across its top: `"Animation"`. Default none: no bar |
+| `close` | `true`: a close button (×) at the bar's end; a tap on it closes the pane, as `"tap": "close"` does. Default `false` |
 
 ```json
 { "kind": "pane", "place": "bottom", "modal": true, "rows": [

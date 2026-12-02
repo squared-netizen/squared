@@ -220,5 +220,43 @@ int main()
     CHECK( !ui.pinch( { PinchPhase::end, 1.0F, bx, by } ) );
 
     std::printf( "pane_frame_test: ok  sizeof(PaneFrame)=%zu\n", sizeof( PaneFrame ) );
+    // A title bar (1.15.0): the title at its start, an "×" at its end that
+    // tells its owner; the content beneath the bar.
+    {
+        Ui titled( 720.0F, 1280.0F, pane_skin() );
+        titled.set_content( std::make_unique<LinearLayout>() );
+        auto made_titled = std::make_unique<PaneFrame>( "pane" );
+        made_titled->content_table().add( std::make_unique<Label>( "Frame 1" ) );
+        made_titled->set_title( "Animation" );
+        int closed = 0;
+        made_titled->set_on_close(
+            []( void *context ) noexcept { ++*static_cast<int *>( context ); }, &closed );
+        CHECK( made_titled->has_title_bar() );
+        PaneFrame &bar = titled.show_pane( std::move( made_titled ) );
+        bar.set_bounds( 100.0F, 100.0F, 400.0F, 300.0F );
+        bar.invalidate_layout();
+        titled.layout( painter );
+        const WindowStyle &style = titled.skin().window_style( "pane" );
+        CHECK( near( bar.content_table().y(), style.title_height + 10.0F ) ); // under the bar
+        const Rectangle close = bar.close_button( titled.skin() );
+        CHECK( close.width >= style.close_size && near( close.x + close.width, 400.0F ) );
+        // A tap on the title stays in the pane; one on the "×" tells.
+        CHECK( titled.pointer( PointerAction::down, 120.0F, 110.0F ) );
+        CHECK( titled.pointer( PointerAction::up, 120.0F, 110.0F ) );
+        CHECK( closed == 0 );
+        const float cx = 100.0F + close.x + ( close.width * 0.5F );
+        const float cy = 100.0F + close.y + ( close.height * 0.5F );
+        CHECK( titled.pointer( PointerAction::down, cx, cy ) );
+        CHECK( titled.pointer( PointerAction::up, cx, cy ) );
+        CHECK( closed == 1 );
+        // Down on it and up elsewhere: not told.
+        CHECK( titled.pointer( PointerAction::down, cx, cy ) );
+        CHECK( titled.pointer( PointerAction::up, 120.0F, 110.0F ) );
+        CHECK( closed == 1 );
+        // No title and no close: no bar.
+        PaneFrame plain_frame( "pane" );
+        CHECK( !plain_frame.has_title_bar() );
+    }
+
     return 0;
 }

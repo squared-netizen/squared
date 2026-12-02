@@ -245,7 +245,13 @@ comes from its optional `place` and `modal` constants: `detail::shape_of<S>()`
 is `consteval` and reads them with `if constexpr( requires ... )`, into the
 `ScreenEntry` beside the name and the build. `write` gives the writer the
 entry's shape, so the table a C++ pane writes carries it the way a compiled
-one does, and one path builds both. The kinds are checked at the door:
+one does, and one path builds both. Since 1.15.0 the shape also has `close`
+(a bool) and `title` (an offset into the layout's text, 2 bytes; still in
+the tail padding). A C++ type's `title` constant goes into the entry beside
+the shape (`detail::title_of<S>()`) and `write` puts it in with
+`set_pane_title`. The Stage gives the `PaneFrame` the title, and for
+`close` a callback (`closed_by_button`) that changes the pane as a `close`
+tap does. The kinds are checked at the door:
 `push` and `replace` refuse a pane, `open` a screen (sqgen already refuses
 them in a file's taps; this is the C++ side).
 

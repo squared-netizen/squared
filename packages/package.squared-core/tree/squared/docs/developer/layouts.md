@@ -182,10 +182,13 @@ as `int64_t`), and a duplicate key is refused by the parser already.
 never stops at a problem: a bad value adds one and is skipped, so one run
 reports all of them. A layout's kind is the exception, read on its own
 first: navigation is checked against every file's kind, so `sqgen` reads all
-the kinds before any layout. A pane's `place` and `modal` (7.3) are read
-with the file's own keys, before its rows, into the writer's shape; on a
-screen either is a problem ("a pane's: this is a screen"), as is a place
-that is not one of the five or a `modal` that is not a bool.
+the kinds before any layout. A pane's `place`, `modal`, `fit`, `title`
+and `close` (7.3) are read with the file's own keys, before its rows, into
+the writer's shape; on a screen each is a problem ("a pane's: this is a
+screen"), as is a place that is not one of the five, a `modal`, `fit` or
+`close` that is not a bool, or a `title` that is not a string. The title is
+words in the layout's text, its offset in `PaneShape::title` (`check` refuses
+one outside the text).
 
 **`names.json`** becomes a `NameSchema`: entries sorted by name, so `find`
 is a binary search and a duplicate shows as two neighbours. `find_id` finds

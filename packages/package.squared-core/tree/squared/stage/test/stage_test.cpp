@@ -328,6 +328,19 @@ struct Draft final
 
 static_assert( sq::detail::screen_entry<Ask>.pane.place == sq::gui::PanePlace::left );
 static_assert( sq::detail::screen_entry<About>.pane == sq::gui::PaneShape{} );
+static_assert( sq::detail::screen_entry<About>.title.empty() );
+
+/// A C++ pane with a title bar and a close button.
+struct Titled final
+{
+        static constexpr std::string_view name = "titled";
+        static constexpr std::string_view title = "Animation";
+        static constexpr bool close = true;
+        static void build( sq::gui::LayoutWriter &root ) { root.add<sq::gui::Label>( "Frames" ); }
+};
+
+static_assert( sq::detail::screen_entry<Titled>.pane.close );
+static_assert( sq::detail::screen_entry<Titled>.title == "Animation" );
 
 static_assert( sq::ScreenType<About> );
 static_assert( !sq::ScreenType<Written> );
@@ -715,6 +728,7 @@ void squared_main( sq::App &app )
     CHECK( app.stage.add<About>() ); // again: the same screen
     CHECK( app.stage.add<Gauges>() );
     CHECK( app.stage.add<Ask>() );
+    CHECK( app.stage.add<Titled>() );
     CHECK( app.stage.add<Meter>() );
     CHECK( app.stage.add<ShelfPane>() );
     CHECK( app.stage.add<Shelf>() );
@@ -873,6 +887,18 @@ void stage_position( const sq::gui::Actor &actor, float &x, float &y )
         x += at->x();
         y += at->y();
     }
+}
+
+/// Tap the stage at `x`, `y` (logical units), as a finger would: in pixels.
+void tap_point( sq::App &app, float x, float y )
+{
+    sq::app::Event event;
+    event.x = x * static_cast<float>( pixel_width ) / logical_width;
+    event.y = y * static_cast<float>( pixel_height ) / logical_height;
+    event.type = sq::app::Event::Type::PointerDown;
+    app.handle_event( event );
+    event.type = sq::app::Event::Type::PointerUp;
+    app.handle_event( event );
 }
 
 /// Tap the middle of `pressed`, as a finger would: in pixels.
@@ -1231,6 +1257,16 @@ void panes()
     tap( app, "Shut" );
     CHECK( app.stage.panes() == 1 && app.stage.pane_name() == "ask" );
     tap( app, "Done" );
+    CHECK( app.stage.panes() == 0 && ui.pane_count() == 0 );
+
+    // A titled pane: its bar says its title; the bar's close button closes it.
+    CHECK( app.stage.open<Titled>() );
+    const sq::gui::PaneFrame &titled = window( app, 0 );
+    CHECK( titled.title() == "Animation" && titled.has_title_bar() );
+    float corner_x = 0.0F;
+    float corner_y = 0.0F;
+    stage_position( titled, corner_x, corner_y );
+    tap_point( app, corner_x + titled.width() - 4.0F, corner_y + 4.0F );
     CHECK( app.stage.panes() == 0 && ui.pane_count() == 0 );
 
     // A pane's tap navigates the screen: away, and the panes go with it.

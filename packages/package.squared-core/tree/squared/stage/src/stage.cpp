@@ -1417,6 +1417,7 @@ void Stage::write( const detail::ScreenEntry &screen, gui::LayoutKind kind ) noe
     Drawing::Scratch &scratch = drawing_->scratch;
     gui::LayoutWriter writer( scratch.nodes, scratch.text, scratch.numbers, screen.name, kind );
     writer.set_pane( screen.pane );
+    writer.set_pane_title( screen.title );
     screen.build( writer );
     if( !writer.complete() ) {
         say( "stage: %.*s: not all of it was written: a call was refused, or the scratch "
@@ -1800,9 +1801,14 @@ void Stage::build_pane( Pane &pane ) noexcept
             modal = modal || below.frame->modal();
         }
     }
-    // The skin's pane frame: its background, no title bar.
+    // The skin's pane frame: its background; a title bar when the layout
+    // gives a title or a close button (which closes this pane).
     auto frame = std::make_unique<gui::PaneFrame>( "pane" );
     frame->set_modal( modal );
+    frame->set_title( std::string( layout->text( layout->pane().title ) ) );
+    if( layout->pane().close ) {
+        frame->set_on_close( &Stage::closed_by_button, &pane );
+    }
     gui::LayoutHooks hooks;
     hooks.tapped = &Stage::tapped_in_pane;
     hooks.bound = &Stage::bound_in_pane;
@@ -2688,6 +2694,15 @@ void Stage::tapped_in_pane( void *context, std::string_view line ) noexcept
         return;
     }
     // This pane, whichever is on top.
+    const auto slot = static_cast<std::uint8_t>( &pane - stage.panes_.data() );
+    stage.change( { gui::TapKind::close, slot, {} } );
+}
+
+void Stage::closed_by_button( void *context ) noexcept
+{
+    // As a `close` tap in it: this pane, once the tap is done.
+    Pane &pane = *static_cast<Pane *>( context );
+    Stage &stage = *pane.stage;
     const auto slot = static_cast<std::uint8_t>( &pane - stage.panes_.data() );
     stage.change( { gui::TapKind::close, slot, {} } );
 }

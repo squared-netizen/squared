@@ -71,9 +71,10 @@ struct ScreenEntry final
         std::string_view name;
         void ( *build )( gui::LayoutWriter &root ) = nullptr;
         gui::PaneShape pane{};
+        std::string_view title; ///< its pane's title bar's words; empty: none
 };
 
-/** @brief How the screen type `S` shows as a pane: its `place`, `modal` and `fit`, if it has them. */
+/** @brief How the screen type `S` shows as a pane: its `place`, `modal`, `fit` and `close`, if it has them. */
 template<typename S>
 [[nodiscard]] consteval gui::PaneShape shape_of() noexcept
 {
@@ -87,7 +88,21 @@ template<typename S>
     if constexpr( requires { S::fit; } ) {
         shape.fit = S::fit;
     }
+    if constexpr( requires { S::close; } ) {
+        shape.close = S::close;
+    }
     return shape;
+}
+
+/** @brief The words of the screen type `S`'s title bar: its `title`, if it has one. */
+template<typename S>
+[[nodiscard]] consteval std::string_view title_of() noexcept
+{
+    if constexpr( requires { S::title; } ) {
+        return std::string_view( S::title );
+    } else {
+        return {};
+    }
 }
 
 /** @brief A test's way in: defined by a test, never by the framework. The
@@ -96,7 +111,8 @@ extern "C++" struct StageProbe;
 
 /** @brief The one entry of the screen type `S`. */
 template<ScreenType S>
-inline constexpr ScreenEntry screen_entry{ std::string_view( S::name ), &S::build, shape_of<S>() };
+inline constexpr ScreenEntry screen_entry{ std::string_view( S::name ), &S::build, shape_of<S>(),
+                                           title_of<S>() };
 
 } // namespace detail
 
@@ -631,6 +647,8 @@ class Stage final
         // Taps and custom nodes.
         static void tapped( void *context, std::string_view line ) noexcept;
         static void tapped_in_pane( void *context, std::string_view line ) noexcept;
+        /// A pane's title bar's "×": that pane closed, as a `close` tap does.
+        static void closed_by_button( void *context ) noexcept;
         static void tapped_in_row( void *context, std::string_view line ) noexcept;
         static void tapped_row_uid( void *context, std::string_view line ) noexcept;
         static std::unique_ptr<gui::Widget> made( void *context, std::string_view name );

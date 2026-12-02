@@ -1084,9 +1084,8 @@ namespace
 /// The keys a layout file has: `place`, `modal` and `fit` a pane's only.
 [[nodiscard]] bool layout_key( std::string_view key ) noexcept
 {
-    constexpr std::array<std::string_view, 6> keys{
-        "kind", "rows", "note", "place", "modal", "fit"
-    };
+    constexpr std::array<std::string_view, 8> keys{ "kind",  "rows", "note",  "place",
+                                                    "modal", "fit",  "title", "close" };
     return std::find( keys.begin(), keys.end(), key ) != keys.end();
 }
 
@@ -1097,7 +1096,14 @@ namespace
     const JsonValue *place = root.find( "place" );
     const JsonValue *modal = root.find( "modal" );
     const JsonValue *fit = root.find( "fit" );
+    const JsonValue *close = root.find( "close" );
     if( kind != LayoutKind::pane ) {
+        for( const std::string_view key : { "title", "close" } ) {
+            if( root.find( key ) != nullptr ) {
+                reader.problem( std::string( key ),
+                                "a pane's: this is a screen (\"kind\": \"pane\")" );
+            }
+        }
         if( fit != nullptr ) {
             reader.problem( "fit", "a pane's: this is a screen (\"kind\": \"pane\")" );
         }
@@ -1137,6 +1143,14 @@ namespace
             reader.problem( "fit", "true or false" );
         }
     }
+    if( close != nullptr ) {
+        const bool *read = close->boolean_if();
+        if( read != nullptr ) {
+            shape.close = *read;
+        } else {
+            reader.problem( "close", "true or false" );
+        }
+    }
     return shape;
 }
 
@@ -1153,10 +1167,20 @@ bool read_layout( std::string_view file, const data::JsonValue &root, const Name
     Reader reader( file, problems );
     for( const auto &[key, ignored] : *root.object_if() ) {
         if( !layout_key( key ) ) {
-            reader.problem( key, "not a key of a layout (kind, rows, note; a pane: place, modal)" );
+            reader.problem( key, "not a key of a layout (kind, rows, note; a pane: place, modal, "
+                                 "fit, title, close)" );
         }
     }
     out.set_pane( read_pane_shape( reader, root, kind ) );
+    if( const JsonValue *title = root.find( "title" );
+        title != nullptr && kind == LayoutKind::pane ) {
+        const std::string *words = title->string_if();
+        if( words == nullptr ) {
+            reader.problem( "title", "a pane's title: words, in a string" );
+        } else {
+            out.set_pane_title( *words );
+        }
+    }
     LayoutReader layout( reader, schema, targets, kind, out );
     if( const JsonValue *rows = root.find( "rows" ) ) {
         layout.rows( "rows", *rows, nullptr );
