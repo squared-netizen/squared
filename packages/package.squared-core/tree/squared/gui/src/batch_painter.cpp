@@ -91,7 +91,9 @@ Size BatchPainter::measure_text( std::string_view text )
 
 Size BatchPainter::measure_text( std::string_view text, const FontResource *font )
 {
-    if( !layout_text( font, text, text_layout_ ) ) {
+    // Null is the painter's default (Painter's contract): a style with no
+    // font of its own still shows its words.
+    if( !layout_text( font != nullptr ? font : default_font_, text, text_layout_ ) ) {
         return Size{ 0.0F, 0.0F };
     }
     return Size{ text_layout_.width(), text_layout_.height() };
@@ -159,6 +161,9 @@ void BatchPainter::draw_text( std::string_view text, float x, float y, graphics:
 void BatchPainter::draw_text( std::string_view text, float x, float y, const FontResource *font,
                               graphics::Color color )
 {
+    if( font == nullptr ) {
+        font = default_font_; // as measure_text: null is the default
+    }
     if( !layout_text( font, text, text_layout_ ) ) {
         return;
     }

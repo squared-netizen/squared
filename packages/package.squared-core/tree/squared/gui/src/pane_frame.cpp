@@ -35,7 +35,7 @@ Rectangle PaneFrame::close_button( const Skin &skin ) const noexcept
     const float bar = style.title_height;
     // At least a finger's: the button's own size, in a bar-high square.
     const float side = std::max( style.close_size, bar );
-    return { width() - side, 0.0F, side, bar };
+    return { width() - side, height() - bar, side, bar }; // at the bottom, by the thumb
 }
 
 Size PaneFrame::minimum_size( Painter &painter, const Skin &skin ) const
@@ -78,7 +78,7 @@ void PaneFrame::layout( Painter &painter, const Skin &skin )
     const float across = width() - style.content_insets.left - style.content_insets.right;
     const float down = height() - bar - style.content_insets.top - style.content_insets.bottom;
     close_at_ = close_button( skin );
-    content_->set_bounds( style.content_insets.left, bar + style.content_insets.top,
+    content_->set_bounds( style.content_insets.left, style.content_insets.top,
                           std::max( 0.0F, across ), std::max( 0.0F, down ) );
     content_->invalidate_layout();
     content_->validate_layout( painter, skin );
@@ -93,26 +93,29 @@ void PaneFrame::paint( Painter &painter, const Skin &skin, float x, float y ) co
     if( !has_title_bar() ) {
         return;
     }
+    // The bar is at the bottom, as every exit is: in reach of a thumb.
     const float bar = style.title_height;
+    const float bar_y = y + height() - bar;
     if( style.title_background ) {
-        style.title_background->draw( painter, { x, y, width(), bar } );
+        style.title_background->draw( painter, { x, bar_y, width(), bar } );
     }
     const Rectangle close = close_button( skin );
     const float room = width() - style.content_insets.left - close.width;
     const Size words = painter.measure_text( title_, style.title_font.get() );
-    painter.push_clip( { x, y, std::max( 0.0F, room + style.content_insets.left ), bar } );
-    painter.draw_text( title_, x + style.content_insets.left, y + ( ( bar - words.height ) * 0.5F ),
-                       style.title_font.get(), style.title_text );
+    painter.push_clip( { x, bar_y, std::max( 0.0F, room + style.content_insets.left ), bar } );
+    painter.draw_text( title_, x + style.content_insets.left,
+                       bar_y + ( ( bar - words.height ) * 0.5F ), style.title_font.get(),
+                       style.title_text );
     painter.pop_clip();
     if( closed_ != nullptr ) {
         const float side = std::min( style.close_size, bar );
         const Rectangle button{ x + close.x + ( ( close.width - side ) * 0.5F ),
-                                y + ( ( bar - side ) * 0.5F ), side, side };
+                                bar_y + ( ( bar - side ) * 0.5F ), side, side };
         const DrawablePtr &back = close_press_ ? style.close_pressed : style.close_normal;
         if( back ) {
             back->draw( painter, button );
         }
-        const std::string_view cross = "\xC3\x97"; // ×
+        const std::string_view cross = "x"; // ASCII: a skin's font may have nothing past it
         const Size mark = painter.measure_text( cross, style.title_font.get() );
         painter.draw_text( cross, button.x + ( ( button.width - mark.width ) * 0.5F ),
                            button.y + ( ( button.height - mark.height ) * 0.5F ),

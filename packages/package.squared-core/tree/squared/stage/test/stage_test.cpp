@@ -1259,14 +1259,15 @@ void panes()
     tap( app, "Done" );
     CHECK( app.stage.panes() == 0 && ui.pane_count() == 0 );
 
-    // A titled pane: its bar says its title; the bar's close button closes it.
+    // A titled pane: its bar says its title; the close button at the bar's
+    // end, in the bottom corner, closes it.
     CHECK( app.stage.open<Titled>() );
     const sq::gui::PaneFrame &titled = window( app, 0 );
     CHECK( titled.title() == "Animation" && titled.has_title_bar() );
     float corner_x = 0.0F;
     float corner_y = 0.0F;
     stage_position( titled, corner_x, corner_y );
-    tap_point( app, corner_x + titled.width() - 4.0F, corner_y + 4.0F );
+    tap_point( app, corner_x + titled.width() - 4.0F, corner_y + titled.height() - 4.0F );
     CHECK( app.stage.panes() == 0 && ui.pane_count() == 0 );
 
     // A pane's tap navigates the screen: away, and the panes go with it.
