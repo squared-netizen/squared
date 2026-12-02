@@ -87,6 +87,7 @@ painter wrapping another can draw it.
 | `ChoiceStyle` | `squared/gui/src/choice_style.cppm` | Style data for a Choice: its closed box (normal, open, disabled), the list it opens, the chosen and the highlighted item, the arrow (1.10.0) |
 | `NumberFieldStyle` | `squared/gui/src/number_field_style.cppm` | Style data for a NumberField: the value's box (normal, active, disabled), − and + (normal, pressed), the text and the caret (1.11.0) |
 | `HelpMarkerStyle` | `squared/gui/src/help_marker_style.cppm` | Style data for a HelpMarker: its "?" (normal, open), and the card it opens (1.13.0) |
+| `TabbedPaneStyle` | `squared/gui/src/tabbed_pane_style.cppm` | Style data for a TabbedPane: its strip, a tab (normal, shown, held), the titles' colours, the strip's height (1.16.0) |
 | `WindowStyle` | `squared/gui/src/window_style.cppm` | Style data for a pane's frame: its background, insets and the dim behind a modal one (a skin's `Window$WindowStyle`) |
 | `Skin` | `squared/gui/skin.cppm` | Named, reusable skin resources and widget styles |
 
@@ -229,6 +230,7 @@ own type.
 | `Choice` | `squared/gui/choice.cppm` | One value from a short list: a box showing it, which opens the list as a popup (scene2d's `SelectBox`, ImGui's `Combo`; 1.10.0) |
 | `NumberField` | `squared/gui/number_field.cppm` | A number stepped (− and +), dragged along (finer with a second finger) and typed (a tap; the number keyboard), clamped and snapped (ImGui's `DragFloat`; 1.11.0) |
 | `HelpMarker` | `squared/gui/help_marker.cppm` | ImGui's "(?)": a tap opens a card of its text (a popup), closed by a tap anywhere; `wrap_text` wraps words to a width (1.13.0) |
+| `TabbedPane` | `squared/gui/tabbed_pane.cppm` | Pages, one shown, chosen by tabs along the bottom (a thumb's reach); `add_tab`, `remove_tab`, `select`, `set_on_change`; `set_closable`: an "x" on each tab tells `set_on_close`'s callback, which removes it or not (1.16.0) |
 | `Slider` | `squared/gui/slider.cppm` | Draggable one-axis value selector with an optional gradient fill |
 | `Joystick` | `squared/gui/joystick.cppm` | A knob dragged from the centre: a rate, told each frame while held |
 | `TrackPad` | `squared/gui/track_pad.cppm` | A laptop's track pad: movement times a speed, and taps (counted, for double taps) |

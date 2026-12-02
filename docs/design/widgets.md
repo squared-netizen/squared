@@ -82,8 +82,11 @@ In the order the GUI editor's toolbar needs them (task D), then the rest.
    ImGui's `TreeNode`), and **`CollapsingHeader`**, a section of a sheet
    that folds. The GUI editor's tree sheet and the Settings screen's
    sections are both.
-9. **`Tabs`**: a row of tabs over the pages they show (ImGui's `TabBar`):
-   sqIDE's Code, GUI and Terminal could be one.
+9. **`Tabs`**: a row of tabs with the pages they show (ImGui's `TabBar`):
+   sqIDE's Code, GUI and Terminal could be one. Done as `TabbedPane`
+   (1.16.0): the tabs along the bottom, as every exit is, in a thumb's
+   reach; a tab's "x" (closable) tells its owner. A layout node for it
+   comes when a layout needs one.
 10. **Context menus**: a long press opens a small menu at the finger
     (ImGui's `BeginPopupContextItem`). sqterm made one for its sessions;
     it belongs in squared.
@@ -249,7 +252,7 @@ A layout uses either kind the same way:
    titled panes.
 4. `ContextStrip`; then the GUI editor's toolbar (D) from these.
 5. Table's `space`, `uniform`, sizes and `defaults()`.
-6. `Tree`, `CollapsingHeader`, `Tabs`, context menus, `TextArea`, drag and
+6. `Tree`, `CollapsingHeader`, `Tabs` (done, 1.16.0: `TabbedPane`), context menus, `TextArea`, drag and
    drop, as the editors need them.
 7. Hand-made widgets: descriptors, custom nodes' keys, components, the
    palette from them (above); then binding them.
