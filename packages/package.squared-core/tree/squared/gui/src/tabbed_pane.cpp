@@ -129,10 +129,25 @@ std::size_t TabbedPane::tab_at( float x, float y ) const noexcept
     return none;
 }
 
+namespace
+{
+
+/// The strip's height: at least the touch size; none for one tab when the style hides it.
+[[nodiscard]] float strip_for( const TabbedPaneStyle &style, const Skin &skin,
+                               std::size_t tabs ) noexcept
+{
+    if( style.hide_single && tabs <= 1 ) {
+        return 0.0F;
+    }
+    return std::max( style.tab_height, skin.minimum_touch_size );
+}
+
+} // namespace
+
 Size TabbedPane::minimum_size( Painter &painter, const Skin &skin ) const
 {
     const TabbedPaneStyle &style = skin.tabbed_pane_style( style_ );
-    const float strip = std::max( style.tab_height, skin.minimum_touch_size );
+    const float strip = strip_for( style, skin, tabs_.size() );
     Size pages{};
     for( const Tab &tab : tabs_ ) {
         const Size size = tab.page->minimum_size( painter, skin );
@@ -147,7 +162,7 @@ Size TabbedPane::minimum_size( Painter &painter, const Skin &skin ) const
 Size TabbedPane::preferred_size( Painter &painter, const Skin &skin ) const
 {
     const TabbedPaneStyle &style = skin.tabbed_pane_style( style_ );
-    const float strip = std::max( style.tab_height, skin.minimum_touch_size );
+    const float strip = strip_for( style, skin, tabs_.size() );
     Size pages{};
     float widest = 0.0F;
     for( const Tab &tab : tabs_ ) {
@@ -166,7 +181,8 @@ Size TabbedPane::preferred_size( Painter &painter, const Skin &skin ) const
 void TabbedPane::layout( Painter &painter, const Skin &skin )
 {
     const TabbedPaneStyle &style = skin.tabbed_pane_style( style_ );
-    strip_ = std::min( height(), std::max( style.tab_height, skin.minimum_touch_size ) );
+    strip_ = std::min( height(), strip_for( style, skin, tabs_.size() ) );
+    band_ = style.drawn_height > 0.0F ? std::min( style.drawn_height, strip_ ) : strip_;
     spacing_ = style.spacing;
     // Every page has the room above the strip; only the shown one is seen.
     for( const Tab &tab : tabs_ ) {
@@ -179,17 +195,25 @@ void TabbedPane::layout( Painter &painter, const Skin &skin )
 void TabbedPane::paint( Painter &painter, const Skin &skin, float x, float y ) const
 {
     const TabbedPaneStyle &style = skin.tabbed_pane_style( style_ );
+    if( strip_ <= 0.0F ) {
+        return; // one tab, hidden: only its page
+    }
     if( style.strip ) {
-        style.strip->draw( painter, { x, y + height() - strip_, width(), strip_ } );
+        style.strip->draw( painter, { x, y + height() - band_, width(), band_ } );
     }
     for( std::size_t i = 0; i < tabs_.size(); ++i ) {
         const Rectangle tab = tab_bounds( i );
-        const Rectangle at{ x + tab.x, y + tab.y, tab.width, tab.height };
+        // Drawn in the band at the strip's foot; touched in the whole strip.
+        const Rectangle at{ x + tab.x, y + height() - band_, tab.width, band_ };
         const bool shown = i == selected_;
         const bool held = pressed_tab_ == i && !pressed_close_;
         const DrawablePtr &back = held ? style.tab_pressed : shown ? style.tab_selected : style.tab;
         if( back ) {
             back->draw( painter, at );
+        }
+        if( shown && style.indicator.alpha > 0.0F ) {
+            painter.fill_rectangle( { at.x, at.y, at.width, style.indicator_thickness },
+                                    style.indicator );
         }
         const graphics::Color ink = shown ? style.selected_text : style.text;
         const Rectangle close = close_bounds( i );
@@ -206,8 +230,8 @@ void TabbedPane::paint( Painter &painter, const Skin &skin, float x, float y ) c
             // ASCII: a skin's font may have nothing past it.
             const Size mark = painter.measure_text( "x", style.font.get() );
             painter.draw_text( "x", x + close.x + ( ( close.width - mark.width ) * 0.5F ),
-                               y + close.y + ( ( close.height - mark.height ) * 0.5F ),
-                               style.font.get(), ink );
+                               at.y + ( ( at.height - mark.height ) * 0.5F ), style.font.get(),
+                               ink );
         }
     }
 }

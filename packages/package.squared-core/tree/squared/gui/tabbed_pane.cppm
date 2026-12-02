@@ -112,6 +112,8 @@ class TabbedPane final : public Widget
         /// The strip's height and the gap between tabs, as the last layout had them.
         float strip_ = 0.0F;
         float spacing_ = 0.0F;
+        /// The band the tabs are drawn in, at the strip's foot (`drawn_height`).
+        float band_ = 0.0F;
         /// A finger held down on a tab (and on its "x"), until it lifts.
         std::optional<std::int64_t> press_;
         std::size_t pressed_tab_ = none;
