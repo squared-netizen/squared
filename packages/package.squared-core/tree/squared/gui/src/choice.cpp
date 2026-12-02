@@ -340,6 +340,9 @@ bool Choice::pointer_event( const PointerEvent &event )
     if( !press_ || *press_ != event.pointer_id ) {
         return false;
     }
+    if( event.action == PointerAction::move ) {
+        return true; // a finger is never still: the press lasts until it lifts
+    }
     press_.reset();
     if( event.action == PointerAction::up && contains( event.x, event.y ) ) {
         // An open list closed at the press (a tap outside it), so this opens.

@@ -210,6 +210,9 @@ bool HelpMarker::pointer_event( const PointerEvent &event )
     if( !press_ || *press_ != event.pointer_id ) {
         return false;
     }
+    if( event.action == PointerAction::move ) {
+        return true; // a finger is never still: the press lasts until it lifts
+    }
     press_.reset();
     if( event.action == PointerAction::up && contains( event.x, event.y ) ) {
         open(); // an open card closed at the press, a tap outside it
