@@ -217,6 +217,51 @@ int main()
         assert( counters::g_null_draw_calls == 0 );
     }
 
+    // --- a null font is the painter's default: a style with none shows words
+    {
+        constexpr std::string_view k_font =
+            "info face=\"t\" size=16 bold=0 italic=0 charset=\"\" unicode=1 stretchH=100 "
+            "smooth=1 aa=1 padding=0,0,0,0 spacing=1,1\n"
+            "common lineHeight=16 base=12 scaleW=64 scaleH=64 pages=1 packed=0\n"
+            "page id=0 file=\"t.png\"\n"
+            "chars count=2\n"
+            "char id=65 x=0 y=0 width=8 height=12 xoffset=0 yoffset=2 xadvance=9 page=0 chnl=15\n"
+            "char id=66 x=8 y=0 width=7 height=12 xoffset=1 yoffset=2 xadvance=8 page=0 chnl=15\n";
+        graphics::BitmapFont bitmap;
+        const bool loaded = !bitmap.load( k_font );
+        assert( loaded );
+        static_cast<void>( loaded );
+        const std::vector<unsigned char> pixels( 64 * 64 * 4, 255 );
+        graphics::Texture page;
+        const bool made = page.create_rgba( 64, 64, pixels.data(),
+                                            graphics::TextureRecoveryOptions::retain_pixels() );
+        assert( made );
+        static_cast<void>( made );
+        const gui::FontResource font( "t.fnt", std::move( bitmap ),
+                                      { graphics::TextureRegion{ page } } );
+
+        reset();
+        gui::BatchPainter painter{ batch, &font };
+        const gui::Size measured = painter.measure_text( "AB", nullptr );
+        const gui::Size named = painter.measure_text( "AB", &font );
+        assert( measured.width > 0.0F && measured.width == named.width &&
+                measured.height == named.height );
+        assert( batch.begin( camera ) );
+        painter.draw_text( "AB", 0.0F, 0.0F, nullptr, graphics::Color::white() );
+        batch.end();
+        assert( counters::g_null_sprites_drawn == 2 );
+
+        // Through a scaled painter too, drawn to its scale.
+        reset();
+        gui::ScaledPainter scaled( painter );
+        scaled.set_transform( 0.0F, 0.0F, 2.0F );
+        assert( scaled.measure_text( "AB", nullptr ).width == measured.width );
+        assert( batch.begin( camera ) );
+        scaled.draw_text( "AB", 0.0F, 0.0F, nullptr, graphics::Color::white() );
+        batch.end();
+        assert( counters::g_null_sprites_drawn == 2 );
+    }
+
     // --- end() leaves no clip set for whatever draws next -----------------
     {
         reset();

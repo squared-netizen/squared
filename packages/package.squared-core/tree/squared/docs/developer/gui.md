@@ -115,7 +115,9 @@ friend.
 it, a background drawn from a window style, a content table inside the
 style's insets, and `modal`. Gone with it (the title bar and close button
 came back in 1.15.0: drawn from the window style's `title_*` and `close_*`,
-the content below the bar, the button pressed and released to close): the
+the bar at the bottom since 1.15.1 (exits are at the bottom: a thumb's
+reach) with the content above it, the mark an ASCII "x" (a skin's font may
+have no "×"), the button pressed and released to close): the
 title and its bar, the close button and its hover and press state, dragging, resizing, the minimum-size
 request, centring and keeping inside the parent (the Stage places panes),
 the close request and escape-to-close (`Dialog`'s), and two `std::string`s
@@ -327,6 +329,13 @@ was all 8 to 10 allocations per frame the demo made (Sprint 3, task 3.0). Cost:
 `sizeof(BatchPainter)` 472 → 536 bytes, plus the kept storage (56 bytes per
 glyph of the longest text). The base `Painter::measure_text()` still uses a
 local layout; it has no state of its own, and `BatchPainter` overrides it.
+
+**A null font is the painter's default** (1.15.1), as `Painter` says: a
+style the skin file does not name (the libGDX-format `uiskin.json` has no
+class for `Choice`, `NumberField` or `HelpMarker`) has no font, and before
+this `BatchPainter` drew its words as nothing, on a phone only: the tests'
+painters draw no text. `ScaledPainter` takes the default first too, so it
+is drawn to scale like any other.
 
 **Made with room for 64 glyphs on 4 lines** (7.8; `k_reserved_glyphs`,
 `k_reserved_lines`, through `GlyphLayout::reserve` in the constructor): 3,744

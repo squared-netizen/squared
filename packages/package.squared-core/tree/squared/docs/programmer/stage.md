@@ -240,8 +240,9 @@ closes. Not modal: a tap outside the pane reaches the screen. A pane opened
 over a modal pane is modal too, since nothing beneath a modal pane takes
 taps. A pane is drawn in the skin's pane frame (its `pane` window style, on
 `default-pane`); a tap on the frame between its widgets stays in the pane.
-With a `title` it has a title bar, and with `close` a close button at the
-bar's end (1.15.0):
+With a `title` it has a bar across its bottom, and with `close` a close
+button at the bar's end (1.15.0; at the bottom since 1.15.1, as every exit
+is, in reach of a thumb):
 
 ```json
 { "kind": "pane", "place": "right", "title": "Animation", "close": true, "rows": [

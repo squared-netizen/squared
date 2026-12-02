@@ -92,8 +92,8 @@ and `note`; a pane's also `place`, `modal`, `fit`, `title` and `close`:
 | `place` | Where the pane sits: `"center"` (the default), `"left"`, `"right"` (the screen's height), `"top"`, `"bottom"` (its width) |
 | `modal` | `true`: the screen beneath dims and takes no taps until the pane closes. Default `false` |
 | `fit` | `true`: a `left` or `right` pane is as wide as what it holds, not a share of the screen. Default `false` |
-| `title` | Words for a title bar across its top: `"Animation"`. Default none: no bar |
-| `close` | `true`: a close button (×) at the bar's end; a tap on it closes the pane, as `"tap": "close"` does. Default `false` |
+| `title` | Words for a bar across its bottom: `"Animation"`. Default none: no bar |
+| `close` | `true`: a close button (x) at the bottom bar's end; a tap on it closes the pane, as `"tap": "close"` does. Default `false` |
 
 ```json
 { "kind": "pane", "place": "bottom", "modal": true, "rows": [

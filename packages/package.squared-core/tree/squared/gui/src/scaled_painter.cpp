@@ -31,7 +31,7 @@ Size ScaledPainter::measure_text( std::string_view text )
 
 Size ScaledPainter::measure_text( std::string_view text, const FontResource *font )
 {
-    return target_.measure_text( text, font );
+    return target_.measure_text( text, font != nullptr ? font : target_.default_font() );
 }
 
 const FontResource *ScaledPainter::default_font() const noexcept
@@ -69,6 +69,9 @@ void ScaledPainter::draw_text( std::string_view text, float x, float y, graphics
 void ScaledPainter::draw_text( std::string_view text, float x, float y, const FontResource *font,
                                graphics::Color color )
 {
+    if( font == nullptr ) {
+        font = target_.default_font(); // null is the default, drawn to scale like any other
+    }
     const graphics::BitmapFont *bitmap = font != nullptr ? font->bitmap_font() : nullptr;
     if( bitmap == nullptr || !bitmap->valid() ) {
         const Rectangle at = map( { x, y, 0.0F, 0.0F } );

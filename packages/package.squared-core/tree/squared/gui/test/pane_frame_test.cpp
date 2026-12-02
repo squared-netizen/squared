@@ -220,8 +220,8 @@ int main()
     CHECK( !ui.pinch( { PinchPhase::end, 1.0F, bx, by } ) );
 
     std::printf( "pane_frame_test: ok  sizeof(PaneFrame)=%zu\n", sizeof( PaneFrame ) );
-    // A title bar (1.15.0): the title at its start, an "×" at its end that
-    // tells its owner; the content beneath the bar.
+    // A title bar (1.15.0) at the bottom, as every exit is: the title at its
+    // start, an "x" at its end that tells its owner; the content above it.
     {
         Ui titled( 720.0F, 1280.0F, pane_skin() );
         titled.set_content( std::make_unique<LinearLayout>() );
@@ -237,12 +237,16 @@ int main()
         bar.invalidate_layout();
         titled.layout( painter );
         const WindowStyle &style = titled.skin().window_style( "pane" );
-        CHECK( near( bar.content_table().y(), style.title_height + 10.0F ) ); // under the bar
+        const Table &content = bar.content_table();
+        CHECK( near( content.y(), 10.0F ) ); // the bar is not above it
+        CHECK( content.y() + content.height() <= 300.0F - style.title_height + 0.5F ); // but below
         const Rectangle close = bar.close_button( titled.skin() );
         CHECK( close.width >= style.close_size && near( close.x + close.width, 400.0F ) );
-        // A tap on the title stays in the pane; one on the "×" tells.
-        CHECK( titled.pointer( PointerAction::down, 120.0F, 110.0F ) );
-        CHECK( titled.pointer( PointerAction::up, 120.0F, 110.0F ) );
+        CHECK( near( close.y + close.height, 300.0F ) ); // in the bottom corner
+        // A tap on the title stays in the pane; one on the "x" tells.
+        const float title_y = 100.0F + 300.0F - ( style.title_height * 0.5F );
+        CHECK( titled.pointer( PointerAction::down, 120.0F, title_y ) );
+        CHECK( titled.pointer( PointerAction::up, 120.0F, title_y ) );
         CHECK( closed == 0 );
         const float cx = 100.0F + close.x + ( close.width * 0.5F );
         const float cy = 100.0F + close.y + ( close.height * 0.5F );
@@ -251,7 +255,7 @@ int main()
         CHECK( closed == 1 );
         // Down on it and up elsewhere: not told.
         CHECK( titled.pointer( PointerAction::down, cx, cy ) );
-        CHECK( titled.pointer( PointerAction::up, 120.0F, 110.0F ) );
+        CHECK( titled.pointer( PointerAction::up, 120.0F, title_y ) );
         CHECK( closed == 1 );
         // No title and no close: no bar.
         PaneFrame plain_frame( "pane" );
