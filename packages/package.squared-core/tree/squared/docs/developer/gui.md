@@ -113,8 +113,10 @@ friend.
 
 **`PaneFrame` (168 bytes) took `Window`'s place (304)**: what a pane used of
 it, a background drawn from a window style, a content table inside the
-style's insets, and `modal`. Gone with it: the title and its bar, the close
-button and its hover and press state, dragging, resizing, the minimum-size
+style's insets, and `modal`. Gone with it (the title bar and close button
+came back in 1.15.0: drawn from the window style's `title_*` and `close_*`,
+the content below the bar, the button pressed and released to close): the
+title and its bar, the close button and its hover and press state, dragging, resizing, the minimum-size
 request, centring and keeping inside the parent (the Stage places panes),
 the close request and escape-to-close (`Dialog`'s), and two `std::string`s
 (the style is a `std::string_view` to a literal). The `Ui`'s overlay entry

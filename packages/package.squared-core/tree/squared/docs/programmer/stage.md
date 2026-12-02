@@ -239,11 +239,18 @@ the default is false): the screen dims and takes no taps until the pane
 closes. Not modal: a tap outside the pane reaches the screen. A pane opened
 over a modal pane is modal too, since nothing beneath a modal pane takes
 taps. A pane is drawn in the skin's pane frame (its `pane` window style, on
-`default-pane`): no title bar, no close button; a tap on the frame between
-its widgets stays in the pane.
+`default-pane`); a tap on the frame between its widgets stays in the pane.
+With a `title` it has a title bar, and with `close` a close button at the
+bar's end (1.15.0):
+
+```json
+{ "kind": "pane", "place": "right", "title": "Animation", "close": true, "rows": [
+  [ { "type": "label", "text": "Frame 1" } ] ] }
+```
 
 A C++ screen opens as a pane too, `open<About>()` or `open about` (when it
-is added); two constants, both optional, give its place and modal:
+is added); constants, all optional, give its `place`, `modal`, `fit`,
+`title` (a `std::string_view`) and `close`:
 
 ```cpp
 struct Ask {

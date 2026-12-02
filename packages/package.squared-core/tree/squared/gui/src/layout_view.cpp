@@ -46,7 +46,7 @@ LayoutCheck LayoutView::show( const Layout &layout, const Skin &skin, const Layo
     mine.context = this;
     mine.made = made;
     mine.listed = listed;
-    mine.space = space_size;
+    mine.space = preview_ ? Size{} : space_size; // the app's: none
     if( hooks.custom != nullptr ) {
         mine.custom = custom;
     }
@@ -277,15 +277,31 @@ void LayoutView::paint( Painter &painter, const Skin &skin, float x, float y ) c
     through.set_transform( x - ( camera_.x * camera_.zoom ), y - ( camera_.y * camera_.zoom ),
                            camera_.zoom );
     const Size screen = design_size();
-    through.fill_rectangle( { 0.0F, 0.0F, screen.width, screen.height }, colors_.screen );
+    through.fill_rectangle( { 0.0F, 0.0F, screen.width, screen.height },
+                            preview_ ? colors_.preview_screen : colors_.screen );
     paint_tree( *content_, through, skin, 0.0F, 0.0F );
+    if( preview_ ) {
+        return; // as the app shows it: nothing of the editor's
+    }
 
-    // Over it, in the view's units: lines as thick at any zoom. The empty
-    // cells, where a widget can go; then the selection.
+    // Over it, in the view's units: as fine at any zoom. The empty cells, a
+    // checkerboard (a place here, nothing in the app); then the selection.
+    constexpr float square = 8.0F;
     for( const std::size_t node : spaces_ ) {
         const Rectangle at = bounds_of( node );
-        painter.stroke_rectangle( { x + at.x, y + at.y, at.width, at.height }, colors_.space,
-                                  1.0F );
+        painter.push_clip( { x + at.x, y + at.y, at.width, at.height } );
+        const int rows = static_cast<int>( std::ceil( at.height / square ) );
+        const int columns = static_cast<int>( std::ceil( at.width / square ) );
+        for( int row = 0; row < rows; ++row ) {
+            for( int column = 0; column < columns; ++column ) {
+                const bool light = ( row + column ) % 2 == 0;
+                painter.fill_rectangle( { x + at.x + ( static_cast<float>( column ) * square ),
+                                          y + at.y + ( static_cast<float>( row ) * square ), square,
+                                          square },
+                                        light ? colors_.space : colors_.space_alt );
+            }
+        }
+        painter.pop_clip();
     }
     if( selected_ != none ) {
         const Rectangle at = bounds_of( selected_ );
@@ -327,17 +343,27 @@ bool LayoutView::pointer_event( const PointerEvent &event )
         finger_down_x_ = finger_x_ = event.x;
         finger_down_y_ = finger_y_ = event.y;
         panning_ = false;
+        grabbing_ = false;
+        // Down on the selected node: a drag moves it, not the camera.
+        on_selected_ = !preview_ && on_grab_ != nullptr && selected_ != none &&
+                       node_at( event.x, event.y ) == selected_;
         return true;
     }
     if( !finger_ || *finger_ != event.pointer_id ) {
         return false;
     }
     if( event.action == PointerAction::move ) {
-        if( !panning_ &&
-            std::hypot( event.x - finger_down_x_, event.y - finger_down_y_ ) > tap_slop ) {
+        const bool moved =
+            std::hypot( event.x - finger_down_x_, event.y - finger_down_y_ ) > tap_slop;
+        if( moved && on_selected_ && !grabbing_ ) {
+            grabbing_ = true;
+            on_grab_( on_grab_context_, GrabPhase::begin, selected_, event.x, event.y );
+        } else if( moved && !on_selected_ ) {
             panning_ = true;
         }
-        if( panning_ ) {
+        if( grabbing_ ) {
+            on_grab_( on_grab_context_, GrabPhase::move, selected_, event.x, event.y );
+        } else if( panning_ ) {
             pan( event.x - finger_x_, event.y - finger_y_ );
         }
         finger_x_ = event.x;
@@ -345,7 +371,14 @@ bool LayoutView::pointer_event( const PointerEvent &event )
         return true;
     }
     finger_.reset();
-    if( event.action == PointerAction::up && !panning_ ) {
+    if( grabbing_ ) {
+        grabbing_ = false;
+        on_grab_( on_grab_context_,
+                  event.action == PointerAction::up ? GrabPhase::drop : GrabPhase::cancel,
+                  selected_, event.x, event.y );
+        return true;
+    }
+    if( event.action == PointerAction::up && !panning_ && !preview_ ) {
         choose( node_at( event.x, event.y ) );
     }
     return true;
@@ -356,6 +389,10 @@ bool LayoutView::pinch( const PinchEvent &event )
     if( event.phase == PinchPhase::begin ) {
         pinch_scale_ = 1.0F;
         finger_.reset(); // the first finger's up selects nothing
+        if( grabbing_ ) {
+            grabbing_ = false;
+            on_grab_( on_grab_context_, GrabPhase::cancel, selected_, finger_x_, finger_y_ );
+        }
         return true;
     }
     if( event.scale > 0.0F && pinch_scale_ > 0.0F ) {

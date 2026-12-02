@@ -73,9 +73,26 @@ class LayoutView final : public Widget
                 graphics::Color outline = graphics::Color::from_rgba8( 0xFF, 0x2E, 0x97 );
                 /// The pointer.
                 graphics::Color pointer = graphics::Color::from_rgba8( 0xC8, 0xFF, 0x00 );
-                /// Around each empty cell (`space`).
-                graphics::Color space = graphics::Color::from_rgba8( 0x6E, 0x64, 0x96 );
+                /// Each empty cell (`space`): a checkerboard of these two, a
+                /// place in the editor that is nothing in the app.
+                graphics::Color space = graphics::Color::from_rgba8( 0x6E, 0x64, 0x96, 0x80 );
+                graphics::Color space_alt = graphics::Color::from_rgba8( 0x3A, 0x32, 0x58, 0x80 );
+                /// The screen in preview: what an app's Stage clears it to.
+                graphics::Color preview_screen{
+                    .red = 0.25F, .green = 0.25F, .blue = 0.28F, .alpha = 1.0F
+                };
         };
+
+        /// What a grab is doing (`set_on_grab`).
+        enum class GrabPhase : std::uint8_t { begin, move, drop, cancel };
+
+        /**
+         * @brief Told as the selected node is dragged (a finger down on it and
+         * moved): `begin`, `move`s, then `drop` where it was let go, or
+         * `cancel`; (`x`, `y`) where the finger is, in view units.
+         */
+        using Grabbed = void ( * )( void *context, GrabPhase phase, std::size_t node, float x,
+                                    float y ) noexcept;
 
         /// Told when the selection changes by a touch or `select_at_pointer`: the node, or `none`.
         using Selected = void ( * )( void *context, std::size_t node ) noexcept;
@@ -103,6 +120,25 @@ class LayoutView final : public Widget
 
         /// Show nothing; nothing selected.
         void clear_layout();
+
+        /**
+         * @brief Preview: the layout as the app shows it. Empty cells take
+         * no room, the screen is the app's colour, and nothing is outlined,
+         * selected or pointed at; a drag still pans and a pinch zooms. Taken
+         * at the next `show` (empty cells' room is the build's).
+         */
+        void set_preview( bool preview ) noexcept { preview_ = preview; }
+        [[nodiscard]] bool preview() const noexcept { return preview_; }
+
+        /// Tell `grabbed` as the selected node is dragged; null: a drag pans.
+        void set_on_grab( Grabbed grabbed, void *context ) noexcept
+        {
+            on_grab_ = grabbed;
+            on_grab_context_ = context;
+        }
+
+        /// Whether a node is being dragged.
+        [[nodiscard]] bool grabbing() const noexcept { return grabbing_; }
 
         /// Nodes of the layout shown.
         [[nodiscard]] std::size_t node_count() const noexcept { return widgets_.size(); }
@@ -231,6 +267,12 @@ class LayoutView final : public Widget
         float finger_x_ = 0.0F;
         float finger_y_ = 0.0F;
         bool panning_ = false;
+        /// The finger went down on the selected node: a drag moves it.
+        bool on_selected_ = false;
+        bool grabbing_ = false;
+        bool preview_ = false;
+        Grabbed on_grab_ = nullptr;
+        void *on_grab_context_ = nullptr;
         float pinch_scale_ = 1.0F; ///< the pinch's scale so far
         Colors colors_{};
 };
