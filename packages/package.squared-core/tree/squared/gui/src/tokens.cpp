@@ -296,6 +296,17 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     help.padding = t.padding;
     skin.add_help_marker_style( "default", help );
 
+    TabbedPaneStyle tabs = skin.tabbed_pane_style( "default" );
+    tabs.strip = fill( t.surface );
+    tabs.tab = fill( t.raised );
+    tabs.tab_selected = fill( t.accent );
+    tabs.tab_pressed = fill( t.pressed );
+    tabs.text = t.text;
+    tabs.selected_text = t.accent_text;
+    tabs.tab_height = t.touch;
+    tabs.padding = t.padding;
+    skin.add_tabbed_pane_style( "default", tabs );
+
     WindowStyle window = skin.window_style( "default" );
     window.background = fill( t.surface );
     window.title_background = fill( t.raised );

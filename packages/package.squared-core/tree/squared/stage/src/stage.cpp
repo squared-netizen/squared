@@ -579,7 +579,8 @@ void Stage::attach( app::Runtime &runtime )
     // 1.10.0: 1912, the Ui's popups (64) and the skin's choice styles (40).
     // 1.11.0: 1968, the Ui's text input host (16) and the skin's number field styles (40).
     // 1.13.0: 2008, the skin's help marker styles (40).
-    static_assert( sizeof( Drawing ) == 2008 + tables );
+    // 1.16.0: 2048, the skin's tabbed pane styles (40).
+    static_assert( sizeof( Drawing ) == 2048 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;

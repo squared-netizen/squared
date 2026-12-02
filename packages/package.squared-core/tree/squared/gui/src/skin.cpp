@@ -81,6 +81,15 @@ Skin::Skin()
     help.card = tooltip;
     help.card_text = text;
     add_help_marker_style( "default", help );
+    TabbedPaneStyle tabs;
+    tabs.strip = panel;
+    tabs.tab = normal;
+    tabs.tab_selected = active;
+    tabs.tab_pressed = hover;
+    tabs.text = text;
+    tabs.selected_text = text;
+    tabs.tab_height = minimum_touch_size;
+    add_tabbed_pane_style( "default", tabs );
 }
 
 void Skin::add_drawable( std::string name, DrawablePtr drawable )
@@ -184,6 +193,16 @@ void Skin::add_help_marker_style( std::string name, HelpMarkerStyle style )
 const HelpMarkerStyle &Skin::help_marker_style( std::string_view name ) const
 {
     return style_or_default( help_marker_styles_, name );
+}
+
+void Skin::add_tabbed_pane_style( std::string name, TabbedPaneStyle style )
+{
+    tabbed_pane_styles_[std::move( name )] = std::move( style );
+}
+
+const TabbedPaneStyle &Skin::tabbed_pane_style( std::string_view name ) const
+{
+    return style_or_default( tabbed_pane_styles_, name );
 }
 
 void Skin::add_text_field_style( std::string name, TextFieldStyle style )
