@@ -1,0 +1,41 @@
+# {{project_name}}: how its C++ is laid out (clang-format 18 or later).
+#
+# Allman braces, and a function's return type on a line of its own, so the
+# name starts every definition and declaration at the left:
+#
+#   [[nodiscard]] std::expected<Command, Error>
+#   parse(std::string_view keys)
+#   {
+#       ...
+#   }
+#
+# `sqmake lint` checks every source against this file; `sqmake format`
+# rewrites them to it.
+---
+Language: Cpp
+BasedOnStyle: LLVM
+Standard: Latest
+ColumnLimit: 100
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+BreakBeforeBraces: Allman
+AlwaysBreakAfterReturnType: All
+AlwaysBreakTemplateDeclarations: Yes
+AccessModifierOffset: -4
+IndentCaseLabels: true
+NamespaceIndentation: None
+FixNamespaceComments: true
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortLambdasOnASingleLine: Inline
+InsertBraces: true
+BreakConstructorInitializers: BeforeComma
+PackConstructorInitializers: Never
+PointerAlignment: Left
+ReferenceAlignment: Left
+SpaceBeforeParens: ControlStatements
+SortIncludes: CaseSensitive
