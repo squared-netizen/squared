@@ -8,8 +8,10 @@ from.
 
 **Packages** are squared-core and its add-on packages, `squared-`*name*:
 `package.squared-tui` (character-cell programs, `import sq.tui;`) is the
-first, with its templates `template.sq_tui.cpp` (a program) and
-`template.sq_tui.cpp.edu` (a learner's first screen); more are planned in
+first, with its templates `template.sq_tui.cpp` (a program),
+`template.sq_tui.cpp.edu` (a learner's first screen) and
+`template.tui_tool.cpp` (a tool held to Allman layout, the C++ Core
+Guidelines and sqedit.peg instead of `<regex>`); more are planned in
 `docs/design/`. Nothing else is a package: an application, such
 as sqterm, can have a template, and a kit wraps a third-party library.
 sqterm's `pkg` installs programs into its own prefix; those are

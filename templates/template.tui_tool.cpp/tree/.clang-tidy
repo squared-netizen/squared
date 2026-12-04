@@ -1,0 +1,55 @@
+# {{project_name}}: the checks clang-tidy (and clangd, as you type) runs.
+#
+# The C++ Core Guidelines (cppcoreguidelines-*), with bugprone, performance,
+# modernize, readability and misc. Turned off, and why:
+#   modernize-use-trailing-return-type   the return type is written first,
+#                                        on its own line (.clang-format)
+#   *-magic-numbers                      a 4 in a test or a layout reads better
+#                                        than a name for it
+#   readability-identifier-length        i, x, y are fine names
+#   bugprone-easily-swappable-parameters too many false alarms for (x, y)
+#   misc-include-cleaner                 modules: `import std;`, no headers
+#   llvm-*, fuchsia-*, google-*          other projects' house rules
+#
+# Names: types CamelCase, everything else snake_case, as the standard
+# library and squared write them.
+---
+Checks: >
+  -*,
+  bugprone-*,
+  cppcoreguidelines-*,
+  misc-*,
+  modernize-*,
+  performance-*,
+  readability-*,
+  -modernize-use-trailing-return-type,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -readability-magic-numbers,
+  -readability-identifier-length,
+  -bugprone-easily-swappable-parameters,
+  -misc-include-cleaner
+WarningsAsErrors: ''
+FormatStyle: file
+CheckOptions:
+  - key: readability-identifier-naming.ClassCase
+    value: CamelCase
+  - key: readability-identifier-naming.StructCase
+    value: CamelCase
+  - key: readability-identifier-naming.EnumCase
+    value: CamelCase
+  - key: readability-identifier-naming.FunctionCase
+    value: lower_case
+  - key: readability-identifier-naming.VariableCase
+    value: lower_case
+  - key: readability-identifier-naming.ParameterCase
+    value: lower_case
+  - key: readability-identifier-naming.EnumConstantCase
+    value: lower_case
+  - key: readability-identifier-naming.NamespaceCase
+    value: lower_case
+  - key: readability-identifier-naming.PrivateMemberSuffix
+    value: _
+  - key: misc-non-private-member-variables-in-classes.IgnoreClassesWithAllMemberVariablesBeingPublic
+    value: true
+  - key: cppcoreguidelines-special-member-functions.AllowSoleDefaultDtor
+    value: true

@@ -5,7 +5,7 @@
 -- 1. Every template's sq/build/app.lua (the settings every template reads:
 --    name, std, optimize, uses, squared, ...) is the same file.
 -- 2. The terminal templates (template.terminal.cpp, template.term.edu.cpp,
---    template.sq_tui.cpp and its .edu), made in a scratch folder with what
+--    template.sq_tui.cpp and its .edu, template.tui_tool.cpp), made in a scratch folder with what
 --    they require, build (and run) with sqmake: as they come, with
 --    uses = {"sq.data"} (squared from this checkout, app.squared), and with
 --    square's list (sq/build/uses.lua); a test that imports a module passes.
@@ -122,6 +122,7 @@ local terminal = {
   {"template.term.edu.cpp", {}, true},
   {"template.sq_tui.cpp", {"packages/package.squared-tui"}, false},
   {"template.sq_tui.cpp.edu", {"packages/package.squared-tui"}, false},
+  {"template.tui_tool.cpp", {"packages/package.squared-tui"}, false},
 }
 for _, entry in ipairs(terminal) do
   local t, needs, runs = entry[1], entry[2], entry[3]
