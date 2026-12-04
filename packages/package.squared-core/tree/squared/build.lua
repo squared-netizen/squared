@@ -115,6 +115,7 @@ local tests = {
   {"messaging", "watch_test", {"messaging"}},
 
   {"data", "zstd_test", {"data"}},
+  {"data", "msgpack_test", {"data"}},
 
   {"preferences", "preferences_test", {"preferences"}},
 

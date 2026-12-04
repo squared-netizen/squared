@@ -4,6 +4,7 @@ export module sq.data;
 
 export import :json;
 export import :json_value;
+export import :msgpack;
 export import :src.json_error;
 export import :src.json_error_code;
 export import :src.json_parse_options;
