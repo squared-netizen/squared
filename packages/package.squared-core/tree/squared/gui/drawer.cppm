@@ -1,5 +1,6 @@
 export module sq.gui:drawer;
 
+export import :layout_class;
 export import :src.rectangle;
 export import :src.size;
 export import :widget;
@@ -66,6 +67,15 @@ class Drawer final : public Widget
         void set_pinned( bool pinned ) noexcept;
         [[nodiscard]] bool pinned() const noexcept { return pinned_; }
 
+        /**
+         * @brief Pinned whenever the window is at least this wide (its
+         * `layout_class_of` width), and a drawer behind its tag below it:
+         * `set_pin_from( WidthClass::expanded )` keeps it beside the work on
+         * a tablet. Decided at each layout; nothing: never by itself.
+         */
+        void set_pin_from( std::optional<WidthClass> from ) noexcept;
+        [[nodiscard]] std::optional<WidthClass> pin_from() const noexcept { return pin_from_; }
+
         /** @brief Where the tag sits along the edge: 0 at the top, 1 at the bottom (0.5). */
         void set_tag_position( float along ) noexcept;
 
@@ -103,6 +113,7 @@ class Drawer final : public Widget
         Changed changed_ = nullptr;
         void *changed_context_ = nullptr;
         Edge edge_;
+        std::optional<WidthClass> pin_from_;
         bool open_ = false;
         bool pinned_ = false;
         float progress_ = 0.0F;
