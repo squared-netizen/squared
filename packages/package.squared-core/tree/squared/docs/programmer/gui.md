@@ -227,6 +227,8 @@ own type.
 | `RadioButton` | `squared/gui/radio_button.cppm` | CheckBox-shaped choice intended for a one-of-many ButtonGroup |
 | `ButtonGroup` | `squared/gui/button_group.cppm` | Non-owning coordinator for toggle buttons and radio-style choices |
 | `TextField` | `squared/gui/text_field.cppm` | Single-line editable text input with cursor and composition support |
+| `TextArea` | `squared/gui/text_area.cppm` | Lines of text to read or edit: its own `TextBuffer`, or the app's `TextModel` (`set_model`), shown read-only. Only the lines in view are drawn; a drag scrolls, a tap puts the caret, a long press selects a word; keys move the caret (Shift selects), Enter, Backspace and Delete edit across lines; `undo`, `redo`, `select_all`, `selected_text` for a screen's buttons; optional line numbers; `set_on_change` with a function and a context. Drawn with the text field style (1.25.0) |
+| `TextModel`, `TextBuffer`, `TextPosition` | `squared/gui/text_model.cppm` | Text as lines: the model a TextArea reads (line count, a line, a version that changes with it); `TextBuffer` the editable one, with insert and erase across lines and 256 steps of undo (1.25.0) |
 | `Choice` | `squared/gui/choice.cppm` | One value from a short list: a box showing it, which opens the list as a popup (scene2d's `SelectBox`, ImGui's `Combo`; 1.10.0) |
 | `NumberField` | `squared/gui/number_field.cppm` | A number stepped (− and +), dragged along (finer with a second finger) and typed (a tap; the number keyboard), clamped and snapped (ImGui's `DragFloat`; 1.11.0) |
 | `HelpMarker` | `squared/gui/help_marker.cppm` | ImGui's "(?)": a tap opens a card of its text (a popup), closed by a tap anywhere; `wrap_text` wraps words to a width (1.13.0) |
@@ -388,8 +390,8 @@ Lua: not bound.
 ## Text-entry widgets and the soft keyboard
 
 The Stage raises, moves and stops the platform text-input service based on
-`Widget::wants_text_input()`. It returns false by default and `TextField`
-returns true, so a custom text-entry widget opts in by overriding it:
+`Widget::wants_text_input()`. It returns false by default; `TextField`
+returns true, and `TextArea` does unless it is read-only, so a custom text-entry widget opts in by overriding it:
 
 ```cpp
 class CodeEditor final : public sq::gui::Widget {
