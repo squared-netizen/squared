@@ -3,7 +3,7 @@
 Strict RFC 8259 JSON: an owned value type independent of the parser backend,
 plus one parse function and one write function. Used by the skin loader, and
 for saves and layouts. And zstd: bytes compressed and decompressed, squared's
-one copy of it.
+one copy of it. And msgpack, read and written as the same JsonValue.
 
 Developer counterpart: [../developer/data.md](../developer/data.md)
 
@@ -16,6 +16,7 @@ Developer counterpart: [../developer/data.md](../developer/data.md)
 | `JsonParseResult` | `squared/data/src/json_parse_result.cppm` | Result of parsing one complete RFC 8259 JSON document |
 | `JsonWriteOptions` | `squared/data/src/json_write_options.cppm` | Formatting controls for deterministic JSON serialization |
 | `JsonWriteResult` | `squared/data/src/json_write_result.cppm` | Result of serializing one owned JSON value |
+| `MsgpackReadResult` | `squared/data/msgpack.cppm` | One msgpack value read from the front of some bytes, and how many it took (1.26.0) |
 | `ZstdResult` | `squared/data/zstd.cppm` | What `compress` or `decompress` made, or why it could not |
 
 ## Free functions
@@ -66,6 +67,43 @@ if (const auto* object = result.value.object_if()) {
     }
 }
 ```
+
+## msgpack
+
+`squared/data/msgpack.cppm` (1.26.0) writes and reads msgpack with the same
+`JsonValue`, so a program that talks msgpack-RPC (`nvim --embed`) reads what
+it is sent as it reads JSON.
+
+| Function | Purpose |
+|---|---|
+| `write_msgpack(const JsonValue&)` | the bytes, in `text`, each part in its smallest encoding |
+| `read_msgpack(std::string_view, const JsonParseOptions&)` | the first value in the bytes, and `used`: how many it took |
+
+A pipe brings bytes as they come, so a value may be cut short: the error is
+then `Truncated`, and the reader keeps the bytes and reads again when more
+arrive; on success it drops `used` bytes and reads the rest.
+
+```cpp
+std::string pending;   // the pipe's bytes, kept
+pending += chunk;
+for( ;; ) {
+    auto read = sq::data::read_msgpack( pending );
+    if( !read ) {
+        break;         // Truncated: wait for more; anything else: a broken peer
+    }
+    handle( read.value );
+    pending.erase( 0, read.used );
+}
+```
+
+What JSON has no room for: `bin` becomes a String of its bytes; a map's
+integer key becomes its decimal text (any other non-string key is
+`InvalidValue`); an `ext` whose payload is a msgpack integer (nvim's Buffer,
+Window and Tabpage handles) becomes that integer; any other `ext` an object
+`{"ext": type, "data": bytes}`; a float32 is read as a Real. `maximum_bytes`
+bounds one value and `maximum_depth` its nesting. Unlike the JSON functions
+these allocate without catching: `std::bad_alloc` is the one exception they
+let through.
 
 ## yyjson
 

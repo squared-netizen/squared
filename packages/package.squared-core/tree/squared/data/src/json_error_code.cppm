@@ -15,7 +15,9 @@ enum class JsonErrorCode : std::uint8_t {
     NonFiniteNumber,
     AllocationFailure,
     InvalidValue,
-    IntegerOutOfRange
+    IntegerOutOfRange,
+    /// msgpack: the bytes end inside a value; read again with more.
+    Truncated
 };
 
 } // namespace sq::data
