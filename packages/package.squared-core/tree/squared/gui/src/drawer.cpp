@@ -75,6 +75,12 @@ void Drawer::set_pinned( bool pinned ) noexcept
     invalidate_layout();
 }
 
+void Drawer::set_pin_from( std::optional<WidthClass> from ) noexcept
+{
+    pin_from_ = from;
+    invalidate_layout();
+}
+
 void Drawer::set_tag_position( float along ) noexcept
 {
     tag_along_ = std::isfinite( along ) ? std::clamp( along, 0.0F, 1.0F ) : 0.5F;
@@ -187,6 +193,17 @@ Size Drawer::preferred_size( Painter &, const Skin & ) const
 void Drawer::layout( Painter &painter, const Skin &skin )
 {
     const DrawerStyle &style = skin.drawer_style( style_ );
+    if( pin_from_ ) {
+        // Room enough: beside the work; less: back behind its tag, closed.
+        const bool room = layout_class_of( *this ).width >= *pin_from_;
+        if( room != pinned_ ) {
+            set_pinned( room );
+            if( !room ) {
+                set_open( false );
+                progress_ = 0.0F;
+            }
+        }
+    }
     tag_size_ = { style.tag_width, style.tag_height };
     touch_ = skin.minimum_touch_size;
     speed_ = style.speed;

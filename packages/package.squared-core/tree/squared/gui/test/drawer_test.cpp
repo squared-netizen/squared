@@ -161,6 +161,21 @@ int main()
     settle();
     CHECK( !drawer.is_open() && drawer.progress() == 0.0F );
 
+    // Pinned from a width class: beside the work when the window is that
+    // wide, back behind its tag, closed, when it is not.
+    drawer.set_pin_from( WidthClass::expanded );
+    ui.set_layout_class( { WidthClass::medium, HeightClass::medium } );
+    ui.layout( painter );
+    CHECK( !drawer.pinned() && !drawer.is_open() && drawer.tag_bounds().width > 0.0F );
+    ui.set_layout_class( { WidthClass::expanded, HeightClass::medium } );
+    ui.layout( painter );
+    CHECK( drawer.pinned() && drawer.is_open() && drawer.progress() == 1.0F );
+    ui.set_layout_class( { WidthClass::compact, HeightClass::medium } );
+    ui.layout( painter );
+    CHECK( !drawer.pinned() && !drawer.is_open() && drawer.progress() == 0.0F &&
+           drawer.tag_bounds().width > 0.0F );
+    drawer.set_pin_from( std::nullopt );
+
     // On the right edge: the tag there, its arrow pointing in.
     Drawer right( Drawer::Edge::right );
     right.set_size( 400.0F, 800.0F );
