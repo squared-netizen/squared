@@ -54,6 +54,14 @@ inline constexpr float expanded_height_dp = 900.0F;
 /** @brief The classes of the window `actor` is in: its Ui's; the default outside one. */
 [[nodiscard]] LayoutClass layout_class_of( const Actor &actor ) noexcept;
 
+/**
+ * @brief Whether a focused widget beneath `actor`'s root draws its focus
+ * ring: only when keys moved the focus (Tab, the arrows, a controller's
+ * navigation), never a touch, as the web's `:focus-visible`. A button tapped
+ * is focused, and looks as it did. False in a tree of its own.
+ */
+[[nodiscard]] bool focus_visible( const Actor &actor ) noexcept;
+
 /** @brief "compact", "medium" or "expanded": a layout file's word for a class. */
 [[nodiscard]] std::string_view width_class_name( WidthClass width ) noexcept;
 

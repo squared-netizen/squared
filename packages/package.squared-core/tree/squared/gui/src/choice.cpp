@@ -323,7 +323,7 @@ void Choice::paint( Painter &painter, const Skin &skin, float x, float y ) const
     painter.pop_clip();
     paint_arrow( painter, x + width() - style.horizontal_padding, y + ( height() * 0.5F ),
                  style.arrow );
-    if( focused_ ) {
+    if( focused_ && focus_visible( *this ) ) {
         painter.stroke_rectangle( box, skin.accent, 2.0F );
     }
 }

@@ -35,6 +35,16 @@ LayoutClass layout_class_of( const Actor &actor ) noexcept
     return root != nullptr ? root->layout_class : LayoutClass{};
 }
 
+bool focus_visible( const Actor &actor ) noexcept
+{
+    const Actor *top = &actor;
+    while( top->parent() != nullptr ) {
+        top = top->parent();
+    }
+    const auto *root = actor_cast<RootGroup>( top );
+    return root != nullptr && root->focus_visible;
+}
+
 std::string_view width_class_name( WidthClass width ) noexcept
 {
     switch( width ) {

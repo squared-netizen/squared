@@ -542,6 +542,7 @@ bool Ui::pointer( PointerAction action, float x, float y, int button, std::int64
             focus = actor_cast<Widget>( focus->parent() );
         }
         if( focus || !top_modal() ) {
+            root_.set_focus_visible( false ); // a touch: no ring
             set_focus( focus );
         }
     }
@@ -860,6 +861,7 @@ bool Ui::focus_next( bool reverse )
     } else if( reverse ) {
         index = candidates.size() - 1;
     }
+    root_.set_focus_visible( true ); // keys: the ring shows where focus went
     set_focus( candidates[index] );
     arm_focus_tooltip( candidates[index] );
     return true;
@@ -922,6 +924,7 @@ bool Ui::focus_direction( app::Key direction )
     if( !best ) {
         return false;
     }
+    root_.set_focus_visible( true );
     set_focus( best );
     arm_focus_tooltip( best );
     return true;
