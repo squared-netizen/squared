@@ -72,8 +72,16 @@ class Flow final : public Widget
             float across = 0.0F; ///< the lines, and the spacing between them
             std::size_t lines = 0;
         };
-        /** @brief Its widgets in lines `room` long; each placed, when `place`. */
-        Wrapped wrap( Painter &painter, const Skin &skin, float room, bool place ) const;
+        struct Spot {
+            std::size_t child = 0; ///< its index among the children
+            float along = 0.0F;
+            float line_at = 0.0F;
+            Size size;
+        };
+        /** @brief Its widgets in lines `room` long; where each goes, into
+         *  `spots` when given. */
+        Wrapped wrap( Painter &painter, const Skin &skin, float room,
+                      std::vector<Spot> *spots = nullptr ) const;
         /** @brief The room along a line, once laid out (0 until then). */
         [[nodiscard]] float room() const noexcept;
 
