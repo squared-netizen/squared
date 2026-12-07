@@ -311,6 +311,18 @@ class Stage final
          */
         void show_keyboard( bool shown );
         void toggle_keyboard();
+
+        /**
+         * @brief Give one of the top screen's widgets the focus, as a tap or
+         * Tab would (a form's Enter moving on to its next field). False, and
+         * nothing changed, for a widget Tab could not reach there, or with
+         * no drawing yet.
+         *
+         * @code
+         * if( !stage.focus( *next_field ) ) { stage.show_keyboard( false ); }
+         * @endcode
+         */
+        bool focus( gui::Widget &widget );
         [[nodiscard]] bool keyboard_shown() noexcept;
 
         /**

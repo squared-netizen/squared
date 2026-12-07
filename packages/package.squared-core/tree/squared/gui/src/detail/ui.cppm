@@ -251,6 +251,16 @@ class Ui final : public Popups, public TextInputHost
         void clear_focus();
 
         /**
+         * @brief Give `widget` the focus, as a tap or Tab would (the keyboard
+         * comes with it when it takes text and keyboard_on_focus()): a form
+         * moving on to its next field.
+         * @return false, and the focus left where it is, when `widget` is not
+         * one Tab could reach: not shown here, not focusable, or outside the
+         * modal pane that is up.
+         */
+        bool focus( Widget &widget );
+
+        /**
      * @brief Read the focused widget.
      * @return Focused widget, or null when none is focused.
      */

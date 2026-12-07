@@ -120,6 +120,14 @@ int main()
     }
     assert( first.downs == 28 && second.downs == 0 );
 
+    // Focus given by the app: to a widget Tab reaches; not to one elsewhere.
+    assert( ui.focus( second ) && ui.focused() == &second );
+    {
+        Recorder stray;
+        assert( !ui.focus( stray ) && ui.focused() == &second );
+    }
+    assert( ui.focus( first ) && ui.focused() == &first );
+
     // Text: plain, and with Shift, to text_input; with Ctrl, Alt or Meta to key_text.
     assert( ui.event( text_event( "a" ) ) && first.texts == 1 && first.text == "a" );
     assert( ui.event( text_event( "A", { .shift = true } ) ) && first.texts == 2 );

@@ -712,6 +712,16 @@ void Ui::clear_focus()
     set_focus( nullptr );
 }
 
+bool Ui::focus( Widget &widget )
+{
+    const std::vector<Widget *> candidates = focusable_widgets();
+    if( std::find( candidates.begin(), candidates.end(), &widget ) == candidates.end() ) {
+        return false;
+    }
+    set_focus( &widget );
+    return true;
+}
+
 void Ui::set_tooltip_config( TooltipConfig config )
 {
     const bool valid = std::isfinite( config.hover_delay ) && config.hover_delay >= 0.0 &&
