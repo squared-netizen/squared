@@ -67,16 +67,18 @@ class Flow final : public Widget
         void act( double delta_seconds ) override;
 
     private:
-        struct Wrapped {
-            float along = 0.0F;  ///< the longest line
-            float across = 0.0F; ///< the lines, and the spacing between them
-            std::size_t lines = 0;
+        struct Wrapped
+        {
+                float along = 0.0F;  ///< the longest line
+                float across = 0.0F; ///< the lines, and the spacing between them
+                std::size_t lines = 0;
         };
-        struct Spot {
-            std::size_t child = 0; ///< its index among the children
-            float along = 0.0F;
-            float line_at = 0.0F;
-            Size size;
+        struct Spot
+        {
+                std::size_t child = 0; ///< its index among the children
+                float along = 0.0F;
+                float line_at = 0.0F;
+                Size size;
         };
         /** @brief Its widgets in lines `room` long; where each goes, into
          *  `spots` when given. */

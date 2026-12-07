@@ -33,7 +33,7 @@ float Flow::room() const noexcept
 }
 
 Flow::Wrapped Flow::wrap( Painter &painter, const Skin &skin, float room,
-                         std::vector<Spot> *spots ) const
+                          std::vector<Spot> *spots ) const
 {
     const bool row = direction_ == Direction::row;
     Wrapped out;
@@ -81,8 +81,8 @@ Size Flow::minimum_size( Painter &painter, const Skin &skin ) const
             widest = std::max( widest, row ? size.width : size.height );
         }
     }
-    const float across = row ? preferred_size( painter, skin ).height
-                             : preferred_size( painter, skin ).width;
+    const float across =
+        row ? preferred_size( painter, skin ).height : preferred_size( painter, skin ).width;
     return row ? Size{ widest, across } : Size{ across, widest };
 }
 
@@ -91,8 +91,7 @@ Size Flow::preferred_size( Painter &painter, const Skin &skin ) const
     const bool row = direction_ == Direction::row;
     const Wrapped one_line = wrap( painter, skin, std::numeric_limits<float>::infinity() );
     // Not laid out yet: one line, until the room it has is known.
-    const float across = room() > 0.0F ? wrap( painter, skin, room()).across
-                                       : one_line.across;
+    const float across = room() > 0.0F ? wrap( painter, skin, room() ).across : one_line.across;
     return row ? Size{ one_line.along, across } : Size{ across, one_line.along };
 }
 
@@ -117,10 +116,8 @@ void Flow::layout( Painter &painter, const Skin &skin )
     // layout made): its parent lays it out again, next frame (from here, the
     // parent's own layout would undo it). Once is enough: then it asks for
     // these, whatever room its parent gives it.
-    const float asked = laid_out_
-                            ? across_
-                            : wrap( painter, skin, std::numeric_limits<float>::infinity() )
-                                  .across;
+    const float asked =
+        laid_out_ ? across_ : wrap( painter, skin, std::numeric_limits<float>::infinity() ).across;
     relayout_ = made.across != asked;
     across_ = made.across;
     laid_out_ = true;
