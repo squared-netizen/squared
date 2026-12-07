@@ -37,6 +37,19 @@ class RootGroup final : public Group
         TextInputHost *text_input = nullptr;
         /** @brief The window's size classes (`layout_class_of`). */
         LayoutClass layout_class{};
+
+        /** @brief Told when a subtree leaves the tree, before it goes. */
+        using Leaving = void ( * )( void *context, const Actor &subtree ) noexcept;
+        Leaving leaving = nullptr;
+        void *leaving_context = nullptr;
+
+    protected:
+        void subtree_leaving( const Actor &subtree ) noexcept override
+        {
+            if( leaving != nullptr ) {
+                leaving( leaving_context, subtree );
+            }
+        }
 };
 
 /**
@@ -111,6 +124,13 @@ class ActorRoot
 
         /** @brief Let the tree's actors find `popups` (`popups_of`). */
         void set_popups( Popups *popups ) noexcept { root_.popups = popups; }
+
+        /** @brief Be told when a subtree leaves the tree (Group::remove_actor, clear). */
+        void set_leaving( RootGroup::Leaving leaving, void *context ) noexcept
+        {
+            root_.leaving = leaving;
+            root_.leaving_context = context;
+        }
 
         /** @brief Let the tree's actors find `host` (`text_input_host_of`). */
         void set_text_input_host( TextInputHost *host ) noexcept { root_.text_input = host; }

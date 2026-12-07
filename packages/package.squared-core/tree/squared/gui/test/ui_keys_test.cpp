@@ -209,6 +209,27 @@ int main()
         assert( two.keyboard_shown() );
     }
 
+    // A focused widget taken out of the tree, or cleared away with its
+    // group, is forgotten before it goes: nothing left pointing at it.
+    {
+        gui::Ui three( 100.0F, 100.0F );
+        gui::Widget &rows = three.set_content( std::make_unique<gui::Widget>() );
+        auto &kept = static_cast<Recorder &>( rows.add_actor( std::make_unique<Recorder>() ) );
+        auto &going = static_cast<Recorder &>( rows.add_actor( std::make_unique<Recorder>() ) );
+        assert( three.focus( going ) && three.focused() == &going );
+        std::unique_ptr<gui::Actor> out = rows.remove_actor( going );
+        assert( out && three.focused() == nullptr );
+        out.reset();
+        assert( three.focus( kept ) && three.focused() == &kept );
+        auto &inner =
+            static_cast<gui::Widget &>( rows.add_actor( std::make_unique<gui::Widget>() ) );
+        auto &deep = static_cast<Recorder &>( inner.add_actor( std::make_unique<Recorder>() ) );
+        assert( three.focus( deep ) && three.focused() == &deep );
+        rows.clear(); // inner, and deep in it, destroyed
+        assert( three.focused() == nullptr );
+        assert( !three.event( key_event( app::Key::left ) ) );
+    }
+
     std::printf( "ui keys: all assertions passed  sizeof(app::KeyModifiers)=%zu\n",
                  sizeof( app::KeyModifiers ) );
     return 0;

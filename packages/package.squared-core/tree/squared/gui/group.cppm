@@ -83,6 +83,15 @@ class Group : public Actor
      */
         [[nodiscard]] const Actor *child_at( std::size_t index ) const noexcept;
 
+    protected:
+        /**
+         * @brief `subtree` is leaving the tree (removed, or cleared away):
+         * told before it goes, from the group it leaves up to the root,
+         * whose holder forgets what it points at in it (the Ui: the focus,
+         * a finger's capture, a pinch). A group passes it on up.
+         */
+        virtual void subtree_leaving( const Actor &subtree ) noexcept;
+
     private:
         std::vector<std::unique_ptr<Actor>> children_;
 };
