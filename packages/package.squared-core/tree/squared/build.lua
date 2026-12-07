@@ -138,6 +138,7 @@ local tests = {
   {"gui", "number_field_test", {"gui"}},
   {"gui", "help_marker_test", {"gui"}},
   {"gui", "tabbed_pane_test", {"gui"}},
+  {"gui", "card_test", {"gui"}},
   {"gui", "layout_class_test", {"gui"}},
   {"gui", "drawer_test", {"gui"}},
   {"gui", "text_area_test", {"gui"}},

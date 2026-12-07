@@ -24,6 +24,7 @@ raw-new dev/src/frame_allocations.cpp 4  # the replacement operator new definiti
 std-function assets/asset_manager.cppm 1
 std-function assets/src/asset_loader.cppm 1
 std-function gui/button.cppm 1
+std-function gui/card.cppm 1
 std-function gui/slider.cppm 1
 std-function gui/src/input_listener.cppm 1
 std-function gui/src/skin_drawable_resolver.cppm 1
