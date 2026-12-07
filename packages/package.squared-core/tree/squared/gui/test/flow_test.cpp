@@ -77,6 +77,17 @@ int main()
     CHECK( boxes.at( 2 )->x() == 0.0F && boxes.at( 2 )->y() == 44.0F );
     CHECK( boxes.at( 4 )->y() == 88.0F );
 
+    // Laid out, it asks for its three lines: 128 high, still 516 along.
+    const Size wrapped = flow.preferred_size( painter, skin );
+    CHECK( wrapped.width == 516.0F && wrapped.height == 128.0F );
+    CHECK( flow.minimum_size( painter, skin ).height == 128.0F );
+    // It asked for one line, it made three: laid out again next frame, once.
+    flow.act( 0.0 );
+    CHECK( !flow.layout_valid() );
+    flow.validate_layout( painter, skin );
+    flow.act( 0.0 );
+    CHECK( flow.layout_valid() );
+
     // Wide enough: one line.
     flow.set_size( 600.0F, 200.0F );
     flow.invalidate_layout();
@@ -89,7 +100,7 @@ int main()
     flow.validate_layout( painter, skin );
     CHECK( flow.lines() == 3 && boxes.at( 1 )->y() == 44.0F && boxes.at( 2 )->x() == 104.0F );
     const Size column = flow.preferred_size( painter, skin );
-    CHECK( column.width == 100.0F && column.height == 216.0F );
+    CHECK( column.width == 308.0F && column.height == 216.0F );
 
     // Narrower than one widget: each alone on its line, never an empty one.
     flow.set_direction( Flow::Direction::row );
