@@ -183,7 +183,7 @@ void NumberField::paint( Painter &painter, const Skin &skin, float x, float y ) 
         painter.fill_rectangle( { caret + 1.0F, ty, 2.0F, size.height }, style.cursor );
     }
     painter.pop_clip();
-    if( focused_ && !editing_ ) {
+    if( focused_ && !editing_ && focus_visible( *this ) ) {
         painter.stroke_rectangle( { x, y, width(), height() }, skin.accent, 2.0F );
     }
 }

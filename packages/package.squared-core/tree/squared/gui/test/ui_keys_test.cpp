@@ -92,8 +92,11 @@ int main()
     auto &first = static_cast<Recorder &>( layout.add( std::make_unique<Recorder>() ) );
     auto &second = static_cast<Recorder &>( layout.add( std::make_unique<Recorder>() ) );
 
-    // With nothing focused, Tab moves focus to the first focusable widget.
+    // With nothing focused, Tab moves focus to the first focusable widget,
+    // and keys moved it: its ring shows (a touch's focus does not).
+    assert( !gui::focus_visible( first ) );
     assert( ui.event( key_event( app::Key::tab ) ) && ui.focused() == &first );
+    assert( gui::focus_visible( first ) && gui::focus_visible( second ) );
 
     // Modifiers arrive as they were sent.
     assert( ui.event( key_event( app::Key::left, { .shift = true, .control = true } ) ) );

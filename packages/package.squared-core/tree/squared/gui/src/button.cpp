@@ -97,7 +97,7 @@ void Button::paint( Painter &painter, const Skin &skin, float x, float y ) const
     if( background ) {
         background->draw( painter, bounds_of( *this, x, y ) );
     }
-    if( focused_ ) {
+    if( focused_ && focus_visible( *this ) ) {
         painter.stroke_rectangle( bounds_of( *this, x, y ), skin.accent, 2.0F );
     }
     const FontResource *glyph_font = glyph_font_ ? glyph_font_.get() : style.font.get();
@@ -143,7 +143,9 @@ bool Button::pointer_event( const PointerEvent &event )
     if( event.action == PointerAction::up ) {
         const bool clicked = pressed_ && inside;
         pressed_ = false;
-        hovered_ = inside;
+        // A finger lifted is gone, not hovering: the button looks as it did
+        // (a mouse hovers it again with its next move).
+        hovered_ = false;
         if( clicked ) {
             activate();
         }

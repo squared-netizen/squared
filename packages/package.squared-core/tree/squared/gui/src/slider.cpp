@@ -84,7 +84,7 @@ void Slider::paint( Painter &painter, const Skin &skin, float x, float y ) const
         style.knob->draw( painter, { x + ratio * std::max( 0.0F, width() - knob_size ),
                                      y + ( height() - knob_size ) * 0.5F, knob_size, knob_size } );
     }
-    if( focused_ ) {
+    if( focused_ && focus_visible( *this ) ) {
         painter.stroke_rectangle( bounds_of( *this, x, y ), skin.accent, 2.0F );
     }
 }

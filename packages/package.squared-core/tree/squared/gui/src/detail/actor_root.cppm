@@ -37,6 +37,8 @@ class RootGroup final : public Group
         TextInputHost *text_input = nullptr;
         /** @brief The window's size classes (`layout_class_of`). */
         LayoutClass layout_class{};
+        /** @brief Keys moved the focus last, not a touch (`focus_visible`). */
+        bool focus_visible = false;
 
         /** @brief Told when a subtree leaves the tree, before it goes. */
         using Leaving = void ( * )( void *context, const Actor &subtree ) noexcept;
@@ -124,6 +126,9 @@ class ActorRoot
 
         /** @brief Let the tree's actors find `popups` (`popups_of`). */
         void set_popups( Popups *popups ) noexcept { root_.popups = popups; }
+
+        /** @brief Keys moved the focus (true), or a touch (false): `focus_visible`. */
+        void set_focus_visible( bool visible ) noexcept { root_.focus_visible = visible; }
 
         /** @brief Be told when a subtree leaves the tree (Group::remove_actor, clear). */
         void set_leaving( RootGroup::Leaving leaving, void *context ) noexcept
