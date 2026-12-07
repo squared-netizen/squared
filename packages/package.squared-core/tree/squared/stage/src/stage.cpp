@@ -521,6 +521,11 @@ void Stage::toggle_keyboard()
     }
 }
 
+bool Stage::focus( gui::Widget &widget )
+{
+    return drawing_ != nullptr && drawing_->ui.focus( widget );
+}
+
 bool Stage::keyboard_shown() noexcept
 {
     return drawing_ != nullptr && drawing_->ui.keyboard_shown();
