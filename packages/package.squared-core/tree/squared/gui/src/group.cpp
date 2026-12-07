@@ -62,6 +62,7 @@ std::unique_ptr<Actor> Group::remove_actor( Actor &actor ) noexcept
         return {};
     }
 
+    subtree_leaving( actor ); // while it is still in the tree
     std::unique_ptr<Actor> removed = std::move( *iterator );
     children_.erase( iterator );
     removed->set_parent( nullptr );
@@ -71,9 +72,17 @@ std::unique_ptr<Actor> Group::remove_actor( Actor &actor ) noexcept
 void Group::clear() noexcept
 {
     for( const auto &child : children_ ) {
+        subtree_leaving( *child ); // while it is still in the tree
         child->set_parent( nullptr );
     }
     children_.clear();
+}
+
+void Group::subtree_leaving( const Actor &subtree ) noexcept
+{
+    if( Group *up = parent() ) {
+        up->subtree_leaving( subtree );
+    }
 }
 
 std::size_t Group::child_count() const noexcept

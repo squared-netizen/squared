@@ -587,7 +587,8 @@ void Stage::attach( app::Runtime &runtime )
     // 1.16.0: 2048, the skin's tabbed pane styles (40).
     // 1.17.0: 2056, the window's size classes in the Ui's root (2, padded to 8).
     // 1.18.0: 2096, the skin's drawer styles (40).
-    static_assert( sizeof( Drawing ) == 2096 + tables );
+    // 1.28.0: 2112, the Ui's root told when a subtree leaves (16).
+    static_assert( sizeof( Drawing ) == 2112 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;

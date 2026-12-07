@@ -16,11 +16,19 @@ Ui::Ui( float width, float height, Skin skin )
 {
     root_.set_popups( this );
     root_.set_text_input_host( this );
+    // A widget taken out of the tree (a list made again, a page replaced) is
+    // forgotten before it goes: never a focus or a capture left pointing at it.
+    root_.set_leaving(
+        []( void *context, const Actor &subtree ) noexcept {
+            static_cast<Ui *>( context )->forget( subtree );
+        },
+        this );
 }
 
 Ui::~Ui()
 {
     close_popups_from( 0 );
+    root_.set_leaving( nullptr, nullptr );
     root_.set_popups( nullptr );
     root_.set_text_input_host( nullptr );
 }
