@@ -27,72 +27,108 @@ void Flow::set_spacing( float spacing ) noexcept
     invalidate_layout();
 }
 
-Size Flow::minimum_size( Painter &painter, const Skin &skin ) const
+float Flow::room() const noexcept
 {
-    Size out{};
-    for( std::size_t i = 0; i < child_count(); ++i ) {
-        if( const auto *child = actor_cast<Widget>( child_at( i ) ) ) {
-            const Size size = child->preferred_size( painter, skin );
-            out.width = std::max( out.width, size.width );
-            out.height = std::max( out.height, size.height );
-        }
-    }
-    return out;
+    return direction_ == Direction::row ? width() : height();
 }
 
-Size Flow::preferred_size( Painter &painter, const Skin &skin ) const
+Flow::Wrapped Flow::wrap( Painter &painter, const Skin &skin, float room,
+                          std::vector<Spot> *spots ) const
 {
     const bool row = direction_ == Direction::row;
-    float along = 0.0F;
-    float across = 0.0F;
-    std::size_t count = 0;
-    for( std::size_t i = 0; i < child_count(); ++i ) {
-        if( const auto *child = actor_cast<Widget>( child_at( i ) ) ) {
-            const Size size = child->preferred_size( painter, skin );
-            along += row ? size.width : size.height;
-            across = std::max( across, row ? size.height : size.width );
-            ++count;
-        }
-    }
-    along += spacing_ * static_cast<float>( count > 0 ? count - 1 : 0 );
-    return row ? Size{ along, across } : Size{ across, along };
-}
-
-void Flow::layout( Painter &painter, const Skin &skin )
-{
-    const bool row = direction_ == Direction::row;
-    // Along a line: x for a row, y for a column; lines stack the other way.
-    const float room = row ? width() : height();
+    Wrapped out;
     float along = 0.0F;
     float line_at = 0.0F;
     float line_size = 0.0F;
-    lines_ = 0;
     for( std::size_t i = 0; i < child_count(); ++i ) {
-        auto *child = actor_cast<Widget>( child_at( i ) );
+        const auto *child = actor_cast<Widget>( child_at( i ) );
         if( child == nullptr ) {
             continue;
         }
         const Size size = child->preferred_size( painter, skin );
         const float length = row ? size.width : size.height;
         const float thickness = row ? size.height : size.width;
-        if( lines_ == 0 ) {
-            lines_ = 1;
+        if( out.lines == 0 ) {
+            out.lines = 1;
         } else if( along > 0.0F && along + length > room ) {
             // No room left on this line: the next one.
+            out.along = std::max( out.along, std::max( 0.0F, along - spacing_ ) );
             line_at += line_size + spacing_;
             along = 0.0F;
             line_size = 0.0F;
-            ++lines_;
+            ++out.lines;
         }
+        if( spots != nullptr ) {
+            spots->push_back( { .child = i, .along = along, .line_at = line_at, .size = size } );
+        }
+        along += length + spacing_;
+        line_size = std::max( line_size, thickness );
+    }
+    if( out.lines > 0 ) {
+        out.along = std::max( out.along, std::max( 0.0F, along - spacing_ ) );
+        out.across = line_at + line_size;
+    }
+    return out;
+}
+
+Size Flow::minimum_size( Painter &painter, const Skin &skin ) const
+{
+    const bool row = direction_ == Direction::row;
+    float widest = 0.0F;
+    for( std::size_t i = 0; i < child_count(); ++i ) {
+        if( const auto *child = actor_cast<Widget>( child_at( i ) ) ) {
+            const Size size = child->preferred_size( painter, skin );
+            widest = std::max( widest, row ? size.width : size.height );
+        }
+    }
+    const float across =
+        row ? preferred_size( painter, skin ).height : preferred_size( painter, skin ).width;
+    return row ? Size{ widest, across } : Size{ across, widest };
+}
+
+Size Flow::preferred_size( Painter &painter, const Skin &skin ) const
+{
+    const bool row = direction_ == Direction::row;
+    const Wrapped one_line = wrap( painter, skin, std::numeric_limits<float>::infinity() );
+    // Not laid out yet: one line, until the room it has is known.
+    const float across = room() > 0.0F ? wrap( painter, skin, room() ).across : one_line.across;
+    return row ? Size{ one_line.along, across } : Size{ across, one_line.along };
+}
+
+void Flow::layout( Painter &painter, const Skin &skin )
+{
+    std::vector<Spot> spots;
+    const Wrapped made = wrap( painter, skin, room(), &spots );
+    lines_ = made.lines;
+    // Along a line: x for a row, y for a column; lines stack the other way.
+    const bool row = direction_ == Direction::row;
+    for( const Spot &spot : spots ) {
+        auto *child = actor_cast<Widget>( child_at( spot.child ) );
         if( row ) {
-            child->set_bounds( along, line_at, size.width, size.height );
+            child->set_bounds( spot.along, spot.line_at, spot.size.width, spot.size.height );
         } else {
-            child->set_bounds( line_at, along, size.width, size.height );
+            child->set_bounds( spot.line_at, spot.along, spot.size.width, spot.size.height );
         }
         child->invalidate_layout();
         child->validate_layout( painter, skin );
-        along += length + spacing_;
-        line_size = std::max( line_size, thickness );
+    }
+    // More lines (or fewer) than it asked for (one line, or what the last
+    // layout made): its parent lays it out again, next frame (from here, the
+    // parent's own layout would undo it). Once is enough: then it asks for
+    // these, whatever room its parent gives it.
+    const float asked =
+        laid_out_ ? across_ : wrap( painter, skin, std::numeric_limits<float>::infinity() ).across;
+    relayout_ = made.across != asked;
+    across_ = made.across;
+    laid_out_ = true;
+}
+
+void Flow::act( double delta_seconds )
+{
+    Widget::act( delta_seconds );
+    if( relayout_ ) {
+        relayout_ = false;
+        invalidate_layout();
     }
 }
 
