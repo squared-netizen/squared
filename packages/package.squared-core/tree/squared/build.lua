@@ -171,6 +171,7 @@ local tests = {
    flags = {"-DSQCONSOLE_PATH=\"" .. here .. "/" .. sqconsole .. "\""}},
 
   {"term", "term_test", {"term"}},
+  {"nvim", "nvim_grid_test", {"nvim", "term", "data"}},
   {"term", "pty_test", {"term"}},
   {"term", "key_test", {"term"}},
   {"term", "text_test", {"term"}},
