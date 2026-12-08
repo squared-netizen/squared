@@ -4,7 +4,7 @@
 // scrolled both ways, default colours, a flush; events it does not keep
 // skipped quietly, ones of the wrong shape counted; the tab pages
 // (ext_tabline's tabline_update); the completion menu (ext_popupmenu);
-// the command line (ext_cmdline).
+// the command line (ext_cmdline); the messages (ext_messages).
 
 #include <stdio.h>
 
@@ -239,6 +239,52 @@ void cmdline()
     CHECK( grid.skipped() == 1 && grid.cmdline().prompt == "Save? " );
 }
 
+JsonValue content( std::initializer_list<std::string_view> texts )
+{
+    A out;
+    for( const std::string_view text : texts ) {
+        out.emplace_back( A{ n( 0 ), JsonValue( text ) } );
+    }
+    return JsonValue( std::move( out ) );
+}
+
+void messages()
+{
+    NvimGrid grid;
+    CHECK( grid.messages().empty() && grid.messages_version() == 0 );
+    // [kind, content, replace_last], as nvim sends it with ext_messages.
+    grid.apply( batch( { event( "msg_show", { { JsonValue( "echo" ), content( { "hel", "lo" } ),
+                                                JsonValue( false ) } } ) } ) );
+    CHECK( grid.messages().size() == 1 && grid.messages()[0].kind == "echo" );
+    CHECK( grid.messages()[0].text == "hello" && grid.messages_version() == 1 );
+    grid.apply( batch(
+        { event( "msg_show", { { JsonValue( "emsg" ), content( { "E492: Not an editor command" } ),
+                                 JsonValue( false ) } } ) } ) );
+    CHECK( grid.messages().size() == 2 && grid.messages()[1].kind == "emsg" );
+    // replace_last: the newest replaced.
+    grid.apply( batch( { event( "msg_show", { { JsonValue( "search_count" ), content( { "[1/3]" } ),
+                                                JsonValue( true ) } } ) } ) );
+    CHECK( grid.messages().size() == 2 && grid.messages()[1].text == "[1/3]" );
+    grid.apply( batch( { event( "msg_clear", { {} } ) } ) );
+    CHECK( grid.messages().empty() && grid.messages_version() == 4 );
+    // The mode, a command being typed, the ruler: set, and hidden empty.
+    grid.apply( batch( { event( "msg_showmode", { { content( { "-- INSERT --" } ) } } ),
+                         event( "msg_showcmd", { { content( { "2d" } ) } } ),
+                         event( "msg_ruler", { { content( { "1,1" } ) } } ) } ) );
+    CHECK( grid.showmode() == "-- INSERT --" && grid.showcmd() == "2d" && grid.ruler() == "1,1" );
+    grid.apply( batch( { event( "msg_showmode", { { content( {} ) } } ) } ) );
+    CHECK( grid.showmode().empty() && grid.messages_version() == 8 );
+    // Kept to the newest 20.
+    for( int i = 0; i < 25; ++i ) {
+        grid.apply( batch( { event(
+            "msg_show", { { JsonValue( "echo" ), content( { "m" } ), JsonValue( false ) } } ) } ) );
+    }
+    CHECK( grid.messages().size() == 20 );
+    // No replace_last: skipped.
+    grid.apply( batch( { event( "msg_show", { { JsonValue( "echo" ), content( { "x" } ) } } ) } ) );
+    CHECK( grid.skipped() == 1 );
+}
+
 void wrong_shapes_are_counted()
 {
     NvimGrid grid;
@@ -259,6 +305,7 @@ int main()
     tabs();
     popup();
     cmdline();
+    messages();
     wrong_shapes_are_counted();
     std::printf( "nvim_grid_test: ok (sizeof(NvimGrid) %zu)\n", sizeof( NvimGrid ) );
     return 0;

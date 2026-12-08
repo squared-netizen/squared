@@ -17,6 +17,9 @@ struct UiOptions
         bool popupmenu = false;
         /// The command line as `NvimGrid::cmdline()`, nvim's own not drawn.
         bool cmdline = false;
+        /// The messages as `NvimGrid::messages()` (`ext_messages`): nvim
+        /// keeps no room for them, and the command line is the UI's too.
+        bool messages = false;
 };
 
 /**
