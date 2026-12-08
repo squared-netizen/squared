@@ -2574,6 +2574,36 @@ void a_pinch_zooms_the_ui()
     CHECK( app.stage.zoom() == 180 );
     finger( app, Type::PointerUp, 2, 1000.0F, 1000.0F );
 
+    // Two fingers down and up again, never pinched, where no widget takes
+    // it: the app's tap (1.33.0), told where; the zoom as it was. A pinch
+    // is no tap.
+    struct Tapped
+    {
+            int count = 0;
+            float x = 0.0F;
+    } tapped;
+    app.stage.set_on_two_finger_tap(
+        []( void *context, float x, float ) noexcept {
+            auto &t = *static_cast<Tapped *>( context );
+            ++t.count;
+            t.x = x;
+        },
+        &tapped );
+    finger( app, Type::PointerDown, 1, 300.0F, 1000.0F );
+    finger( app, Type::PointerDown, 2, 700.0F, 1000.0F );
+    finger( app, Type::PointerUp, 1, 300.0F, 1000.0F );
+    finger( app, Type::PointerUp, 2, 700.0F, 1000.0F );
+    CHECK( tapped.count == 1 && near( tapped.x, 500.0F * 400.0F / 1080.0F ) );
+    CHECK( app.stage.zoom() == 180 );
+    finger( app, Type::PointerDown, 1, 300.0F, 1000.0F );
+    finger( app, Type::PointerDown, 2, 700.0F, 1000.0F );
+    finger( app, Type::PointerMove, 2, 800.0F, 1000.0F ); // past the slop: zooming
+    finger( app, Type::PointerMove, 2, 900.0F, 1000.0F );
+    finger( app, Type::PointerUp, 1, 300.0F, 1000.0F );
+    finger( app, Type::PointerUp, 2, 900.0F, 1000.0F );
+    CHECK( tapped.count == 1 && app.stage.zoom() != 180 );
+    app.stage.set_on_two_finger_tap( nullptr, nullptr );
+
     // Set by the app: to the range, to a step, kept.
     app.stage.set_zoom( 103 );
     CHECK( app.stage.zoom() == 105 && read_file( kept ) == "105\n" );
