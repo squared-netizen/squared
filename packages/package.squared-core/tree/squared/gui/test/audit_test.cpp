@@ -112,6 +112,13 @@ void layouts()
     CHECK( bottom.complete() );
     CHECK( audit_layout( bottom.layout(), skin, painter, phone, compact ).empty() );
 
+    // A slider at its own size is a touch tall (squared's own widgets pass).
+    Scratch slide;
+    LayoutWriter sliding( slide.nodes, slide.text, slide.numbers, "slide" );
+    sliding.add<Slider>().grow_x();
+    CHECK( sliding.complete() );
+    CHECK( audit_layout( sliding.layout(), skin, painter, phone, compact ).empty() );
+
     // A custom node (the app's own widget) is an empty place: the rest is audited.
     Scratch custom;
     LayoutWriter with_custom( custom.nodes, custom.text, custom.numbers, "custom" );
