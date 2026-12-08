@@ -57,6 +57,14 @@ void NvimClient::input( std::string_view keys )
     notify( "nvim_input", { JsonValue( keys ) } );
 }
 
+void NvimClient::input_mouse( std::string_view button, std::string_view action,
+                              std::string_view modifier, std::uint16_t row, std::uint16_t column )
+{
+    notify( "nvim_input_mouse", { JsonValue( button ), JsonValue( action ), JsonValue( modifier ),
+                                  JsonValue( std::int64_t{ 0 } ), JsonValue( std::int64_t{ row } ),
+                                  JsonValue( std::int64_t{ column } ) } );
+}
+
 std::uint32_t NvimClient::request( std::string_view method, JsonValue::Array params )
 {
     const std::uint32_t id = rpc_.request( method, std::move( params ) );

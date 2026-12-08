@@ -14,6 +14,7 @@ app with an nvim frontend links `squared.nvim` (its `app.libraries`).
 | `NvimGrid` | `squared/nvim/nvim_grid.cppm` | The screen: `redraw` events applied, rows of cells with their highlights, the cursor and its shape by mode |
 | `CursorShape` | `squared/nvim/nvim_grid.cppm` | How the cursor is drawn in a mode: a block, a vertical bar, a horizontal one |
 | `NvimClient` | `squared/nvim/nvim_client.cppm` | `nvim --embed` driven: the process on pipes, msgpack-RPC on them, its redraws applied to an `NvimGrid`; its own threads move the bytes (1.40.0) |
+| `key_keys`, `text_keys` | `squared/nvim/nvim_keys.cppm` | A key event, and typed text, as `nvim_input` reads them: `<C-Left>`, `<lt>` (1.41.0) |
 
 ## NvimGrid
 
@@ -69,6 +70,7 @@ if( nvim.grid().take_flush() ) {
     // paint nvim.grid()
 }
 nvim.input( "ihello<Esc>" );      // keys as nvim reads them
+nvim.input_mouse( "left", "press", "", row, column );  // a touch at a cell
 nvim.resize( columns, rows );
 ```
 
@@ -77,3 +79,30 @@ nvim.resize( columns, rows );
 closes its stdin, ends it and joins the threads. Its test drives a real
 `nvim --embed --clean` (squared's CI installs neovim; without one on PATH
 the session is skipped).
+
+## Keys
+
+A widget's key events, as `nvim_input` reads them (1.41.0):
+
+```cpp
+bool key_down( sq::app::Key key, sq::app::KeyModifiers modifiers ) override {
+    const std::string keys = sq::nvim::key_keys( key, modifiers );  // <Esc>, <C-Left>
+    if( keys.empty() ) { return false; }
+    nvim.input( keys );
+    return true;
+}
+bool text_input( std::string_view text ) override {
+    nvim.input( sq::nvim::text_keys( text ) );                      // `<` as <lt>
+    return true;
+}
+bool key_text( std::string_view text, sq::app::KeyModifiers modifiers ) override {
+    nvim.input( sq::nvim::text_keys( text, modifiers ) );           // <C-w>, <M-x>
+    return true;
+}
+```
+
+`key_keys` names a key with its modifiers (`S-`, `C-`, `M-`, Meta `D-`);
+`unknown` gives nothing. `text_keys` keeps text as it is with `<` written
+`<lt>`; with Ctrl, Alt or Meta held, one character is that key held, and
+Shift is the text's own (`A`, not `<S-a>`). `input_mouse` is
+`nvim_input_mouse` at a cell (button, action, modifier, row, column).

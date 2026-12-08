@@ -47,6 +47,14 @@ class NvimClient final
         void resize( std::uint16_t columns, std::uint16_t rows );
         /** Keys as nvim reads them (`nvim_input`: `ihello<Esc>`, `<C-w>`). */
         void input( std::string_view keys );
+        /**
+         * @brief A touch or a wheel as nvim reads it (`nvim_input_mouse`):
+         * `button` "left", "right", "middle" or "wheel"; `action` "press",
+         * "drag" or "release", a wheel's "up", "down", "left" or "right";
+         * `modifier` "" or nvim's ("C", "S-A"); at a cell of the grid.
+         */
+        void input_mouse( std::string_view button, std::string_view action,
+                          std::string_view modifier, std::uint16_t row, std::uint16_t column );
 
         /** A request (its id), or a notification: queued for the writer. */
         std::uint32_t request( std::string_view method, data::JsonValue::Array params );
