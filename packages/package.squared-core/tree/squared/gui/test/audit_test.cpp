@@ -112,6 +112,23 @@ void layouts()
     CHECK( bottom.complete() );
     CHECK( audit_layout( bottom.layout(), skin, painter, phone, compact ).empty() );
 
+    // A custom node (the app's own widget) is an empty place: the rest is audited.
+    Scratch custom;
+    LayoutWriter with_custom( custom.nodes, custom.text, custom.numbers, "custom" );
+    with_custom.add_custom( "chart" ).grow();
+    with_custom.row();
+    with_custom.add<Button>( "Back" ).tap( Navigate::back );
+    CHECK( with_custom.complete() );
+    CHECK( audit_layout( with_custom.layout(), skin, painter, phone, compact ).empty() );
+    Scratch custom_top;
+    LayoutWriter custom_first( custom_top.nodes, custom_top.text, custom_top.numbers, "ctop" );
+    custom_first.add<Button>( "Back" ).tap( Navigate::back );
+    custom_first.row();
+    custom_first.add_custom( "chart" ).grow();
+    CHECK( custom_first.complete() );
+    CHECK( count( audit_layout( custom_first.layout(), skin, painter, phone, compact ),
+                  AuditKind::exit_out_of_reach ) == 1 );
+
     // A button laid out smaller than a touch.
     Button small( "x" );
     small.set_bounds( 10.0F, 900.0F, 30.0F, 30.0F );

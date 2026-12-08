@@ -75,7 +75,9 @@ inline constexpr float minimum_contrast = 4.5F;
 /**
  * @brief `layout` built (`instantiate`), laid out at `screen` in `classes`
  * (its `when` applied as on a window of that size), and audited: what a
- * tool calls with a layout file (`sqgui check`). `painter` measures text.
+ * tool calls with a layout file (`sqgui check`). `painter` measures text;
+ * an app's custom nodes are empty places (their cells' keys kept). A layout
+ * that does not build (`check` fails) has no findings: check it first.
  */
 [[nodiscard]] std::vector<AuditFinding> audit_layout( const Layout &layout, const Skin &skin,
                                                       Painter &painter, Size screen,

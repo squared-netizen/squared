@@ -163,6 +163,11 @@ std::vector<AuditFinding> audit_layout( const Layout &layout, const Skin &skin, 
             all[node] = &widget;
         }
     };
+    // An app's own widgets (custom nodes) are not built here: an empty place
+    // in each, with its cell's keys, so the rest lays out as it would.
+    hooks.custom = []( void * /*context*/, std::string_view /*name*/ ) -> std::unique_ptr<Widget> {
+        return std::make_unique<Space>();
+    };
     if( !instantiate( layout, root, skin, hooks ).ok() ) {
         return {};
     }
