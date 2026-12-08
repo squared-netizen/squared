@@ -13,6 +13,8 @@ struct UiOptions
 {
         /// The tab pages as `NvimGrid::tabs()`, nvim's own tab line not drawn.
         bool tabline = false;
+        /// The completion menu as `NvimGrid::popup()`, nvim's own not drawn.
+        bool popupmenu = false;
 };
 
 /**
@@ -63,6 +65,13 @@ class NvimClient final
          */
         void input_mouse( std::string_view button, std::string_view action,
                           std::string_view modifier, std::uint16_t row, std::uint16_t column );
+
+        /**
+         * @brief A completion chosen from the menu (`nvim_select_popupmenu_item`):
+         * `item` from 0 (-1: none, the text typed back); put in the text, or
+         * only marked; the menu closed, or left open.
+         */
+        void select_popup_item( std::int64_t item, bool insert, bool finish );
 
         /** A request (its id), or a notification: queued for the writer. */
         std::uint32_t request( std::string_view method, data::JsonValue::Array params );

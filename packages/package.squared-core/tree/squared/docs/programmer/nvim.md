@@ -15,6 +15,7 @@ app with an nvim frontend links `squared.nvim` (its `app.libraries`).
 | `CursorShape` | `squared/nvim/nvim_grid.cppm` | How the cursor is drawn in a mode: a block, a vertical bar, a horizontal one |
 | `NvimClient` | `squared/nvim/nvim_client.cppm` | `nvim --embed` driven: the process on pipes, msgpack-RPC on them, its redraws applied to an `NvimGrid`; its own threads move the bytes (1.40.0) |
 | `NvimTab`, `UiOptions` | `squared/nvim/nvim_grid.cppm`, `nvim_client.cppm` | The tab pages a UI shows itself (`ext_tabline`): `attach( c, r, { .tabline = true } )`, then `grid.tabs()` (1.42.0) |
+| `NvimPopup`, `NvimPopupItem` | `squared/nvim/nvim_grid.cppm` | The completion menu a UI shows itself (`ext_popupmenu`): `grid.popup()`, chosen with `select_popup_item` (1.43.0) |
 | `key_keys`, `text_keys` | `squared/nvim/nvim_keys.cppm` | A key event, and typed text, as `nvim_input` reads them: `<C-Left>`, `<lt>` (1.41.0) |
 
 ## NvimGrid
@@ -116,3 +117,14 @@ sends `tabline_update` instead: `grid.tabs()` lists the tab pages in order
 handle, and `tabs_version()` moves on when either changes. A tap on one is
 `nvim_command( "Ntabnext" )` (N from 1), or `nvim_set_current_tabpage` with
 its handle.
+
+## Completion
+
+Attached with `{ .popupmenu = true }` (1.43.0), nvim draws no completion
+menu: `grid.popup()` is it (`NvimPopup`: `shown`, its `items`, each
+`NvimPopupItem`'s word, kind, menu and info; the `selected` one, -1 for
+none; and the cell it hangs from, the word's start), and `popup_version()`
+moves on when it changes. A tap on an item is
+`nvim.select_popup_item( index, true, true )`: put in, the menu closed.
+nvim shows a menu only for more than one match, unless `completeopt` has
+`menuone`.

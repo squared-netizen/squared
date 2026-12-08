@@ -156,6 +156,23 @@ void NvimGrid::apply( const JsonValue &events )
                 if( !tabline( *args ) ) {
                     bad();
                 }
+            } else if( *name == "popupmenu_show" ) {
+                if( !popup_show( *args ) ) {
+                    bad();
+                }
+            } else if( *name == "popupmenu_select" ) {
+                const auto selected = args->empty() ? std::nullopt : whole( ( *args )[0] );
+                if( selected ) {
+                    popup_.selected = *selected;
+                    ++popup_version_;
+                } else {
+                    bad();
+                }
+            } else if( *name == "popupmenu_hide" ) {
+                if( popup_.shown ) {
+                    popup_ = {};
+                    ++popup_version_;
+                }
             } else if( *name == "flush" ) {
                 flushed_ = true;
             }
@@ -399,6 +416,38 @@ bool NvimGrid::tabline( const Array &args )
         current_tab_ = *current;
         ++tabs_version_;
     }
+    return true;
+}
+
+bool NvimGrid::popup_show( const Array &args )
+{
+    // [items, selected, row, col, grid]: each item [word, kind, menu, info].
+    const Array *list = args.empty() ? nullptr : args[0].array_if();
+    const auto selected = args.size() < 2 ? std::nullopt : whole( args[1] );
+    const auto row = arg( args, 2 );
+    const auto column = arg( args, 3 );
+    if( list == nullptr || !selected || !row || !column ) {
+        return false;
+    }
+    NvimPopup popup{ .shown = true,
+                     .selected = *selected,
+                     .row = static_cast<std::uint16_t>( *row ),
+                     .column = static_cast<std::uint16_t>( *column ) };
+    popup.items.reserve( list->size() );
+    for( const JsonValue &entry : *list ) {
+        const Array *parts = entry.array_if();
+        if( parts == nullptr ) {
+            return false;
+        }
+        const auto text = [parts]( std::size_t i ) {
+            const std::string *s = i < parts->size() ? ( *parts )[i].string_if() : nullptr;
+            return s == nullptr ? std::string() : *s;
+        };
+        popup.items.push_back(
+            { .word = text( 0 ), .kind = text( 1 ), .menu = text( 2 ), .info = text( 3 ) } );
+    }
+    popup_ = std::move( popup );
+    ++popup_version_;
     return true;
 }
 
