@@ -112,6 +112,11 @@ bool Widget::wants_text_input() const noexcept
 {
     return false;
 }
+bool Widget::focus_on_touch() const noexcept
+{
+    return wants_text_input();
+}
+
 bool Widget::keyboard_on_focus() const noexcept
 {
     return wants_text_input();

@@ -138,10 +138,12 @@ int main()
     tap( ui, box.x + 5.0F, box.y + 5.0F );
     CHECK( !choice.is_open() );
 
-    // Keys (focused by a tap, which opens it; Escape closes): Enter opens;
-    // Up, Enter chooses; Space opens; Escape closes.
+    // Keys (focused by the keys, as a tap opens it but leaves the focus,
+    // touch mode; Escape closes): Enter opens; Up, Enter chooses; Space
+    // opens; Escape closes.
     tap( ui, box.x + 5.0F, box.y + 5.0F );
     CHECK( choice.is_open() && ui.key_down( sq::app::Key::escape ) && !choice.is_open() );
+    CHECK( ui.focus( choice ) );
     CHECK( ui.key_down( sq::app::Key::enter ) && choice.is_open() );
     CHECK( choice.highlighted() == 2 );
     CHECK( ui.key_down( sq::app::Key::up ) && choice.highlighted() == 1 );
