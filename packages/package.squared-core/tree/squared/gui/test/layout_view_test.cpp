@@ -269,6 +269,56 @@ void track_pad_moves_and_taps()
 
 } // namespace
 
+/// A layout's cells by width class ("when", 1.36.0): the view's own class
+/// (an editor's preview) lays the same widgets out again.
+void cells_by_class()
+{
+    Ui ui( 400.0F, 600.0F );
+    Recording painter;
+    auto made = std::make_unique<LayoutView>();
+    LayoutView &view = *made;
+    ui.set_content( std::move( made ) );
+    std::array<LayoutNode, 8> nodes{};
+    std::array<char, 256> text{};
+    std::array<float, 4> numbers{};
+    std::array<NodeExtra, 2> extras{};
+    std::array<ClassRule, 4> rules{};
+    LayoutWriter writer( nodes, text, numbers, extras, rules, "classes" );
+    ClassRule hide;
+    hide.set = static_cast<std::uint8_t>( RuleKey::hidden );
+    hide.hidden = true;
+    ClassRule grow;
+    grow.set = static_cast<std::uint8_t>( RuleKey::grow_x );
+    grow.grow_x = true;
+    writer.add<Label>( "Side" ).when( WidthClass::compact, hide );
+    writer.add<Button>( "Main" ).when( WidthClass::expanded, grow );
+    CHECK( writer.complete() && writer.layout().rules().size() == 2 );
+    CHECK( check( writer.layout() ).ok() );
+    CHECK( view.show( writer.layout(), ui.skin(), {} ).ok() );
+
+    view.set_layout_class( LayoutClass{ WidthClass::compact, HeightClass::medium } );
+    ui.layout( painter );
+    CHECK( !view.widget_of( 0 )->visible() ); // hidden on a phone
+    const float phone = view.bounds_of( 1 ).width;
+
+    view.set_layout_class( LayoutClass{ WidthClass::expanded, HeightClass::medium } );
+    ui.layout( painter );
+    CHECK( view.widget_of( 0 )->visible() );    // shown on a big tablet
+    CHECK( view.bounds_of( 1 ).width > phone ); // and the button grows there
+
+    view.set_layout_class( std::nullopt ); // the window's: a 400-wide Ui, compact
+    ui.layout( painter );
+    CHECK( !view.widget_of( 0 )->visible() );
+
+    // A rule on a node with no cell (in a stack) is refused by check.
+    std::array<LayoutNode, 8> stack_nodes{};
+    std::array<char, 64> stack_text{};
+    std::array<ClassRule, 2> stack_rules{};
+    LayoutWriter stacked( stack_nodes, stack_text, numbers, extras, stack_rules, "stacked" );
+    stacked.add<Stack>().add<Label>( "In" ).when( WidthClass::expanded, hide );
+    CHECK( check( stacked.layout() ).problem == LayoutProblem::bad_rules );
+}
+
 /// An empty cell: nothing in the app; here a place with room, checkered.
 void spaces_have_room_and_an_outline()
 {
@@ -415,6 +465,7 @@ void the_selected_node_is_grabbed()
 
 int main()
 {
+    cells_by_class();
     Ui ui( 400.0F, 600.0F );
     Recording painter;
     auto made = std::make_unique<LayoutView>();

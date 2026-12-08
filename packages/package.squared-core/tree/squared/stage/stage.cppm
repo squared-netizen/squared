@@ -171,6 +171,7 @@ class Stage final
         static constexpr std::size_t scratch_text = 8192;
         static constexpr std::size_t scratch_numbers = 256;
         static constexpr std::size_t scratch_extras = 64;
+        static constexpr std::size_t scratch_rules = 64;
 
         explicit Stage( messaging::TelegraphUi &telegraph ) noexcept;
         ~Stage();

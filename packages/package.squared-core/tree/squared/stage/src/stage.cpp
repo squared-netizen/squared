@@ -386,6 +386,7 @@ struct Stage::Drawing final
                 std::array<char, scratch_text> text{};
                 std::array<float, scratch_numbers> numbers{};
                 std::array<gui::NodeExtra, scratch_extras> extras{};
+                std::array<gui::ClassRule, scratch_rules> rules{};
                 gui::Layout written;
         } scratch;
 
@@ -579,7 +580,8 @@ void Stage::attach( app::Runtime &runtime )
     // fingers a pinch follows (104) and the Ui's pinch owner (8); 1800 since
     // the skin's touchpad styles (40).
     // 1.35.0: 17880, its nodes' extras (64 of 6 bytes) and the Layout's span of them (16).
-    static_assert( sizeof( Drawing::Scratch ) == 17880 );
+    // 1.36.0: 18664, its nodes' class rules (64 of 12 bytes) and the Layout's span of them (16).
+    static_assert( sizeof( Drawing::Scratch ) == 18664 );
     static_assert( sizeof( Binding ) == 32 );
     static_assert( sizeof( ListBinding ) == 160 );
     static_assert( sizeof( Kept ) == 148 );
@@ -1470,7 +1472,7 @@ void Stage::write( const detail::ScreenEntry &screen, gui::LayoutKind kind ) noe
 {
     Drawing::Scratch &scratch = drawing_->scratch;
     gui::LayoutWriter writer( scratch.nodes, scratch.text, scratch.numbers, scratch.extras,
-                              screen.name, kind );
+                              scratch.rules, screen.name, kind );
     writer.set_pane( screen.pane );
     writer.set_pane_title( screen.title );
     screen.build( writer );

@@ -44,7 +44,46 @@ class Builder final
                 if( node.new_row ) {
                     table.row();
                 }
-                place( table.add( make( at ) ), node );
+                Cell &cell = table.add( make( at ) );
+                place( cell, node );
+                classes( cell, at );
+            }
+        }
+
+        /// The node's class rules (`"when"`), each a look of the cell's own:
+        /// its keys, the rule's over them.
+        void classes( Cell &cell, std::size_t at )
+        {
+            const std::span<const ClassRule> rules = layout_.rules();
+            const auto first =
+                std::ranges::lower_bound( rules, at, std::less<>{}, []( const ClassRule &r ) {
+                    return std::size_t{ r.node };
+                } );
+            for( auto rule = first; rule != rules.end() && rule->node == at; ++rule ) {
+                CellLook look = cell.look( rule->width );
+                if( rule->sets( RuleKey::grow_x ) ) {
+                    look.grow_x = rule->grow_x ? 1.0F : 0.0F;
+                }
+                if( rule->sets( RuleKey::grow_y ) ) {
+                    look.grow_y = rule->grow_y ? 1.0F : 0.0F;
+                }
+                if( rule->sets( RuleKey::fill_x ) ) {
+                    look.fill_x = rule->fill_x;
+                }
+                if( rule->sets( RuleKey::fill_y ) ) {
+                    look.fill_y = rule->fill_y;
+                }
+                if( rule->sets( RuleKey::pad ) ) {
+                    look.padding = { rule->pad, rule->pad, rule->pad, rule->pad };
+                }
+                if( rule->sets( RuleKey::align ) ) {
+                    look.horizontal = rule->align_x;
+                    look.vertical = rule->align_y;
+                }
+                if( rule->sets( RuleKey::hidden ) ) {
+                    look.hidden = rule->hidden;
+                }
+                cell.when( rule->width, look );
             }
         }
 

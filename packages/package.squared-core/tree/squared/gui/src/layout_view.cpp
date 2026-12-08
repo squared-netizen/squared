@@ -26,7 +26,8 @@ LayoutView::~LayoutView() = default;
 
 void LayoutView::clear_layout()
 {
-    content_ = std::make_unique<Table>();
+    scope_ = std::make_unique<detail::ClassScope>();
+    content_ = &static_cast<Table &>( scope_->add_actor( std::make_unique<Table>() ) );
     widgets_.clear();
     spaces_.clear();
     selected_ = none;
@@ -103,6 +104,15 @@ void LayoutView::set_design_size( Size size ) noexcept
     invalidate_layout();
 }
 
+void LayoutView::set_layout_class( std::optional<LayoutClass> classes ) noexcept
+{
+    if( classes == classes_ ) {
+        return;
+    }
+    classes_ = classes;
+    invalidate_layout(); // the same widgets, laid out for the class (as Ui::set_layout_class)
+}
+
 Size LayoutView::design_size() const noexcept
 {
     if( design_size_.width > 0.0F && design_size_.height > 0.0F ) {
@@ -162,7 +172,7 @@ std::size_t LayoutView::node_at( float x, float y ) const noexcept
     const float design_x = camera_.x + ( x / camera_.zoom );
     const float design_y = camera_.y + ( y / camera_.zoom );
     const Actor *at = content_->hit( design_x - content_->x(), design_y - content_->y(), false );
-    for( ; at != nullptr && at != content_.get(); at = at->parent() ) {
+    for( ; at != nullptr && at != content_; at = at->parent() ) {
         const auto found = std::ranges::find( widgets_, at );
         if( found != widgets_.end() ) {
             return static_cast<std::size_t>( found - widgets_.begin() );
@@ -257,6 +267,8 @@ Size LayoutView::preferred_size( Painter &painter, const Skin &skin ) const
 void LayoutView::layout( Painter &painter, const Skin &skin )
 {
     const Size screen = design_size();
+    // Laid out for its own classes (an editor's preview), else the window's.
+    scope_->layout_class = classes_ ? *classes_ : layout_class_of( *this );
     content_->set_bounds( 0.0F, 0.0F, screen.width, screen.height );
     content_->invalidate_layout();
     content_->validate_layout( painter, skin );
