@@ -5,7 +5,11 @@
 //
 //   NvimGrid   the screen: redraw events applied, rows of cells with their
 //              highlights, the cursor and its shape in the current mode
+//   NvimClient nvim --embed driven: the process on pipes, msgpack-RPC on
+//              them, its redraws applied to an NvimGrid; threads of its own
+//              move the bytes, so the UI never waits on nvim
 
 export module sq.nvim;
 
+export import :nvim_client;
 export import :nvim_grid;

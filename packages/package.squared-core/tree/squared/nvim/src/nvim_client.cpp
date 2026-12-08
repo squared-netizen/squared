@@ -1,0 +1,206 @@
+module sq.nvim;
+
+import std;
+
+namespace sq::nvim
+{
+
+using data::JsonValue;
+
+NvimClient::~NvimClient()
+{
+    stop();
+}
+
+std::optional<std::string> NvimClient::start( const Options &options )
+{
+    if( reader_.joinable() ) {
+        return "nvim is running already";
+    }
+    std::vector<std::string_view> arguments{ "--embed" };
+    for( const std::string &a : options.arguments ) {
+        arguments.emplace_back( a );
+    }
+    std::vector<std::string_view> environment( options.environment.begin(),
+                                               options.environment.end() );
+    term::PtyConfig config;
+    config.program = options.program;
+    config.arguments = arguments;
+    config.environment = environment;
+    config.directory = options.directory;
+    if( const term::PtyError error = process_.spawn( config ) ) {
+        return "nvim could not be started (errno " + std::to_string( error.system_error ) + ")";
+    }
+    stopping_ = false;
+    ended_ = false;
+    reader_ = std::thread( [this] { read_loop(); } );
+    writer_ = std::thread( [this] { write_loop(); } );
+    return std::nullopt;
+}
+
+std::uint32_t NvimClient::attach( std::uint16_t columns, std::uint16_t rows )
+{
+    JsonValue::Object ui{ { "ext_linegrid", JsonValue( true ) }, { "rgb", JsonValue( true ) } };
+    return request( "nvim_ui_attach",
+                    { JsonValue( std::int64_t{ columns } ), JsonValue( std::int64_t{ rows } ),
+                      JsonValue( std::move( ui ) ) } );
+}
+
+void NvimClient::resize( std::uint16_t columns, std::uint16_t rows )
+{
+    notify( "nvim_ui_try_resize",
+            { JsonValue( std::int64_t{ columns } ), JsonValue( std::int64_t{ rows } ) } );
+}
+
+void NvimClient::input( std::string_view keys )
+{
+    notify( "nvim_input", { JsonValue( keys ) } );
+}
+
+std::uint32_t NvimClient::request( std::string_view method, JsonValue::Array params )
+{
+    const std::uint32_t id = rpc_.request( method, std::move( params ) );
+    queue();
+    return id;
+}
+
+void NvimClient::notify( std::string_view method, JsonValue::Array params )
+{
+    rpc_.notify( method, std::move( params ) );
+    queue();
+}
+
+void NvimClient::respond( std::uint32_t id, JsonValue error, JsonValue result )
+{
+    rpc_.respond( id, std::move( error ), std::move( result ) );
+    queue();
+}
+
+void NvimClient::queue()
+{
+    std::string bytes = rpc_.take_outgoing();
+    if( bytes.empty() ) {
+        return;
+    }
+    {
+        const std::lock_guard lock( mutex_ );
+        outbox_ += bytes;
+    }
+    wake_.notify_all();
+}
+
+std::vector<data::RpcMessage> NvimClient::poll()
+{
+    std::string bytes;
+    {
+        const std::lock_guard lock( mutex_ );
+        bytes.swap( inbox_ );
+    }
+    std::vector<data::RpcMessage> out;
+    if( bytes.empty() || !broken_.empty() ) {
+        return out;
+    }
+    if( const data::JsonError error = rpc_.feed( bytes ) ) {
+        broken_ = error.message.empty() ? "nvim's output is not msgpack-RPC" : error.message;
+    }
+    for( data::RpcMessage &m : rpc_.take_messages() ) {
+        if( m.kind == data::RpcMessage::Kind::notification && m.method == "redraw" ) {
+            grid_.apply( m.params );
+        } else {
+            out.push_back( std::move( m ) );
+        }
+    }
+    return out;
+}
+
+bool NvimClient::running() noexcept
+{
+    if( !reader_.joinable() || process_.poll_exit() ) {
+        return false;
+    }
+    const std::lock_guard lock( mutex_ );
+    return !ended_;
+}
+
+std::optional<term::ProcessExit> NvimClient::exit_status() noexcept
+{
+    return process_.poll_exit();
+}
+
+std::string NvimClient::take_errors()
+{
+    const std::lock_guard lock( mutex_ );
+    return std::exchange( errors_, {} );
+}
+
+void NvimClient::stop() noexcept
+{
+    {
+        const std::lock_guard lock( mutex_ );
+        stopping_ = true;
+    }
+    wake_.notify_all();
+    // The threads first (the reader looks every 50 ms), then the process:
+    // its pipes are not closed under a thread still polling them.
+    if( writer_.joinable() ) {
+        writer_.join();
+    }
+    if( reader_.joinable() ) {
+        reader_.join();
+    }
+    process_.end();
+}
+
+void NvimClient::read_loop()
+{
+    std::array<std::byte, 16384> buffer{};
+    for( ;; ) {
+        {
+            const std::lock_guard lock( mutex_ );
+            if( stopping_ ) {
+                return;
+            }
+        }
+        static_cast<void>( process_.wait_readable( 50 ) );
+        const std::size_t got = process_.read( buffer );
+        const std::size_t err = got == 0 ? process_.read_errors( buffer ) : 0;
+        const std::lock_guard lock( mutex_ );
+        if( got > 0 ) {
+            inbox_.append( reinterpret_cast<const char *>( buffer.data() ), got );
+        } else if( err > 0 ) {
+            errors_.append( reinterpret_cast<const char *>( buffer.data() ), err );
+        }
+        if( process_.closed() ) {
+            ended_ = true;
+            return;
+        }
+    }
+}
+
+void NvimClient::write_loop()
+{
+    for( ;; ) {
+        std::string bytes;
+        {
+            std::unique_lock lock( mutex_ );
+            wake_.wait( lock, [this] { return stopping_ || !outbox_.empty(); } );
+            if( stopping_ && outbox_.empty() ) {
+                return;
+            }
+            bytes.swap( outbox_ );
+        }
+        std::string_view rest = bytes;
+        while( !rest.empty() ) {
+            const std::size_t wrote = process_.write( rest, 200 );
+            if( wrote == 0 ) {
+                const std::lock_guard lock( mutex_ );
+                if( stopping_ || ended_ ) {
+                    return; // nvim is gone, or going: what is left goes nowhere
+                }
+            }
+            rest.remove_prefix( wrote );
+        }
+    }
+}
+
+} // namespace sq::nvim

@@ -13,6 +13,7 @@ app with an nvim frontend links `squared.nvim` (its `app.libraries`).
 |---|---|---|
 | `NvimGrid` | `squared/nvim/nvim_grid.cppm` | The screen: `redraw` events applied, rows of cells with their highlights, the cursor and its shape by mode |
 | `CursorShape` | `squared/nvim/nvim_grid.cppm` | How the cursor is drawn in a mode: a block, a vertical bar, a horizontal one |
+| `NvimClient` | `squared/nvim/nvim_client.cppm` | `nvim --embed` driven: the process on pipes, msgpack-RPC on them, its redraws applied to an `NvimGrid`; its own threads move the bytes (1.40.0) |
 
 ## NvimGrid
 
@@ -44,3 +45,35 @@ A cell whose highlight gives no colour keeps `CellFlags::default_foreground`
 (or `default_background`): paint it in `default_foreground()`, which nvim
 may change later without writing the cells again. `version(row)` moves on
 each time a row changes, as `ScreenView`'s does.
+
+## NvimClient
+
+`nvim --embed` driven (1.40.0): sq.term's `PipedProcess`, sq.data's
+`MsgpackRpc` on its pipes, and an `NvimGrid` its redraws draw. Two threads
+of its own move the bytes (one reads stdout and stderr, one writes stdin);
+everything else is the UI thread's, and nothing on it waits on nvim.
+
+```cpp
+sq::nvim::NvimClient nvim;
+sq::nvim::NvimClient::Options options;
+options.directory = workspace;
+if( const auto why = nvim.start( options ) ) {
+    say( *why );
+}
+nvim.attach( columns, rows );     // ext_linegrid, RGB
+// Each frame:
+for( sq::data::RpcMessage &m : nvim.poll() ) {
+    // responses, other notifications, nvim's own requests (respond to them)
+}
+if( nvim.grid().take_flush() ) {
+    // paint nvim.grid()
+}
+nvim.input( "ihello<Esc>" );      // keys as nvim reads them
+nvim.resize( columns, rows );
+```
+
+`running()` says whether it still is, `exit_status()` how it ended,
+`take_errors()` what it wrote to stderr; `stop()` (and the destructor)
+closes its stdin, ends it and joins the threads. Its test drives a real
+`nvim --embed --clean` (squared's CI installs neovim; without one on PATH
+the session is skipped).

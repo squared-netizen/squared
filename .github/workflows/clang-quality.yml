@@ -50,7 +50,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install --yes --no-install-recommends \
             clang-$LLVM clang-format-$LLVM clang-tidy-$LLVM lld-$LLVM \
-            libc++-$LLVM-dev libc++abi-$LLVM-dev lua5.4
+            libc++-$LLVM-dev libc++abi-$LLVM-dev lua5.4 neovim
           # Unversioned names (clang++, clang-format, clang-tidy) are what the
           # build and tools/lint.sh call.
           echo "/usr/lib/llvm-$LLVM/bin" >> "$GITHUB_PATH"
