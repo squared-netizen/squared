@@ -144,6 +144,7 @@ local tests = {
   {"gui", "drawer_test", {"gui"}},
   {"gui", "text_area_test", {"gui"}},
   {"gui", "flow_test", {"gui"}},
+  {"gui", "audit_test", {"gui"}},
   {"icons", "icons_test", {"icons"},
    flags = {"-DICON_FONT=" .. quoted("../../../../assets/look.dark/tree/fonts/SymbolsNerdFontMono-Regular.ttf")}},
   {"gui", "layout_file_test", {"gui"}, flags = {"-DLAYOUT_FILE_CASES=" .. quoted("gui/test/layout_file_cases.txt")}},

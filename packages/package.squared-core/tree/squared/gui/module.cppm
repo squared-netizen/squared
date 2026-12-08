@@ -7,6 +7,7 @@
 
 export module sq.gui;
 
+export import :audit;
 export import :actor;
 export import :batch_painter;
 export import :button;

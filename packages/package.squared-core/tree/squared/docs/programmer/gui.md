@@ -302,6 +302,32 @@ pad.set_on_tap( []( void *view, int ) noexcept {
 }, &view );
 ```
 
+## Accessibility: `audit`
+
+`squared/gui/audit.cppm` (1.46.0) checks what a person cannot see in a
+layout file: three things, each a finding (`AuditFinding`: its `kind`, the
+node, where it is, and words to show).
+
+| Kind | Found when |
+|---|---|
+| `small_target` | A button, check box, choice, number or text field, slider or help marker, shown, laid out narrower or shorter than the skin's `minimum_touch_size` (48) |
+| `exit_out_of_reach` | On a screen (not a pane), a compact width held upright: a button whose tap is `back`, `close` or `quit` with its middle in the top third, out of a thumb's reach. Exits go at the bottom |
+| `low_contrast` | The skin's text on its ground under WCAG AA's 4.5:1 (`contrast_ratio`): text and muted text on the surface, the default label's colours, a button's and a text field's text on the control colour |
+
+```cpp
+// A layout file, as sqgui check runs it: built, laid out at a size and classes, audited.
+for( const auto &f : sq::gui::audit_layout( layout, skin, painter, { 720, 1280 },
+                                            sq::gui::layout_class_for( 411, 731 ) ) ) {
+    say( f.what );
+}
+for( const auto &f : sq::gui::audit_skin( skin ) ) { say( f.what ); }
+```
+
+`audit( layout, widgets, skin, screen, classes )` does the same over widgets
+an app built itself (`LayoutHooks::made` gives each node's). The contrast is
+the skin's tokens' colours; a skin of images draws with more, and a
+person's eye is the last check.
+
 ## Panes and the host
 
 An app's panes are the Stage's ([stage.md](stage.md#panes)): a layout of kind

@@ -175,6 +175,8 @@ window's as it is now.
 - **sqIDE's GUI editor** shows a layout at a phone's size, and on its side
   (Turn), with `when` applied for the class that size is, so a layout can be
   checked turned without turning the phone.
+- `audit_layout` ([gui.md](gui.md#accessibility-audit)) at each size finds a
+  button squeezed under a touch's size, and Back left at the top of a phone.
 - `sqgen` and `check` report a `when` on a node outside a table's cell, a
   class that does not exist, and `span` in one: a typo cannot silently do
   nothing.
