@@ -3,7 +3,7 @@
   "format_version": 3,
   "kind": "kit",
   "id": "kit.lua",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "tree": "tree/",
   "title": "Lua Scripting Kit",
   "description": "Adds an embedded Lua 5.4 interpreter and an sq_lua/ script workspace alongside sq_app/.",
@@ -35,7 +35,7 @@
         "desktop"
       ],
       "compatible_templates": [
-        "template.terminal.cpp"
+        "any"
       ],
       "requires": {
         "framework": ">=1.0.0 <2.0.0",
@@ -47,8 +47,6 @@
         ]
       },
       "integration_areas": [
-        "app.include",
-        "workspace.lua",
         "build.lua.fragments"
       ],
       "conflicts_with": [],
