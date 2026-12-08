@@ -3,7 +3,8 @@
 // a wide character's two cells, the cursor and its shape by mode, a region
 // scrolled both ways, default colours, a flush; events it does not keep
 // skipped quietly, ones of the wrong shape counted; the tab pages
-// (ext_tabline's tabline_update); the completion menu (ext_popupmenu).
+// (ext_tabline's tabline_update); the completion menu (ext_popupmenu);
+// the command line (ext_cmdline).
 
 #include <stdio.h>
 
@@ -205,6 +206,39 @@ void popup()
     CHECK( grid.skipped() == 1 && !grid.popup().shown );
 }
 
+JsonValue piece( std::string_view text )
+{
+    return JsonValue( A{ n( 0 ), JsonValue( text ) } );
+}
+
+void cmdline()
+{
+    NvimGrid grid;
+    CHECK( !grid.cmdline().shown && grid.cmdline_version() == 0 );
+    // [content, pos, firstc, prompt, indent, level], as nvim sends it with ext_cmdline.
+    grid.apply( batch(
+        { event( "cmdline_show", { { JsonValue( A{ piece( "e " ), piece( "main.cpp" ) } ), n( 10 ),
+                                     JsonValue( ":" ), JsonValue( "" ), n( 0 ), n( 1 ) } } ) } ) );
+    const auto &line = grid.cmdline();
+    CHECK( line.shown && line.text == "e main.cpp" && line.cursor == 10 && line.first == ":" );
+    CHECK( line.level == 1 && grid.cmdline_version() == 1 );
+    grid.apply( batch( { event( "cmdline_pos", { { n( 2 ), n( 1 ) } } ) } ) );
+    CHECK( grid.cmdline().cursor == 2 && grid.cmdline_version() == 2 );
+    // Another level's: not this one's.
+    grid.apply( batch( { event( "cmdline_pos", { { n( 5 ), n( 2 ) } } ) } ) );
+    CHECK( grid.cmdline().cursor == 2 && grid.cmdline_version() == 2 );
+    grid.apply( batch( { event( "cmdline_hide", { { n( 1 ) } } ) } ) );
+    CHECK( !grid.cmdline().shown && grid.cmdline().text.empty() && grid.cmdline_version() == 3 );
+    // A prompt (input()), past the text's end: the cursor at its end.
+    grid.apply( batch(
+        { event( "cmdline_show", { { JsonValue( A{ piece( "yes" ) } ), n( 9 ), JsonValue( "" ),
+                                     JsonValue( "Save? " ), n( 0 ), n( 1 ) } } ) } ) );
+    CHECK( grid.cmdline().prompt == "Save? " && grid.cmdline().cursor == 3 );
+    // No level: skipped.
+    grid.apply( batch( { event( "cmdline_show", { { JsonValue( A{} ), n( 0 ) } } ) } ) );
+    CHECK( grid.skipped() == 1 && grid.cmdline().prompt == "Save? " );
+}
+
 void wrong_shapes_are_counted()
 {
     NvimGrid grid;
@@ -224,6 +258,7 @@ int main()
     a_session();
     tabs();
     popup();
+    cmdline();
     wrong_shapes_are_counted();
     std::printf( "nvim_grid_test: ok (sizeof(NvimGrid) %zu)\n", sizeof( NvimGrid ) );
     return 0;

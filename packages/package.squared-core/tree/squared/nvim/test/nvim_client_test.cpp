@@ -2,7 +2,8 @@
 // no nvim on PATH): attached as a 40 by 8 UI, the grid sized; "hello" typed
 // in insert mode shows on row 0, the mode and cursor follow; a request is
 // answered; a tap moves the cursor; a word completed
-// (ext_popupmenu); tabs listed (ext_tabline); resized;
+// (ext_popupmenu); the command line shown and hidden (ext_cmdline);
+// tabs listed (ext_tabline); resized;
 // stopped.
 
 #include <stdio.h>
@@ -72,7 +73,8 @@ void a_session()
     NvimClient::Options options;
     options.arguments = { "--clean", "-n" };
     CHECK( !nvim.start( options ) && nvim.running() );
-    const std::uint32_t attached = nvim.attach( 40, 8, { .tabline = true, .popupmenu = true } );
+    const std::uint32_t attached =
+        nvim.attach( 40, 8, { .tabline = true, .popupmenu = true, .cmdline = true } );
     const auto answered = [attached]( const std::vector<RpcMessage> &seen ) {
         return std::ranges::any_of( seen, [attached]( const RpcMessage &m ) {
             return m.kind == RpcMessage::Kind::response && m.id == attached;
@@ -124,6 +126,15 @@ void a_session()
     poll_until( nvim, [&]( auto & ) { return !nvim.grid().popup().shown; } );
     CHECK( !nvim.grid().popup().shown );
     nvim.input( "<Esc>" );
+
+    // The command line (ext_cmdline): ":ec" shows as it is typed, Esc hides it.
+    nvim.input( ":ec" );
+    poll_until( nvim, [&]( auto & ) { return nvim.grid().cmdline().text == "ec"; } );
+    CHECK( nvim.grid().cmdline().shown && nvim.grid().cmdline().first == ":" );
+    CHECK( nvim.grid().cmdline().text == "ec" && nvim.grid().cmdline().cursor == 2 );
+    nvim.input( "<Esc>" );
+    poll_until( nvim, [&]( auto & ) { return !nvim.grid().cmdline().shown; } );
+    CHECK( !nvim.grid().cmdline().shown );
 
     // Tabs (ext_tabline): a second one, then the first again.
     nvim.input( ":tabnew<CR>" );

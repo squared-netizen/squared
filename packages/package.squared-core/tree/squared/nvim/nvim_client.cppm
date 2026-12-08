@@ -15,6 +15,8 @@ struct UiOptions
         bool tabline = false;
         /// The completion menu as `NvimGrid::popup()`, nvim's own not drawn.
         bool popupmenu = false;
+        /// The command line as `NvimGrid::cmdline()`, nvim's own not drawn.
+        bool cmdline = false;
 };
 
 /**
