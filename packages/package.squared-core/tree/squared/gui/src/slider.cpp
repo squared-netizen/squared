@@ -60,9 +60,10 @@ Size Slider::minimum_size( Painter &, const Skin &skin ) const
     return { style.minimum_length, std::max( style.minimum_touch_size, skin.minimum_touch_size ) };
 }
 
-Size Slider::preferred_size( Painter &, const Skin & ) const
+Size Slider::preferred_size( Painter &, const Skin &skin ) const
 {
-    return { 120.0F, default_touch_size };
+    // As tall as a touch, the skin's (was 44 alone, under the 48 since 1.22.0).
+    return { 120.0F, skin.minimum_touch_size };
 }
 
 void Slider::paint( Painter &painter, const Skin &skin, float x, float y ) const

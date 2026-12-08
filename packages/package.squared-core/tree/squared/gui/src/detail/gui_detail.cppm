@@ -15,7 +15,6 @@ export namespace sq::gui::detail
 
 inline constexpr float default_padding = 8.0F;
 inline constexpr float default_spacing = 6.0F;
-inline constexpr float default_touch_size = 44.0F;
 
 inline graphics::Color multiply( graphics::Color left, graphics::Color right ) noexcept
 {
