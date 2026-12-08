@@ -108,6 +108,12 @@ Skin::Skin()
     drawer.tag_pressed = hover;
     drawer.arrow = text;
     add_drawer_style( "default", drawer );
+    CardStyle card;
+    card.normal = panel;
+    card.pressed = hover;
+    card.title = text;
+    card.text = muted_text;
+    add_card_style( "default", card );
 }
 
 void Skin::add_drawable( std::string name, DrawablePtr drawable )
@@ -231,6 +237,16 @@ void Skin::add_drawer_style( std::string name, DrawerStyle style )
 const DrawerStyle &Skin::drawer_style( std::string_view name ) const
 {
     return style_or_default( drawer_styles_, name );
+}
+
+void Skin::add_card_style( std::string name, CardStyle style )
+{
+    card_styles_[std::move( name )] = std::move( style );
+}
+
+const CardStyle &Skin::card_style( std::string_view name ) const
+{
+    return style_or_default( card_styles_, name );
 }
 
 void Skin::add_text_field_style( std::string name, TextFieldStyle style )

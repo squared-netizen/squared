@@ -329,6 +329,14 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     drawer.arrow = t.muted_text;
     skin.add_drawer_style( "default", drawer );
 
+    CardStyle card = skin.card_style( "default" );
+    card.normal = boxed( t.raised, t.border );
+    card.pressed = boxed( t.pressed, t.border );
+    card.title = t.text;
+    card.text = t.muted_text;
+    card.padding = t.padding;
+    skin.add_card_style( "default", card );
+
     WindowStyle window = skin.window_style( "default" );
     window.background = fill( t.surface );
     window.title_background = fill( t.raised );

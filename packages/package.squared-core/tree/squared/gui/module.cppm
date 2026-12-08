@@ -11,6 +11,7 @@ export import :actor;
 export import :batch_painter;
 export import :button;
 export import :button_group;
+export import :card;
 export import :cell;
 export import :check_box;
 export import :group;
