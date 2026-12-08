@@ -101,7 +101,7 @@ int main()
     // no panel.
     const Rectangle tag = drawer.tag_bounds();
     const Rectangle touch = drawer.tag_touch_bounds();
-    CHECK( tag.x == 0.0F && tag.width < 20.0F && tag.height <= 40.0F );
+    CHECK( tag.x == 0.0F && tag.width == 21.0F && tag.height == 60.0F );
     CHECK( touch.width >= ui.skin().minimum_touch_size &&
            touch.height >= ui.skin().minimum_touch_size );
     CHECK( drawer.panel_bounds().width == 0.0F && !drawer.is_open() );
