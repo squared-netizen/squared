@@ -104,9 +104,14 @@ Skin::Skin()
     add_tabbed_pane_style( "quiet", quiet );
     DrawerStyle drawer;
     drawer.panel = panel;
-    drawer.tag = normal;
+    // The tag, closed, is see-through: it sits over the work at the edge
+    // and shouldn't hide it. Held, it is solid.
+    graphics::Color faint = control;
+    faint.alpha = 0.45F;
+    drawer.tag = std::make_shared<ColorDrawable>( faint );
     drawer.tag_pressed = hover;
     drawer.arrow = text;
+    drawer.arrow.alpha = 0.7F;
     add_drawer_style( "default", drawer );
     CardStyle card;
     card.normal = panel;

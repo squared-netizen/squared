@@ -13,7 +13,8 @@ struct DrawerStyle
         DrawablePtr panel;
         /** @brief Over what the open drawer covers; transparent: none. */
         graphics::Color scrim{ graphics::Color::from_rgba8( 0, 0, 0, 96 ) };
-        /** @brief Behind the tag: the small button on the edge, closed. */
+        /** @brief Behind the tag: the small button on the edge, closed. The default
+         *  skin's is see-through (since 1.34.0), so it hides nothing under it. */
         DrawablePtr tag;
         /** @brief Behind the tag while it is held. */
         DrawablePtr tag_pressed;
