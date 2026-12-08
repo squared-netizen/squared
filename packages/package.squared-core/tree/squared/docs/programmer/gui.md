@@ -204,7 +204,7 @@ again the next frame when its columns change.
 | `LinearLayout` | `squared/gui/linear_layout.cppm` | Container stacking children along one axis with optional growth |
 | `Stack` | `squared/gui/stack.cppm` | Container overlaying children into the same box, later on top |
 | `MarginContainer` | `squared/gui/margin_container.cppm` | Container adding fixed insets around one child |
-| `ScrollPane` | `squared/gui/scroll_pane.cppm` | Container clipping and vertically scrolling a larger child |
+| `ScrollPane` | `squared/gui/scroll_pane.cppm` | Container clipping and vertically scrolling a taller child. The child is as wide as the pane (its minimum, if that is wider), never its preferred width, and as tall as it is at that width (`height_for_width`): what wraps, wraps (1.47.1) |
 | `List` | `squared/gui/list.cppm` | A list of any length holding widgets only for the rows it shows, reused as it scrolls |
 
 **`List`** is what a layout's `list` node builds; the Stage binds it to a

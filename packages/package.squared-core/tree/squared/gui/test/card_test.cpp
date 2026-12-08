@@ -93,6 +93,21 @@ int main()
         CHECK( in.width() == 120.0F && in.height() == wrapped );
     }
 
+    // In a scroll pane 120 wide: as wide as the pane, wrapped, not 200 wide.
+    {
+        ScrollPane pane;
+        Table &column = static_cast<Table &>( pane.set_content( std::make_unique<Table>() ) );
+        column.set_padding( 0.0F );
+        Card &in = static_cast<Card &>(
+            column.add( std::make_unique<Card>( "Kit" ) ).fill_x().grow_x().widget() );
+        in.set_lines( { "template.kit 0.2.0", "a kit" } );
+        CHECK( pane.minimum_size( painter, skin ).width < 120.0F );
+        pane.set_bounds( 0.0F, 0.0F, 120.0F, 50.0F );
+        pane.validate_layout( painter, skin );
+        CHECK( column.width() == 120.0F && in.width() == 120.0F && in.height() == wrapped );
+        CHECK( column.height() == wrapped ); // taller than the pane: it scrolls
+    }
+
     card.paint( painter, skin, 0.0F, 0.0F );
     CHECK( painter.drawn == 4 ); // the title, two lines of the first, the second
 

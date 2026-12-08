@@ -35,14 +35,21 @@ Size ScrollPane::preferred_size( Painter &painter, const Skin &skin ) const
     return content_ ? content_->preferred_size( painter, skin ) : Size{};
 }
 
+Size ScrollPane::minimum_size( Painter &painter, const Skin &skin ) const
+{
+    return { content_ ? content_->minimum_size( painter, skin ).width : 0.0F, 0.0F };
+}
+
 void ScrollPane::layout( Painter &painter, const Skin &skin )
 {
     if( !content_ ) {
         return;
     }
-    const Size preferred = content_->preferred_size( painter, skin );
-    content_->set_bounds( 0.0F, -scroll_y_, std::max( width(), preferred.width ),
-                          std::max( height(), preferred.height ) );
+    // Its width (or the content's least, if that is wider), and as tall as
+    // the content is there: a card's lines wrap, not run off the side.
+    const float wide = std::max( width(), content_->minimum_size( painter, skin ).width );
+    content_->set_bounds( 0.0F, -scroll_y_, wide,
+                          std::max( height(), content_->height_for_width( painter, skin, wide ) ) );
     clamp_scroll();
     content_->set_position( 0.0F, -scroll_y_ );
     content_->invalidate_layout();

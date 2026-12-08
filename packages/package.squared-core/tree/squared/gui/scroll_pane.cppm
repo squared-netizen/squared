@@ -11,7 +11,11 @@ class Painter;
 class Skin;
 struct PointerEvent;
 
-/** @brief Container clipping and vertically scrolling a larger child. */
+/**
+ * @brief Container clipping and vertically scrolling a taller child. Its
+ * child is as wide as it (never its preferred width, which may be wider:
+ * what wraps, wraps) and as tall as it is at that width.
+ */
 class ScrollPane final : public Widget
 {
     public:
@@ -53,6 +57,9 @@ class ScrollPane final : public Widget
      * @return Preferred extent in logical units.
      */
         [[nodiscard]] Size preferred_size( Painter &painter, const Skin &skin ) const override;
+
+        /** @brief As narrow as its content can be; any height (it scrolls). */
+        [[nodiscard]] Size minimum_size( Painter &painter, const Skin &skin ) const override;
 
         /**
      * @brief Position the content and clamp the scroll offset.
