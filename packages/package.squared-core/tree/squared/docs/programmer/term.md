@@ -30,6 +30,7 @@ Developer counterpart: [../developer/term.md](../developer/term.md)
 | `TerminalModes` | `squared/term/terminal_modes.cppm` | What a program has set that changes what the owner does: cursor keys, cursor visible, bracketed paste, alternate screen, autowrap, insert |
 | `TerminalEvents` | `squared/term/terminal_events.cppm` | The bell rang; the title changed |
 | `Pty` | `squared/term/pty.cppm` | A program in a pseudo-terminal: start it, read what it writes, write keys, resize, see it end, hang up |
+| `PipedProcess` | `squared/term/piped_process.cppm` | A program on pipes, not a terminal (`nvim --embed`): its stdin written, its stdout and stderr read, see it end, end it (1.39.0) |
 | `PtyConfig` | `squared/term/pty_config.cppm` | The program (a path, or a name looked up on PATH), arguments, environment, directory, and the terminal's size |
 | `PtyError`, `PtyErrorCode` | `squared/term/pty_error.cppm` | Why starting it failed: the step, and its `errno` |
 | `ProcessExit` | `squared/term/process_exit.cppm` | How it ended: the exit code, or the signal |

@@ -14,6 +14,7 @@ export import :mouse_bytes;
 export import :paste_text;
 export import :process_exit;
 export import :pty;
+export import :piped_process;
 export import :pty_config;
 export import :pty_error;
 export import :rgb;

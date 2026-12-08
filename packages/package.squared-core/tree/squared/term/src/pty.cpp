@@ -431,3 +431,282 @@ void Pty::hang_up() noexcept
 }
 
 } // namespace sq::term
+
+// ---- PipedProcess: a program on pipes ----------------------------------------------------------
+
+namespace sq::term
+{
+
+namespace
+{
+
+// The child, between fork and exec: its stdin, stdout and stderr the
+// pipes' far ends; async-signal-safe calls only, as run_child.
+[[noreturn]] void run_piped_child( int in, int out, int err, int max_fd, const Exec &exec ) noexcept
+{
+    ::setsid(); // its own session: SIGTERM to its group reaches what it starts
+    ::dup2( in, STDIN_FILENO );
+    ::dup2( out, STDOUT_FILENO );
+    ::dup2( err, STDERR_FILENO );
+    for( int fd = 3; fd < max_fd; ++fd ) {
+        ::close( fd );
+    }
+    struct sigaction initial{};
+    initial.sa_handler = SIG_DFL;
+    ::sigemptyset( &initial.sa_mask );
+    for( int signal = 1; signal < NSIG; ++signal ) {
+        ::sigaction( signal, &initial, nullptr );
+    }
+    sigset_t none{};
+    ::sigemptyset( &none );
+    ::sigprocmask( SIG_SETMASK, &none, nullptr );
+    if( exec.directory != nullptr && ::chdir( exec.directory ) != 0 ) {
+        say( "pipes: cannot change to the directory asked for; staying where it was\n" );
+    }
+    char *const *environment = exec.envp.empty() ? environ : exec.envp.data();
+    int error = ENOENT;
+    if( exec.path != nullptr ) {
+        ::execve( exec.path, exec.argv.data(), environment );
+        error = errno;
+    }
+    say( exec.failure, exec.failure_size );
+    say( reason( error ) );
+    ::_exit( 127 );
+}
+
+/// A pipe, both ends close-on-exec: [0] read, [1] write.
+bool make_pipe( std::array<int, 2> &ends ) noexcept
+{
+    if( ::pipe( ends.data() ) != 0 ) {
+        return false;
+    }
+    for( const int fd : ends ) {
+        ::fcntl( fd, F_SETFD, FD_CLOEXEC );
+    }
+    return true;
+}
+
+void close_fd( int &fd ) noexcept
+{
+    if( fd >= 0 ) {
+        ::close( fd );
+        fd = -1;
+    }
+}
+
+/// Read what waits on a non-blocking fd; `ended` once nothing more will come.
+std::size_t read_fd( int fd, std::span<std::byte> into, bool &ended ) noexcept
+{
+    if( fd < 0 || into.empty() ) {
+        return 0;
+    }
+    for( ;; ) {
+        const ssize_t got = ::read( fd, into.data(), into.size() );
+        if( got > 0 ) {
+            return static_cast<std::size_t>( got );
+        }
+        if( got < 0 && errno == EINTR ) {
+            continue;
+        }
+        if( got == 0 || errno != EAGAIN ) {
+            ended = true;
+        }
+        return 0;
+    }
+}
+
+} // namespace
+
+PipedProcess::PipedProcess( PipedProcess &&other ) noexcept
+    : in_( std::exchange( other.in_, -1 ) )
+    , out_( std::exchange( other.out_, -1 ) )
+    , err_( std::exchange( other.err_, -1 ) )
+    , pid_( std::exchange( other.pid_, 0 ) )
+    , status_( other.status_ )
+    , exited_( other.exited_ )
+    , closed_( other.closed_ )
+{}
+
+PipedProcess &PipedProcess::operator=( PipedProcess &&other ) noexcept
+{
+    if( this != &other ) {
+        end();
+        in_ = std::exchange( other.in_, -1 );
+        out_ = std::exchange( other.out_, -1 );
+        err_ = std::exchange( other.err_, -1 );
+        pid_ = std::exchange( other.pid_, 0 );
+        status_ = other.status_;
+        exited_ = other.exited_;
+        closed_ = other.closed_;
+    }
+    return *this;
+}
+
+PipedProcess::~PipedProcess()
+{
+    end();
+}
+
+PtyError PipedProcess::spawn( const PtyConfig &config )
+{
+    if( pid_ > 0 && !exited_ ) {
+        return { PtyErrorCode::already_running, 0 };
+    }
+    if( config.program.empty() ) {
+        return { PtyErrorCode::no_program, 0 };
+    }
+    end();
+    std::array<int, 2> in{ -1, -1 };
+    std::array<int, 2> out{ -1, -1 };
+    std::array<int, 2> err{ -1, -1 };
+    if( !make_pipe( in ) || !make_pipe( out ) || !make_pipe( err ) ) {
+        const int error = errno;
+        for( int *fd : { &in[0], &in[1], &out[0], &out[1], &err[0], &err[1] } ) {
+            close_fd( *fd );
+        }
+        return { PtyErrorCode::open_master, error };
+    }
+    const Exec exec = prepare( config );
+    int max_fd = 1024;
+    rlimit files{};
+    if( ::getrlimit( RLIMIT_NOFILE, &files ) == 0 && files.rlim_cur != RLIM_INFINITY ) {
+        max_fd = static_cast<int>( std::min<rlim_t>( files.rlim_cur, 65536 ) );
+    }
+    const pid_t child = ::fork();
+    if( child < 0 ) {
+        const int error = errno;
+        for( int *fd : { &in[0], &in[1], &out[0], &out[1], &err[0], &err[1] } ) {
+            close_fd( *fd );
+        }
+        return { PtyErrorCode::fork, error };
+    }
+    if( child == 0 ) {
+        run_piped_child( in[0], out[1], err[1], max_fd, exec );
+    }
+    close_fd( in[0] );
+    close_fd( out[1] );
+    close_fd( err[1] );
+    for( const int fd : { in[1], out[0], err[0] } ) {
+        ::fcntl( fd, F_SETFL, ::fcntl( fd, F_GETFL ) | O_NONBLOCK );
+    }
+    in_ = in[1];
+    out_ = out[0];
+    err_ = err[0];
+    pid_ = child;
+    status_ = 0;
+    exited_ = false;
+    closed_ = false;
+    return {};
+}
+
+std::size_t PipedProcess::read( std::span<std::byte> into ) noexcept
+{
+    return read_fd( out_, into, closed_ );
+}
+
+std::size_t PipedProcess::read_errors( std::span<std::byte> into ) noexcept
+{
+    bool ended = false;
+    const std::size_t got = read_fd( err_, into, ended );
+    if( ended ) {
+        close_fd( err_ );
+    }
+    return got;
+}
+
+std::size_t PipedProcess::write( std::span<const std::byte> bytes, int timeout_ms ) noexcept
+{
+    if( in_ < 0 ) {
+        return 0;
+    }
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds( timeout_ms );
+    std::size_t done = 0;
+    while( done < bytes.size() ) {
+        const ssize_t wrote = ::write( in_, bytes.data() + done, bytes.size() - done );
+        if( wrote > 0 ) {
+            done += static_cast<std::size_t>( wrote );
+            continue;
+        }
+        if( wrote < 0 && errno == EINTR ) {
+            continue;
+        }
+        if( wrote < 0 && errno != EAGAIN ) {
+            break; // EPIPE: it is gone (SIGPIPE is the app's to ignore)
+        }
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now() );
+        if( left.count() <= 0 ) {
+            break;
+        }
+        pollfd waiting{ in_, POLLOUT, 0 };
+        if( ::poll( &waiting, 1, static_cast<int>( left.count() ) ) <= 0 ) {
+            break;
+        }
+    }
+    return done;
+}
+
+bool PipedProcess::wait_readable( int timeout_ms ) const noexcept
+{
+    std::array<pollfd, 2> waiting{ pollfd{ out_, POLLIN, 0 }, pollfd{ err_, POLLIN, 0 } };
+    if( out_ < 0 && err_ < 0 ) {
+        return false;
+    }
+    return ::poll( waiting.data(), waiting.size(), timeout_ms ) > 0;
+}
+
+std::optional<ProcessExit> PipedProcess::poll_exit() noexcept
+{
+    if( exited_ ) {
+        return decode( status_ );
+    }
+    if( pid_ <= 0 ) {
+        return std::nullopt;
+    }
+    int status = 0;
+    const pid_t reaped = ::waitpid( pid_, &status, WNOHANG );
+    if( reaped == pid_ ) {
+        exited_ = true;
+        status_ = status;
+        return decode( status );
+    }
+    if( reaped < 0 && errno == ECHILD ) {
+        exited_ = true;
+        status_ = 0;
+        return decode( 0 );
+    }
+    return std::nullopt;
+}
+
+void PipedProcess::end() noexcept
+{
+    close_fd( in_ ); // its stdin ends: a program that reads it ends too
+    if( pid_ > 0 && !exited_ ) {
+        for( int i = 0; i < 10 && !poll_exit(); ++i ) {
+            timespec pause{ 0, 10'000'000 };
+            ::nanosleep( &pause, nullptr );
+        }
+        if( !exited_ ) {
+            ::kill( -pid_, SIGTERM );
+            for( int i = 0; i < 20 && !poll_exit(); ++i ) {
+                timespec pause{ 0, 10'000'000 };
+                ::nanosleep( &pause, nullptr );
+            }
+        }
+        if( !exited_ ) {
+            ::kill( -pid_, SIGKILL );
+            ::kill( pid_, SIGKILL );
+            int status = 0;
+            while( ::waitpid( pid_, &status, 0 ) < 0 && errno == EINTR ) {
+            }
+            exited_ = true;
+            status_ = status;
+        }
+    }
+    close_fd( out_ );
+    close_fd( err_ );
+    closed_ = true;
+}
+
+} // namespace sq::term
