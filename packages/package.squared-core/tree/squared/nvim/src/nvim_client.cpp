@@ -42,7 +42,8 @@ std::uint32_t NvimClient::attach( std::uint16_t columns, std::uint16_t rows, UiO
 {
     JsonValue::Object ui{ { "ext_linegrid", JsonValue( true ) },
                           { "rgb", JsonValue( true ) },
-                          { "ext_tabline", JsonValue( options.tabline ) } };
+                          { "ext_tabline", JsonValue( options.tabline ) },
+                          { "ext_popupmenu", JsonValue( options.popupmenu ) } };
     return request( "nvim_ui_attach",
                     { JsonValue( std::int64_t{ columns } ), JsonValue( std::int64_t{ rows } ),
                       JsonValue( std::move( ui ) ) } );
@@ -57,6 +58,13 @@ void NvimClient::resize( std::uint16_t columns, std::uint16_t rows )
 void NvimClient::input( std::string_view keys )
 {
     notify( "nvim_input", { JsonValue( keys ) } );
+}
+
+void NvimClient::select_popup_item( std::int64_t item, bool insert, bool finish )
+{
+    notify( "nvim_select_popupmenu_item",
+            { JsonValue( item ), JsonValue( insert ), JsonValue( finish ),
+              JsonValue( JsonValue::Object{} ) } );
 }
 
 void NvimClient::input_mouse( std::string_view button, std::string_view action,

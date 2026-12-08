@@ -3,7 +3,7 @@
 // a wide character's two cells, the cursor and its shape by mode, a region
 // scrolled both ways, default colours, a flush; events it does not keep
 // skipped quietly, ones of the wrong shape counted; the tab pages
-// (ext_tabline's tabline_update).
+// (ext_tabline's tabline_update); the completion menu (ext_popupmenu).
 
 #include <stdio.h>
 
@@ -177,6 +177,34 @@ void tabs()
     CHECK( grid.skipped() == 1 && grid.tabs().size() == 1 );
 }
 
+JsonValue item( std::string_view word, std::string_view kind )
+{
+    return JsonValue( A{ JsonValue( word ), JsonValue( kind ), JsonValue( "" ), JsonValue( "" ) } );
+}
+
+void popup()
+{
+    NvimGrid grid;
+    CHECK( !grid.popup().shown && grid.popup_version() == 0 );
+    // [items, selected, row, col, grid], as nvim sends it with ext_popupmenu.
+    grid.apply( batch(
+        { event( "popupmenu_show", { { JsonValue( A{ item( "hello", "w" ), item( "help", "" ) } ),
+                                       n( -1 ), n( 3 ), n( 7 ), n( 1 ) } } ) } ) );
+    CHECK( grid.popup().shown && grid.popup().items.size() == 2 && grid.popup().selected == -1 );
+    CHECK( grid.popup().row == 3 && grid.popup().column == 7 && grid.popup_version() == 1 );
+    CHECK( grid.popup().items[0].word == "hello" && grid.popup().items[0].kind == "w" );
+    grid.apply( batch( { event( "popupmenu_select", { { n( 1 ) } } ) } ) );
+    CHECK( grid.popup().selected == 1 && grid.popup_version() == 2 );
+    grid.apply( batch( { event( "popupmenu_hide", { {} } ) } ) );
+    CHECK( !grid.popup().shown && grid.popup().items.empty() && grid.popup_version() == 3 );
+    // Hidden again: no change.
+    grid.apply( batch( { event( "popupmenu_hide", { {} } ) } ) );
+    CHECK( grid.popup_version() == 3 && grid.skipped() == 0 );
+    // No items: skipped.
+    grid.apply( batch( { event( "popupmenu_show", { { n( 0 ) } } ) } ) );
+    CHECK( grid.skipped() == 1 && !grid.popup().shown );
+}
+
 void wrong_shapes_are_counted()
 {
     NvimGrid grid;
@@ -195,6 +223,7 @@ int main()
 {
     a_session();
     tabs();
+    popup();
     wrong_shapes_are_counted();
     std::printf( "nvim_grid_test: ok (sizeof(NvimGrid) %zu)\n", sizeof( NvimGrid ) );
     return 0;

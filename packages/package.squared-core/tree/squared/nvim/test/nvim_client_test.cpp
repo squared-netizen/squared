@@ -1,7 +1,8 @@
 // NvimClient against a real `nvim --embed --clean` (skipped when there is
 // no nvim on PATH): attached as a 40 by 8 UI, the grid sized; "hello" typed
 // in insert mode shows on row 0, the mode and cursor follow; a request is
-// answered; a tap moves the cursor; tabs listed (ext_tabline); resized;
+// answered; a tap moves the cursor; a word completed
+// (ext_popupmenu); tabs listed (ext_tabline); resized;
 // stopped.
 
 #include <stdio.h>
@@ -71,7 +72,7 @@ void a_session()
     NvimClient::Options options;
     options.arguments = { "--clean", "-n" };
     CHECK( !nvim.start( options ) && nvim.running() );
-    const std::uint32_t attached = nvim.attach( 40, 8, { .tabline = true } );
+    const std::uint32_t attached = nvim.attach( 40, 8, { .tabline = true, .popupmenu = true } );
     const auto answered = [attached]( const std::vector<RpcMessage> &seen ) {
         return std::ranges::any_of( seen, [attached]( const RpcMessage &m ) {
             return m.kind == RpcMessage::Kind::response && m.id == attached;
@@ -111,6 +112,18 @@ void a_session()
     } );
     CHECK( found != seen.end() && found->error.is_null() );
     CHECK( *( *found->result.array_if() )[0].string_if() == "hello" );
+
+    // Completion (ext_popupmenu): "hel" and Ctrl-N offer "hello" and "help"
+    // (two: one alone shows no menu), one chosen.
+    nvim.input( "ohelp<CR>hel<C-n>" );
+    poll_until( nvim, [&]( auto & ) { return nvim.grid().popup().shown; } );
+    const auto &items = nvim.grid().popup().items;
+    CHECK( nvim.grid().popup().shown && items.size() == 2 );
+    CHECK( std::ranges::any_of( items, []( const auto &i ) { return i.word == "hello"; } ) );
+    nvim.select_popup_item( 0, true, true );
+    poll_until( nvim, [&]( auto & ) { return !nvim.grid().popup().shown; } );
+    CHECK( !nvim.grid().popup().shown );
+    nvim.input( "<Esc>" );
 
     // Tabs (ext_tabline): a second one, then the first again.
     nvim.input( ":tabnew<CR>" );

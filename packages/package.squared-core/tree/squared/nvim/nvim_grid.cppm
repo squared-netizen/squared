@@ -21,6 +21,28 @@ struct NvimTab
         std::string name;        ///< what nvim calls it: its window's buffer's name
 };
 
+/** @brief One completion, as `ext_popupmenu` lists it (`popupmenu_show`). */
+struct NvimPopupItem
+{
+        std::string word; ///< what it puts in
+        std::string kind; ///< a letter or word for what it is (`f`, `v`, `Function`)
+        std::string menu; ///< more, beside it (where it comes from)
+        std::string info; ///< more still, for a preview
+};
+
+/**
+ * @brief The completion menu, when attached with `ext_popupmenu`: nvim
+ * draws none, and a frontend shows these items at the cell it names.
+ */
+struct NvimPopup
+{
+        bool shown = false;
+        std::vector<NvimPopupItem> items;
+        std::int64_t selected = -1; ///< the item chosen, -1 for none
+        std::uint16_t row = 0;      ///< the cell it hangs from: the word's start
+        std::uint16_t column = 0;
+};
+
 /**
  * @brief neovim's screen as `nvim --embed` draws it with `ext_linegrid`:
  * each `redraw` notification's events applied to rows of sq.term cells,
@@ -71,6 +93,11 @@ class NvimGrid final
         /** @brief Moves on each time the tabs or the current one change. */
         [[nodiscard]] std::uint32_t tabs_version() const noexcept { return tabs_version_; }
 
+        /** @brief The completion menu (`ext_popupmenu`); not `shown` without it. */
+        [[nodiscard]] const NvimPopup &popup() const noexcept { return popup_; }
+        /** @brief Moves on each time the menu, its items or its choice change. */
+        [[nodiscard]] std::uint32_t popup_version() const noexcept { return popup_version_; }
+
         /** @brief Whether a `flush` came since the last take: the screen is whole, to be drawn. */
         [[nodiscard]] bool take_flush() noexcept { return std::exchange( flushed_, false ); }
         /** @brief Events of a shape this grid does not read: a sign the peer is not nvim's UI protocol. */
@@ -98,6 +125,7 @@ class NvimGrid final
         void define( const data::JsonValue::Array &args );
         void modes( const data::JsonValue::Array &args );
         [[nodiscard]] bool tabline( const data::JsonValue::Array &args );
+        [[nodiscard]] bool popup_show( const data::JsonValue::Array &args );
         void touch( std::uint16_t row ) noexcept;
         [[nodiscard]] term::Cell blank() const noexcept;
         [[nodiscard]] term::Cell cell_of( char32_t code, std::uint64_t highlight ) const;
@@ -118,6 +146,8 @@ class NvimGrid final
         std::vector<NvimTab> tabs_;
         std::int64_t current_tab_ = 0;
         std::uint32_t tabs_version_ = 0;
+        NvimPopup popup_;
+        std::uint32_t popup_version_ = 0;
         std::size_t skipped_ = 0;
         bool flushed_ = false;
 };
