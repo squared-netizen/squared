@@ -333,8 +333,8 @@ void read_screens( Reader &reader, const JsonValue &value, std::vector<std::stri
     constexpr std::array<std::string_view, 9> cell = {
         "grow", "grow_x", "grow_y", "fill", "fill_x", "fill_y", "pad", "align", "span",
     };
-    if( std::find( cell.begin(), cell.end(), key ) != cell.end() ) {
-        return true;
+    if( std::find( cell.begin(), cell.end(), key ) != cell.end() || key == "tooltip" ) {
+        return true; // a tooltip: any node's (1.35.0)
     }
     switch( type ) {
         case NodeType::label:
@@ -681,6 +681,14 @@ class LayoutReader final
                     reader_.problem( field( path, "vertical" ), "true or false" );
                 } else if( *on ) {
                     node.vertical();
+                }
+            }
+            if( const JsonValue *tip = value.find( "tooltip" ) ) {
+                const std::string *words = tip->string_if();
+                if( words == nullptr || words->empty() ) {
+                    reader_.problem( field( path, "tooltip" ), "words, in a string" );
+                } else {
+                    node.tooltip( *words );
                 }
             }
             numbers( path, value, type, node );

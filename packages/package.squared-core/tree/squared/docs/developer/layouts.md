@@ -44,6 +44,17 @@ model's list (its rows' name, `inventory`), `value` is `integer` (a row's
 uid), and nothing else a value node has. `holds_nodes` counts it; sqgen
 writes it as any node.
 
+**Extras** (1.35.0): what a full node has no room for is kept beside the
+nodes, in `Layout::extras()`: `NodeExtra { node, text, key }`, 6 bytes, in
+node then key order, each (node, key) once (`check`: `bad_extras`). The
+first key is `NodeKey::tooltip` (a file's `"tooltip"` on any node; the
+writer's `NodeWriter::tooltip`; built as `Widget::set_tooltip`). Most nodes
+have none, so a layout without extras costs only its empty span; `Layout`
+is 88 bytes with it (72 before). A writer needs room for them (the
+constructor taking a `std::span<NodeExtra>`), as the Stage's scratch has
+(64); one made without refuses a tooltip. A list keeps its row's extras,
+numbered from the row's first node. Per-class keys (`"when"`) are next.
+
 `static_assert`ed. A trivially copyable aggregate, so the build writes it
 with designated initializers into `.rodata`; defaulted `==` (the writer's test
 compares its output with a hand-written table field by field).

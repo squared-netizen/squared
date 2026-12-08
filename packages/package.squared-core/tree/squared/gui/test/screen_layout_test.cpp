@@ -833,6 +833,79 @@ void write_one( std::mt19937 &random, LayoutWriter &root, std::vector<NodeWriter
 }
 
 /// Random writing: whatever is asked, what is written checks, and builds.
+/// A node's extras (1.35.0): a tooltip written, kept in node order, checked,
+/// built; a writer without room for them refuses one.
+void tooltips()
+{
+    std::array<LayoutNode, 8> nodes{};
+    std::array<char, 256> text{};
+    std::array<float, 4> numbers{};
+    std::array<NodeExtra, 4> extras{};
+    LayoutWriter writer( nodes, text, numbers, extras, "tips" );
+    auto scroll = writer.add<ScrollPane>();
+    scroll.add<Button>( "Go" ).tooltip( "Starts it" );
+    scroll.tooltip( "The list" ); // the container's, after its node's: put first
+    writer.row();
+    writer.add<Label>( "Plain" );
+    CHECK( writer.complete() );
+    const Layout written = writer.layout();
+    CHECK( check( written ).ok() );
+    CHECK( written.extras().size() == 2 );
+    CHECK( written.extras()[0].node == 0 && written.extras()[1].node == 1 );
+    CHECK( written.extra( 0, NodeKey::tooltip ) == "The list" );
+    CHECK( written.extra( 1, NodeKey::tooltip ) == "Starts it" );
+    CHECK( written.extra( 2, NodeKey::tooltip ).empty() );
+
+    // Built: the button and the scroll have theirs, the label none.
+    const Skin skin;
+    Table root;
+    CHECK( instantiate( written, root, skin ).ok() );
+    CHECK( static_cast<const Widget *>( root.child_at( 0 ) )->has_tooltip() );
+    CHECK( !static_cast<const Widget *>( root.child_at( 1 ) )->has_tooltip() );
+
+    // Out of order, twice, past the nodes, or no words: refused.
+    const auto bad = [&]( std::span<const NodeExtra> e ) {
+        const Layout l( "bad", LayoutKind::screen, written.nodes(), written.text(), {}, {}, e );
+        return check( l ).problem;
+    };
+    const std::uint16_t words = written.extras()[0].text;
+    const std::array<NodeExtra, 2> backwards{ NodeExtra{ 1, words }, NodeExtra{ 0, words } };
+    const std::array<NodeExtra, 2> twice{ NodeExtra{ 0, words }, NodeExtra{ 0, words } };
+    const std::array<NodeExtra, 1> past{ NodeExtra{ 9, words } };
+    const std::array<NodeExtra, 1> none{ NodeExtra{ 0, 0 } };
+    CHECK( bad( backwards ) == LayoutProblem::bad_extras );
+    CHECK( bad( twice ) == LayoutProblem::bad_extras );
+    CHECK( bad( past ) == LayoutProblem::bad_extras );
+    CHECK( bad( none ) == LayoutProblem::bad_extras );
+
+    // A list's row keeps its nodes' extras, numbered from the row's first.
+    {
+        std::array<LayoutNode, 8> list_nodes{};
+        std::array<char, 256> list_text{};
+        LayoutWriter lists( list_nodes, list_text, numbers, extras, "lists" );
+        lists.add<Label>( "Above" ).tooltip( "Not the row's" );
+        lists.row();
+        NodeWriter row = lists.add_list( inventory ).add<Table>();
+        row.add<Button>( "Use" ).tap( item_use ).tooltip( "Uses it" );
+        CHECK( lists.complete() );
+        Listed seen;
+        LayoutHooks hooks;
+        hooks.listed = seen_list;
+        hooks.context = &seen;
+        Table holder;
+        CHECK( instantiate( lists.layout(), holder, skin, hooks ).ok() );
+        const Layout list_row = seen.list->row();
+        CHECK( list_row.extras().size() == 1 );
+        CHECK( list_row.extra( 1, NodeKey::tooltip ) == "Uses it" );
+    }
+
+    // No room for extras: the tooltip refused, the rest written.
+    LayoutWriter roomless( nodes, text, numbers, "roomless" );
+    roomless.add<Button>( "Go" ).tooltip( "Starts it" );
+    CHECK( !roomless.complete() );
+    CHECK( roomless.layout().nodes().size() == 1 && roomless.layout().extras().empty() );
+}
+
 void fuzz()
 {
     std::mt19937 random( 20261021 );
@@ -875,6 +948,7 @@ int main()
     instantiates_a_list();
     instantiates_every_kind();
     instantiates_flows_tabs_and_drawers();
+    tooltips();
     fuzz();
     std::printf( "screen_layout_test: ok (LayoutNode %zu, Layout %zu, LayoutWriter %zu bytes)\n",
                  sizeof( LayoutNode ), sizeof( Layout ), sizeof( LayoutWriter ) );

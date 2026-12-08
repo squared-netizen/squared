@@ -179,6 +179,7 @@ class List final : public Widget
         std::vector<LayoutNode> nodes_;
         std::string text_;
         std::vector<float> numbers_;
+        std::vector<NodeExtra> extras_; ///< the row's nodes', numbered from its first
         LayoutHooks hooks_;
         void *owner_ = nullptr;
         RowShown shown_ = nullptr;

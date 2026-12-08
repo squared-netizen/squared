@@ -231,6 +231,26 @@ static_assert( sizeof( LayoutNode ) == 32, "LayoutNode: see docs/developer/layou
     }
 }
 
+/** @brief A node's key kept beside the nodes (`NodeExtra`): what a full LayoutNode has no room for. */
+enum class NodeKey : std::uint8_t {
+    tooltip, ///< the words shown over the widget while a finger or the pointer rests on it
+};
+
+/**
+ * @brief One of a layout's extras: a node's key and its words, an offset into
+ * the layout's text. A layout's extras are in node order, then key order,
+ * each (node, key) once (`check`). Most nodes have none, so LayoutNode stays
+ * 32 bytes and a layout without extras costs nothing (1.35.0).
+ */
+struct NodeExtra final
+{
+        std::uint16_t node = 0;
+        std::uint16_t text = 0;
+        NodeKey key = NodeKey::tooltip;
+
+        friend bool operator==( const NodeExtra &, const NodeExtra & ) noexcept = default;
+};
+
 /**
  * @brief A screen or pane as data: its nodes, their words and numbers. A
  * view: it owns nothing, so what it points at outlives it. A compiled layout
@@ -248,11 +268,12 @@ class Layout final
         constexpr Layout() noexcept = default;
         constexpr Layout( std::string_view name, LayoutKind kind, std::span<const LayoutNode> nodes,
                           std::string_view text, std::span<const float> numbers = {},
-                          PaneShape pane = {} ) noexcept
+                          PaneShape pane = {}, std::span<const NodeExtra> extras = {} ) noexcept
             : name_( name )
             , nodes_( nodes )
             , text_( text )
             , numbers_( numbers )
+            , extras_( extras )
             , kind_( kind )
             , pane_( pane )
         {}
@@ -264,6 +285,23 @@ class Layout final
         [[nodiscard]] constexpr PaneShape pane() const noexcept { return pane_; }
         [[nodiscard]] constexpr Nodes nodes() const noexcept { return nodes_; }
         [[nodiscard]] constexpr std::span<const float> numbers() const noexcept { return numbers_; }
+        /** @brief Its nodes' keys kept beside them (`NodeExtra`), in node order. */
+        [[nodiscard]] constexpr std::span<const NodeExtra> extras() const noexcept
+        {
+            return extras_;
+        }
+
+        /** @brief Node `node`'s `key`, its words; empty when it has none. */
+        [[nodiscard]] constexpr std::string_view extra( std::size_t node,
+                                                        NodeKey key ) const noexcept
+        {
+            const auto found = std::ranges::lower_bound(
+                extras_, std::pair{ node, key }, std::less<>{},
+                []( const NodeExtra &e ) { return std::pair{ std::size_t{ e.node }, e.key }; } );
+            return found != extras_.end() && found->node == node && found->key == key
+                       ? text( found->text )
+                       : std::string_view{};
+        }
 
         /** @brief All of its text, as stored. */
         [[nodiscard]] constexpr std::string_view text() const noexcept { return text_; }
@@ -283,8 +321,9 @@ class Layout final
         std::span<const LayoutNode> nodes_;
         std::string_view text_;
         std::span<const float> numbers_;
+        std::span<const NodeExtra> extras_;
         LayoutKind kind_ = LayoutKind::screen;
-        PaneShape pane_{}; // in the padding: a layout stays 72 bytes
+        PaneShape pane_{}; // in the padding: 88 bytes with extras_ (72 before 1.35.0)
 };
 
 /** @brief What a tap's line does. */
@@ -353,6 +392,9 @@ enum class LayoutProblem : std::uint8_t {
     bad_numbers,
     /// A custom node without the name of its type.
     no_custom_name,
+    /// Extras out of node order, given twice, on a node the layout does not
+    /// have, or with no words (1.35.0).
+    bad_extras,
     // Found while building; everything else is still built:
     /// No custom type of that name: a label says so in its place.
     unknown_custom,

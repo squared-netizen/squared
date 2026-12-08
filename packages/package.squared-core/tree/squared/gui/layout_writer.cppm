@@ -207,6 +207,9 @@ class NodeWriter final
         NodeWriter &style( std::string_view name ) noexcept;
         /** @brief A button's icon, by name (sq.icons': "md-pencil"). */
         NodeWriter &icon( std::string_view name ) noexcept;
+        /** @brief The words shown over it while a finger rests on it: one of the
+         *  layout's extras (`NodeExtra`), so the writer needs room for them. */
+        NodeWriter &tooltip( std::string_view words ) noexcept;
         /** @brief A separator that runs up and down; a flow that wraps in columns. */
         NodeWriter &vertical() noexcept;
         /** @brief A slider's or progress bar's range; `minimum` below `maximum`. */
@@ -331,6 +334,11 @@ class LayoutWriter final
     public:
         LayoutWriter( std::span<LayoutNode> nodes, std::span<char> text, std::span<float> numbers,
                       std::string_view name = {}, LayoutKind kind = LayoutKind::screen ) noexcept;
+        /** @brief With room for the nodes' extras (a tooltip): without it, a
+         *  node's extra is refused (`complete` false). */
+        LayoutWriter( std::span<LayoutNode> nodes, std::span<char> text, std::span<float> numbers,
+                      std::span<NodeExtra> extras, std::string_view name = {},
+                      LayoutKind kind = LayoutKind::screen ) noexcept;
         LayoutWriter( const LayoutWriter & ) = delete;
         LayoutWriter &operator=( const LayoutWriter & ) = delete;
         LayoutWriter( LayoutWriter && ) = delete;
@@ -403,10 +411,13 @@ class LayoutWriter final
         [[nodiscard]] std::uint16_t put_text( std::string_view text ) noexcept;
         [[nodiscard]] Open *open_entry( std::uint16_t node ) noexcept;
         void refuse() noexcept { complete_ = false; }
+        void put_extra( std::uint16_t node, NodeKey key, std::string_view words ) noexcept;
 
         std::span<LayoutNode> nodes_;
         std::span<char> text_;
         std::span<float> numbers_;
+        std::span<NodeExtra> extras_;
+        std::size_t extras_used_ = 0;
         std::string_view name_;
         std::array<Open, layout_depth> open_{};
         std::size_t text_used_ = 0;
