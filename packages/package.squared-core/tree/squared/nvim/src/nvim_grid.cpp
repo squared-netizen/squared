@@ -450,6 +450,7 @@ bool NvimGrid::popup_show( const Array &args )
         return false;
     }
     NvimPopup popup{ .shown = true,
+                     .items = {},
                      .selected = *selected,
                      .row = static_cast<std::uint16_t>( *row ),
                      .column = static_cast<std::uint16_t>( *column ) };
@@ -484,9 +485,13 @@ bool NvimGrid::cmdline_show( const Array &args )
     if( content == nullptr || !pos || first == nullptr || prompt == nullptr || !indent || !level ) {
         return false;
     }
-    NvimCmdline line{
-        .shown = true, .first = *first, .prompt = *prompt, .indent = *indent, .level = *level
-    };
+    NvimCmdline line{ .shown = true,
+                      .text = {},
+                      .cursor = 0,
+                      .first = *first,
+                      .prompt = *prompt,
+                      .indent = *indent,
+                      .level = *level };
     for( const JsonValue &piece : *content ) {
         const Array *parts = piece.array_if();
         const std::string *text =
