@@ -221,6 +221,16 @@ class Widget : public Group
         [[nodiscard]] virtual bool keyboard_on_focus() const noexcept;
 
         /**
+         * @brief Whether a tap on this widget gives it the focus. The same as
+         * wants_text_input() by default: as Android's touch mode, a tap
+         * focuses what takes text (a field, a terminal) and nothing else; a
+         * button, a card, a slider tapped does what it does and leaves the
+         * focus where it was (the field still typed into, its keyboard still
+         * up). Keys still move the focus to any focusable widget.
+         */
+        [[nodiscard]] virtual bool focus_on_touch() const noexcept;
+
+        /**
          * @brief What kind of text it takes, for the soft keyboard: normal by
          * default; a number field's is `number` (digits, a point, a sign).
          */

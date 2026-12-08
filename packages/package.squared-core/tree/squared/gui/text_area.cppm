@@ -114,6 +114,8 @@ class TextArea : public Widget
         void focus_changed( bool focused ) override;
         [[nodiscard]] bool focusable() const noexcept override;
         [[nodiscard]] bool wants_text_input() const noexcept override { return !read_only(); }
+        /** @brief Tapped, focused, read-only too: its selection and keys are its own. */
+        [[nodiscard]] bool focus_on_touch() const noexcept override { return true; }
 
     protected:
         [[nodiscard]] TextPosition clamp( TextPosition at ) const noexcept;

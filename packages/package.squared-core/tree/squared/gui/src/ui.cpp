@@ -541,7 +541,10 @@ bool Ui::pointer( PointerAction action, float x, float y, int button, std::int64
         while( focus && !focus->focusable() ) {
             focus = actor_cast<Widget>( focus->parent() );
         }
-        if( focus || !top_modal() ) {
+        if( focus && !focus->focus_on_touch() ) {
+            // A button, a card, a slider: it does what it does, and the focus
+            // stays where it was (touch mode, as Android's).
+        } else if( focus || !top_modal() ) {
             root_.set_focus_visible( false ); // a touch: no ring
             set_focus( focus );
         }

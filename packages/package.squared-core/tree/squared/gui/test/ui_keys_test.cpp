@@ -233,6 +233,69 @@ int main()
         assert( !three.event( key_event( app::Key::left ) ) );
     }
 
+    // A tap focuses what takes text, and nothing else (touch mode, as
+    // Android's): a button tapped leaves the field focused, its keyboard up;
+    // keys still move the focus to it.
+    {
+        struct Typed final : gui::Widget
+        {
+                [[nodiscard]] gui::Size preferred_size( gui::Painter &,
+                                                        const gui::Skin & ) const override
+                {
+                    return { 100.0F, 40.0F };
+                }
+                [[nodiscard]] bool focusable() const noexcept override { return true; }
+                [[nodiscard]] bool wants_text_input() const noexcept override { return true; }
+                bool pointer_event( const gui::PointerEvent & ) override { return true; }
+        };
+        struct Pressed final : gui::Widget
+        {
+                int taps = 0;
+                [[nodiscard]] gui::Size preferred_size( gui::Painter &,
+                                                        const gui::Skin & ) const override
+                {
+                    return { 100.0F, 40.0F };
+                }
+                [[nodiscard]] bool focusable() const noexcept override { return true; }
+                bool pointer_event( const gui::PointerEvent &event ) override
+                {
+                    taps += event.action == gui::PointerAction::up ? 1 : 0;
+                    return true;
+                }
+        };
+        struct Quiet final : gui::Painter
+        {
+                [[nodiscard]] gui::Size measure_text( std::string_view ) override { return {}; }
+                void fill_rectangle( const gui::Rectangle &, graphics::Color ) override {}
+                void stroke_rectangle( const gui::Rectangle &, graphics::Color, float ) override {}
+                void draw_region( const graphics::TextureRegion &, const gui::Rectangle &,
+                                  graphics::Color ) override
+                {}
+                void draw_text( std::string_view, float, float, graphics::Color ) override {}
+                void push_clip( const gui::Rectangle & ) override {}
+                void pop_clip() override {}
+        };
+        Quiet painter;
+        gui::Ui touch( 200.0F, 200.0F );
+        auto &column = static_cast<gui::LinearLayout &>(
+            touch.set_content( std::make_unique<gui::LinearLayout>() ) );
+        auto &typed = static_cast<Typed &>( column.add( std::make_unique<Typed>() ) );
+        auto &pressed = static_cast<Pressed &>( column.add( std::make_unique<Pressed>() ) );
+        touch.layout( painter );
+        const auto tap = [&touch]( const gui::Widget &widget ) {
+            const gui::Rectangle at = gui::root_bounds( widget );
+            const float x = at.x + ( at.width * 0.5F );
+            const float y = at.y + ( at.height * 0.5F );
+            static_cast<void>( touch.pointer( gui::PointerAction::down, x, y ) );
+            static_cast<void>( touch.pointer( gui::PointerAction::up, x, y ) );
+        };
+        tap( typed );
+        assert( touch.focused() == &typed );
+        tap( pressed );
+        assert( pressed.taps == 1 && touch.focused() == &typed ); // the field keeps it
+        assert( touch.event( key_event( app::Key::tab ) ) && touch.focused() == &pressed );
+    }
+
     std::printf( "ui keys: all assertions passed  sizeof(app::KeyModifiers)=%zu\n",
                  sizeof( app::KeyModifiers ) );
     return 0;

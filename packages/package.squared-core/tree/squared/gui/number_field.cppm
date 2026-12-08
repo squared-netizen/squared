@@ -117,6 +117,8 @@ class NumberField final : public Widget
         [[nodiscard]] bool focusable() const noexcept override;
         /** @brief While it is typed: the Ui raises the number keyboard. */
         [[nodiscard]] bool wants_text_input() const noexcept override { return editing_; }
+        /** @brief Tapped, focused: a tap on its number types into it. */
+        [[nodiscard]] bool focus_on_touch() const noexcept override { return true; }
         /** @brief A tap, not the focus, starts typing: a drag raises nothing. */
         [[nodiscard]] bool keyboard_on_focus() const noexcept override { return false; }
         [[nodiscard]] app::TextInputPurpose text_input_purpose() const noexcept override
