@@ -17,6 +17,8 @@ Developer counterpart: [../developer/data.md](../developer/data.md)
 | `JsonWriteOptions` | `squared/data/src/json_write_options.cppm` | Formatting controls for deterministic JSON serialization |
 | `JsonWriteResult` | `squared/data/src/json_write_result.cppm` | Result of serializing one owned JSON value |
 | `MsgpackReadResult` | `squared/data/msgpack.cppm` | One msgpack value read from the front of some bytes, and how many it took (1.26.0) |
+| `MsgpackRpc` | `squared/data/msgpack_rpc.cppm` | msgpack-RPC's protocol at one peer: requests numbered, bytes fed, messages read (1.37.0) |
+| `RpcMessage` | `squared/data/msgpack_rpc.cppm` | One message read: a response, a notification or a request (1.37.0) |
 | `ZstdResult` | `squared/data/zstd.cppm` | What `compress` or `decompress` made, or why it could not |
 
 ## Free functions
@@ -93,6 +95,30 @@ for( ;; ) {
     }
     handle( read.value );
     pending.erase( 0, read.used );
+}
+```
+
+### msgpack-RPC
+
+`squared/data/msgpack_rpc.cppm` (1.37.0): the protocol `nvim --embed`
+speaks, without the pipes. `MsgpackRpc` numbers requests and queues their
+bytes; whoever owns the pipes writes `take_outgoing()` and feeds what it
+reads; `take_messages()` gives each whole message read, as an `RpcMessage`
+(a response, a notification such as nvim's `redraw`, or a request from the
+peer, answered with `respond`). A message cut short is kept until the next
+feed completes it; bytes that are not msgpack-RPC break the stream
+(`broken()`), and nothing more is read from it. One thread; nothing blocks.
+
+```cpp
+sq::data::MsgpackRpc rpc;
+const auto id = rpc.request( "nvim_ui_attach", { JsonValue( 80 ), JsonValue( 24 ), options } );
+write( pipe_in, rpc.take_outgoing() );
+// ... as bytes come from nvim's stdout:
+rpc.feed( chunk );
+for( sq::data::RpcMessage &m : rpc.take_messages() ) {
+    if( m.kind == sq::data::RpcMessage::Kind::notification && m.method == "redraw" ) {
+        apply( m.params );
+    }
 }
 ```
 

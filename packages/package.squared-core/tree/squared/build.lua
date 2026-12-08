@@ -116,6 +116,7 @@ local tests = {
 
   {"data", "zstd_test", {"data"}},
   {"data", "msgpack_test", {"data"}},
+  {"data", "msgpack_rpc_test", {"data"}},
 
   {"preferences", "preferences_test", {"preferences"}},
 
