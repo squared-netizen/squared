@@ -168,7 +168,7 @@ module("settings", {"stage", "gui", "preferences", "data", "files", "dialogs"})
 -- neovim's UI as sq.term's cells (`nvim --embed`, ext_linegrid): `import
 -- sq.nvim;` (not in the umbrella's import, nor linked with it: an app with
 -- an nvim frontend, sqIDE's CodeEditor, links squared.nvim).
-module("nvim", {"term", "data"})
+module("nvim", {"term", "data", "keys"})
 
 -- A module of squared's kind from another folder (a package's, such as
 -- package.squared-tui's sq.tui): built as squared's own are, with its flags,

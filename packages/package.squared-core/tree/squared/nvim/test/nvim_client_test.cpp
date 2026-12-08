@@ -1,7 +1,7 @@
 // NvimClient against a real `nvim --embed --clean` (skipped when there is
 // no nvim on PATH): attached as a 40 by 8 UI, the grid sized; "hello" typed
 // in insert mode shows on row 0, the mode and cursor follow; a request is
-// answered; resized; stopped.
+// answered; a tap moves the cursor; resized; stopped.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -91,6 +91,12 @@ void a_session()
     nvim.input( "<Esc>" );
     poll_until( nvim, [&]( auto & ) { return nvim.grid().mode() == "normal"; } );
     CHECK( nvim.grid().cursor_shape() == sq::nvim::CursorShape::block );
+
+    // A tap: the cursor to its cell (nvim's 'mouse' is on by default).
+    nvim.input_mouse( "left", "press", "", 0, 1 );
+    nvim.input_mouse( "left", "release", "", 0, 1 );
+    poll_until( nvim, [&]( auto & ) { return nvim.grid().cursor().column == 1; } );
+    CHECK( nvim.grid().cursor().column == 1 && nvim.grid().cursor().row == 0 );
 
     // A request answered: the buffer's first line.
     const std::uint32_t line = nvim.request(

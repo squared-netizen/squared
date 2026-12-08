@@ -8,8 +8,10 @@
 //   NvimClient nvim --embed driven: the process on pipes, msgpack-RPC on
 //              them, its redraws applied to an NvimGrid; threads of its own
 //              move the bytes, so the UI never waits on nvim
+//   key_keys   a key, and typed text (text_keys), as nvim_input reads them
 
 export module sq.nvim;
 
 export import :nvim_client;
 export import :nvim_grid;
+export import :nvim_keys;
