@@ -78,6 +78,24 @@ Size LinearLayout::preferred_size( Painter &painter, const Skin &skin ) const
     return measured_size( painter, &skin, false );
 }
 
+float LinearLayout::height_for_width( Painter &painter, const Skin &skin, float width ) const
+{
+    if( direction_ == Direction::horizontal ) {
+        return preferred_size( painter, skin ).height;
+    }
+    const float padding = padding_ < 0.0F ? skin.padding : padding_;
+    const float spacing = spacing_ < 0.0F ? skin.spacing : spacing_;
+    const float inside = std::max( 0.0F, width - 2.0F * padding );
+    float height = 2.0F * padding;
+    for( std::size_t index = 0; index < slots_.size(); ++index ) {
+        const SizeHints hints = slots_[index].widget->size_hints( painter, skin );
+        const float wide = clamp_dimension( inside, hints.minimum.width, hints.maximum.width );
+        height += slots_[index].widget->height_for_width( painter, skin, wide ) +
+                  ( index != 0 ? spacing : 0.0F );
+    }
+    return height;
+}
+
 void LinearLayout::layout( Painter &painter, const Skin &skin )
 {
     const float padding = padding_ < 0.0F ? skin.padding : padding_;
@@ -95,9 +113,15 @@ void LinearLayout::layout( Painter &painter, const Skin &skin )
     float total_grow = 0.0F;
     for( const Slot &slot : slots_ ) {
         hints.push_back( slot.widget->size_hints( painter, skin ) );
-        const Size &preferred = hints.back().preferred;
+        const SizeHints &hint = hints.back();
+        // Vertical: as tall as it is at the width it will have (the room across).
         const float value =
-            direction_ == Direction::horizontal ? preferred.width : preferred.height;
+            direction_ == Direction::horizontal
+                ? hint.preferred.width
+                : slot.widget->height_for_width(
+                      painter, skin,
+                      clamp_dimension( std::max( 0.0F, cross_extent - 2.0F * padding ),
+                                       hint.minimum.width, hint.maximum.width ) );
         main_sizes.push_back( value );
         used += value;
         total_grow += slot.grow;

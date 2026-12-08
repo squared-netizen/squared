@@ -28,6 +28,9 @@ class Stack final : public Widget
      * @return Preferred extent in logical units.
      */
         [[nodiscard]] Size preferred_size( Painter &painter, const Skin &skin ) const override;
+        /** @brief The tallest of its widgets at that width (each is as wide as it). */
+        [[nodiscard]] float height_for_width( Painter &painter, const Skin &skin,
+                                              float width ) const override;
 
         /**
      * @brief Expand every child to the stack box.

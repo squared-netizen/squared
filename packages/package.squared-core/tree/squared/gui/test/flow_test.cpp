@@ -77,16 +77,12 @@ int main()
     CHECK( boxes.at( 2 )->x() == 0.0F && boxes.at( 2 )->y() == 44.0F );
     CHECK( boxes.at( 4 )->y() == 88.0F );
 
-    // Laid out, it asks for its three lines: 128 high, still 516 along.
-    const Size wrapped = flow.preferred_size( painter, skin );
-    CHECK( wrapped.width == 516.0F && wrapped.height == 128.0F );
-    CHECK( flow.minimum_size( painter, skin ).height == 128.0F );
-    // It asked for one line, it made three: laid out again next frame, once.
+    // At 250 it is three lines, 128 high; it still prefers its one line.
+    CHECK( flow.height_for_width( painter, skin, 250.0F ) == 128.0F );
+    const Size still = flow.preferred_size( painter, skin );
+    CHECK( still.width == 516.0F && still.height == 40.0F );
     flow.act( 0.0 );
-    CHECK( !flow.layout_valid() );
-    flow.validate_layout( painter, skin );
-    flow.act( 0.0 );
-    CHECK( flow.layout_valid() );
+    CHECK( flow.layout_valid() ); // nothing left for the next frame
 
     // Wide enough: one line.
     flow.set_size( 600.0F, 200.0F );

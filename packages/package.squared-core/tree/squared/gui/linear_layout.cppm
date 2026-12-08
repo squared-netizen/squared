@@ -58,6 +58,10 @@ class LinearLayout final : public Widget
      * @return Preferred extent in logical units.
      */
         [[nodiscard]] Size preferred_size( Painter &painter, const Skin &skin ) const override;
+        /** @brief Vertical: its widgets' heights at the width inside its
+         *  padding, and the spacing. Horizontal: its preferred height. */
+        [[nodiscard]] float height_for_width( Painter &painter, const Skin &skin,
+                                              float width ) const override;
 
         /**
      * @brief Position children along the layout axis.

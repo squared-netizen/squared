@@ -35,6 +35,9 @@ class MarginContainer final : public Widget
      * @return Preferred extent in logical units.
      */
         [[nodiscard]] Size preferred_size( Painter &painter, const Skin &skin ) const override;
+        /** @brief Its content's at the width inside the margins, and the margins. */
+        [[nodiscard]] float height_for_width( Painter &painter, const Skin &skin,
+                                              float width ) const override;
 
         /**
      * @brief Position the content inside the margin insets.

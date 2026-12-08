@@ -20,6 +20,11 @@ Size Widget::preferred_size( Painter &, const Skin & ) const
     return { width(), height() };
 }
 
+float Widget::height_for_width( Painter &painter, const Skin &skin, float ) const
+{
+    return preferred_size( painter, skin ).height;
+}
+
 Size Widget::maximum_size( Painter &, const Skin & ) const
 {
     const float infinity = std::numeric_limits<float>::infinity();

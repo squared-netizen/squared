@@ -32,6 +32,13 @@ Size MarginContainer::preferred_size( Painter &painter, const Skin &skin ) const
              child.height + margin_.top + margin_.bottom };
 }
 
+float MarginContainer::height_for_width( Painter &painter, const Skin &skin, float width ) const
+{
+    const float inside = std::max( 0.0F, width - margin_.left - margin_.right );
+    return ( content_ ? content_->height_for_width( painter, skin, inside ) : 0.0F ) + margin_.top +
+           margin_.bottom;
+}
+
 void MarginContainer::layout( Painter &painter, const Skin &skin )
 {
     if( !content_ ) {
