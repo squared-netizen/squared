@@ -151,6 +151,13 @@
       "kinds": [
         "screen"
       ]
+    },
+    {
+      "name": "sq.nvim",
+      "summary": "neovim's UI (nvim --embed) as sq.term's cells: a frontend's grid",
+      "kinds": [
+        "screen"
+      ]
     }
   ]
 }

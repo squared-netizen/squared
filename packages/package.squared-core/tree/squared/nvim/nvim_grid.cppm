@@ -1,0 +1,103 @@
+export module sq.nvim:nvim_grid;
+
+export import sq.data;
+export import sq.term;
+import std;
+
+export namespace sq::nvim
+{
+
+/** @brief How the cursor is drawn in a mode (nvim's `mode_info_set`). */
+enum class CursorShape : std::uint8_t {
+    block,      ///< the whole cell (normal mode)
+    vertical,   ///< a bar at its left (insert mode)
+    horizontal, ///< a bar along its foot (replace mode)
+};
+
+/**
+ * @brief neovim's screen as `nvim --embed` draws it with `ext_linegrid`:
+ * each `redraw` notification's events applied to rows of sq.term cells,
+ * each cell's highlight resolved to its colours and attributes. Grid 1
+ * only (no `ext_multigrid`). One thread, the UI's: the batches come to it.
+ *
+ * A cell whose highlight gives no colour says so (`CellFlags`), and is
+ * drawn in `default_foreground` / `default_background`, which nvim may
+ * change later (`default_colors_set`) without the cells being written
+ * again.
+ */
+class NvimGrid final
+{
+    public:
+        /**
+         * @brief A `redraw` notification's params: its events, each
+         * `[name, args, args, ...]`, applied in order. Events this grid does
+         * not keep (`option_set`, `busy_start`, ...) are skipped; one of the
+         * wrong shape is skipped too and counted (`skipped`).
+         */
+        void apply( const data::JsonValue &events );
+
+        [[nodiscard]] std::uint16_t columns() const noexcept { return columns_; }
+        [[nodiscard]] std::uint16_t rows() const noexcept { return rows_; }
+        /** @brief Row `row`'s cells; empty past the last. */
+        [[nodiscard]] std::span<const term::Cell> row( std::uint16_t row ) const noexcept;
+        /** @brief Moves on each time row `row` changes: what a view keys its caches on. */
+        [[nodiscard]] std::uint32_t version( std::uint16_t row ) const noexcept;
+
+        [[nodiscard]] term::Cursor cursor() const noexcept { return cursor_; }
+        [[nodiscard]] CursorShape cursor_shape() const noexcept { return shape_; }
+        /** @brief How much of the cell a bar takes, 1 to 100 (a block: 100). */
+        [[nodiscard]] std::uint8_t cursor_percentage() const noexcept { return percentage_; }
+        /** @brief The mode's name, as nvim calls it (`normal`, `insert`, `visual`, `cmdline_normal`, ...). */
+        [[nodiscard]] std::string_view mode() const noexcept { return mode_; }
+
+        [[nodiscard]] term::Rgb default_foreground() const noexcept { return foreground_; }
+        [[nodiscard]] term::Rgb default_background() const noexcept { return background_; }
+
+        /** @brief Whether a `flush` came since the last take: the screen is whole, to be drawn. */
+        [[nodiscard]] bool take_flush() noexcept { return std::exchange( flushed_, false ); }
+        /** @brief Events of a shape this grid does not read: a sign the peer is not nvim's UI protocol. */
+        [[nodiscard]] std::size_t skipped() const noexcept { return skipped_; }
+
+    private:
+        /// A highlight as `hl_attr_define` gives it: colours when it has them.
+        struct Highlight
+        {
+                std::optional<term::Rgb> foreground;
+                std::optional<term::Rgb> background;
+                term::CellAttributes attributes{};
+        };
+        /// A mode's cursor (`mode_info_set`), by its index.
+        struct ModeCursor
+        {
+                CursorShape shape = CursorShape::block;
+                std::uint8_t percentage = 100;
+                std::string name;
+        };
+
+        void resize( std::uint16_t columns, std::uint16_t rows );
+        void line( const data::JsonValue::Array &args );
+        void scroll( const data::JsonValue::Array &args );
+        void define( const data::JsonValue::Array &args );
+        void modes( const data::JsonValue::Array &args );
+        void touch( std::uint16_t row ) noexcept;
+        [[nodiscard]] term::Cell blank() const noexcept;
+        [[nodiscard]] term::Cell cell_of( char32_t code, std::uint64_t highlight ) const;
+
+        std::uint16_t columns_ = 0;
+        std::uint16_t rows_ = 0;
+        std::vector<term::Cell> cells_;
+        std::vector<std::uint32_t> versions_;
+        std::uint32_t next_version_ = 1;
+        std::unordered_map<std::uint64_t, Highlight> highlights_;
+        std::vector<ModeCursor> mode_cursors_;
+        term::Cursor cursor_{};
+        CursorShape shape_ = CursorShape::block;
+        std::uint8_t percentage_ = 100;
+        std::string mode_;
+        term::Rgb foreground_{ 0xE0, 0xE0, 0xE0 };
+        term::Rgb background_{ 0x10, 0x10, 0x10 };
+        std::size_t skipped_ = 0;
+        bool flushed_ = false;
+};
+
+} // namespace sq::nvim
