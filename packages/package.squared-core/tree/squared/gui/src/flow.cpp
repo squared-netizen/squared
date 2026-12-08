@@ -45,7 +45,11 @@ Flow::Wrapped Flow::wrap( Painter &painter, const Skin &skin, float room,
         if( child == nullptr ) {
             continue;
         }
-        const Size size = child->preferred_size( painter, skin );
+        Size size = child->preferred_size( painter, skin );
+        if( row && size.width > room ) {
+            // Longer than a line: a line long, as tall as that makes it.
+            size = { room, child->height_for_width( painter, skin, room ) };
+        }
         const float length = row ? size.width : size.height;
         const float thickness = row ? size.height : size.width;
         if( out.lines == 0 ) {
@@ -71,6 +75,11 @@ Flow::Wrapped Flow::wrap( Painter &painter, const Skin &skin, float room,
     return out;
 }
 
+Flow::Wrapped Flow::one_line( Painter &painter, const Skin &skin ) const
+{
+    return wrap( painter, skin, std::numeric_limits<float>::infinity() );
+}
+
 Size Flow::minimum_size( Painter &painter, const Skin &skin ) const
 {
     const bool row = direction_ == Direction::row;
@@ -88,11 +97,21 @@ Size Flow::minimum_size( Painter &painter, const Skin &skin ) const
 
 Size Flow::preferred_size( Painter &painter, const Skin &skin ) const
 {
-    const bool row = direction_ == Direction::row;
-    const Wrapped one_line = wrap( painter, skin, std::numeric_limits<float>::infinity() );
-    // Not laid out yet: one line, until the room it has is known.
-    const float across = room() > 0.0F ? wrap( painter, skin, room() ).across : one_line.across;
-    return row ? Size{ one_line.along, across } : Size{ across, one_line.along };
+    const Wrapped line = one_line( painter, skin );
+    if( direction_ == Direction::row ) {
+        return { line.along, line.across };
+    }
+    // A column wraps by its height: laid out, the columns that made.
+    const float across = room() > 0.0F ? wrap( painter, skin, room() ).across : line.across;
+    return { across, line.along };
+}
+
+float Flow::height_for_width( Painter &painter, const Skin &skin, float width ) const
+{
+    if( direction_ != Direction::row ) {
+        return preferred_size( painter, skin ).height;
+    }
+    return wrap( painter, skin, width ).across;
 }
 
 void Flow::layout( Painter &painter, const Skin &skin )
@@ -112,15 +131,12 @@ void Flow::layout( Painter &painter, const Skin &skin )
         child->invalidate_layout();
         child->validate_layout( painter, skin );
     }
-    // More lines (or fewer) than it asked for (one line, or what the last
-    // layout made): its parent lays it out again, next frame (from here, the
-    // parent's own layout would undo it). Once is enough: then it asks for
-    // these, whatever room its parent gives it.
-    const float asked =
-        laid_out_ ? across_ : wrap( painter, skin, std::numeric_limits<float>::infinity() ).across;
-    relayout_ = made.across != asked;
-    across_ = made.across;
-    laid_out_ = true;
+    if( direction_ == Direction::column ) {
+        const float asked = laid_out_ ? across_ : one_line( painter, skin ).across;
+        relayout_ = made.across != asked;
+        across_ = made.across;
+        laid_out_ = true;
+    }
 }
 
 void Flow::act( double delta_seconds )

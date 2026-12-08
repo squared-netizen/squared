@@ -56,6 +56,52 @@ class Borrowed final
         Lines *lines_ = nullptr;
 };
 
+/// Lines (columns or rows) fitted to `target`: shrunk toward their minimums
+/// in proportion to how far each can go, or grown by their weights.
+void fit_lines( std::vector<float> &sizes, const std::vector<float> &minimums,
+                const std::vector<float> &weights, float target )
+{
+    float used = 0.0F;
+    for( float size : sizes ) {
+        used += size;
+    }
+    if( target < used ) {
+        const float shortage = used - target;
+        float room = 0.0F;
+        for( std::size_t index = 0; index < sizes.size(); ++index ) {
+            room += std::max( 0.0F, sizes[index] - minimums[index] );
+        }
+        if( room <= 0.0F ) {
+            return;
+        }
+        for( std::size_t index = 0; index < sizes.size(); ++index ) {
+            const float available = std::max( 0.0F, sizes[index] - minimums[index] );
+            sizes[index] -= std::min( available, shortage * available / room );
+        }
+        return;
+    }
+    float total = 0.0F;
+    for( float weight : weights ) {
+        total += weight;
+    }
+    const float extra = target - used;
+    if( extra <= 0.0F || total <= 0.0F ) {
+        return;
+    }
+    for( std::size_t index = 0; index < sizes.size(); ++index ) {
+        sizes[index] += extra * weights[index] / total;
+    }
+}
+
+/// A cell's widget's width in `available`: all of it when it fills or grows,
+/// else its preferred, never more than there is.
+[[nodiscard]] float child_width( const CellLook &look, const SizeHints &hints, float available )
+{
+    return look.fill_x || look.grow_x > 0.0F
+               ? clamp_dimension( available, hints.minimum.width, hints.maximum.width )
+               : std::min( available, hints.preferred.width );
+}
+
 } // namespace
 
 void Table::release_kept() noexcept
@@ -210,19 +256,16 @@ Size Table::preferred_size( Painter &painter, const Skin &skin ) const
     return { result.width, result.height };
 }
 
-void Table::layout( Painter &painter, const Skin &skin )
+void Table::fit_width( Painter &painter, const Skin &skin, float width, GridMetrics &metrics,
+                       GridMetrics &minimum ) const
 {
-    GridMetrics metrics;
     measure( painter, &skin, false, metrics );
-    GridMetrics minimum;
     measure( painter, &skin, true, minimum );
     const float outer = padding_ < 0.0F ? skin.padding : padding_;
     const float gap = spacing_ < 0.0F ? skin.spacing : spacing_;
     Borrowed grows;
     std::vector<float> &column_grow = grows.columns();
-    std::vector<float> &row_grow = grows.rows();
     column_grow.assign( metrics.columns.size(), 0.0F );
-    row_grow.assign( metrics.rows.size(), 0.0F );
     const WidthClass width_class = layout_class_of( *this ).width;
     for( const Cell &cell : cells_ ) {
         const CellLook look = cell.look( width_class );
@@ -234,49 +277,70 @@ void Table::layout( Painter &painter, const Skin &skin )
              ++column ) {
             column_grow[column] = std::max( column_grow[column], share );
         }
-        row_grow[cell.row_] = std::max( row_grow[cell.row_], look.grow_y );
     }
-    const auto fit = []( std::vector<float> &sizes, const std::vector<float> &minimums,
-                         const std::vector<float> &weights, float target ) {
-        float used = 0.0F;
-        for( float size : sizes ) {
-            used += size;
-        }
-        if( target < used ) {
-            const float shortage = used - target;
-            float room = 0.0F;
-            for( std::size_t index = 0; index < sizes.size(); ++index ) {
-                room += std::max( 0.0F, sizes[index] - minimums[index] );
-            }
-            if( room <= 0.0F ) {
-                return;
-            }
-            for( std::size_t index = 0; index < sizes.size(); ++index ) {
-                const float available = std::max( 0.0F, sizes[index] - minimums[index] );
-                sizes[index] -= std::min( available, shortage * available / room );
-            }
-            return;
-        }
-        float total = 0.0F;
-        for( float weight : weights ) {
-            total += weight;
-        }
-        const float extra = target - used;
-        if( extra <= 0.0F || total <= 0.0F ) {
-            return;
-        }
-        for( std::size_t index = 0; index < sizes.size(); ++index ) {
-            sizes[index] += extra * weights[index] / total;
-        }
-    };
     const float column_gaps =
         metrics.columns.empty() ? 0.0F : gap * static_cast<float>( metrics.columns.size() - 1 );
+    fit_lines( metrics.columns, minimum.columns, column_grow,
+               std::max( 0.0F, width - 2.0F * outer - column_gaps ) );
+    // Each row as tall as its cells at their columns' widths: what wraps is
+    // taller narrower. A cell across rows is not one of them.
+    std::ranges::fill( metrics.rows, 0.0F );
+    for( const Cell &cell : cells_ ) {
+        const CellLook look = cell.look( width_class );
+        if( look.hidden ) {
+            continue;
+        }
+        float cell_width = gap * static_cast<float>( cell.column_span_ - 1 );
+        for( std::size_t column = cell.column_; column < cell.column_ + cell.column_span_;
+             ++column ) {
+            cell_width += metrics.columns[column];
+        }
+        const float available =
+            std::max( 0.0F, cell_width - look.padding.left - look.padding.right );
+        const float child =
+            child_width( look, cell.widget_->size_hints( painter, skin ), available );
+        const float tall = cell.widget_->height_for_width( painter, skin, child ) +
+                           look.padding.top + look.padding.bottom;
+        metrics.rows[cell.row_] = std::max( metrics.rows[cell.row_], tall );
+    }
+    metrics.height = 2.0F * outer;
+    for( float row : metrics.rows ) {
+        metrics.height += row;
+    }
+    if( !metrics.rows.empty() ) {
+        metrics.height += gap * static_cast<float>( metrics.rows.size() - 1 );
+    }
+}
+
+float Table::height_for_width( Painter &painter, const Skin &skin, float width ) const
+{
+    GridMetrics metrics;
+    GridMetrics minimum;
+    fit_width( painter, skin, width, metrics, minimum );
+    return metrics.height;
+}
+
+void Table::layout( Painter &painter, const Skin &skin )
+{
+    GridMetrics metrics;
+    GridMetrics minimum;
+    fit_width( painter, skin, width(), metrics, minimum );
+    const float outer = padding_ < 0.0F ? skin.padding : padding_;
+    const float gap = spacing_ < 0.0F ? skin.spacing : spacing_;
+    Borrowed grows;
+    std::vector<float> &row_grow = grows.rows();
+    row_grow.assign( metrics.rows.size(), 0.0F );
+    const WidthClass width_class = layout_class_of( *this ).width;
+    for( const Cell &cell : cells_ ) {
+        const CellLook look = cell.look( width_class );
+        if( !look.hidden ) {
+            row_grow[cell.row_] = std::max( row_grow[cell.row_], look.grow_y );
+        }
+    }
     const float row_gaps =
         metrics.rows.empty() ? 0.0F : gap * static_cast<float>( metrics.rows.size() - 1 );
-    fit( metrics.columns, minimum.columns, column_grow,
-         std::max( 0.0F, width() - 2.0F * outer - column_gaps ) );
-    fit( metrics.rows, minimum.rows, row_grow,
-         std::max( 0.0F, height() - 2.0F * outer - row_gaps ) );
+    fit_lines( metrics.rows, minimum.rows, row_grow,
+               std::max( 0.0F, height() - 2.0F * outer - row_gaps ) );
 
     Borrowed at;
     std::vector<float> &column_x = at.columns();
@@ -311,14 +375,12 @@ void Table::layout( Painter &painter, const Skin &skin )
         const float available_height =
             std::max( 0.0F, metrics.rows[cell.row_] - look.padding.top - look.padding.bottom );
         const SizeHints hints = cell.widget_->size_hints( painter, skin );
-        const float child_width =
-            look.fill_x || look.grow_x > 0.0F
-                ? clamp_dimension( available_width, hints.minimum.width, hints.maximum.width )
-                : std::min( available_width, hints.preferred.width );
+        const float child_wide = child_width( look, hints, available_width );
         const float child_height =
             look.fill_y || look.grow_y > 0.0F
                 ? clamp_dimension( available_height, hints.minimum.height, hints.maximum.height )
-                : std::min( available_height, hints.preferred.height );
+                : std::min( available_height,
+                            cell.widget_->height_for_width( painter, skin, child_wide ) );
         const auto offset = []( float room, float size, Alignment alignment ) {
             if( alignment == Alignment::end ) {
                 return room - size;
@@ -329,10 +391,10 @@ void Table::layout( Painter &painter, const Skin &skin )
             return 0.0F;
         };
         cell.widget_->set_bounds( column_x[cell.column_] + look.padding.left +
-                                      offset( available_width, child_width, look.horizontal ),
+                                      offset( available_width, child_wide, look.horizontal ),
                                   row_y[cell.row_] + look.padding.top +
                                       offset( available_height, child_height, look.vertical ),
-                                  child_width, child_height );
+                                  child_wide, child_height );
         cell.widget_->invalidate_layout();
         cell.widget_->validate_layout( painter, skin );
     }

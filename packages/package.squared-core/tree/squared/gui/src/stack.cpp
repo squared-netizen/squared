@@ -32,6 +32,17 @@ Size Stack::preferred_size( Painter &painter, const Skin &skin ) const
     return result;
 }
 
+float Stack::height_for_width( Painter &painter, const Skin &skin, float width ) const
+{
+    float tallest = 0.0F;
+    for( std::size_t index = 0; index < child_count(); ++index ) {
+        if( const auto *child = actor_cast<Widget>( child_at( index ) ) ) {
+            tallest = std::max( tallest, child->height_for_width( painter, skin, width ) );
+        }
+    }
+    return tallest;
+}
+
 void Stack::layout( Painter &painter, const Skin &skin )
 {
     for( std::size_t index = 0; index < child_count(); ++index ) {

@@ -75,6 +75,18 @@ class Widget : public Group
         [[nodiscard]] virtual Size preferred_size( Painter &painter, const Skin &skin ) const;
 
         /**
+     * @brief Its height when laid out `width` wide. What wraps to its width
+     * (a Card's lines, a Flow's widgets, a Table or a column of them) is
+     * taller narrower: a container asks this once it knows a child's width,
+     * and lays the child out at that, in the same pass.
+     * @param width The width it will have, in logical units.
+     * @return Its preferred height at that width; by default the preferred
+     * height, for a widget whose height does not depend on its width.
+     */
+        [[nodiscard]] virtual float height_for_width( Painter &painter, const Skin &skin,
+                                                      float width ) const;
+
+        /**
      * @brief Report the largest acceptable size.
      * @param painter Active painter used for measurement.
      * @param skin Skin providing style and spacing values.

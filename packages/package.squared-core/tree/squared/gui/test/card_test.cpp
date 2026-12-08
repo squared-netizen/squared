@@ -69,18 +69,28 @@ int main()
     CHECK( one.width == 200.0F );
     CHECK( one.height == 10.0F + 20.0F + ( 4.0F + 20.0F ) * 2.0F + 10.0F );
 
-    // 120 wide: "template.kit 0.2.0" wraps to two lines (100 inside).
-    card.set_bounds( 0.0F, 0.0F, 120.0F, one.height );
-    card.validate_layout( painter, skin );
-    const Size wrapped = card.preferred_size( painter, skin );
-    CHECK( wrapped.height == one.height + 20.0F );
-    CHECK( card.minimum_size( painter, skin ).height == wrapped.height );
-    // It asked for less than it wrapped to: laid out again next frame, once.
-    card.act( 0.0 );
-    CHECK( !card.layout_valid() );
+    // 120 wide: "template.kit 0.2.0" wraps to two lines (100 inside). Its
+    // preferred stays unwrapped; its height at a width is height_for_width.
+    const float wrapped = card.height_for_width( painter, skin, 120.0F );
+    CHECK( wrapped == one.height + 20.0F );
+    CHECK( card.preferred_size( painter, skin ).height == one.height );
+    card.set_bounds( 0.0F, 0.0F, 120.0F, wrapped );
     card.validate_layout( painter, skin );
     card.act( 0.0 );
-    CHECK( card.layout_valid() );
+    CHECK( card.layout_valid() ); // nothing left for the next frame
+
+    // In a table 120 wide (no padding): its row is what it wraps to, in one
+    // layout, and the table asks for that at 120.
+    {
+        Table table;
+        table.set_padding( 0.0F );
+        Card &in = static_cast<Card &>( table.add( std::make_unique<Card>( "Kit" ) ).fill_x().grow_x().widget() );
+        in.set_lines( { "template.kit 0.2.0", "a kit" } );
+        CHECK( table.height_for_width( painter, skin, 120.0F ) == wrapped );
+        table.set_bounds( 0.0F, 0.0F, 120.0F, 400.0F );
+        table.validate_layout( painter, skin );
+        CHECK( in.width() == 120.0F && in.height() == wrapped );
+    }
 
     card.paint( painter, skin, 0.0F, 0.0F );
     CHECK( painter.drawn == 4 ); // the title, two lines of the first, the second

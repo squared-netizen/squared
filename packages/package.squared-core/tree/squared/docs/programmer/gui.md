@@ -166,6 +166,22 @@ widget under the first finger, then its parents.
 | `Widget` | `squared/gui/widget.cppm` | Base class for every GUI node. Widgets may own other widgets |
 | `TooltipConfig` | `squared/gui/src/tooltip_config.cppm` | Timing and placement policy for transient Ui tooltips |
 
+### Sizes: height for width
+
+A widget says its `minimum_size`, `preferred_size` and `maximum_size`, and,
+when its height depends on its width, `height_for_width(painter, skin,
+width)`: a `Card`'s lines and a row `Flow`'s widgets wrap, so they are taller
+narrower. A container decides a child's width first, asks its height at that
+width, and lays it out there, in the same pass: `Table` (its columns fitted to
+its width, then each row as tall as its cells at their columns), a vertical
+`LinearLayout`, `MarginContainer` and `Stack` do, and answer it for
+themselves. The default is the preferred height, so a widget whose height
+does not depend on its width needs nothing (1.47.0; before, `Card` and `Flow`
+asked for their wrapped height a frame late).
+
+A column `Flow` wraps by its height, not its width: it is still laid out
+again the next frame when its columns change.
+
 ## Leaf widgets
 
 | Type | Header | Purpose |
@@ -232,11 +248,11 @@ own type.
 | `Choice` | `squared/gui/choice.cppm` | One value from a short list: a box showing it, which opens the list as a popup (scene2d's `SelectBox`, ImGui's `Combo`; 1.10.0) |
 | `NumberField` | `squared/gui/number_field.cppm` | A number stepped (− and +), dragged along (finer with a second finger) and typed (a tap; the number keyboard), clamped and snapped (ImGui's `DragFloat`; 1.11.0) |
 | `HelpMarker` | `squared/gui/help_marker.cppm` | ImGui's "(?)": a tap opens a card of its text (a popup), closed by a tap anywhere; `wrap_text` wraps words to a width (1.13.0) |
-| `Card` | `squared/gui/card.cppm` | A panel with a title over quieter lines, each a paragraph wrapped to its width, tapped as a whole as a button is (Enter or Space while focused): a list of things to choose from, a column of them. Asks for its lines unwrapped until laid out, then for the height they wrap to, laid out again the next frame (1.30.0) |
+| `Card` | `squared/gui/card.cppm` | A panel with a title over quieter lines, each a paragraph wrapped to its width, tapped as a whole as a button is (Enter or Space while focused): a list of things to choose from, a column of them. Prefers its lines unwrapped; its height at a width (`height_for_width`) is what they wrap to (1.30.0, 1.47.0) |
 | `CardStyle` | `squared/gui/src/card_style.cppm` | Style data for a Card: its panel and its pressed panel, the title's and the lines' colours, the padding, the spacing (1.30.0) |
 | `Drawer` | `squared/gui/drawer.cppm` | A panel waiting at the left or right edge behind a small tag (an arrow button, drawn small, touched at the touch size). Closed, every other touch passes through; a tap or a pull on the tag opens it and the tag is gone; a tap beside it or a swipe toward its edge closes it. Never opened by an edge swipe, so the system's back gesture is left alone. `set_pinned( true )`: open beside the content (a tablet); `set_pin_from( WidthClass::expanded )`: pinned whenever the window is that wide, behind its tag below it (1.24.0). Put it over the content in a `Stack` (1.18.0) |
 | `DrawerStyle` | `squared/gui/src/drawer_style.cppm` | Style data for a Drawer: the panel, the shade, the tag and its arrow, the tag's drawn size (21 by 60 since 1.31.0), the panel's largest share, the slide's speed (1.18.0) |
-| `Flow` | `squared/gui/flow.cppm` | Widgets in a row that wraps to the next line (or a column that wraps to the next), each at its preferred size: tool buttons that fit any width with no code measuring the screen. Asks for one line; laid out narrower, it wraps, and then asks for the lines it made (1.20.0, 1.27.0) |
+| `Flow` | `squared/gui/flow.cppm` | Widgets in a row that wraps to the next line (or a column that wraps to the next), each at its preferred size: tool buttons that fit any width with no code measuring the screen. Prefers one line; a row's height at a width (`height_for_width`) is the lines it wraps to there, and a widget longer than a line takes the line's width (1.20.0, 1.27.0, 1.47.0) |
 | `LayoutClass` | `squared/gui/layout_class.cppm` | The window's size classes, as Android's: width compact (under 600 dp), medium (to 840), expanded; height compact (under 480), medium (to 900), expanded. In dp from the screen's density, not squared's units (every shorter side is 720 of those, so a tablet reads as a big phone). A widget reads `layout_class_of( *this )` in its layout; the Stage sets it, and a change lays the content out again (1.17.0) |
 | `TabbedPane` | `squared/gui/tabbed_pane.cppm` | Pages, one shown, chosen by tabs along the bottom (a thumb's reach); `add_tab`, `remove_tab`, `select`, `set_on_change`; `set_closable`: an "x" on each tab tells `set_on_close`'s callback, which removes it or not (1.16.0). The skin's `quiet` style (1.19.0): words in a thin band at the foot, touched in the whole strip, the shown tab lit and lined, no strip for one tab |
 | `Slider` | `squared/gui/slider.cppm` | Draggable one-axis value selector with an optional gradient fill |

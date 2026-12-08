@@ -58,12 +58,17 @@ class Flow final : public Widget
         /** @brief Along: the widest (row) or tallest (column) widget, which
          *  must fit alone; across: as preferred_size. */
         [[nodiscard]] Size minimum_size( Painter &painter, const Skin &skin ) const override;
-        /** @brief Along: every widget on one line. Across: one line until it
-         *  is laid out, then the lines it makes in the room it has. */
+        /** @brief Along: every widget on one line; across: that line. A
+         *  column, laid out, is as wide as the columns its height made. */
         [[nodiscard]] Size preferred_size( Painter &painter, const Skin &skin ) const override;
+        /** @brief A row: the lines it makes `width` long. A column wraps by
+         *  its height, so its preferred. */
+        [[nodiscard]] float height_for_width( Painter &painter, const Skin &skin,
+                                              float width ) const override;
         void layout( Painter &painter, const Skin &skin ) override;
-        /** @brief Laid out again, when its last layout made more lines or fewer
-         *  than it had asked its parent for. */
+        /** @brief A column only: laid out again when its last layout made more
+         *  columns or fewer than it had asked its parent's room for (its width
+         *  follows from its height; a row's height is height_for_width). */
         void act( double delta_seconds ) override;
 
     private:
@@ -86,11 +91,13 @@ class Flow final : public Widget
                       std::vector<Spot> *spots = nullptr ) const;
         /** @brief The room along a line, once laid out (0 until then). */
         [[nodiscard]] float room() const noexcept;
+        /** @brief Its widgets in one line, as long as it likes. */
+        [[nodiscard]] Wrapped one_line( Painter &painter, const Skin &skin ) const;
 
         Direction direction_;
         float spacing_ = 4.0F;
         std::size_t lines_ = 0;
-        float across_ = 0.0F; ///< what its last layout made across
+        float across_ = 0.0F; ///< a column's: the width its last layout made
         bool laid_out_ = false;
         bool relayout_ = false;
 };

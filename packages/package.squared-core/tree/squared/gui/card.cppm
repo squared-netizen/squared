@@ -16,9 +16,8 @@ class Skin;
  * wrapped to the card's width), tapped as a whole, as a button is. A list
  * of things to choose from (workspaces, templates) is a column of them.
  *
- * Its height is its lines' at its width: until it is laid out it asks for
- * them unwrapped; laid out, for what they wrap to, its parent laying it out
- * again the next frame when that changed (`act`), as Flow does.
+ * It prefers its lines unwrapped; given less room, they wrap, and its
+ * height at a width is `height_for_width`, which its parent asks.
  */
 class Card final : public Widget
 {
@@ -58,11 +57,11 @@ class Card final : public Widget
 
         /** @brief Its title's width or the touch size, and the height of its lines at that. */
         [[nodiscard]] Size minimum_size( Painter &painter, const Skin &skin ) const override;
-        /** @brief Every line on one line until laid out; then wrapped at its width. */
+        /** @brief Every line on one line. */
         [[nodiscard]] Size preferred_size( Painter &painter, const Skin &skin ) const override;
-        void layout( Painter &painter, const Skin &skin ) override;
-        /** @brief Laid out again when its last layout wrapped to another height. */
-        void act( double delta_seconds ) override;
+        /** @brief Its lines wrapped to `width`, the padding inside it. */
+        [[nodiscard]] float height_for_width( Painter &painter, const Skin &skin,
+                                              float width ) const override;
         void paint( Painter &painter, const Skin &skin, float x, float y ) const override;
         bool pointer_event( const PointerEvent &event ) override;
         /** @brief Enter or Space, while focused: as a tap. */
@@ -80,9 +79,6 @@ class Card final : public Widget
         std::string style_{ "default" };
         bool pressed_ = false;
         bool focused_ = false;
-        float height_ = 0.0F; ///< what its last layout wrapped to
-        bool laid_out_ = false;
-        bool relayout_ = false;
 };
 
 } // namespace sq::gui

@@ -67,34 +67,13 @@ Size Card::preferred_size( Painter &painter, const Skin &skin ) const
     for( const std::string &paragraph : lines_ ) {
         widest = std::max( widest, painter.measure_text( paragraph, font ).width );
     }
-    const float one_line = widest + ( 2.0F * style.padding );
-    // Not laid out yet: each paragraph on one line, until its width is known.
-    const float height = width() > 0.0F
-                             ? height_at( painter, skin, width() )
-                             : height_at( painter, skin, std::numeric_limits<float>::infinity() );
-    return { one_line, height };
+    return { widest + ( 2.0F * style.padding ),
+             height_at( painter, skin, std::numeric_limits<float>::infinity() ) };
 }
 
-void Card::layout( Painter &painter, const Skin &skin )
+float Card::height_for_width( Painter &painter, const Skin &skin, float width ) const
 {
-    // Wrapped to another height than it asked for (one line each, or what the
-    // last layout made): its parent lays it out again, next frame (from here,
-    // the parent's own layout would undo it).
-    const float made = height_at( painter, skin, width() );
-    const float asked =
-        laid_out_ ? height_ : height_at( painter, skin, std::numeric_limits<float>::infinity() );
-    relayout_ = made != asked;
-    height_ = made;
-    laid_out_ = true;
-}
-
-void Card::act( double delta_seconds )
-{
-    Widget::act( delta_seconds );
-    if( relayout_ ) {
-        relayout_ = false;
-        invalidate_layout();
-    }
+    return height_at( painter, skin, width );
 }
 
 void Card::paint( Painter &painter, const Skin &skin, float x, float y ) const

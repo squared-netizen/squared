@@ -67,6 +67,9 @@ class Table final : public Widget
      * @return Preferred extent in logical units.
      */
         [[nodiscard]] Size preferred_size( Painter &painter, const Skin &skin ) const override;
+        /** @brief Its rows' heights with its columns fitted to `width`. */
+        [[nodiscard]] float height_for_width( Painter &painter, const Skin &skin,
+                                              float width ) const override;
 
         /**
      * @brief Compute cell rectangles and position every child.
@@ -78,6 +81,11 @@ class Table final : public Widget
     private:
         struct GridMetrics;
         void measure( Painter &, const Skin *, bool minimum, GridMetrics &out ) const;
+        /** @brief Its columns at `width` (preferred, shrunk toward their
+         *  minimums or grown by their cells' grow), then each row as tall as
+         *  its cells are at their columns' widths. */
+        void fit_width( Painter &, const Skin &, float width, GridMetrics &metrics,
+                        GridMetrics &minimum ) const;
         float padding_{ -1.0F };
         float spacing_{ -1.0F };
         std::size_t current_row_{ 0 };
