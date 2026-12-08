@@ -19,9 +19,10 @@ struct DrawerStyle
         DrawablePtr tag_pressed;
         /** @brief The tag's arrow. */
         graphics::Color arrow{ graphics::Color::from_rgba8( 238, 241, 247 ) };
-        /** @brief The tag as drawn: small. Touched, it is at least the skin's touch size. */
-        float tag_width{ 14.0F };
-        float tag_height{ 40.0F };
+        /** @brief The tag as drawn: small. Touched, it is at least the skin's touch size
+         *  (21 by 60 since 1.31.0; 14 by 40 was too small to find with a thumb). */
+        float tag_width{ 21.0F };
+        float tag_height{ 60.0F };
         /** @brief The panel's share of the drawer's width, at most; its content may ask for less. */
         float share{ 0.85F };
         /** @brief Opening or closing, the share of the way a second (8: an eighth of a second). */
