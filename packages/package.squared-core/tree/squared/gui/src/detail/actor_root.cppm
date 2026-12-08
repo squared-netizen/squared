@@ -148,4 +148,32 @@ class ActorRoot
         RootGroup root_;
 };
 
+namespace detail
+{
+
+/**
+ * @brief The root of widgets kept outside the window's tree (a LayoutView's
+ * layout): the size classes they are laid out for, which `layout_class_of`
+ * reads at the top of their tree as it reads a RootGroup's (1.36.0).
+ */
+class ClassScope final : public Group
+{
+    public:
+        static constexpr ActorInterfaceId actor_interface_id = 0x43'4C'53'53U;
+
+        [[nodiscard]] void *actor_interface( ActorInterfaceId id ) noexcept override
+        {
+            return id == actor_interface_id ? this : Group::actor_interface( id );
+        }
+
+        [[nodiscard]] const void *actor_interface( ActorInterfaceId id ) const noexcept override
+        {
+            return id == actor_interface_id ? this : Group::actor_interface( id );
+        }
+
+        LayoutClass layout_class{};
+};
+
+} // namespace detail
+
 } // namespace sq::gui

@@ -299,6 +299,22 @@ LayoutCheck check( const Layout &layout ) noexcept
         return false;
     };
 
+    // The class rules: in node, then class, order, each once, setting
+    // something it may (seven keys), on a node in a table's cell.
+    const std::span<const ClassRule> rules = layout.rules();
+    for( std::size_t r = 0; r < rules.size(); ++r ) {
+        const ClassRule &rule = rules[r];
+        const bool ordered = r == 0 || std::pair{ rules[r - 1].node, rules[r - 1].width } <
+                                           std::pair{ rule.node, rule.width };
+        const bool sane = rule.set != 0 && rule.set < ( 1U << 7U ) &&
+                          static_cast<std::size_t>( rule.width ) < 3 && rule.node < nodes.size() &&
+                          std::isfinite( rule.pad ) && rule.pad >= 0.0F;
+        if( !ordered || !sane ) {
+            return { LayoutProblem::bad_rules,
+                     static_cast<std::uint16_t>( std::min<std::size_t>( rule.node, UINT16_MAX ) ) };
+        }
+    }
+    std::size_t next_rule = 0;
     for( std::size_t i = 0; i < nodes.size(); ++i ) {
         if( const LayoutCheck closed = close_until( i ); !closed.ok() ) {
             return closed;
@@ -318,6 +334,11 @@ LayoutCheck check( const Layout &layout ) noexcept
             return { LayoutProblem::bad_tree, at };
         }
         const bool in_table = depth == 0 || open[depth - 1].type == NodeType::table;
+        for( ; next_rule < rules.size() && rules[next_rule].node == i; ++next_rule ) {
+            if( !in_table ) {
+                return { LayoutProblem::bad_rules, at }; // no cell to lay out by class
+            }
+        }
         if( depth > 0 ) {
             ++open[depth - 1].children;
         }
@@ -389,6 +410,9 @@ std::string_view problem_text( LayoutProblem problem ) noexcept
             return "numbers missing, on a node that takes none, or a minimum not below its maximum";
         case LayoutProblem::no_custom_name:
             return "a custom node without its type's name";
+        case LayoutProblem::bad_rules:
+            return "a node's class rule (\"when\") out of order, given twice, on no node or one "
+                   "not in a table's cell, or setting nothing";
         case LayoutProblem::bad_extras:
             return "a node's extra (a tooltip) out of order, given twice, on no node, or with no "
                    "words";

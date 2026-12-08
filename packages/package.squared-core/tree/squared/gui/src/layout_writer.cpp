@@ -60,9 +60,19 @@ LayoutWriter::LayoutWriter( std::span<LayoutNode> nodes, std::span<char> text,
     extras_ = extras;
 }
 
+LayoutWriter::LayoutWriter( std::span<LayoutNode> nodes, std::span<char> text,
+                            std::span<float> numbers, std::span<NodeExtra> extras,
+                            std::span<ClassRule> rules, std::string_view name,
+                            LayoutKind kind ) noexcept
+    : LayoutWriter( nodes, text, numbers, extras, name, kind )
+{
+    rules_ = rules;
+}
+
 void LayoutWriter::clear() noexcept
 {
     extras_used_ = 0;
+    rules_used_ = 0;
     count_ = 0;
     depth_ = 0;
     root_children_ = 0;
@@ -81,7 +91,7 @@ Layout LayoutWriter::layout() const noexcept
     const std::string_view text( text_.data(), text_used_ );
     const std::span<const float> numbers = numbers_.first( numbers_used_ );
     return Layout( name_, kind_, nodes_.first( count_ ), text, numbers, pane_,
-                   extras_.first( extras_used_ ) );
+                   extras_.first( extras_used_ ), rules_.first( rules_used_ ) );
 }
 
 void LayoutWriter::put_extra( std::uint16_t node, NodeKey key, std::string_view words ) noexcept
@@ -355,6 +365,42 @@ NodeWriter &NodeWriter::icon( std::string_view name ) noexcept
         } else {
             writer_->refuse();
         }
+    }
+    return *this;
+}
+
+void LayoutWriter::put_rule( ClassRule rule ) noexcept
+{
+    if( rule.set == 0 ) {
+        return;
+    }
+    // In node, then class, order: put in its place, or the class's replaced.
+    const auto before = [&]( const ClassRule &r ) {
+        return std::pair{ r.node, r.width } < std::pair{ rule.node, rule.width };
+    };
+    const auto used = rules_.first( rules_used_ );
+    const auto at =
+        static_cast<std::size_t>( std::ranges::find_if_not( used, before ) - used.begin() );
+    if( at < rules_used_ && rules_[at].node == rule.node && rules_[at].width == rule.width ) {
+        rules_[at] = rule;
+        return;
+    }
+    if( rules_used_ == rules_.size() ) {
+        refuse(); // no room: a writer made without rules, or too many
+        return;
+    }
+    std::ranges::move_backward( rules_.subspan( at, rules_used_ - at ),
+                                rules_.begin() + static_cast<std::ptrdiff_t>( rules_used_ + 1 ) );
+    rules_[at] = rule;
+    ++rules_used_;
+}
+
+NodeWriter &NodeWriter::when( WidthClass width, ClassRule rule ) noexcept
+{
+    if( node() != nullptr ) {
+        rule.node = index_;
+        rule.width = width;
+        writer_->put_rule( rule );
     }
     return *this;
 }

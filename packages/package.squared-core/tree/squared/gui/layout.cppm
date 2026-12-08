@@ -1,6 +1,7 @@
 export module sq.gui:layout;
 
 export import :src.alignment;
+export import :layout_class;
 import sq.messaging;
 import std;
 
@@ -251,6 +252,49 @@ struct NodeExtra final
         friend bool operator==( const NodeExtra &, const NodeExtra & ) noexcept = default;
 };
 
+/** @brief Which of a cell's keys a `ClassRule` sets (a bit each). */
+enum class RuleKey : std::uint8_t {
+    grow_x = 1U << 0U,
+    grow_y = 1U << 1U,
+    fill_x = 1U << 2U,
+    fill_y = 1U << 3U,
+    pad = 1U << 4U,
+    align = 1U << 5U,
+    hidden = 1U << 6U,
+};
+
+/**
+ * @brief A node's cell in one width class: a layout file's `"when"`
+ * (`{"type": "label", "when": {"expanded": {"grow_x": true}}}`). Only the
+ * keys in `set` change; the rest are the node's own. A node in a table's
+ * cell only (`check`: `bad_rules`); in node, then class, order (1.36.0).
+ */
+struct ClassRule final
+{
+        std::uint16_t node = 0;
+        WidthClass width = WidthClass::compact;
+        std::uint8_t set = 0; ///< `RuleKey` bits
+        float pad = 0.0F;
+        Alignment align_x = Alignment::center;
+        Alignment align_y = Alignment::center;
+        bool grow_x : 1 = false;
+        bool grow_y : 1 = false;
+        bool fill_x : 1 = false;
+        bool fill_y : 1 = false;
+        bool hidden : 1 = false;
+
+        [[nodiscard]] constexpr bool sets( RuleKey key ) noexcept
+        {
+            return ( set & static_cast<std::uint8_t>( key ) ) != 0;
+        }
+        [[nodiscard]] constexpr bool sets( RuleKey key ) const noexcept
+        {
+            return ( set & static_cast<std::uint8_t>( key ) ) != 0;
+        }
+
+        friend bool operator==( const ClassRule &, const ClassRule & ) noexcept = default;
+};
+
 /**
  * @brief A screen or pane as data: its nodes, their words and numbers. A
  * view: it owns nothing, so what it points at outlives it. A compiled layout
@@ -268,12 +312,14 @@ class Layout final
         constexpr Layout() noexcept = default;
         constexpr Layout( std::string_view name, LayoutKind kind, std::span<const LayoutNode> nodes,
                           std::string_view text, std::span<const float> numbers = {},
-                          PaneShape pane = {}, std::span<const NodeExtra> extras = {} ) noexcept
+                          PaneShape pane = {}, std::span<const NodeExtra> extras = {},
+                          std::span<const ClassRule> rules = {} ) noexcept
             : name_( name )
             , nodes_( nodes )
             , text_( text )
             , numbers_( numbers )
             , extras_( extras )
+            , rules_( rules )
             , kind_( kind )
             , pane_( pane )
         {}
@@ -290,6 +336,8 @@ class Layout final
         {
             return extras_;
         }
+        /** @brief Its nodes' cells per width class (`ClassRule`, `"when"`), in node order. */
+        [[nodiscard]] constexpr std::span<const ClassRule> rules() const noexcept { return rules_; }
 
         /** @brief Node `node`'s `key`, its words; empty when it has none. */
         [[nodiscard]] constexpr std::string_view extra( std::size_t node,
@@ -322,8 +370,9 @@ class Layout final
         std::string_view text_;
         std::span<const float> numbers_;
         std::span<const NodeExtra> extras_;
+        std::span<const ClassRule> rules_;
         LayoutKind kind_ = LayoutKind::screen;
-        PaneShape pane_{}; // in the padding: 88 bytes with extras_ (72 before 1.35.0)
+        PaneShape pane_{}; // in the padding: 104 bytes with rules_ (88 in 1.35.0, 72 before)
 };
 
 /** @brief What a tap's line does. */
@@ -395,6 +444,10 @@ enum class LayoutProblem : std::uint8_t {
     /// Extras out of node order, given twice, on a node the layout does not
     /// have, or with no words (1.35.0).
     bad_extras,
+    /// Class rules out of node and class order, given twice, on a node the
+    /// layout does not have or one not in a table's cell, or setting nothing
+    /// (1.36.0).
+    bad_rules,
     // Found while building; everything else is still built:
     /// No custom type of that name: a label says so in its place.
     unknown_custom,

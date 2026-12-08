@@ -81,6 +81,7 @@ its row (`"row": {...}`, built once for each row on screen:
 | `style` | A style from the skin, in place of `default` |
 | `icon` | A button's icon, by name: `"md-pencil"` (Nerd Fonts' names, `sq.icons`). Drawn when the app gives the Stage its icons (`stage.set_icons`); a name it has none of is reported |
 | `tooltip` | Words shown over the widget while a finger or the pointer rests on it; any node's (1.35.0, kept beside the nodes: [developer/layouts.md](../developer/layouts.md)) |
+| `when` | The cell in a width class (1.36.0): `{"expanded": {"grow_x": true, "pad": 16}, "compact": {"hidden": true}}`. Classes `compact` (a phone upright), `medium`, `expanded` (a tablet); keys `grow`, `grow_x`, `grow_y`, `fill`, `fill_x`, `fill_y`, `pad`, `align`, `hidden`, the rest the node's own. A node in a table's cell only; not `span` |
 | `min`, `max`, `step` | A slider's range and step; a progress bar's range |
 | `vertical` | A separator that runs up and down |
 | `note` | Words for people; ignored, here and in every object |

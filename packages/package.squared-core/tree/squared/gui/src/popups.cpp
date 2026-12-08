@@ -31,8 +31,15 @@ LayoutClass layout_class_of( const Actor &actor ) noexcept
     while( top->parent() != nullptr ) {
         top = top->parent();
     }
-    const auto *root = actor_cast<RootGroup>( top );
-    return root != nullptr ? root->layout_class : LayoutClass{};
+    if( const auto *root = actor_cast<RootGroup>( top ) ) {
+        return root->layout_class;
+    }
+    // Outside the window's tree: a LayoutView's layout, laid out for the
+    // view's classes (its own, or the window's), 1.36.0.
+    if( const auto *scope = actor_cast<detail::ClassScope>( top ) ) {
+        return scope->layout_class;
+    }
+    return LayoutClass{};
 }
 
 bool focus_visible( const Actor &actor ) noexcept

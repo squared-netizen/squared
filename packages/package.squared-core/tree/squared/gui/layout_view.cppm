@@ -2,6 +2,7 @@ export module sq.gui:layout_view;
 
 export import :instantiate;
 export import :layout;
+export import :layout_class;
 export import :src.rectangle;
 export import :src.size;
 export import :widget;
@@ -10,6 +11,11 @@ import std;
 
 export namespace sq::gui
 {
+
+namespace detail
+{
+class ClassScope;
+}
 
 class List;
 class Painter;
@@ -151,6 +157,12 @@ class LayoutView final : public Widget
         /// The screen the layout is laid out on, in design units; zero: the view's size.
         void set_design_size( Size size ) noexcept;
 
+        /// The size classes the layout is laid out for, its widgets' (`layout_class_of`,
+        /// a layout's `"when"`): an editor's phone, small tablet and big one side by
+        /// side. None: the window's (1.36.0).
+        void set_layout_class( std::optional<LayoutClass> classes ) noexcept;
+        [[nodiscard]] std::optional<LayoutClass> layout_class() const noexcept { return classes_; }
+
         /// The screen's size as laid out.
         [[nodiscard]] Size design_size() const noexcept;
 
@@ -246,7 +258,10 @@ class LayoutView final : public Widget
         /// Select `node`, telling the hook if it changed.
         void choose( std::size_t node ) noexcept;
 
-        std::unique_ptr<Table> content_;   ///< the layout's widgets: outside the tree
+        /// The root the layout's widgets hang from, outside the tree: their size
+        /// classes (`layout_class_of`), the view's own or the window's.
+        std::unique_ptr<detail::ClassScope> scope_;
+        Table *content_ = nullptr;         ///< the layout's widgets, in scope_
         const Layout *building_ = nullptr; ///< the layout `show` builds, while it does
         LayoutHooks given_{};              ///< the caller's, for `custom`
         std::vector<Widget *> widgets_;    ///< by node
@@ -255,6 +270,7 @@ class LayoutView final : public Widget
         Selected on_select_ = nullptr;
         void *on_select_context_ = nullptr;
         Size design_size_{};
+        std::optional<LayoutClass> classes_;
         Camera camera_{};
         bool fit_pending_ = true;
         bool pointer_shown_ = false;

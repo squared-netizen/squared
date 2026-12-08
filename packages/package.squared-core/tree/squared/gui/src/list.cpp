@@ -22,6 +22,12 @@ List::List( const Layout &layout, std::size_t row, const LayoutHooks &hooks )
                 extras_.push_back( { static_cast<std::uint16_t>( e.node - row ), e.text, e.key } );
             }
         }
+        for( ClassRule r : layout.rules() ) {
+            if( r.node >= row && r.node < end ) {
+                r.node = static_cast<std::uint16_t>( r.node - row );
+                rules_.push_back( r );
+            }
+        }
     }
     // Watch what the rows' widgets are given, to scroll when a finger drags.
     const auto watching = [this]( InputEvent &event ) { watch( event ); };
@@ -53,7 +59,7 @@ void List::set_count( std::uint32_t count ) noexcept
 
 Layout List::row() const noexcept
 {
-    return { {}, LayoutKind::screen, nodes_, text_, numbers_, {}, extras_ };
+    return { {}, LayoutKind::screen, nodes_, text_, numbers_, {}, extras_, rules_ };
 }
 
 std::uint32_t List::first_row() const noexcept

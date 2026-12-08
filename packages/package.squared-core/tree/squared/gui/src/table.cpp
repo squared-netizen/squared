@@ -141,23 +141,31 @@ void Table::measure( Painter &painter, const Skin *skin, bool minimum, GridMetri
     result.columns.assign( column_count, 0.0F );
     result.rows.assign( row_count, 0.0F );
 
+    // Each cell as the window's width class has it (`Cell::when`): a hidden
+    // one takes no room.
+    const WidthClass width = layout_class_of( *this ).width;
     for( const Cell &cell : cells_ ) {
+        const CellLook look = cell.look( width );
+        if( look.hidden ) {
+            continue;
+        }
         const Size size = minimum ? cell.widget_->minimum_size( painter, *skin )
                                   : cell.widget_->preferred_size( painter, *skin );
-        const float padded_width = size.width + cell.padding_.left + cell.padding_.right;
-        const float padded_height = size.height + cell.padding_.top + cell.padding_.bottom;
+        const float padded_width = size.width + look.padding.left + look.padding.right;
+        const float padded_height = size.height + look.padding.top + look.padding.bottom;
         result.rows[cell.row_] = std::max( result.rows[cell.row_], padded_height );
         if( cell.column_span_ == 1 ) {
             result.columns[cell.column_] = std::max( result.columns[cell.column_], padded_width );
         }
     }
     for( const Cell &cell : cells_ ) {
-        if( cell.column_span_ == 1 ) {
+        const CellLook look = cell.look( width );
+        if( cell.column_span_ == 1 || look.hidden ) {
             continue;
         }
         const Size size = minimum ? cell.widget_->minimum_size( painter, *skin )
                                   : cell.widget_->preferred_size( painter, *skin );
-        const float needed = size.width + cell.padding_.left + cell.padding_.right;
+        const float needed = size.width + look.padding.left + look.padding.right;
         float present = gap * static_cast<float>( cell.column_span_ - 1 );
         for( std::size_t column = cell.column_; column < cell.column_ + cell.column_span_;
              ++column ) {
@@ -215,13 +223,18 @@ void Table::layout( Painter &painter, const Skin &skin )
     std::vector<float> &row_grow = grows.rows();
     column_grow.assign( metrics.columns.size(), 0.0F );
     row_grow.assign( metrics.rows.size(), 0.0F );
+    const WidthClass width_class = layout_class_of( *this ).width;
     for( const Cell &cell : cells_ ) {
-        const float share = cell.grow_x_ / static_cast<float>( cell.column_span_ );
+        const CellLook look = cell.look( width_class );
+        if( look.hidden ) {
+            continue;
+        }
+        const float share = look.grow_x / static_cast<float>( cell.column_span_ );
         for( std::size_t column = cell.column_; column < cell.column_ + cell.column_span_;
              ++column ) {
             column_grow[column] = std::max( column_grow[column], share );
         }
-        row_grow[cell.row_] = std::max( row_grow[cell.row_], cell.grow_y_ );
+        row_grow[cell.row_] = std::max( row_grow[cell.row_], look.grow_y );
     }
     const auto fit = []( std::vector<float> &sizes, const std::vector<float> &minimums,
                          const std::vector<float> &weights, float target ) {
@@ -277,6 +290,16 @@ void Table::layout( Painter &painter, const Skin &skin )
         row_y[index] = row_y[index - 1] + metrics.rows[index - 1] + gap;
     }
     for( Cell &cell : cells_ ) {
+        const CellLook look = cell.look( width_class );
+        // Hidden in this class: not shown, no room; shown again in another.
+        // Only a cell with looks of its own: a widget the app hid stays so.
+        if( cell.classes_ ) {
+            cell.widget_->set_visible( !look.hidden );
+        }
+        if( look.hidden ) {
+            cell.widget_->set_bounds( 0.0F, 0.0F, 0.0F, 0.0F );
+            continue;
+        }
         float cell_width = 0.0F;
         for( std::size_t column = cell.column_; column < cell.column_ + cell.column_span_;
              ++column ) {
@@ -284,16 +307,16 @@ void Table::layout( Painter &painter, const Skin &skin )
         }
         cell_width += gap * static_cast<float>( cell.column_span_ - 1 );
         const float available_width =
-            std::max( 0.0F, cell_width - cell.padding_.left - cell.padding_.right );
+            std::max( 0.0F, cell_width - look.padding.left - look.padding.right );
         const float available_height =
-            std::max( 0.0F, metrics.rows[cell.row_] - cell.padding_.top - cell.padding_.bottom );
+            std::max( 0.0F, metrics.rows[cell.row_] - look.padding.top - look.padding.bottom );
         const SizeHints hints = cell.widget_->size_hints( painter, skin );
         const float child_width =
-            cell.fill_x_ || cell.grow_x_ > 0.0F
+            look.fill_x || look.grow_x > 0.0F
                 ? clamp_dimension( available_width, hints.minimum.width, hints.maximum.width )
                 : std::min( available_width, hints.preferred.width );
         const float child_height =
-            cell.fill_y_ || cell.grow_y_ > 0.0F
+            look.fill_y || look.grow_y > 0.0F
                 ? clamp_dimension( available_height, hints.minimum.height, hints.maximum.height )
                 : std::min( available_height, hints.preferred.height );
         const auto offset = []( float room, float size, Alignment alignment ) {
@@ -305,10 +328,10 @@ void Table::layout( Painter &painter, const Skin &skin )
             }
             return 0.0F;
         };
-        cell.widget_->set_bounds( column_x[cell.column_] + cell.padding_.left +
-                                      offset( available_width, child_width, cell.horizontal_ ),
-                                  row_y[cell.row_] + cell.padding_.top +
-                                      offset( available_height, child_height, cell.vertical_ ),
+        cell.widget_->set_bounds( column_x[cell.column_] + look.padding.left +
+                                      offset( available_width, child_width, look.horizontal ),
+                                  row_y[cell.row_] + look.padding.top +
+                                      offset( available_height, child_height, look.vertical ),
                                   child_width, child_height );
         cell.widget_->invalidate_layout();
         cell.widget_->validate_layout( painter, skin );

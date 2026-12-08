@@ -333,8 +333,9 @@ void read_screens( Reader &reader, const JsonValue &value, std::vector<std::stri
     constexpr std::array<std::string_view, 9> cell = {
         "grow", "grow_x", "grow_y", "fill", "fill_x", "fill_y", "pad", "align", "span",
     };
-    if( std::find( cell.begin(), cell.end(), key ) != cell.end() || key == "tooltip" ) {
-        return true; // a tooltip: any node's (1.35.0)
+    if( std::find( cell.begin(), cell.end(), key ) != cell.end() || key == "tooltip" ||
+        key == "when" ) {
+        return true; // a tooltip: any node's (1.35.0); when: a cell's by class (1.36.0)
     }
     switch( type ) {
         case NodeType::label:
@@ -459,13 +460,15 @@ class LayoutReader final
                     parent->row();
                 }
                 for( std::size_t j = 0; j < cells->size(); ++j ) {
-                    node( at( at( path, i ), j ), ( *cells )[j], parent );
+                    node( at( at( path, i ), j ), ( *cells )[j], parent, true );
                 }
             }
         }
 
     private:
-        void node( const std::string &path, const JsonValue &value, NodeWriter *parent )
+        /// `in_cell`: in a table's row, where a node has a cell (and a `"when"`).
+        void node( const std::string &path, const JsonValue &value, NodeWriter *parent,
+                   bool in_cell = false )
         {
             const JsonValue::Object *fields = value.object_if();
             const JsonValue *type_value = value.find( "type" );
@@ -495,7 +498,7 @@ class LayoutReader final
             const std::string text = words( path, value, *type );
             NodeWriter written = detail::FileWriting::add( out_, parent, *type, text );
             cell( path, value, written );
-            looks( path, value, *type, written );
+            looks( path, value, *type, written, in_cell );
             if( const JsonValue *bind = value.find( "bind" ) ) {
                 this->bind( field( path, "bind" ), *bind, *type, written );
             }
@@ -625,15 +628,24 @@ class LayoutReader final
 
         void align( const std::string &path, const JsonValue &value, NodeWriter &node )
         {
+            if( const auto both = alignments( path, value ) ) {
+                node.align( both->first, both->second );
+            }
+        }
+
+        /// An `align`: one word (across; down centred, as NodeWriter::align( x )
+        /// does) or two (across, down); nothing, and the problem said, else.
+        [[nodiscard]] std::optional<std::pair<Alignment, Alignment>>
+        alignments( const std::string &path, const JsonValue &value )
+        {
             const JsonValue::Array *both = value.array_if();
             if( both == nullptr ) {
                 const std::optional<Alignment> one = alignment_named( value );
                 if( !one ) {
                     reader_.problem( path, "start, center or end, or two of them: across, down" );
-                    return;
+                    return std::nullopt;
                 }
-                node.align( *one ); // across; down stays centred, as NodeWriter::align( x ) does
-                return;
+                return std::pair{ *one, Alignment::center };
             }
             std::optional<Alignment> across;
             std::optional<Alignment> down;
@@ -643,13 +655,103 @@ class LayoutReader final
             }
             if( !across || !down ) {
                 reader_.problem( path, "two of start, center and end: across, then down" );
+                return std::nullopt;
+            }
+            return std::pair{ *across, *down };
+        }
+
+        /// `"when": {"expanded": {"grow_x": true, "pad": 16}}`: the cell in a
+        /// width class, the keys given (a cell's, and `hidden`), the rest its own.
+        void classes( const std::string &path, const JsonValue &value, NodeWriter &node )
+        {
+            const JsonValue::Object *by_class = value.object_if();
+            if( by_class == nullptr || by_class->empty() ) {
+                reader_.problem( path,
+                                 "an object: compact, medium or expanded, each a cell's keys" );
                 return;
             }
-            node.align( *across, *down );
+            constexpr std::array<std::string_view, 3> names = { "compact", "medium", "expanded" };
+            for( const auto &[name, keys] : *by_class ) {
+                const auto found = std::ranges::find( names, name );
+                const std::string at = field( path, name );
+                if( found == names.end() ) {
+                    reader_.problem( at, "a width class: compact, medium or expanded" );
+                    continue;
+                }
+                const JsonValue::Object *set = keys.object_if();
+                if( set == nullptr || set->empty() ) {
+                    reader_.problem( at,
+                                     "an object of a cell's keys (grow_x, pad, align, hidden)" );
+                    continue;
+                }
+                ClassRule rule;
+                const auto flag = [&]( std::string_view key, RuleKey which, auto apply ) {
+                    const JsonValue *v = keys.find( key );
+                    if( v == nullptr ) {
+                        return;
+                    }
+                    const bool *on = v->boolean_if();
+                    if( on == nullptr ) {
+                        reader_.problem( field( at, key ), "true or false" );
+                        return;
+                    }
+                    rule.set |= static_cast<std::uint8_t>( which );
+                    apply( *on );
+                };
+                // grow and fill: both axes; grow_x and the rest: one.
+                flag( "grow", RuleKey::grow_x, [&]( bool on ) {
+                    rule.set |= static_cast<std::uint8_t>( RuleKey::grow_y );
+                    rule.grow_x = on;
+                    rule.grow_y = on;
+                } );
+                flag( "grow_x", RuleKey::grow_x, [&]( bool on ) { rule.grow_x = on; } );
+                flag( "grow_y", RuleKey::grow_y, [&]( bool on ) { rule.grow_y = on; } );
+                flag( "fill", RuleKey::fill_x, [&]( bool on ) {
+                    rule.set |= static_cast<std::uint8_t>( RuleKey::fill_y );
+                    rule.fill_x = on;
+                    rule.fill_y = on;
+                } );
+                flag( "fill_x", RuleKey::fill_x, [&]( bool on ) { rule.fill_x = on; } );
+                flag( "fill_y", RuleKey::fill_y, [&]( bool on ) { rule.fill_y = on; } );
+                flag( "hidden", RuleKey::hidden, [&]( bool on ) { rule.hidden = on; } );
+                if( const JsonValue *pad = keys.find( "pad" ) ) {
+                    const std::optional<double> space = number_of( *pad );
+                    if( !space || !std::isfinite( *space ) || *space < 0.0 ) {
+                        reader_.problem( field( at, "pad" ), "a number, 0 or more" );
+                    } else {
+                        rule.set |= static_cast<std::uint8_t>( RuleKey::pad );
+                        rule.pad = static_cast<float>( *space );
+                    }
+                }
+                if( const JsonValue *align = keys.find( "align" ) ) {
+                    if( const auto both = alignments( field( at, "align" ), *align ) ) {
+                        rule.set |= static_cast<std::uint8_t>( RuleKey::align );
+                        rule.align_x = both->first;
+                        rule.align_y = both->second;
+                    }
+                }
+                constexpr std::array<std::string_view, 9> known = {
+                    "grow",   "grow_x", "grow_y", "fill",  "fill_x",
+                    "fill_y", "hidden", "pad",    "align",
+                };
+                for( const auto &[key, ignored] : *set ) {
+                    if( std::ranges::find( known, key ) == known.end() ) {
+                        reader_.problem( field( at, key ),
+                                         key == "span"
+                                             ? "not by class: it would change the table's "
+                                               "columns"
+                                             : "not a key a class may set (a cell's, or "
+                                               "hidden)" );
+                    }
+                }
+                if( rule.set != 0 ) {
+                    node.when( static_cast<WidthClass>( found - names.begin() ), rule );
+                }
+            }
         }
 
         void looks( const std::string &path, const JsonValue &value, NodeType type,
-                    NodeWriter &node )
+                    NodeWriter &node, bool in_cell )
         {
             if( const JsonValue *style = value.find( "style" ) ) {
                 const std::string *name = style->string_if();
@@ -681,6 +783,14 @@ class LayoutReader final
                     reader_.problem( field( path, "vertical" ), "true or false" );
                 } else if( *on ) {
                     node.vertical();
+                }
+            }
+            if( const JsonValue *when = value.find( "when" ) ) {
+                if( in_cell ) {
+                    classes( field( path, "when" ), *when, node );
+                } else {
+                    reader_.problem( field( path, "when" ),
+                                     "a table's cell's, by class: this node has no cell" );
                 }
             }
             if( const JsonValue *tip = value.find( "tooltip" ) ) {

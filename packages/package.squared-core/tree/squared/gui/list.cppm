@@ -180,6 +180,7 @@ class List final : public Widget
         std::string text_;
         std::vector<float> numbers_;
         std::vector<NodeExtra> extras_; ///< the row's nodes', numbered from its first
+        std::vector<ClassRule> rules_;  ///< the same, their class rules
         LayoutHooks hooks_;
         void *owner_ = nullptr;
         RowShown shown_ = nullptr;

@@ -82,4 +82,33 @@ Cell &Cell::align( Alignment horizontal, Alignment vertical ) noexcept
     return *this;
 }
 
+Cell &Cell::when( WidthClass width, const CellLook &look )
+{
+    if( !classes_ ) {
+        classes_ = std::make_shared<std::array<std::optional<CellLook>, 3>>();
+    }
+    const auto at = static_cast<std::size_t>( width );
+    if( at < classes_->size() ) {
+        CellLook kept = look;
+        kept.padding = { std::max( 0.0F, look.padding.left ), std::max( 0.0F, look.padding.top ),
+                         std::max( 0.0F, look.padding.right ),
+                         std::max( 0.0F, look.padding.bottom ) };
+        ( *classes_ )[at] = kept;
+    }
+    changed();
+    return *this;
+}
+
+CellLook Cell::look( WidthClass width ) const noexcept
+{
+    const auto at = static_cast<std::size_t>( width );
+    const CellLook own{
+        grow_x_, grow_y_, fill_x_, fill_y_, false, padding_, horizontal_, vertical_
+    };
+    if( !classes_ || at >= classes_->size() ) {
+        return own;
+    }
+    return ( *classes_ )[at].value_or( own );
+}
+
 } // namespace sq::gui

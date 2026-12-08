@@ -53,7 +53,21 @@ have none, so a layout without extras costs only its empty span; `Layout`
 is 88 bytes with it (72 before). A writer needs room for them (the
 constructor taking a `std::span<NodeExtra>`), as the Stage's scratch has
 (64); one made without refuses a tooltip. A list keeps its row's extras,
-numbered from the row's first node. Per-class keys (`"when"`) are next.
+numbered from the row's first node.
+
+**Class rules** (1.36.0): a node's cell in one width class, a file's
+`"when"`, kept beside the nodes as the extras are: `Layout::rules()`,
+`ClassRule { node, width, set, pad, align_x, align_y, grow_x, grow_y,
+fill_x, fill_y, hidden }`, 12 bytes, in node then class order; `set` says
+which keys (`RuleKey` bits) it changes, the rest the node's own. Only a
+node in a table's cell has one (`check`: `bad_rules`). `instantiate` makes
+each a `Cell::when` look, and the `Table` lays its cells out by
+`layout_class_of`: the window's, laid out again (not rebuilt) when it
+changes. A span is not by class: it would change the table's columns. A
+`LayoutView`'s layout hangs from a `detail::ClassScope` outside the tree,
+carrying the view's classes (`set_layout_class`: an editor's previews),
+else the window's. `Layout` is 104 bytes; the Stage's scratch has 64
+rules.
 
 `static_assert`ed. A trivially copyable aggregate, so the build writes it
 with designated initializers into `.rodata`; defaulted `==` (the writer's test

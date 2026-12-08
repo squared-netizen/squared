@@ -210,6 +210,10 @@ class NodeWriter final
         /** @brief The words shown over it while a finger rests on it: one of the
          *  layout's extras (`NodeExtra`), so the writer needs room for them. */
         NodeWriter &tooltip( std::string_view words ) noexcept;
+        /** @brief Its cell when the window is `width` wide: the keys in
+         *  `rule.set` (`RuleKey`), the rest its own; a layout file's `"when"`.
+         *  A node in a table's cell only; again for a class, its rule replaced. */
+        NodeWriter &when( WidthClass width, ClassRule rule ) noexcept;
         /** @brief A separator that runs up and down; a flow that wraps in columns. */
         NodeWriter &vertical() noexcept;
         /** @brief A slider's or progress bar's range; `minimum` below `maximum`. */
@@ -339,6 +343,11 @@ class LayoutWriter final
         LayoutWriter( std::span<LayoutNode> nodes, std::span<char> text, std::span<float> numbers,
                       std::span<NodeExtra> extras, std::string_view name = {},
                       LayoutKind kind = LayoutKind::screen ) noexcept;
+        /** @brief With room for extras and the nodes' class rules (`"when"`, 1.36.0):
+         *  without it, a node's rule is refused (`complete` false). */
+        LayoutWriter( std::span<LayoutNode> nodes, std::span<char> text, std::span<float> numbers,
+                      std::span<NodeExtra> extras, std::span<ClassRule> rules,
+                      std::string_view name = {}, LayoutKind kind = LayoutKind::screen ) noexcept;
         LayoutWriter( const LayoutWriter & ) = delete;
         LayoutWriter &operator=( const LayoutWriter & ) = delete;
         LayoutWriter( LayoutWriter && ) = delete;
@@ -412,12 +421,15 @@ class LayoutWriter final
         [[nodiscard]] Open *open_entry( std::uint16_t node ) noexcept;
         void refuse() noexcept { complete_ = false; }
         void put_extra( std::uint16_t node, NodeKey key, std::string_view words ) noexcept;
+        void put_rule( ClassRule rule ) noexcept;
 
         std::span<LayoutNode> nodes_;
         std::span<char> text_;
         std::span<float> numbers_;
         std::span<NodeExtra> extras_;
         std::size_t extras_used_ = 0;
+        std::span<ClassRule> rules_;
+        std::size_t rules_used_ = 0;
         std::string_view name_;
         std::array<Open, layout_depth> open_{};
         std::size_t text_used_ = 0;
