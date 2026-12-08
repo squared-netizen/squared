@@ -8,6 +8,13 @@ import std;
 export namespace sq::nvim
 {
 
+/** @brief What a UI draws itself instead of nvim (`nvim_ui_attach`'s `ext_` options). */
+struct UiOptions
+{
+        /// The tab pages as `NvimGrid::tabs()`, nvim's own tab line not drawn.
+        bool tabline = false;
+};
+
 /**
  * @brief `nvim --embed`, driven: the process on pipes (sq.term's
  * PipedProcess), msgpack-RPC on them (sq.data's MsgpackRpc), and the
@@ -40,9 +47,10 @@ class NvimClient final
 
         /**
          * @brief Attach as its UI, `columns` by `rows` (`ext_linegrid`, RGB
-         * colours): its redraws come to `grid`. Returns the request's id.
+         * colours, and what `options` asks for): its redraws come to `grid`.
+         * Returns the request's id.
          */
-        std::uint32_t attach( std::uint16_t columns, std::uint16_t rows );
+        std::uint32_t attach( std::uint16_t columns, std::uint16_t rows, UiOptions options = {} );
         /** The UI's new size (`nvim_ui_try_resize`). */
         void resize( std::uint16_t columns, std::uint16_t rows );
         /** Keys as nvim reads them (`nvim_input`: `ihello<Esc>`, `<C-w>`). */

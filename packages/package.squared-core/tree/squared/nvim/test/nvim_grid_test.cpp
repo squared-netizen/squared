@@ -2,7 +2,8 @@
 // lines written with their highlights (carried from cell to cell, repeated),
 // a wide character's two cells, the cursor and its shape by mode, a region
 // scrolled both ways, default colours, a flush; events it does not keep
-// skipped quietly, ones of the wrong shape counted.
+// skipped quietly, ones of the wrong shape counted; the tab pages
+// (ext_tabline's tabline_update).
 
 #include <stdio.h>
 
@@ -145,6 +146,37 @@ void a_session()
     CHECK( grid.row( 2 ).empty() );
 }
 
+JsonValue tab( std::int64_t handle, std::string_view name )
+{
+    return JsonValue( O{ { "tab", n( handle ) }, { "name", JsonValue( name ) } } );
+}
+
+void tabs()
+{
+    NvimGrid grid;
+    CHECK( grid.tabs().empty() && grid.current_tab() == 0 && grid.tabs_version() == 0 );
+    // [curtab, tabs, curbuf, buffers], as nvim sends it with ext_tabline.
+    grid.apply( batch( { event( "tabline_update",
+                                { { n( 2 ), JsonValue( A{ tab( 1, "main.cpp" ), tab( 2, "a.h" ) } ),
+                                    n( 3 ), JsonValue( A{} ) } } ) } ) );
+    CHECK( grid.tabs().size() == 2 && grid.current_tab() == 2 && grid.tabs_version() == 1 );
+    CHECK( grid.tabs()[0].handle == 1 && grid.tabs()[0].name == "main.cpp" );
+    CHECK( grid.tabs()[1].name == "a.h" );
+    // The same again: no change.
+    grid.apply( batch( { event( "tabline_update",
+                                { { n( 2 ), JsonValue( A{ tab( 1, "main.cpp" ), tab( 2, "a.h" ) } ),
+                                    n( 3 ), JsonValue( A{} ) } } ) } ) );
+    CHECK( grid.tabs_version() == 1 );
+    // One closed, the first current.
+    grid.apply( batch(
+        { event( "tabline_update", { { n( 1 ), JsonValue( A{ tab( 1, "main.cpp" ) } ) } } ) } ) );
+    CHECK( grid.tabs().size() == 1 && grid.current_tab() == 1 && grid.tabs_version() == 2 );
+    // A tab with no handle: the event skipped, the tabs as they were.
+    grid.apply( batch(
+        { event( "tabline_update", { { n( 1 ), JsonValue( A{ JsonValue( O{} ) } ) } } ) } ) );
+    CHECK( grid.skipped() == 1 && grid.tabs().size() == 1 );
+}
+
 void wrong_shapes_are_counted()
 {
     NvimGrid grid;
@@ -162,6 +194,7 @@ void wrong_shapes_are_counted()
 int main()
 {
     a_session();
+    tabs();
     wrong_shapes_are_counted();
     std::printf( "nvim_grid_test: ok (sizeof(NvimGrid) %zu)\n", sizeof( NvimGrid ) );
     return 0;

@@ -1,7 +1,8 @@
 // NvimClient against a real `nvim --embed --clean` (skipped when there is
 // no nvim on PATH): attached as a 40 by 8 UI, the grid sized; "hello" typed
 // in insert mode shows on row 0, the mode and cursor follow; a request is
-// answered; a tap moves the cursor; resized; stopped.
+// answered; a tap moves the cursor; tabs listed (ext_tabline); resized;
+// stopped.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -70,7 +71,7 @@ void a_session()
     NvimClient::Options options;
     options.arguments = { "--clean", "-n" };
     CHECK( !nvim.start( options ) && nvim.running() );
-    const std::uint32_t attached = nvim.attach( 40, 8 );
+    const std::uint32_t attached = nvim.attach( 40, 8, { .tabline = true } );
     const auto answered = [attached]( const std::vector<RpcMessage> &seen ) {
         return std::ranges::any_of( seen, [attached]( const RpcMessage &m ) {
             return m.kind == RpcMessage::Kind::response && m.id == attached;
@@ -110,6 +111,16 @@ void a_session()
     } );
     CHECK( found != seen.end() && found->error.is_null() );
     CHECK( *( *found->result.array_if() )[0].string_if() == "hello" );
+
+    // Tabs (ext_tabline): a second one, then the first again.
+    nvim.input( ":tabnew<CR>" );
+    poll_until( nvim, [&]( auto & ) { return nvim.grid().tabs().size() == 2; } );
+    CHECK( nvim.grid().tabs().size() == 2 &&
+           nvim.grid().current_tab() == nvim.grid().tabs()[1].handle );
+    nvim.input( ":1tabnext<CR>" );
+    poll_until(
+        nvim, [&]( auto & ) { return nvim.grid().current_tab() == nvim.grid().tabs()[0].handle; } );
+    CHECK( nvim.grid().current_tab() == nvim.grid().tabs()[0].handle );
 
     nvim.resize( 30, 6 );
     poll_until( nvim, [&]( auto & ) { return nvim.grid().columns() == 30; } );

@@ -152,6 +152,10 @@ void NvimGrid::apply( const JsonValue &events )
                     percentage_ = c.percentage;
                 }
                 touch( cursor_.row );
+            } else if( *name == "tabline_update" ) {
+                if( !tabline( *args ) ) {
+                    bad();
+                }
             } else if( *name == "flush" ) {
                 flushed_ = true;
             }
@@ -363,6 +367,39 @@ void NvimGrid::modes( const Array &args )
         }
         mode_cursors_.push_back( std::move( c ) );
     }
+}
+
+bool NvimGrid::tabline( const Array &args )
+{
+    // [curtab, tabs, curbuf, buffers]: the current tab, then each one's
+    // {"tab": handle, "name": text}. The buffers are not kept.
+    const auto current = args.empty() ? std::nullopt : whole( args[0] );
+    const Array *list = args.size() < 2 ? nullptr : args[1].array_if();
+    if( !current || list == nullptr ) {
+        return false;
+    }
+    std::vector<NvimTab> tabs;
+    tabs.reserve( list->size() );
+    for( const JsonValue &entry : *list ) {
+        const JsonValue *tab = entry.find( "tab" );
+        const auto handle = tab == nullptr ? std::nullopt : whole( *tab );
+        if( !handle ) {
+            return false;
+        }
+        const JsonValue *name = entry.find( "name" );
+        const std::string *text = name == nullptr ? nullptr : name->string_if();
+        tabs.push_back( { .handle = *handle, .name = text == nullptr ? std::string() : *text } );
+    }
+    const bool same = *current == current_tab_ && tabs.size() == tabs_.size() &&
+                      std::ranges::equal( tabs, tabs_, []( const NvimTab &a, const NvimTab &b ) {
+                          return a.handle == b.handle && a.name == b.name;
+                      } );
+    if( !same ) {
+        tabs_ = std::move( tabs );
+        current_tab_ = *current;
+        ++tabs_version_;
+    }
+    return true;
 }
 
 } // namespace sq::nvim
