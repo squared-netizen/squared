@@ -80,6 +80,7 @@ its row (`"row": {...}`, built once for each row on screen:
 | `tap` | A button's line: a telegram (`do file.open "a.txt"`) or a navigation (below) |
 | `style` | A style from the skin, in place of `default` |
 | `icon` | A button's icon, by name: `"md-pencil"` (Nerd Fonts' names, `sq.icons`). Drawn when the app gives the Stage its icons (`stage.set_icons`); a name it has none of is reported |
+| `tooltip` | Words shown over the widget while a finger or the pointer rests on it; any node's (1.35.0, kept beside the nodes: [developer/layouts.md](../developer/layouts.md)) |
 | `min`, `max`, `step` | A slider's range and step; a progress bar's range |
 | `vertical` | A separator that runs up and down |
 | `note` | Words for people; ignored, here and in every object |

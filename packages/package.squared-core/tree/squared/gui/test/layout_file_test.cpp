@@ -88,6 +88,7 @@ struct Scratch
         std::array<LayoutNode, 64> nodes{};
         std::array<char, 1024> text{};
         std::array<float, 32> numbers{};
+        std::array<NodeExtra, 8> extras{};
 };
 
 const std::vector<LayoutTarget> targets = {
@@ -109,7 +110,7 @@ Lines layout_problems( std::string_view json, Scratch &scratch )
     // and says what is wrong with it.
     FileProblems ignored;
     const LayoutKind kind = read_layout_kind( "t.json", root, ignored );
-    LayoutWriter out( scratch.nodes, scratch.text, scratch.numbers, "t", kind );
+    LayoutWriter out( scratch.nodes, scratch.text, scratch.numbers, scratch.extras, "t", kind );
     const bool read = read_layout( "t.json", root, schema, targets, out, problems );
     CHECK( read == problems.empty() );
     if( read ) {

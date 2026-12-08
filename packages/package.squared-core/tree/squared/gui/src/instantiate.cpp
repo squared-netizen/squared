@@ -95,6 +95,9 @@ class Builder final
         {
             const LayoutNode &node = nodes_[at];
             std::unique_ptr<Widget> made = make_widget( node, at );
+            if( const std::string_view tip = layout_.extra( at, NodeKey::tooltip ); !tip.empty() ) {
+                made->set_tooltip( std::string( tip ) );
+            }
             // A list's bind is the list it shows: the list is `listed` instead.
             if( node.bind.id != 0 && node.type != NodeType::list && hooks_.bound != nullptr ) {
                 hooks_.bound( hooks_.context, layout_, node, *made );

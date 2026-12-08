@@ -74,6 +74,10 @@ node	{ "type": "help" }	t.json: rows[0][0]: a help marker's words: "text": "What
 node	{ "type": "help", "text": "x", "icon": "md-help" }	t.json: rows[0][0].icon: not a key of a help ...
 node	{ "type": "button", "text": "Edit", "icon": "md-pencil" }	ok
 node	{ "type": "button", "icon": "" }	t.json: rows[0][0].icon: an icon's name (md-pencil)
+node	{ "type": "button", "text": "Go", "tooltip": "Starts it" }	ok
+node	{ "type": "label", "text": "x", "tooltip": "Any node's" }	ok
+node	{ "type": "button", "tooltip": "" }	t.json: rows[0][0].tooltip: words, in a string
+node	{ "type": "button", "tooltip": 3 }	t.json: rows[0][0].tooltip: words, in a string
 node	{ "type": "label", "icon": "md-pencil" }	t.json: rows[0][0].icon: not a key of a label ...
 node	{ "type": "label", "text": 5 }	t.json: rows[0][0].text: words, in a string
 node	{ "type": "image" }	t.json: rows[0][0]: an image names its drawable in text

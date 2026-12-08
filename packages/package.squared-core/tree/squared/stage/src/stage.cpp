@@ -385,6 +385,7 @@ struct Stage::Drawing final
                 std::array<gui::LayoutNode, scratch_nodes> nodes{};
                 std::array<char, scratch_text> text{};
                 std::array<float, scratch_numbers> numbers{};
+                std::array<gui::NodeExtra, scratch_extras> extras{};
                 gui::Layout written;
         } scratch;
 
@@ -577,7 +578,8 @@ void Stage::attach( app::Runtime &runtime )
     // 2026-11-02 (64-bit; libstdc++ made it 184 more). 1760 since 12.6b: the
     // fingers a pinch follows (104) and the Ui's pinch owner (8); 1800 since
     // the skin's touchpad styles (40).
-    static_assert( sizeof( Drawing::Scratch ) == 17480 );
+    // 1.35.0: 17880, its nodes' extras (64 of 6 bytes) and the Layout's span of them (16).
+    static_assert( sizeof( Drawing::Scratch ) == 17880 );
     static_assert( sizeof( Binding ) == 32 );
     static_assert( sizeof( ListBinding ) == 160 );
     static_assert( sizeof( Kept ) == 148 );
@@ -1467,15 +1469,16 @@ bool Stage::built( const gui::Layout &layout, gui::LayoutCheck check ) noexcept
 void Stage::write( const detail::ScreenEntry &screen, gui::LayoutKind kind ) noexcept
 {
     Drawing::Scratch &scratch = drawing_->scratch;
-    gui::LayoutWriter writer( scratch.nodes, scratch.text, scratch.numbers, screen.name, kind );
+    gui::LayoutWriter writer( scratch.nodes, scratch.text, scratch.numbers, scratch.extras,
+                              screen.name, kind );
     writer.set_pane( screen.pane );
     writer.set_pane_title( screen.title );
     screen.build( writer );
     if( !writer.complete() ) {
         say( "stage: %.*s: not all of it was written: a call was refused, or the scratch "
-             "(%zu nodes, %zu bytes of text, %zu numbers) is full",
+             "(%zu nodes, %zu bytes of text, %zu numbers, %zu extras) is full",
              static_cast<int>( screen.name.size() ), screen.name.data(), scratch_nodes,
-             scratch_text, scratch_numbers );
+             scratch_text, scratch_numbers, scratch_extras );
     }
     scratch.written = writer.layout();
 }

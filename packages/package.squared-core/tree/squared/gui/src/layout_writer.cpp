@@ -52,8 +52,17 @@ LayoutWriter::LayoutWriter( std::span<LayoutNode> nodes, std::span<char> text,
     clear();
 }
 
+LayoutWriter::LayoutWriter( std::span<LayoutNode> nodes, std::span<char> text,
+                            std::span<float> numbers, std::span<NodeExtra> extras,
+                            std::string_view name, LayoutKind kind ) noexcept
+    : LayoutWriter( nodes, text, numbers, name, kind )
+{
+    extras_ = extras;
+}
+
 void LayoutWriter::clear() noexcept
 {
+    extras_used_ = 0;
     count_ = 0;
     depth_ = 0;
     root_children_ = 0;
@@ -71,7 +80,39 @@ Layout LayoutWriter::layout() const noexcept
 {
     const std::string_view text( text_.data(), text_used_ );
     const std::span<const float> numbers = numbers_.first( numbers_used_ );
-    return Layout( name_, kind_, nodes_.first( count_ ), text, numbers, pane_ );
+    return Layout( name_, kind_, nodes_.first( count_ ), text, numbers, pane_,
+                   extras_.first( extras_used_ ) );
+}
+
+void LayoutWriter::put_extra( std::uint16_t node, NodeKey key, std::string_view words ) noexcept
+{
+    if( words.empty() ) {
+        return;
+    }
+    // In node, then key, order (a container's may come after its nodes'):
+    // put in its place, or its words replaced.
+    const auto before = [&]( const NodeExtra &e ) {
+        return std::pair{ e.node, e.key } < std::pair{ node, key };
+    };
+    const auto used = extras_.first( extras_used_ );
+    const auto at =
+        static_cast<std::size_t>( std::ranges::find_if_not( used, before ) - used.begin() );
+    if( at < extras_used_ && extras_[at].node == node && extras_[at].key == key ) {
+        extras_[at].text = put_text( words );
+        return;
+    }
+    if( extras_used_ == extras_.size() ) {
+        refuse(); // no room: a writer made without extras, or too many
+        return;
+    }
+    const std::uint16_t offset = put_text( words );
+    if( offset == 0 ) {
+        return; // the text ran out: refused already
+    }
+    std::ranges::move_backward( extras_.subspan( at, extras_used_ - at ),
+                                extras_.begin() + static_cast<std::ptrdiff_t>( extras_used_ + 1 ) );
+    extras_[at] = NodeExtra{ node, offset, key };
+    ++extras_used_;
 }
 
 LayoutWriter &LayoutWriter::row() noexcept
@@ -314,6 +355,14 @@ NodeWriter &NodeWriter::icon( std::string_view name ) noexcept
         } else {
             writer_->refuse();
         }
+    }
+    return *this;
+}
+
+NodeWriter &NodeWriter::tooltip( std::string_view words ) noexcept
+{
+    if( node() != nullptr ) {
+        writer_->put_extra( index_, NodeKey::tooltip, words );
     }
     return *this;
 }

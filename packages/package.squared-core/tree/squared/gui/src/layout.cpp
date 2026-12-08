@@ -340,7 +340,21 @@ LayoutCheck check( const Layout &layout ) noexcept
             return found;
         }
     }
-    return close_until( SIZE_MAX );
+    if( const LayoutCheck closed = close_until( SIZE_MAX ); !closed.ok() ) {
+        return closed;
+    }
+    // The extras: in node, then key, order, each once, on a node it has, with words.
+    const std::span<const NodeExtra> extras = layout.extras();
+    for( std::size_t i = 0; i < extras.size(); ++i ) {
+        const NodeExtra &e = extras[i];
+        const bool ordered = i == 0 || std::pair{ extras[i - 1].node, extras[i - 1].key } <
+                                           std::pair{ e.node, e.key };
+        if( !ordered || e.node >= nodes.size() || e.text == 0 || !fits( text, e.text ) ) {
+            return { LayoutProblem::bad_extras,
+                     static_cast<std::uint16_t>( std::min<std::size_t>( e.node, UINT16_MAX ) ) };
+        }
+    }
+    return {};
 }
 
 std::string_view problem_text( LayoutProblem problem ) noexcept
@@ -375,6 +389,9 @@ std::string_view problem_text( LayoutProblem problem ) noexcept
             return "numbers missing, on a node that takes none, or a minimum not below its maximum";
         case LayoutProblem::no_custom_name:
             return "a custom node without its type's name";
+        case LayoutProblem::bad_extras:
+            return "a node's extra (a tooltip) out of order, given twice, on no node, or with no "
+                   "words";
         case LayoutProblem::unknown_custom:
             return "no custom type of that name";
         case LayoutProblem::unknown_drawable:

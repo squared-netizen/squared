@@ -16,6 +16,12 @@ List::List( const Layout &layout, std::size_t row, const LayoutHooks &hooks )
         const Layout::Nodes inside = nodes.subspan( row, end - row );
         nodes_.assign( inside.begin(), inside.end() );
         nodes_.front().new_row = false; // the first and only node of its table
+        // Its nodes' extras (a tooltip), numbered from the row's first node.
+        for( const NodeExtra &e : layout.extras() ) {
+            if( e.node >= row && e.node < end ) {
+                extras_.push_back( { static_cast<std::uint16_t>( e.node - row ), e.text, e.key } );
+            }
+        }
     }
     // Watch what the rows' widgets are given, to scroll when a finger drags.
     const auto watching = [this]( InputEvent &event ) { watch( event ); };
@@ -47,7 +53,7 @@ void List::set_count( std::uint32_t count ) noexcept
 
 Layout List::row() const noexcept
 {
-    return { {}, LayoutKind::screen, nodes_, text_, numbers_ };
+    return { {}, LayoutKind::screen, nodes_, text_, numbers_, {}, extras_ };
 }
 
 std::uint32_t List::first_row() const noexcept

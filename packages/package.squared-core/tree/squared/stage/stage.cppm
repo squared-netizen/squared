@@ -165,10 +165,12 @@ class Stage final
         /** @brief The most the saved stack takes: what the App writes it into. */
         static constexpr std::size_t saved_bytes = 8192;
 
-        /** @brief The scratch a C++ screen writes into: nodes, bytes of text, numbers. */
+        /** @brief The scratch a C++ screen writes into: nodes, bytes of text,
+         *  numbers, and its nodes' extras (a tooltip, 1.35.0). */
         static constexpr std::size_t scratch_nodes = 256;
         static constexpr std::size_t scratch_text = 8192;
         static constexpr std::size_t scratch_numbers = 256;
+        static constexpr std::size_t scratch_extras = 64;
 
         explicit Stage( messaging::TelegraphUi &telegraph ) noexcept;
         ~Stage();
