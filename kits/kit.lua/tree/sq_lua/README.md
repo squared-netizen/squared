@@ -1,40 +1,29 @@
-# sq_lua — script workspace
+# sq_lua: your Lua scripts
 
-Your Lua code. Seeded once; the generator will not touch these files again.
+Seeded once; the generator never touches these files again.
 
-`{{project_name}}` embeds Lua 5.4 through `sq::lua::Host` (see
-`sq_kit/include/lua/lua_host.hpp`). At startup it adds this directory
-to `package.path` and runs `main.lua`.
+kit.lua puts Lua 5.4 in this workspace: its sources (`sq_kit/lua`) and a
+module that has its C API, so in C++ it is one line:
 
-## Hooks
+```cpp
+import std;
+import lua;
 
-`main.lua` defines two globals the application calls:
-
-| Global | When |
-|---|---|
-| `sq_greet(name)` | once at startup; the returned string is printed |
-| `sq_transform(line)` | for each input line, before the application handles it |
-
-Add your own and call them from C++ with `host.call_global("name", {args})`.
-
-## Is Lua actually available?
-
-`sq/build/kit_lua.lua` finds it: `$PREFIX/include` and
-`$PREFIX/lib` (Termux: `pkg install lua54`), Debian's `/usr/include/lua5.4`,
-or what `build.lua` says (`app.lua = {flags = {...}, link = {...}}`).
-
-Lua is acquired from the build host, not vendored into this project. If it is
-missing, the application still builds and runs — it just reports that scripts
-are inactive.
-
-```sh
-pkg install lua54          # Termux
-apt install liblua5.4-dev  # Debian, Ubuntu
+int main()
+{
+    lua_State *L = luaL_newstate();
+    luaL_openlibs(L);
+    if (luaL_dofile(L, "sq_lua/main.lua") != LUA_OK) {
+        std::println("{}", lua_tostring(L, -1));
+    }
+    lua_close(L);
+}
 ```
 
-If your Lua lives somewhere unusual, say so in `build.lua`, before its
-include:
+Everything a Lua C API tutorial uses works as written: `lua_State`,
+`luaL_newstate`, `luaL_dostring`, `lua_pushinteger`, `lua_tostring`,
+`lua_pop`, `lua_register`, `LUA_OK`, `luaL_newlib` ... (in Lua's headers
+some of these are macros; the module has them as functions and constants
+of the same names).
 
-```lua
-app.lua = {flags = {"-I/opt/lua/include"}, link = {"-L/opt/lua/lib", "-llua"}}
-```
+Nothing to install: the build compiles Lua with the app (`sq/build/kit_lua.lua`).

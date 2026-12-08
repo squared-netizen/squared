@@ -6,21 +6,13 @@
 //
 //   sq::term    from kit.terminal — console I/O, regex helpers, FileHandle.
 //               Header-only, no dependencies beyond the standard library.
-//   sq::lua     from kit.lua, if you selected it — an embedded Lua 5.4
-//               interpreter running the scripts in sq_lua/.
 //
-// The kit.lua include is guarded, so this file compiles whether or not the kit
-// was applied. That is what lets you add the kit later without editing code
-// you have already written.
+// With kit.lua, `import lua;` in a .cpp of your own gives Lua 5.4's C API,
+// to run the scripts in sq_lua/.
 
 #include "app.hpp"
 
 #include <terminal/terminal.hpp>
-
-#if __has_include(<lua/lua_host.hpp>)
-#  include <lua/lua_host.hpp>
-#  define {{project_name}}_HAS_LUA 1
-#endif
 
 #include <cctype>
 #include <string>
@@ -37,10 +29,6 @@ constexpr std::string_view kName = "{{project_name}}";
 /// member does not force everything that includes it to rebuild.
 struct App::State {
     std::vector<std::string> arguments;
-    bool                     scripted{false};
-#if defined({{project_name}}_HAS_LUA)
-    sq::lua::Host lua;
-#endif
 };
 
 App::App() : state_(new State{}) {}
@@ -50,28 +38,6 @@ App::~App() { delete state_; }
 int App::run(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) state_->arguments.emplace_back(argv[i]);
 
-#if defined({{project_name}}_HAS_LUA)
-    // Scripts live beside the binary's project root. Adding the path before
-    // running main.lua is what lets scripts `require` each other.
-    state_->lua.add_script_path("sq_lua");
-    if (state_->lua.ready()) {
-        const auto loaded = state_->lua.run_file("sq_lua/main.lua");
-        if (loaded) {
-            state_->scripted = true;
-            const auto greeting = state_->lua.call_global("sq_greet", {std::string{kName}});
-            if (greeting) {
-                sq::term::println(greeting.value);
-            } else {
-                sq::term::eprintln("script: ", greeting.error);
-            }
-        } else {
-            sq::term::eprintln("script: ", loaded.error);
-        }
-    } else {
-        sq::term::eprintln("script: this build has no Lua interpreter");
-        sq::term::eprintln("        sq/build/kit_lua.lua says where it looks for Lua 5.4");
-    }
-#endif
 
     // A single argument is treated as a one-shot command, so the program is
     // useful in a pipe as well as at a prompt.
@@ -110,14 +76,6 @@ int App::interactive() {
 int App::handle(std::string_view line) {
     std::string text{line};
 
-#if defined({{project_name}}_HAS_LUA)
-    // Give the script workspace first refusal on every line. This is the hook
-    // that makes sq_lua/ worth having: behaviour changes without a rebuild.
-    if (state_->scripted) {
-        const auto transformed = state_->lua.call_global("sq_transform", {text});
-        if (transformed && !transformed.value.empty()) text = transformed.value;
-    }
-#endif
 
     if (text == "help") {
         sq::term::println("commands:");

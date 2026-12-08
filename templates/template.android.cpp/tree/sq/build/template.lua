@@ -146,16 +146,17 @@ local glue_obj = rules.cc(glue .. "/android_native_app_glue.c", {optimise and {"
 
 -- Kits and packages: every sq/build/kit_*.lua (a kit's, generated;
 -- kit.opengl's, say), then every sq/build/package_*.lua (a package's),
--- returns what it adds, {id, flags, link, srcs}, in the order of their
+-- returns what it adds, {id, flags, link, srcs, deps}, in the order of their
 -- names: square adds and updates one by its file, never this one.
-local kit_flags, kit_link = {}, {}
+local kit_flags, kit_link, kit_deps = {}, {}, {}
 local parts = glob("sq/build/kit_*.lua")
 for _, f in ipairs(glob("sq/build/package_*.lua")) do parts[#parts + 1] = f end
 for _, file in ipairs(parts) do
   local k = include(file)
-  if type(k) ~= "table" then error(file .. ": a kit's or package's build file returns {id, flags, link, srcs}", 0) end
+  if type(k) ~= "table" then error(file .. ": a kit's or package's build file returns {id, flags, link, srcs, deps}", 0) end
   kit_flags[#kit_flags + 1] = k.flags or {}
   kit_link[#kit_link + 1] = k.link or {}
+  for _, d in ipairs(k.deps or {}) do kit_deps[#kit_deps + 1] = d end
   add(k.srcs or {})
 end
 
@@ -197,6 +198,7 @@ local platform = t.sysroot .. "/usr/lib/aarch64-linux-android/" .. api
 -- squared.all: what they use is in it.
 local deps = s.link(squared)
 deps[#deps + 1] = squared.all
+for _, d in ipairs(kit_deps) do deps[#deps + 1] = d end
 local so = shlib{
   name = name,
   srcs = srcs,

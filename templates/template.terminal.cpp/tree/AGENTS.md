@@ -26,9 +26,8 @@ call sites shorter, not to replace the library.
 `#include <terminal/terminal.hpp>` for console I/O, regex helpers and
 `FileHandle`.
 
-If `kit.lua` was applied, `#include <lua/lua_host.hpp>` embeds Lua 5.4
-and `sq_lua/` holds the scripts. Guard the include with `__has_include`, as
-`app.cpp` does, so the same source compiles either way.
+If `kit.lua` was applied, `import lua;` gives Lua 5.4's C API (built with
+the app) and `sq_lua/` holds the scripts.
 
 ## Before committing
 

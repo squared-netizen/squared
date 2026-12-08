@@ -59,9 +59,10 @@ local parts = glob("sq/build/kit_*.lua")
 for _, f in ipairs(glob("sq/build/package_*.lua")) do parts[#parts + 1] = f end
 for _, file in ipairs(parts) do
   local k = include(file)
-  if type(k) ~= "table" then error(file .. ": a kit's or package's build file returns {id, flags, link, srcs}", 0) end
+  if type(k) ~= "table" then error(file .. ": a kit's or package's build file returns {id, flags, link, srcs, deps}", 0) end
   kit_flags[#kit_flags + 1] = k.flags or {}
   kit_link[#kit_link + 1] = k.link or {}
+  for _, d in ipairs(k.deps or {}) do squared_deps[#squared_deps + 1] = d end
   for _, s in ipairs(k.srcs or {}) do kit_srcs[#kit_srcs + 1] = s end
 end
 
