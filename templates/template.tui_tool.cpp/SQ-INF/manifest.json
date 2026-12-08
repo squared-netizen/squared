@@ -3,7 +3,7 @@
   "format_version": 3,
   "kind": "template",
   "id": "template.tui_tool.cpp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "tree": "tree/",
   "title": "C++23 terminal tool: a core apart from its squared-tui frontend, sqedit PEG",
   "description": "A C++23 terminal tool whose core (sq_app/src/core) knows nothing of the terminal and whose frontend draws it with squared-tui (sq.tui); text is parsed with sqedit's PEG (third_party/sqedit), never with <regex>. Allman braces with return types on their own line (.clang-format), the C++ Core Guidelines (.clang-tidy), the standard library first. The example parses vi-style commands (3dw, dd) with a grammar. Runs in sqterm, Termux and Linux. Needs sqmake, clang with libc++, and squared.",

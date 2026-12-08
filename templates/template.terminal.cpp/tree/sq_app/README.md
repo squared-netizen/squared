@@ -23,6 +23,6 @@ Add files freely. The build globs; there is no list to maintain.
 `#include <terminal/terminal.hpp>` — from kit.terminal. Console I/O, a
 small regex facade, and a libGDX-style `FileHandle`. Header-only.
 
-`#include <lua/lua_host.hpp>` — from kit.lua, if it was applied. Guard
-it with `__has_include` as `app.cpp` does, and the same source compiles with or
-without the kit.
+`import lua;` — from kit.lua, if it was applied: Lua 5.4's whole C API
+(`luaL_newstate`, `luaL_dostring`, `lua_tostring`, ...), as a Lua tutorial
+writes it. Lua is built with the app; nothing to install.

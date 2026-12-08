@@ -3,10 +3,10 @@
   "format_version": 3,
   "kind": "kit",
   "id": "kit.lua",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "tree": "tree/",
   "title": "Lua Scripting Kit",
-  "description": "Adds an embedded Lua 5.4 interpreter and an sq_lua/ script workspace alongside sq_app/.",
+  "description": "Lua 5.4 in the workspace: its sources, built with the app, and the lua module (import lua;) with its whole C API. An sq_lua/ folder for scripts. Nothing to install.",
   "requires_features": [],
   "license": "MIT",
   "authors": [
@@ -18,8 +18,8 @@
     "squared_pg": {
       "external": {
         "id": "lua",
-        "version": ">=5.4.0 <5.5.0",
-        "acquisition": "system"
+        "version": "5.4.8",
+        "acquisition": "vendored"
       },
       "runtime": {
         "model": "none"
@@ -32,7 +32,8 @@
         "termux",
         "linux",
         "macos",
-        "desktop"
+        "desktop",
+        "android"
       ],
       "compatible_templates": [
         "any"
@@ -52,7 +53,8 @@
       "conflicts_with": [],
       "ownership": {
         "generated": [
-          "sq_kit/include/lua/lua_host.hpp",
+          "sq_kit/lua/**",
+          "sq_kit/modules/lua.cppm",
           "sq/build/kit_lua.lua"
         ],
         "user": [
