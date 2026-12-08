@@ -84,7 +84,8 @@ int main()
     {
         Table table;
         table.set_padding( 0.0F );
-        Card &in = static_cast<Card &>( table.add( std::make_unique<Card>( "Kit" ) ).fill_x().grow_x().widget() );
+        Card &in = static_cast<Card &>(
+            table.add( std::make_unique<Card>( "Kit" ) ).fill_x().grow_x().widget() );
         in.set_lines( { "template.kit 0.2.0", "a kit" } );
         CHECK( table.height_for_width( painter, skin, 120.0F ) == wrapped );
         table.set_bounds( 0.0F, 0.0F, 120.0F, 400.0F );
