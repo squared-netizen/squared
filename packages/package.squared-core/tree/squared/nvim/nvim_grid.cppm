@@ -14,6 +14,13 @@ enum class CursorShape : std::uint8_t {
     horizontal, ///< a bar along its foot (replace mode)
 };
 
+/** @brief One of nvim's tab pages, as `ext_tabline` lists them. */
+struct NvimTab
+{
+        std::int64_t handle = 0; ///< nvim's Tabpage handle
+        std::string name;        ///< what nvim calls it: its window's buffer's name
+};
+
 /**
  * @brief neovim's screen as `nvim --embed` draws it with `ext_linegrid`:
  * each `redraw` notification's events applied to rows of sq.term cells,
@@ -53,6 +60,17 @@ class NvimGrid final
         [[nodiscard]] term::Rgb default_foreground() const noexcept { return foreground_; }
         [[nodiscard]] term::Rgb default_background() const noexcept { return background_; }
 
+        /**
+         * @brief The tab pages, in order, when attached with `ext_tabline`
+         * (`tabline_update`): nvim draws no tab line of its own then, and a
+         * frontend shows these. Empty before the first, and without it.
+         */
+        [[nodiscard]] std::span<const NvimTab> tabs() const noexcept { return tabs_; }
+        /** @brief The current tab page's handle (one of `tabs()`'), 0 before any. */
+        [[nodiscard]] std::int64_t current_tab() const noexcept { return current_tab_; }
+        /** @brief Moves on each time the tabs or the current one change. */
+        [[nodiscard]] std::uint32_t tabs_version() const noexcept { return tabs_version_; }
+
         /** @brief Whether a `flush` came since the last take: the screen is whole, to be drawn. */
         [[nodiscard]] bool take_flush() noexcept { return std::exchange( flushed_, false ); }
         /** @brief Events of a shape this grid does not read: a sign the peer is not nvim's UI protocol. */
@@ -79,6 +97,7 @@ class NvimGrid final
         void scroll( const data::JsonValue::Array &args );
         void define( const data::JsonValue::Array &args );
         void modes( const data::JsonValue::Array &args );
+        [[nodiscard]] bool tabline( const data::JsonValue::Array &args );
         void touch( std::uint16_t row ) noexcept;
         [[nodiscard]] term::Cell blank() const noexcept;
         [[nodiscard]] term::Cell cell_of( char32_t code, std::uint64_t highlight ) const;
@@ -96,6 +115,9 @@ class NvimGrid final
         std::string mode_;
         term::Rgb foreground_{ 0xE0, 0xE0, 0xE0 };
         term::Rgb background_{ 0x10, 0x10, 0x10 };
+        std::vector<NvimTab> tabs_;
+        std::int64_t current_tab_ = 0;
+        std::uint32_t tabs_version_ = 0;
         std::size_t skipped_ = 0;
         bool flushed_ = false;
 };

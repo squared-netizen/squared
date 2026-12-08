@@ -38,9 +38,11 @@ std::optional<std::string> NvimClient::start( const Options &options )
     return std::nullopt;
 }
 
-std::uint32_t NvimClient::attach( std::uint16_t columns, std::uint16_t rows )
+std::uint32_t NvimClient::attach( std::uint16_t columns, std::uint16_t rows, UiOptions options )
 {
-    JsonValue::Object ui{ { "ext_linegrid", JsonValue( true ) }, { "rgb", JsonValue( true ) } };
+    JsonValue::Object ui{ { "ext_linegrid", JsonValue( true ) },
+                          { "rgb", JsonValue( true ) },
+                          { "ext_tabline", JsonValue( options.tabline ) } };
     return request( "nvim_ui_attach",
                     { JsonValue( std::int64_t{ columns } ), JsonValue( std::int64_t{ rows } ),
                       JsonValue( std::move( ui ) ) } );

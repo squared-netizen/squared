@@ -14,6 +14,7 @@ app with an nvim frontend links `squared.nvim` (its `app.libraries`).
 | `NvimGrid` | `squared/nvim/nvim_grid.cppm` | The screen: `redraw` events applied, rows of cells with their highlights, the cursor and its shape by mode |
 | `CursorShape` | `squared/nvim/nvim_grid.cppm` | How the cursor is drawn in a mode: a block, a vertical bar, a horizontal one |
 | `NvimClient` | `squared/nvim/nvim_client.cppm` | `nvim --embed` driven: the process on pipes, msgpack-RPC on them, its redraws applied to an `NvimGrid`; its own threads move the bytes (1.40.0) |
+| `NvimTab`, `UiOptions` | `squared/nvim/nvim_grid.cppm`, `nvim_client.cppm` | The tab pages a UI shows itself (`ext_tabline`): `attach( c, r, { .tabline = true } )`, then `grid.tabs()` (1.42.0) |
 | `key_keys`, `text_keys` | `squared/nvim/nvim_keys.cppm` | A key event, and typed text, as `nvim_input` reads them: `<C-Left>`, `<lt>` (1.41.0) |
 
 ## NvimGrid
@@ -61,7 +62,7 @@ options.directory = workspace;
 if( const auto why = nvim.start( options ) ) {
     say( *why );
 }
-nvim.attach( columns, rows );     // ext_linegrid, RGB
+nvim.attach( columns, rows, { .tabline = true } );  // ext_linegrid, RGB; the tabs ours
 // Each frame:
 for( sq::data::RpcMessage &m : nvim.poll() ) {
     // responses, other notifications, nvim's own requests (respond to them)
@@ -106,3 +107,12 @@ bool key_text( std::string_view text, sq::app::KeyModifiers modifiers ) override
 `<lt>`; with Ctrl, Alt or Meta held, one character is that key held, and
 Shift is the text's own (`A`, not `<S-a>`). `input_mouse` is
 `nvim_input_mouse` at a cell (button, action, modifier, row, column).
+
+## Tabs
+
+Attached with `{ .tabline = true }` (1.42.0), nvim draws no tab line and
+sends `tabline_update` instead: `grid.tabs()` lists the tab pages in order
+(`NvimTab`: its handle and name), `current_tab()` is the current one's
+handle, and `tabs_version()` moves on when either changes. A tap on one is
+`nvim_command( "Ntabnext" )` (N from 1), or `nvim_set_current_tabpage` with
+its handle.
