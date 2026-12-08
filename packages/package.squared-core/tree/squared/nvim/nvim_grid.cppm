@@ -44,6 +44,22 @@ struct NvimPopup
 };
 
 /**
+ * @brief The command line, when attached with `ext_cmdline`: nvim draws
+ * none, and a frontend shows what is typed after `:`, `/` or `?` (or an
+ * `input()` prompt) as a line of its own.
+ */
+struct NvimCmdline
+{
+        bool shown = false;
+        std::string text;        ///< what is typed so far (its highlights not kept)
+        std::size_t cursor = 0;  ///< where in `text` the cursor is, in bytes
+        std::string first;       ///< `:`, `/`, `?`, or empty for a prompt
+        std::string prompt;      ///< an `input()`'s prompt, else empty
+        std::int64_t indent = 0; ///< spaces before the text
+        std::int64_t level = 0;  ///< 1, or more for one opened from another (Ctrl-R =)
+};
+
+/**
  * @brief neovim's screen as `nvim --embed` draws it with `ext_linegrid`:
  * each `redraw` notification's events applied to rows of sq.term cells,
  * each cell's highlight resolved to its colours and attributes. Grid 1
@@ -98,6 +114,11 @@ class NvimGrid final
         /** @brief Moves on each time the menu, its items or its choice change. */
         [[nodiscard]] std::uint32_t popup_version() const noexcept { return popup_version_; }
 
+        /** @brief The command line (`ext_cmdline`), the innermost; not `shown` without it. */
+        [[nodiscard]] const NvimCmdline &cmdline() const noexcept { return cmdline_; }
+        /** @brief Moves on each time the command line, its text or its cursor change. */
+        [[nodiscard]] std::uint32_t cmdline_version() const noexcept { return cmdline_version_; }
+
         /** @brief Whether a `flush` came since the last take: the screen is whole, to be drawn. */
         [[nodiscard]] bool take_flush() noexcept { return std::exchange( flushed_, false ); }
         /** @brief Events of a shape this grid does not read: a sign the peer is not nvim's UI protocol. */
@@ -126,6 +147,7 @@ class NvimGrid final
         void modes( const data::JsonValue::Array &args );
         [[nodiscard]] bool tabline( const data::JsonValue::Array &args );
         [[nodiscard]] bool popup_show( const data::JsonValue::Array &args );
+        [[nodiscard]] bool cmdline_show( const data::JsonValue::Array &args );
         void touch( std::uint16_t row ) noexcept;
         [[nodiscard]] term::Cell blank() const noexcept;
         [[nodiscard]] term::Cell cell_of( char32_t code, std::uint64_t highlight ) const;
@@ -148,6 +170,8 @@ class NvimGrid final
         std::uint32_t tabs_version_ = 0;
         NvimPopup popup_;
         std::uint32_t popup_version_ = 0;
+        NvimCmdline cmdline_;
+        std::uint32_t cmdline_version_ = 0;
         std::size_t skipped_ = 0;
         bool flushed_ = false;
 };

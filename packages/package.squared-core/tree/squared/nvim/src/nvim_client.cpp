@@ -43,7 +43,8 @@ std::uint32_t NvimClient::attach( std::uint16_t columns, std::uint16_t rows, UiO
     JsonValue::Object ui{ { "ext_linegrid", JsonValue( true ) },
                           { "rgb", JsonValue( true ) },
                           { "ext_tabline", JsonValue( options.tabline ) },
-                          { "ext_popupmenu", JsonValue( options.popupmenu ) } };
+                          { "ext_popupmenu", JsonValue( options.popupmenu ) },
+                          { "ext_cmdline", JsonValue( options.cmdline ) } };
     return request( "nvim_ui_attach",
                     { JsonValue( std::int64_t{ columns } ), JsonValue( std::int64_t{ rows } ),
                       JsonValue( std::move( ui ) ) } );

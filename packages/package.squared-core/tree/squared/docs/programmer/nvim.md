@@ -16,6 +16,7 @@ app with an nvim frontend links `squared.nvim` (its `app.libraries`).
 | `NvimClient` | `squared/nvim/nvim_client.cppm` | `nvim --embed` driven: the process on pipes, msgpack-RPC on them, its redraws applied to an `NvimGrid`; its own threads move the bytes (1.40.0) |
 | `NvimTab`, `UiOptions` | `squared/nvim/nvim_grid.cppm`, `nvim_client.cppm` | The tab pages a UI shows itself (`ext_tabline`): `attach( c, r, { .tabline = true } )`, then `grid.tabs()` (1.42.0) |
 | `NvimPopup`, `NvimPopupItem` | `squared/nvim/nvim_grid.cppm` | The completion menu a UI shows itself (`ext_popupmenu`): `grid.popup()`, chosen with `select_popup_item` (1.43.0) |
+| `NvimCmdline` | `squared/nvim/nvim_grid.cppm` | The command line a UI shows itself (`ext_cmdline`): `grid.cmdline()` (1.44.0) |
 | `key_keys`, `text_keys` | `squared/nvim/nvim_keys.cppm` | A key event, and typed text, as `nvim_input` reads them: `<C-Left>`, `<lt>` (1.41.0) |
 
 ## NvimGrid
@@ -128,3 +129,12 @@ moves on when it changes. A tap on an item is
 `nvim.select_popup_item( index, true, true )`: put in, the menu closed.
 nvim shows a menu only for more than one match, unless `completeopt` has
 `menuone`.
+
+## The command line
+
+Attached with `{ .cmdline = true }` (1.44.0), nvim draws no command line:
+`grid.cmdline()` is it (`NvimCmdline`: `shown`, the `text` typed so far and
+the `cursor` in it, in bytes; `first`, the `:`, `/` or `?` it started with,
+or a `prompt` for `input()`; its `indent` and `level`), the innermost one,
+and `cmdline_version()` moves on when it changes. What is typed still goes
+through `input`: the line only shows it.

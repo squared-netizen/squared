@@ -173,6 +173,26 @@ void NvimGrid::apply( const JsonValue &events )
                     popup_ = {};
                     ++popup_version_;
                 }
+            } else if( *name == "cmdline_show" ) {
+                if( !cmdline_show( *args ) ) {
+                    bad();
+                }
+            } else if( *name == "cmdline_pos" ) {
+                const auto pos = arg( *args, 0, 0, std::numeric_limits<std::int64_t>::max() );
+                const auto level = args->size() < 2 ? std::nullopt : whole( ( *args )[1] );
+                if( !pos || !level ) {
+                    bad();
+                } else if( cmdline_.shown && *level == cmdline_.level ) {
+                    cmdline_.cursor =
+                        std::min( static_cast<std::size_t>( *pos ), cmdline_.text.size() );
+                    ++cmdline_version_;
+                }
+            } else if( *name == "cmdline_hide" ) {
+                const auto level = args->empty() ? std::nullopt : whole( ( *args )[0] );
+                if( cmdline_.shown && ( !level || *level == cmdline_.level ) ) {
+                    cmdline_ = {};
+                    ++cmdline_version_;
+                }
             } else if( *name == "flush" ) {
                 flushed_ = true;
             }
@@ -430,6 +450,7 @@ bool NvimGrid::popup_show( const Array &args )
         return false;
     }
     NvimPopup popup{ .shown = true,
+                     .items = {},
                      .selected = *selected,
                      .row = static_cast<std::uint16_t>( *row ),
                      .column = static_cast<std::uint16_t>( *column ) };
@@ -448,6 +469,41 @@ bool NvimGrid::popup_show( const Array &args )
     }
     popup_ = std::move( popup );
     ++popup_version_;
+    return true;
+}
+
+bool NvimGrid::cmdline_show( const Array &args )
+{
+    // [content, pos, firstc, prompt, indent, level, ...]: content the text's
+    // pieces, each [highlight, text, ...].
+    const Array *content = args.empty() ? nullptr : args[0].array_if();
+    const auto pos = arg( args, 1, 0, std::numeric_limits<std::int64_t>::max() );
+    const std::string *first = args.size() < 3 ? nullptr : args[2].string_if();
+    const std::string *prompt = args.size() < 4 ? nullptr : args[3].string_if();
+    const auto indent = args.size() < 5 ? std::nullopt : whole( args[4] );
+    const auto level = args.size() < 6 ? std::nullopt : whole( args[5] );
+    if( content == nullptr || !pos || first == nullptr || prompt == nullptr || !indent || !level ) {
+        return false;
+    }
+    NvimCmdline line{ .shown = true,
+                      .text = {},
+                      .cursor = 0,
+                      .first = *first,
+                      .prompt = *prompt,
+                      .indent = *indent,
+                      .level = *level };
+    for( const JsonValue &piece : *content ) {
+        const Array *parts = piece.array_if();
+        const std::string *text =
+            parts != nullptr && parts->size() >= 2 ? ( *parts )[1].string_if() : nullptr;
+        if( text == nullptr ) {
+            return false;
+        }
+        line.text += *text;
+    }
+    line.cursor = std::min( static_cast<std::size_t>( *pos ), line.text.size() );
+    cmdline_ = std::move( line );
+    ++cmdline_version_;
     return true;
 }
 
