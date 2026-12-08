@@ -8,6 +8,9 @@ namespace sq::nvim
 namespace
 {
 
+/// The most messages kept: what a strip shows is the newest few.
+constexpr std::size_t most_messages = 20;
+
 using data::JsonValue;
 using Array = JsonValue::Array;
 
@@ -192,6 +195,27 @@ void NvimGrid::apply( const JsonValue &events )
                 if( cmdline_.shown && ( !level || *level == cmdline_.level ) ) {
                     cmdline_ = {};
                     ++cmdline_version_;
+                }
+            } else if( *name == "msg_show" ) {
+                if( !message_show( *args ) ) {
+                    bad();
+                }
+            } else if( *name == "msg_clear" ) {
+                if( !messages_.empty() ) {
+                    messages_.clear();
+                    ++messages_version_;
+                }
+            } else if( *name == "msg_showmode" ) {
+                if( !message_line( *args, showmode_ ) ) {
+                    bad();
+                }
+            } else if( *name == "msg_showcmd" ) {
+                if( !message_line( *args, showcmd_ ) ) {
+                    bad();
+                }
+            } else if( *name == "msg_ruler" ) {
+                if( !message_line( *args, ruler_ ) ) {
+                    bad();
                 }
             } else if( *name == "flush" ) {
                 flushed_ = true;
@@ -504,6 +528,68 @@ bool NvimGrid::cmdline_show( const Array &args )
     line.cursor = std::min( static_cast<std::size_t>( *pos ), line.text.size() );
     cmdline_ = std::move( line );
     ++cmdline_version_;
+    return true;
+}
+
+namespace
+{
+
+/// A message's content, [[highlight, text, ...], ...], as its text; nothing
+/// when it is not that shape.
+[[nodiscard]] std::optional<std::string> joined( const JsonValue &content )
+{
+    const Array *pieces = content.array_if();
+    if( pieces == nullptr ) {
+        return std::nullopt;
+    }
+    std::string out;
+    for( const JsonValue &piece : *pieces ) {
+        const Array *parts = piece.array_if();
+        const std::string *text =
+            parts != nullptr && parts->size() >= 2 ? ( *parts )[1].string_if() : nullptr;
+        if( text == nullptr ) {
+            return std::nullopt;
+        }
+        out += *text;
+    }
+    return out;
+}
+
+} // namespace
+
+bool NvimGrid::message_show( const Array &args )
+{
+    // [kind, content, replace_last]
+    const std::string *kind = args.empty() ? nullptr : args[0].string_if();
+    const auto text = args.size() < 2 ? std::nullopt : joined( args[1] );
+    const bool *replace = args.size() < 3 ? nullptr : args[2].boolean_if();
+    if( kind == nullptr || !text || replace == nullptr ) {
+        return false;
+    }
+    NvimMessage message{ .kind = *kind, .text = *text };
+    if( *replace && !messages_.empty() ) {
+        messages_.back() = std::move( message );
+    } else {
+        messages_.push_back( std::move( message ) );
+        if( messages_.size() > most_messages ) {
+            messages_.erase( messages_.begin() );
+        }
+    }
+    ++messages_version_;
+    return true;
+}
+
+bool NvimGrid::message_line( const Array &args, std::string &into )
+{
+    // [content]: empty to hide it.
+    const auto text = args.empty() ? std::nullopt : joined( args[0] );
+    if( !text ) {
+        return false;
+    }
+    if( *text != into ) {
+        into = *text;
+        ++messages_version_;
+    }
     return true;
 }
 

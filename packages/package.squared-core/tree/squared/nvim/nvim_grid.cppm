@@ -59,6 +59,15 @@ struct NvimCmdline
         std::int64_t level = 0;  ///< 1, or more for one opened from another (Ctrl-R =)
 };
 
+/** @brief One message nvim shows (`msg_show`), as `ext_messages` sends it. */
+struct NvimMessage
+{
+        /// What it is: `emsg` (an error), `wmsg` (a warning), `echo`,
+        /// `return_prompt` (press Enter), `confirm`, ... or empty.
+        std::string kind;
+        std::string text; ///< its pieces joined (their highlights not kept); may hold "\n"
+};
+
 /**
  * @brief neovim's screen as `nvim --embed` draws it with `ext_linegrid`:
  * each `redraw` notification's events applied to rows of sq.term cells,
@@ -119,6 +128,21 @@ class NvimGrid final
         /** @brief Moves on each time the command line, its text or its cursor change. */
         [[nodiscard]] std::uint32_t cmdline_version() const noexcept { return cmdline_version_; }
 
+        /**
+         * @brief The messages shown now (`ext_messages`), oldest first: nvim
+         * keeps no room for them and clears them itself (`msg_clear`). The
+         * 20 newest at most.
+         */
+        [[nodiscard]] std::span<const NvimMessage> messages() const noexcept { return messages_; }
+        /** @brief `showmode`'s (`-- INSERT --`, `recording @q`), empty when none. */
+        [[nodiscard]] std::string_view showmode() const noexcept { return showmode_; }
+        /** @brief `showcmd`'s: a command being typed (`2d`), empty when none. */
+        [[nodiscard]] std::string_view showcmd() const noexcept { return showcmd_; }
+        /** @brief `ruler`'s, where no status line has it, empty when none. */
+        [[nodiscard]] std::string_view ruler() const noexcept { return ruler_; }
+        /** @brief Moves on each time any of the four change. */
+        [[nodiscard]] std::uint32_t messages_version() const noexcept { return messages_version_; }
+
         /** @brief Whether a `flush` came since the last take: the screen is whole, to be drawn. */
         [[nodiscard]] bool take_flush() noexcept { return std::exchange( flushed_, false ); }
         /** @brief Events of a shape this grid does not read: a sign the peer is not nvim's UI protocol. */
@@ -148,6 +172,8 @@ class NvimGrid final
         [[nodiscard]] bool tabline( const data::JsonValue::Array &args );
         [[nodiscard]] bool popup_show( const data::JsonValue::Array &args );
         [[nodiscard]] bool cmdline_show( const data::JsonValue::Array &args );
+        [[nodiscard]] bool message_show( const data::JsonValue::Array &args );
+        [[nodiscard]] bool message_line( const data::JsonValue::Array &args, std::string &into );
         void touch( std::uint16_t row ) noexcept;
         [[nodiscard]] term::Cell blank() const noexcept;
         [[nodiscard]] term::Cell cell_of( char32_t code, std::uint64_t highlight ) const;
@@ -172,6 +198,11 @@ class NvimGrid final
         std::uint32_t popup_version_ = 0;
         NvimCmdline cmdline_;
         std::uint32_t cmdline_version_ = 0;
+        std::vector<NvimMessage> messages_;
+        std::string showmode_;
+        std::string showcmd_;
+        std::string ruler_;
+        std::uint32_t messages_version_ = 0;
         std::size_t skipped_ = 0;
         bool flushed_ = false;
 };

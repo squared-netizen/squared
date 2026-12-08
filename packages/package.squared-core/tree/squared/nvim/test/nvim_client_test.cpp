@@ -2,7 +2,8 @@
 // no nvim on PATH): attached as a 40 by 8 UI, the grid sized; "hello" typed
 // in insert mode shows on row 0, the mode and cursor follow; a request is
 // answered; a tap moves the cursor; a word completed
-// (ext_popupmenu); the command line shown and hidden (ext_cmdline);
+// (ext_popupmenu); the command line shown and hidden (ext_cmdline); a message
+// (ext_messages);
 // tabs listed (ext_tabline); resized;
 // stopped.
 
@@ -73,8 +74,8 @@ void a_session()
     NvimClient::Options options;
     options.arguments = { "--clean", "-n" };
     CHECK( !nvim.start( options ) && nvim.running() );
-    const std::uint32_t attached =
-        nvim.attach( 40, 8, { .tabline = true, .popupmenu = true, .cmdline = true } );
+    const std::uint32_t attached = nvim.attach(
+        40, 8, { .tabline = true, .popupmenu = true, .cmdline = true, .messages = true } );
     const auto answered = [attached]( const std::vector<RpcMessage> &seen ) {
         return std::ranges::any_of( seen, [attached]( const RpcMessage &m ) {
             return m.kind == RpcMessage::Kind::response && m.id == attached;
@@ -135,6 +136,12 @@ void a_session()
     nvim.input( "<Esc>" );
     poll_until( nvim, [&]( auto & ) { return !nvim.grid().cmdline().shown; } );
     CHECK( !nvim.grid().cmdline().shown );
+
+    // A message (ext_messages): :echo's, then cleared by the next command.
+    nvim.input( ":echo 'hi there'<CR>" );
+    poll_until( nvim, [&]( auto & ) { return !nvim.grid().messages().empty(); } );
+    CHECK( !nvim.grid().messages().empty() &&
+           nvim.grid().messages().back().text.find( "hi there" ) != std::string::npos );
 
     // Tabs (ext_tabline): a second one, then the first again.
     nvim.input( ":tabnew<CR>" );

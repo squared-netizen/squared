@@ -17,6 +17,7 @@ app with an nvim frontend links `squared.nvim` (its `app.libraries`).
 | `NvimTab`, `UiOptions` | `squared/nvim/nvim_grid.cppm`, `nvim_client.cppm` | The tab pages a UI shows itself (`ext_tabline`): `attach( c, r, { .tabline = true } )`, then `grid.tabs()` (1.42.0) |
 | `NvimPopup`, `NvimPopupItem` | `squared/nvim/nvim_grid.cppm` | The completion menu a UI shows itself (`ext_popupmenu`): `grid.popup()`, chosen with `select_popup_item` (1.43.0) |
 | `NvimCmdline` | `squared/nvim/nvim_grid.cppm` | The command line a UI shows itself (`ext_cmdline`): `grid.cmdline()` (1.44.0) |
+| `NvimMessage` | `squared/nvim/nvim_grid.cppm` | The messages a UI shows itself (`ext_messages`): `grid.messages()`, `showmode()`, `showcmd()`, `ruler()` (1.45.0) |
 | `key_keys`, `text_keys` | `squared/nvim/nvim_keys.cppm` | A key event, and typed text, as `nvim_input` reads them: `<C-Left>`, `<lt>` (1.41.0) |
 
 ## NvimGrid
@@ -138,3 +139,16 @@ the `cursor` in it, in bytes; `first`, the `:`, `/` or `?` it started with,
 or a `prompt` for `input()`; its `indent` and `level`), the innermost one,
 and `cmdline_version()` moves on when it changes. What is typed still goes
 through `input`: the line only shows it.
+
+## Messages
+
+Attached with `{ .messages = true }` (1.45.0; it asks for the command line
+too, as nvim does), nvim keeps no room for messages: `grid.messages()` are
+the ones shown now, oldest first, the 20 newest at most (`NvimMessage`:
+its `kind`, `emsg` an error, `wmsg` a warning, `return_prompt` a press
+Enter, `confirm` a question, ...; its `text`, which may hold line breaks).
+nvim clears them itself (`msg_clear`), and replaces the newest when it
+says so. `showmode()`, `showcmd()` and `ruler()` are the other three
+lines nvim would draw there, empty when hidden; `messages_version()` moves
+on when any of them change. A press-Enter or a question still waits for
+its key: a UI shows it, and what is typed answers it.
