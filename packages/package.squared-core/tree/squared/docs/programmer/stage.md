@@ -163,6 +163,7 @@ edit not finished ([What is kept](#what-is-kept)).
 | `zoom()` | how big the UI is, in percent: 100 to start, what a pinch made it after ([Zoom](#zoom-the-pinch), 12.6b) |
 | `set_zoom( percent )` | set it (a settings screen's): brought into 50 to 300, to the nearest 5, laid out at the next frame, kept for the next launch |
 | `pinch_zoom( false )` | in `squared_main`: two fingers are touches, not a pinch, for a game's canvas; `pinch_zooms()` says which |
+| `set_on_two_finger_tap( tapped, context )` | told where two fingers tapped (down and up within 400 ms, never pinched) where no widget takes the pinch: an app's own gesture, such as the soft keyboard up or away; a pinch there still zooms the UI (1.33.0) |
 | `describe( report )` | the stack, a line a screen from the root, then the panes, with what each keeps: the Console's `screens` |
 
 A layout passed to `push` or `replace` must outlive its place on the stack:

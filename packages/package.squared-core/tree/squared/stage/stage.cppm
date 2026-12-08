@@ -312,6 +312,20 @@ class Stage final
         void show_keyboard( bool shown );
         void toggle_keyboard();
 
+        /** @brief Told where two fingers tapped (in logical units). */
+        using TwoFingerTap = void ( * )( void *context, float x, float y ) noexcept;
+        /**
+         * @brief Be told when two fingers tap where no widget takes the
+         * pinch (down and up within 400 ms, neither pinched nor spread): an
+         * app's own gesture, sqterm's and sqIDE's the soft keyboard up or
+         * away. A pinch there still zooms the UI. Null: none (1.33.0).
+         */
+        void set_on_two_finger_tap( TwoFingerTap tapped, void *context ) noexcept
+        {
+            two_finger_tap_ = tapped;
+            two_finger_tap_context_ = context;
+        }
+
         /**
          * @brief Give one of the top screen's widgets the focus, as a tap or
          * Tab would (a form's Enter moving on to its next field). False, and
@@ -702,6 +716,8 @@ class Stage final
         /// The drawer tags last kept clear of the system gestures, in pixels.
         std::array<app::PixelRect, 4> excluded_{};
         std::uint8_t excluded_count_ = 0;
+        TwoFingerTap two_finger_tap_ = nullptr;
+        void *two_finger_tap_context_ = nullptr;
         /// Where the skin is read from; nullptr: the compiled-in default. A test's.
         files::FileSystem *skin_files_ = nullptr;
         /// The platform's files, from the window's runtime (files()).
@@ -756,8 +772,9 @@ class Stage final
 // and the surface hook (12.3d, 24); the clipboard (12.4, 8); the zoom and
 // whether a pinch makes it, in the last byte of padding (12.6b); where icons
 // come from and its context (16); the system gestures and the drawer tags
-// kept clear of them (1.21.0, 48: a pointer, four 8-byte rects, a count). The
-// bindings, and the fingers a pinch follows, are the window's, in its Drawing.
-static_assert( sizeof( Stage ) == 4152 );
+// kept clear of them (1.21.0, 48: a pointer, four 8-byte rects, a count); the
+// two-finger tap's hook and its context (1.33.0, 16). The bindings, and the
+// fingers a pinch follows, are the window's, in its Drawing.
+static_assert( sizeof( Stage ) == 4168 );
 
 } // namespace sq

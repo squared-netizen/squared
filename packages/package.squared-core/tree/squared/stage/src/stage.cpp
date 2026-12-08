@@ -374,6 +374,8 @@ struct Stage::Drawing final
                 bool claimed = false;
                 /// It ended with fingers down: theirs reach nothing until all are up.
                 bool swallowing = false;
+                /// When the second finger came down: a tap is quick.
+                std::chrono::steady_clock::time_point began{};
         } pinch;
 
         /// What a C++ screen writes into, and the table it wrote. Last, so
@@ -589,7 +591,8 @@ void Stage::attach( app::Runtime &runtime )
     // 1.18.0: 2096, the skin's drawer styles (40).
     // 1.28.0: 2112, the Ui's root told when a subtree leaves (16).
     // 1.30.0: 2152, the skin's card styles (40).
-    static_assert( sizeof( Drawing ) == 2152 + tables );
+    // 1.33.0: 2160, when a pinch began (8): a two-finger tap is quick.
+    static_assert( sizeof( Drawing ) == 2160 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
@@ -940,6 +943,7 @@ bool Stage::pinched( const app::Event &event ) noexcept
         pinch.middle_x = ( first.x + second.x ) * 0.5F * to_x;
         pinch.middle_y = ( first.y + second.y ) * 0.5F * to_y;
         pinch.start_steps = static_cast<std::uint8_t>( zoom() / zoom_step );
+        pinch.began = std::chrono::steady_clock::now();
         gui::Ui &widgets = drawing_->ui;
         static_cast<void>( widgets.pointer( gui::PointerAction::cancel, first.x * to_x,
                                             first.y * to_y, 0, first.id ) );
@@ -1010,7 +1014,14 @@ void Stage::end_pinch() noexcept
     }
     Drawing::Pinch &pinch = drawing_->pinch;
     pinch.pinching = false;
+    const bool zoomed = pinch.zooming;
     pinch.zooming = false;
+    // Two fingers down and up again, quickly, never pinched: a tap, the app's.
+    constexpr auto tap_time = std::chrono::milliseconds( 400 );
+    if( !pinch.claimed && !zoomed && two_finger_tap_ != nullptr &&
+        std::chrono::steady_clock::now() - pinch.began < tap_time ) {
+        two_finger_tap_( two_finger_tap_context_, pinch.middle_x, pinch.middle_y );
+    }
     if( pinch.claimed ) {
         pinch.claimed = false;
         static_cast<void>( drawing_->ui.pinch(
