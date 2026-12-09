@@ -56,8 +56,26 @@ class CodeView final : public gui::Widget
 
         /** @brief Where typing goes in. */
         [[nodiscard]] gui::TextPosition caret() const noexcept { return caret_; }
-        /** @brief The caret at `at` (kept inside), its line current, in view. */
+        /** @brief The caret at `at` (kept inside), its line current, in view; nothing selected. */
         void set_caret( gui::TextPosition at ) noexcept;
+
+        /** @brief The platform's clipboard (the app's: Stage::clipboard), for Cut, Copy, Paste. */
+        void set_clipboard( app::ClipboardService *clipboard ) noexcept { clipboard_ = clipboard; }
+        /** @brief Where the selection began: the caret when nothing is selected. */
+        [[nodiscard]] gui::TextPosition anchor() const noexcept { return anchor_; }
+        [[nodiscard]] bool has_selection() const noexcept { return anchor_ != caret_; }
+        /** @brief From `from` to `to` selected, the caret at `to`. */
+        void select( gui::TextPosition from, gui::TextPosition to ) noexcept;
+        void select_all() noexcept;
+        /** @brief What is selected, lines joined by '\n'. */
+        [[nodiscard]] std::string selected_text() const;
+        /** @brief The selection to the clipboard (and, for cut, out of the text). */
+        bool copy();
+        bool cut();
+        /** @brief The clipboard's text in at the caret, over what is selected. */
+        bool paste();
+        /** @brief The bar over the selection (Cut, Copy, Paste, Select all) is up. */
+        [[nodiscard]] bool bar_shown() const noexcept;
         /** @brief Typed or pasted: put in at the caret. */
         void insert( std::string_view text );
         bool undo();
@@ -125,12 +143,23 @@ class CodeView final : public gui::Widget
         [[nodiscard]] bool focus_on_touch() const noexcept override { return true; }
 
     private:
+        /// Where (`x`, `y`), the view's own, falls in the text.
+        [[nodiscard]] gui::TextPosition position_at( float x, float y ) const noexcept;
+        /// The word at `at` selected.
+        void select_word( gui::TextPosition at ) noexcept;
+        /// What is selected, taken out; the caret where it began. False when nothing is.
+        bool erase_selection();
+        /// The caret moved by a key: with Shift the selection grows, else it goes.
+        void move_to( gui::TextPosition at, bool extend ) noexcept;
+        /// The selection's ends' handles, the view's own: where each is drawn.
+        [[nodiscard]] std::pair<float, float> handle_at( gui::TextPosition at ) const noexcept;
+        void make_bar();
         /// Enter: a new line, indented as this one (one more after an opening bracket).
         void new_line();
         /// The text changed: the caret in view, and told.
         void changed( gui::TextPosition caret );
         /// Up or Down by `lines`, to the column it was moved from.
-        void move_lines( std::ptrdiff_t lines );
+        void move_lines( std::ptrdiff_t lines, bool extend );
         /// The cell from the prepared glyphs, times the pinch's zoom.
         void size_cells() noexcept;
         /// The scroll that puts the code's (`column`, `row`) under (`x`, `y`).
@@ -149,6 +178,16 @@ class CodeView final : public gui::Widget
         const gui::TextModel *model_ = nullptr;
         EditText *text_ = nullptr;
         gui::TextPosition caret_{};
+        gui::TextPosition anchor_{};
+        app::ClipboardService *clipboard_ = nullptr;
+        /// The bar's buttons (a child), and whether it is wanted.
+        gui::Widget *bar_ = nullptr;
+        bool bar_wanted_ = false;
+        /// A finger held still: how long, and whether it made a selection.
+        double held_ = 0.0;
+        bool pressed_long_ = false;
+        /// A handle being dragged: 1 the anchor's, 2 the caret's.
+        int dragging_ = 0;
         /// The column Up and Down keep to (tabs expanded); none after other moves.
         std::optional<std::size_t> goal_;
         std::string composition_;

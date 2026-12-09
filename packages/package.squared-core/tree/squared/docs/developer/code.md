@@ -10,8 +10,9 @@ Reference*). The module comes in steps, each its own release:
    drawn again sharp at the new size when the pinch ends.
 3. **Editing** (1.58.0): `EditText`, typing, Backspace, Enter with indent,
    undo, and a save that renames over the file.
-4. Then selection and the clipboard, syntax colours, clangd, and Vim mode
-   (the view's buffer driven by an embedded neovim over its RPC channel).
+4. **Selection and the clipboard** (1.60.0).
+5. Then syntax colours, clangd, and Vim mode (the view's buffer driven by an
+   embedded neovim over its RPC channel).
 
 `import sq.code;` is not part of the umbrella. An app with a code screen links
 `squared.code`, which brings in gui, font, graphics, files and app.
@@ -89,6 +90,26 @@ and the edits are laid over it:
 - **Ctrl shortcuts** come through `key_text`: Ctrl+Z undoes, Ctrl+Shift+Z
   and Ctrl+Y redo, and Ctrl+S calls `set_on_save` (the app saves).
 - **Every change** calls `set_on_change` (an unsaved mark, autosave).
+
+## Selection and the clipboard
+
+- **Holding a finger still** for half a second selects the word under it (or
+  the character, outside a word) and brings up the bar. Moving the finger
+  while it is still held grows the selection.
+- **Handles.** Each end of a selection has a square handle under it. A finger
+  down on one drags that end; the finger is kept half a line above the end,
+  so it doesn't cover it.
+- **The bar** (Cut, Copy, Paste, Select all) is a row of the skin's buttons,
+  a child of the view. It sits above the selection's first line, or below
+  its last when there is no room above, kept inside the view. It goes away
+  when a finger is down and after a command.
+- **Keys.** Shift with an arrow, Home, End or Page grows the selection. An
+  arrow without Shift collapses it to that side. Backspace and Delete take
+  it out, and typing, Enter or a paste replaces it. Ctrl+A, Ctrl+C, Ctrl+X
+  and Ctrl+V do what the bar does.
+- **The clipboard** is the app's (`set_clipboard`: sqIDE gives it the
+  Stage's, Android's). A paste drops '\r', so CRLF text keeps the file's
+  own endings when it is saved.
 
 ## CodeGlyphs
 
@@ -173,4 +194,7 @@ interface isn't zoomed under it.
     ends, the new size told, and no bigger than the most;
   - editing: a tap's caret, typing, Backspace, Enter after `{` between
     braces and on a tab-indented line, Up across a tab, Home, Backspace
-    joining lines, Ctrl+Z, Ctrl+S.
+    joining lines, Ctrl+Z, Ctrl+S;
+  - selection: a held finger's word and the bar, Copy, Shift+Right and Left,
+    typing over a selection, Cut, a CRLF paste, undo, a handle dragged,
+    Select all.

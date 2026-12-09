@@ -114,6 +114,24 @@ void edited()
     std::filesystem::remove( path );
 }
 
+/// The platform's clipboard, held here.
+class Clipboard final : public app::ClipboardService
+{
+    public:
+        std::string held;
+        [[nodiscard]] std::size_t text( std::span<char> out ) override
+        {
+            const std::size_t n = std::min( out.size(), held.size() );
+            std::copy_n( held.data(), n, out.data() );
+            return held.size();
+        }
+        bool set_text( std::string_view utf8 ) override
+        {
+            held = utf8;
+            return true;
+        }
+};
+
 /// A font whose cell is 0.4 by 0.8 of its size (8 by 16 at 20 pixels):
 /// every glyph a 6 x 10 box.
 class Glyphs final : public code::CodeGlyphs
@@ -277,6 +295,46 @@ void view()
         []( void *context, code::CodeView & ) noexcept { ++*static_cast<int *>( context ); },
         &saves );
     CHECK( view.key_text( "s", { .control = true } ) && saves == 1 );
+    // Selection: held still, a finger selects the word under it and the bar
+    // comes up; Shift with an arrow grows it; typing replaces it; Copy,
+    // Cut and Paste go through the clipboard; a handle dragged moves its end.
+    Clipboard clipboard;
+    view.set_clipboard( &clipboard );
+    view.set_caret( { 0, 0 } ); // "int main() {"
+    view.set_scroll( 0.0F, 0.0F );
+    ui.layout( painter );
+    const float word_x = view.gutter_width() + ( 5.5F * 4.0F ); // in "main"
+    static_cast<void>( ui.pointer( gui::PointerAction::down, word_x, 4.0F ) );
+    view.act( 0.3 );
+    CHECK( !view.has_selection() );
+    view.act( 0.3 );
+    CHECK( view.has_selection() && view.selected_text() == "main" );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, word_x, 4.0F ) );
+    ui.layout( painter );
+    CHECK( view.bar_shown() );
+    CHECK( view.copy() && clipboard.held == "main" && !view.bar_shown() );
+    CHECK( view.key_down( app::Key::right, { .shift = true } ) && view.selected_text() == "main(" );
+    CHECK( view.key_down( app::Key::left ) && !view.has_selection() &&
+           ( view.caret() == gui::TextPosition{ 0, 4 } ) );
+    view.select( { 0, 4 }, { 0, 8 } );
+    CHECK( view.text_input( "f" ) && editing.line( 0 ) == "int f() {" );
+    view.select( { 0, 0 }, { 0, 4 } );
+    CHECK( view.cut() && clipboard.held == "int " && editing.line( 0 ) == "f() {" );
+    view.set_caret( { 0, 1 } );
+    clipboard.held = "x\r\ny";
+    CHECK( view.paste() && editing.line( 0 ) == "fx" && editing.line( 1 ) == "y() {" );
+    CHECK( view.key_text( "z", { .control = true } ) && editing.line( 0 ) == "f() {" );
+    // A handle dragged: the caret's end, under the selection's last character.
+    view.select( { 0, 0 }, { 0, 1 } );
+    ui.layout( painter );
+    const float handle_x = view.gutter_width() + ( 1.0F * 4.0F );
+    static_cast<void>( ui.pointer( gui::PointerAction::down, handle_x, 9.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::move, handle_x + ( 2.0F * 4.0F ), 9.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, handle_x + ( 2.0F * 4.0F ), 9.0F ) );
+    CHECK( view.selected_text() == "f()" );
+    view.select_all();
+    CHECK( view.anchor() == gui::TextPosition{} && view.caret().line == editing.line_count() - 1 );
+
     view.set_model( &lines );
     CHECK( !view.editable() && !view.text_input( "q" ) );
     ui.layout( painter );

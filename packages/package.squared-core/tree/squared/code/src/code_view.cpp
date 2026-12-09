@@ -20,6 +20,8 @@ constexpr double fling_time = 0.325;
 constexpr float fling_stop = 20.0F;
 /// Only the last of a drag's moves count for the fling: those this recent.
 constexpr double fling_window = 0.1;
+/// Held this long without moving, a finger selects the word under it.
+constexpr double long_press = 0.5;
 /// Between the gutter's edges and its numbers, and the text's left, in cells.
 constexpr float gutter_pad = 1.0F;
 
@@ -170,7 +172,8 @@ void CodeView::set_model( const gui::TextModel *model ) noexcept
 {
     model_ = model;
     text_ = nullptr;
-    caret_ = {};
+    caret_ = anchor_ = {};
+    bar_wanted_ = false;
     goal_.reset();
     composition_.clear();
     current_ = 0;
@@ -219,6 +222,8 @@ void CodeView::set_current_line( std::size_t line ) noexcept
 void CodeView::set_caret( gui::TextPosition at ) noexcept
 {
     caret_ = text_ != nullptr ? text_->clamp( at ) : gui::TextPosition{};
+    anchor_ = caret_;
+    bar_wanted_ = false;
     current_ = caret_.line;
     reveal_ = true;
     invalidate_layout();
@@ -238,7 +243,156 @@ void CodeView::insert( std::string_view text )
     if( !editable() || text.empty() ) {
         return;
     }
+    static_cast<void>( erase_selection() );
     changed( text_->insert( caret_, text ) );
+}
+
+void CodeView::move_to( gui::TextPosition at, bool extend ) noexcept
+{
+    const gui::TextPosition anchor = anchor_;
+    set_caret( at );
+    if( extend ) {
+        anchor_ = anchor;
+    }
+}
+
+void CodeView::select( gui::TextPosition from, gui::TextPosition to ) noexcept
+{
+    if( text_ == nullptr ) {
+        return;
+    }
+    set_caret( to );
+    anchor_ = text_->clamp( from );
+    bar_wanted_ = has_selection();
+}
+
+void CodeView::select_all() noexcept
+{
+    if( text_ == nullptr ) {
+        return;
+    }
+    const std::size_t last = text_->line_count() - 1;
+    select( {}, { last, text_->line( last ).size() } );
+}
+
+std::string CodeView::selected_text() const
+{
+    return text_ != nullptr && has_selection() ? text_->range( anchor_, caret_ ) : std::string();
+}
+
+bool CodeView::erase_selection()
+{
+    if( !editable() || !has_selection() ) {
+        return false;
+    }
+    const gui::TextPosition from = std::min( anchor_, caret_ );
+    text_->erase( anchor_, caret_ );
+    caret_ = anchor_ = from;
+    return true;
+}
+
+bool CodeView::copy()
+{
+    if( clipboard_ == nullptr || !has_selection() ) {
+        return false;
+    }
+    const bool copied = clipboard_->set_text( selected_text() );
+    bar_wanted_ = false;
+    return copied;
+}
+
+bool CodeView::cut()
+{
+    if( !editable() || !copy() ) {
+        return false;
+    }
+    static_cast<void>( erase_selection() );
+    changed( caret_ );
+    return true;
+}
+
+bool CodeView::paste()
+{
+    if( !editable() || clipboard_ == nullptr ) {
+        return false;
+    }
+    std::string text( clipboard_->text( {} ), '\0' );
+    text.resize( clipboard_->text( text ) );
+    // Its line endings as the text keeps them.
+    std::erase( text, '\r' );
+    bar_wanted_ = false;
+    if( text.empty() ) {
+        return false;
+    }
+    insert( text );
+    return true;
+}
+
+bool CodeView::bar_shown() const noexcept
+{
+    return bar_wanted_ && !finger_ && editable();
+}
+
+gui::TextPosition CodeView::position_at( float x, float y ) const noexcept
+{
+    if( model_ == nullptr ) {
+        return {};
+    }
+    const float row = ( y + scroll_y_ ) / line_h_;
+    const auto line = std::min( static_cast<std::size_t>( std::max( 0.0F, row ) ), lines() - 1 );
+    const float column = ( x - gutter_ + scroll_x_ ) / cell_w_;
+    return { line, byte_at( model_->line( line ),
+                            static_cast<std::size_t>( std::max( 0.0F, std::round( column ) ) ),
+                            tab_width_ ) };
+}
+
+void CodeView::select_word( gui::TextPosition at ) noexcept
+{
+    if( text_ == nullptr ) {
+        return;
+    }
+    const std::string_view line = text_->line( at.line );
+    const auto word = []( char c ) {
+        const auto u = static_cast<unsigned char>( c );
+        return u >= 0x80U || std::isalnum( u ) != 0 || c == '_';
+    };
+    std::size_t from = std::min( at.column, line.size() );
+    std::size_t to = from;
+    while( from > 0 && word( line[from - 1] ) ) {
+        --from;
+    }
+    while( to < line.size() && word( line[to] ) ) {
+        ++to;
+    }
+    if( from == to && to < line.size() ) {
+        to = next_char( line, to ); // not in a word: the character there
+    }
+    select( { at.line, from }, { at.line, to } );
+    bar_wanted_ = true; // Paste, at least, with nothing to select
+}
+
+std::pair<float, float> CodeView::handle_at( gui::TextPosition at ) const noexcept
+{
+    const std::string_view line = model_ != nullptr ? model_->line( at.line ) : std::string_view();
+    const float x = gutter_ - scroll_x_ +
+                    ( static_cast<float>( column_of( line, at.column, tab_width_ ) ) * cell_w_ );
+    const float y = ( static_cast<float>( at.line + 1 ) * line_h_ ) - scroll_y_;
+    return { x, y };
+}
+
+void CodeView::make_bar()
+{
+    auto bar = std::make_unique<gui::Table>();
+    const auto add = [&]( std::string label, auto then ) {
+        bar->add( std::make_unique<gui::Button>( std::move( label ), std::move( then ) ) )
+            .pad( 2.0F );
+    };
+    add( "Cut", [this] { static_cast<void>( cut() ); } );
+    add( "Copy", [this] { static_cast<void>( copy() ); } );
+    add( "Paste", [this] { static_cast<void>( paste() ); } );
+    add( "Select all", [this] { select_all(); } );
+    bar->set_visible( false );
+    bar_ = &static_cast<gui::Widget &>( add_actor( std::move( bar ) ) );
 }
 
 bool CodeView::undo()
@@ -267,6 +421,7 @@ bool CodeView::redo()
 
 void CodeView::new_line()
 {
+    static_cast<void>( erase_selection() );
     const std::string_view line = text_->line( caret_.line );
     std::string_view indent = line.substr( 0, line.find_first_not_of( " \t" ) );
     indent = indent.substr( 0, std::min( indent.size(), caret_.column ) );
@@ -291,7 +446,7 @@ void CodeView::new_line()
     changed( inside );
 }
 
-void CodeView::move_lines( std::ptrdiff_t lines )
+void CodeView::move_lines( std::ptrdiff_t lines, bool extend )
 {
     const std::size_t tab = tab_width_;
     if( !goal_ ) {
@@ -301,7 +456,7 @@ void CodeView::move_lines( std::ptrdiff_t lines )
         std::clamp<std::ptrdiff_t>( static_cast<std::ptrdiff_t>( caret_.line ) + lines, 0,
                                     static_cast<std::ptrdiff_t>( this->lines() ) - 1 ) );
     const std::optional<std::size_t> goal = goal_;
-    set_caret( { line, byte_at( text_->line( line ), *goal, tab ) } );
+    move_to( { line, byte_at( text_->line( line ), *goal, tab ) }, extend );
     goal_ = goal;
 }
 
@@ -413,7 +568,7 @@ gui::Size CodeView::preferred_size( gui::Painter &, const gui::Skin & ) const
     return { cell_w_ * 40.0F, line_h_ * 10.0F };
 }
 
-void CodeView::layout( gui::Painter &, const gui::Skin & )
+void CodeView::layout( gui::Painter &painter, const gui::Skin &skin )
 {
     const auto pixels = static_cast<std::uint16_t>(
         std::clamp( std::lround( font_size_ * pixels_per_unit_ ), 4L, 512L ) );
@@ -436,12 +591,43 @@ void CodeView::layout( gui::Painter &, const gui::Skin & )
         reveal();
     }
     clamp_scroll();
+    // The bar over the selection's first line (under its last when there is
+    // no room above), kept inside the view.
+    if( bar_ == nullptr ) {
+        make_bar();
+    }
+    const bool shown = bar_wanted_ && finger_ == std::nullopt && editable();
+    bar_->set_visible( shown );
+    if( shown ) {
+        const gui::Size size = bar_->preferred_size( painter, skin );
+        const gui::TextPosition first = std::min( anchor_, caret_ );
+        const gui::TextPosition last = std::max( anchor_, caret_ );
+        const auto [fx, fy] = handle_at( first );
+        float top = fy - line_h_ - size.height - 4.0F;
+        if( top < 0.0F ) {
+            top = handle_at( last ).second + 28.0F;
+        }
+        const float left =
+            std::clamp( fx - ( size.width * 0.5F ), 0.0F, std::max( 0.0F, width() - size.width ) );
+        bar_->set_bounds( left, std::clamp( top, 0.0F, std::max( 0.0F, height() - size.height ) ),
+                          size.width, size.height );
+        bar_->invalidate_layout();
+        bar_->validate_layout( painter, skin );
+    }
 }
 
 void CodeView::act( double delta_seconds )
 {
     Widget::act( delta_seconds );
     clock_ += delta_seconds;
+    // Held still: the word there selected, the bar over it.
+    if( finger_ && !moved_ && !pressed_long_ && dragging_ == 0 && editable() ) {
+        held_ += delta_seconds;
+        if( held_ >= long_press ) {
+            pressed_long_ = true;
+            select_word( position_at( down_x_, down_y_ ) );
+        }
+    }
     if( flinging() && !finger_ ) {
         const auto step = static_cast<float>( delta_seconds );
         scroll_x_ += velocity_x_ * step;
@@ -539,8 +725,23 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
         painter.fill_rectangle( { x, top_of( current_ ), width(), line_h_ }, style.current_line );
     }
 
-    // The text, clipped clear of the gutter: the guides, then the glyphs.
+    // The text, clipped clear of the gutter: the selection, the guides, then the glyphs.
     painter.push_clip( { text_left, y, std::max( 0.0F, width() - gutter_ ), height() } );
+    if( has_selection() ) {
+        const gui::TextPosition from = std::min( anchor_, caret_ );
+        const gui::TextPosition to = std::max( anchor_, caret_ );
+        for( std::size_t i = std::max( first, from.line ); i < last && i <= to.line; ++i ) {
+            const std::string_view line = model_->line( i );
+            const std::size_t start = i == from.line ? column_of( line, from.column, tab ) : 0;
+            // A line selected through its end: its break too, a cell of it.
+            const std::size_t stop = i == to.line ? column_of( line, to.column, tab )
+                                                  : column_of( line, line.size(), tab ) + 1;
+            painter.fill_rectangle(
+                { left + ( static_cast<float>( start ) * cell_w_ ), top_of( i ),
+                  static_cast<float>( stop - std::min( start, stop ) ) * cell_w_, line_h_ },
+                style.selection );
+        }
+    }
     const float rule = std::max( 1.0F / pixels_per_unit_, 1.0F );
     std::size_t carried = 0; // a blank line's guides: the line above's
     for( std::size_t i = first; i < last; ++i ) {
@@ -578,8 +779,21 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
             painter.fill_rectangle( { start, top + line_h_ - rule, at - start, rule },
                                     style.caret );
         }
-        painter.fill_rectangle( { at, top, std::max( rule, cell_w_ * 0.15F ), line_h_ },
-                                style.caret );
+        if( !has_selection() ) {
+            painter.fill_rectangle( { at, top, std::max( rule, cell_w_ * 0.15F ), line_h_ },
+                                    style.caret );
+        }
+    }
+    // The selection's handles: a square under each end, for a finger to drag.
+    if( has_selection() && editable() ) {
+        const float size = std::max( 10.0F, line_h_ * 0.6F );
+        for( const gui::TextPosition end : { anchor_, caret_ } ) {
+            if( end.line < first || end.line >= last ) {
+                continue;
+            }
+            const auto [hx, hy] = handle_at( end );
+            painter.fill_rectangle( { x + hx - ( size * 0.5F ), y + hy, size, size }, style.caret );
+        }
     }
     painter.pop_clip();
 
@@ -607,7 +821,7 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
         ++sampled_;
     };
     switch( event.action ) {
-        case gui::PointerAction::down:
+        case gui::PointerAction::down: {
             if( !contains( event.x, event.y ) ) {
                 return false;
             }
@@ -617,10 +831,24 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
             down_scroll_x_ = scroll_x_;
             down_scroll_y_ = scroll_y_;
             moved_ = false;
+            held_ = 0.0;
+            pressed_long_ = false;
+            dragging_ = 0;
             velocity_x_ = velocity_y_ = 0.0F; // a finger down stops a fling
             sampled_ = 0;
             sample();
+            // On a selection's handle: that end is dragged.
+            if( has_selection() ) {
+                const float reach = std::max( 24.0F, line_h_ );
+                const auto near = [&]( gui::TextPosition at ) {
+                    const auto [hx, hy] = handle_at( at );
+                    return std::abs( event.x - hx ) < reach && event.y > hy - line_h_ &&
+                           event.y < hy + reach;
+                };
+                dragging_ = near( caret_ ) ? 2 : near( anchor_ ) ? 1 : 0;
+            }
             return true;
+        }
         case gui::PointerAction::move:
             if( finger_ != event.pointer_id ) {
                 return false;
@@ -628,7 +856,22 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
             if( std::abs( event.x - down_x_ ) > slop || std::abs( event.y - down_y_ ) > slop ) {
                 moved_ = true;
             }
-            if( moved_ ) {
+            if( dragging_ != 0 || ( pressed_long_ && editable() ) ) {
+                // A handle, or a held finger, moves its end of the selection
+                // (the handle sits under the line: the finger is above it).
+                const gui::TextPosition at =
+                    position_at( event.x, event.y - ( dragging_ != 0 ? line_h_ * 0.5F : 0.0F ) );
+                if( dragging_ == 1 ) {
+                    anchor_ = text_->clamp( at );
+                } else {
+                    const gui::TextPosition anchor = anchor_;
+                    caret_ = text_->clamp( at );
+                    anchor_ = anchor;
+                    current_ = caret_.line;
+                }
+                bar_wanted_ = false;
+                invalidate_layout();
+            } else if( moved_ ) {
                 set_scroll( down_scroll_x_ - ( event.x - down_x_ ),
                             down_scroll_y_ - ( event.y - down_y_ ) );
             }
@@ -639,20 +882,20 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
                 return false;
             }
             finger_.reset();
+            if( dragging_ != 0 || pressed_long_ ) {
+                dragging_ = 0;
+                bar_wanted_ = editable(); // the bar again, over the selection
+                invalidate_layout();
+                return true;
+            }
             if( !moved_ ) {
-                const float row = ( event.y + scroll_y_ ) / line_h_;
-                const auto line = static_cast<std::size_t>( std::max( 0.0F, row ) );
+                const gui::TextPosition at = position_at( event.x, event.y );
                 if( editable() ) {
                     // The caret at the nearest character's edge.
-                    const float column = ( event.x - gutter_ + scroll_x_ ) / cell_w_;
-                    const auto at = std::min( line, lines() - 1 );
-                    set_caret( { at, byte_at( text_->line( at ),
-                                              static_cast<std::size_t>(
-                                                  std::max( 0.0F, std::round( column ) ) ),
-                                              tab_width_ ) } );
+                    set_caret( at );
                     goal_.reset();
                 } else {
-                    set_current_line( line );
+                    set_current_line( at.line );
                 }
                 return true;
             }
@@ -680,12 +923,13 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
         }
         case gui::PointerAction::cancel:
             finger_.reset();
+            dragging_ = 0;
             return false;
     }
     return false;
 }
 
-bool CodeView::key_down( app::Key key, app::KeyModifiers )
+bool CodeView::key_down( app::Key key, app::KeyModifiers modifiers )
 {
     if( !enabled() || model_ == nullptr ) {
         return false;
@@ -710,45 +954,50 @@ bool CodeView::key_down( app::Key key, app::KeyModifiers )
                 return false;
         }
     }
+    const bool extend = modifiers.shift;
     const std::string_view line = text_->line( caret_.line );
     switch( key ) {
         case app::Key::left:
-            if( caret_.column > 0 ) {
-                set_caret( { caret_.line, previous_char( line, caret_.column ) } );
+            if( has_selection() && !extend ) {
+                set_caret( std::min( anchor_, caret_ ) );
+            } else if( caret_.column > 0 ) {
+                move_to( { caret_.line, previous_char( line, caret_.column ) }, extend );
             } else if( caret_.line > 0 ) {
-                set_caret( { caret_.line - 1, text_->line( caret_.line - 1 ).size() } );
+                move_to( { caret_.line - 1, text_->line( caret_.line - 1 ).size() }, extend );
             }
             goal_.reset();
             return true;
         case app::Key::right:
-            if( caret_.column < line.size() ) {
-                set_caret( { caret_.line, next_char( line, caret_.column ) } );
+            if( has_selection() && !extend ) {
+                set_caret( std::max( anchor_, caret_ ) );
+            } else if( caret_.column < line.size() ) {
+                move_to( { caret_.line, next_char( line, caret_.column ) }, extend );
             } else if( caret_.line < last ) {
-                set_caret( { caret_.line + 1, 0 } );
+                move_to( { caret_.line + 1, 0 }, extend );
             }
             goal_.reset();
             return true;
         case app::Key::up:
-            move_lines( -1 );
+            move_lines( -1, extend );
             return true;
         case app::Key::down:
-            move_lines( 1 );
+            move_lines( 1, extend );
             return true;
         case app::Key::page_up:
-            move_lines( -static_cast<std::ptrdiff_t>( page ) );
+            move_lines( -static_cast<std::ptrdiff_t>( page ), extend );
             return true;
         case app::Key::page_down:
-            move_lines( static_cast<std::ptrdiff_t>( page ) );
+            move_lines( static_cast<std::ptrdiff_t>( page ), extend );
             return true;
         case app::Key::home: {
             // To the first non-blank, then to the very start (as editors do).
             const std::size_t first = std::min( line.find_first_not_of( " \t" ), line.size() );
-            set_caret( { caret_.line, caret_.column == first ? 0 : first } );
+            move_to( { caret_.line, caret_.column == first ? 0 : first }, extend );
             goal_.reset();
             return true;
         }
         case app::Key::end:
-            set_caret( { caret_.line, line.size() } );
+            move_to( { caret_.line, line.size() }, extend );
             goal_.reset();
             return true;
         case app::Key::enter:
@@ -759,7 +1008,9 @@ bool CodeView::key_down( app::Key key, app::KeyModifiers )
                 tab_width_ - ( column_of( line, caret_.column, tab_width_ ) % tab_width_ ), ' ' ) );
             return true;
         case app::Key::backspace:
-            if( caret_.column > 0 ) {
+            if( erase_selection() ) {
+                changed( caret_ );
+            } else if( caret_.column > 0 ) {
                 const gui::TextPosition from{ caret_.line, previous_char( line, caret_.column ) };
                 text_->erase( from, caret_ );
                 changed( from );
@@ -771,7 +1022,9 @@ bool CodeView::key_down( app::Key key, app::KeyModifiers )
             }
             return true;
         case app::Key::delete_key:
-            if( caret_.column < line.size() ) {
+            if( erase_selection() ) {
+                // what was selected is gone: told below
+            } else if( caret_.column < line.size() ) {
                 text_->erase( caret_, { caret_.line, next_char( line, caret_.column ) } );
             } else if( caret_.line < last ) {
                 text_->erase( caret_, { caret_.line + 1, 0 } );
@@ -795,6 +1048,19 @@ bool CodeView::key_text( std::string_view text, app::KeyModifiers modifiers )
     }
     if( text == "y" || text == "Y" ) {
         return redo();
+    }
+    if( text == "a" || text == "A" ) {
+        select_all();
+        return true;
+    }
+    if( text == "c" || text == "C" ) {
+        return copy();
+    }
+    if( text == "x" || text == "X" ) {
+        return cut();
+    }
+    if( text == "v" || text == "V" ) {
+        return paste();
     }
     if( text == "s" || text == "S" ) {
         if( save_ != nullptr ) {
