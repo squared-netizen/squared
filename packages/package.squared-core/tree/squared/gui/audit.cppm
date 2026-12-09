@@ -19,6 +19,7 @@ enum class AuditKind : std::uint8_t {
     small_target,      ///< something to tap smaller than the skin's touch size
     low_contrast,      ///< text on its ground under WCAG AA's 4.5:1
     exit_out_of_reach, ///< back, close or quit in a phone's top third
+    off_screen,        ///< past the screen's side, or its foot where nothing scrolls
 };
 
 /** @brief One finding: what, where, and the words a tool shows. */
@@ -64,7 +65,10 @@ inline constexpr float minimum_contrast = 4.5F;
  *   `minimum_touch_size`;
  * - **exit_out_of_reach**: on a screen (not a pane) in a compact width held
  *   upright, a button whose tap is `back`, `close` or `quit` with its middle
- *   in the top third, where a thumb does not reach.
+ *   in the top third, where a thumb does not reach;
+ * - **off_screen**: any shown widget reaching past the screen's left or right
+ *   (nothing scrolls sideways), or past its top or foot when no scroll pane
+ *   or list holds it: only the outermost, not each widget inside it.
  *
  * Positions are summed up the widgets' parents, so they are the root's.
  */

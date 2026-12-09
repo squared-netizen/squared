@@ -53,6 +53,45 @@ namespace
     return { at, shown };
 }
 
+/// Whether a scroll pane or a list holds `widget`: its foot may be below.
+[[nodiscard]] bool scrolled( const Widget &widget ) noexcept
+{
+    for( const Group *p = widget.parent(); p != nullptr; p = p->parent() ) {
+        if( actor_cast<ScrollPane>( p ) != nullptr || actor_cast<List>( p ) != nullptr ) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Which way `widget` reaches past the screen: 1 sideways, 2 up or down.
+[[nodiscard]] unsigned off( const Widget &widget, Size screen ) noexcept
+{
+    constexpr float forgiven = 0.5F; // a half unit of rounding
+    const Rectangle at = placed( widget ).first;
+    unsigned out = 0;
+    if( at.x < -forgiven || at.x + at.width > screen.width + forgiven ) {
+        out |= 1U;
+    }
+    if( ( at.y < -forgiven || at.y + at.height > screen.height + forgiven ) &&
+        !scrolled( widget ) ) {
+        out |= 2U;
+    }
+    return out;
+}
+
+/// Whether a widget holding `widget` reaches past the screen the same way.
+[[nodiscard]] bool held_off( const Widget &widget, unsigned way, Size screen ) noexcept
+{
+    for( const Group *p = widget.parent(); p != nullptr; p = p->parent() ) {
+        if( const auto *holder = actor_cast<Widget>( p );
+            holder != nullptr && ( off( *holder, screen ) & way ) != 0U ) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// How a node is named in a finding: its type, and its words if it has any.
 [[nodiscard]] std::string named( const Layout &layout, const LayoutNode &node )
 {
@@ -116,11 +155,26 @@ std::vector<AuditFinding> audit( const Layout &layout, std::span<Widget *const> 
     for( std::size_t i = 0; i < nodes.size() && i < widgets.size(); ++i ) {
         const Widget *widget = widgets[i];
         const LayoutNode &node = nodes[i];
-        if( widget == nullptr || !tapped( node.type ) ) {
+        if( widget == nullptr ) {
             continue;
         }
         const auto [at, shown] = placed( *widget );
         if( !shown ) {
+            continue;
+        }
+        if( const unsigned way = off( *widget, screen );
+            way != 0U && !held_off( *widget, way, screen ) ) {
+            out.push_back( { .kind = AuditKind::off_screen,
+                             .node = i,
+                             .at = at,
+                             .what = std::format(
+                                 "the {} reaches past the screen's {}: it is {:.0f} "
+                                 "by {:.0f} at {:.0f}, {:.0f} on a {:.0f} by {:.0f} "
+                                 "screen",
+                                 named( layout, node ), ( way & 1U ) != 0U ? "side" : "top or foot",
+                                 at.width, at.height, at.x, at.y, screen.width, screen.height ) } );
+        }
+        if( !tapped( node.type ) ) {
             continue;
         }
         if( at.width < least || at.height < least ) {

@@ -136,6 +136,51 @@ void layouts()
     CHECK( count( audit_layout( custom_first.layout(), skin, painter, phone, compact ),
                   AuditKind::exit_out_of_reach ) == 1 );
 
+    // Three buttons in a row wider than the phone: the row is cut at the side.
+    // Reported once each, the widgets reaching past, not the table around them.
+    Scratch wide;
+    LayoutWriter across( wide.nodes, wide.text, wide.numbers, "wide" );
+    across.add<Button>( "Make a new workspace here" ).tap( "do a" );
+    across.add<Button>( "Open the last workspace again" ).tap( "do b" );
+    across.add<Button>( "Settings for every workspace" ).tap( "do c" );
+    across.row();
+    across.add<Space>().grow();
+    CHECK( across.complete() );
+    found = audit_layout( across.layout(), skin, painter, phone, compact );
+    CHECK( count( found, AuditKind::off_screen ) >= 1 );
+    for( const AuditFinding &finding : found ) {
+        if( finding.kind == AuditKind::off_screen ) {
+            CHECK( finding.at.x + finding.at.width > phone.width );
+            CHECK( finding.what.find( "side" ) != std::string::npos );
+        }
+    }
+    // On a wider screen they fit.
+    CHECK( count( audit_layout( across.layout(), skin, painter, { 2400.0F, 1280.0F }, expanded ),
+                  AuditKind::off_screen ) == 0 );
+
+    // Taller than the screen, with nothing to scroll: past its foot. A button
+    // inside a widget already past it is not reported again.
+    Button tall( "tall" );
+    tall.set_bounds( 10.0F, 1200.0F, 100.0F, 200.0F );
+    Scratch low;
+    LayoutWriter under( low.nodes, low.text, low.numbers, "low" );
+    under.add<Button>( "tall" ).tap( "do t" );
+    CHECK( under.complete() );
+    std::array<Widget *, 1> below{ &tall };
+    found = audit( under.layout(), below, skin, phone, compact );
+    CHECK( count( found, AuditKind::off_screen ) == 1 &&
+           found[0].what.find( "top or foot" ) != std::string::npos );
+    {
+        ScrollPane pane;
+        pane.set_bounds( 0.0F, 0.0F, 720.0F, 1280.0F );
+        Button &in =
+            static_cast<Button &>( pane.set_content( std::make_unique<Button>( "tall" ) ) );
+        in.set_bounds( 10.0F, 1200.0F, 100.0F, 200.0F );
+        std::array<Widget *, 1> scrolled{ &in };
+        CHECK( count( audit( under.layout(), scrolled, skin, phone, compact ),
+                      AuditKind::off_screen ) == 0 ); // it scrolls into view
+    }
+
     // A button laid out smaller than a touch.
     Button small( "x" );
     small.set_bounds( 10.0F, 900.0F, 30.0F, 30.0F );
