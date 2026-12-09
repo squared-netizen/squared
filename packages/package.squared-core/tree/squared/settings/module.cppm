@@ -6,3 +6,4 @@
 export module sq.settings;
 
 export import :settings;
+export import :settings_file;

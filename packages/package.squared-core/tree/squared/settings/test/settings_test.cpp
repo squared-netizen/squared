@@ -134,6 +134,68 @@ int main()
         CHECK( stage.pinch_zooms() );
     }
 
+    // Sections from a file (the GUI editor's): each type, its defaults kept,
+    // then added to a Settings after squared's own.
+    {
+        const auto file = sq::SettingsFile::parse( R"({"sections": [
+            {"title": "Game", "entries": [
+              {"type": "toggle", "key": "game.sound", "label": "Sound", "default": true},
+              {"type": "number", "key": "game.speed", "label": "Speed",
+               "least": 1, "most": 10, "step": 1, "default": 5},
+              {"type": "choice", "key": "game.level", "label": "Level",
+               "choices": ["easy", "hard"], "default": "hard"},
+              {"type": "text", "key": "game.name", "label": "Your name"}]},
+            {"title": "More", "entries": [
+              {"type": "number", "key": "more.x", "label": "X", "least": 0, "most": 2,
+               "default": 9},
+              {"type": "choice", "key": "more.y", "label": "Y", "choices": ["a", "b"],
+               "default": "z"}]}]})" );
+        CHECK( file.has_value() );
+        const auto sections = file->sections();
+        CHECK( sections.size() == 2 && sections[0].title == "Game" );
+        CHECK( sections[0].entries.size() == 4 );
+        const sq::SettingEntry &sound = sections[0].entries[0];
+        CHECK( sound.type == sq::SettingType::toggle && sound.key == "game.sound" &&
+               sound.label == "Sound" && sound.fallback == 1.0 );
+        const sq::SettingEntry &speed = sections[0].entries[1];
+        CHECK( speed.type == sq::SettingType::number && speed.least == 1.0 && speed.most == 10.0 &&
+               speed.step == 1.0 && speed.fallback == 5.0 );
+        const sq::SettingEntry &level = sections[0].entries[2];
+        CHECK( level.type == sq::SettingType::choice && level.choices.size() == 2 &&
+               level.choices[1] == "hard" && level.text_fallback == "hard" );
+        CHECK( sections[0].entries[3].type == sq::SettingType::text &&
+               sections[0].entries[3].text_fallback.empty() );
+        // A default out of range is kept in it; one not among the choices is the first.
+        CHECK( sections[1].entries[0].fallback == 2.0 );
+        CHECK( sections[1].entries[1].text_fallback == "a" );
+        // A copy shares what the views point into.
+        const sq::SettingsFile copy = *file;
+        CHECK( copy.sections()[0].entries[0].key == "game.sound" );
+
+        sq::Settings settings( stage, preferences );
+        const std::size_t before = settings.sections().size();
+        CHECK( file->add_to( settings ) );
+        CHECK( settings.sections().size() == before + 2 );
+        CHECK( settings.sections()[before].entries[1].key == "game.speed" );
+    }
+    // Mistakes say where.
+    {
+        CHECK( !sq::SettingsFile::parse( "nope" ).has_value() );
+        CHECK( !sq::SettingsFile::parse( R"({"sections": 3})" ).has_value() );
+        const auto bad = sq::SettingsFile::parse(
+            R"({"sections": [{"title": "A", "entries": [
+                {"type": "toggle", "key": "a.b", "label": "B"},
+                {"type": "slider", "key": "a.c", "label": "C"}]}]})" );
+        CHECK( !bad && bad.error().find( "section 1, entry 2" ) != std::string::npos &&
+               bad.error().find( "slider" ) != std::string::npos );
+        const auto range = sq::SettingsFile::parse(
+            R"({"sections": [{"entries": [{"type": "number", "key": "n", "least": 5, "most": 1}]}]})" );
+        CHECK( !range && range.error().find( "least" ) != std::string::npos );
+        const auto keyless = sq::SettingsFile::parse(
+            R"({"sections": [{"entries": [{"type": "toggle", "label": "K"}]}]})" );
+        CHECK( !keyless && keyless.error().find( "key" ) != std::string::npos );
+    }
+
     std::filesystem::remove_all( base );
     std::puts( "settings_test: ok" );
     return 0;
