@@ -183,6 +183,20 @@ class Settings final
          */
         Settings( Stage &stage, preferences::Preferences &preferences,
                   StandardSettings standard = StandardSettings::all ) noexcept;
+
+        /** @brief The tag of a preview's constructor. */
+        struct Preview final
+        {};
+        static constexpr Preview preview{};
+
+        /**
+         * @brief A preview: sections shown and changed as the app's would be,
+         * in `preferences` (a scratch store, not the app's), with none of
+         * squared's sections. It is not `current()` and registers no screen,
+         * so the app's own Settings stays the one its screen shows (a GUI
+         * editor previewing another app's settings.json).
+         */
+        Settings( Preview, Stage &stage, preferences::Preferences &preferences ) noexcept;
         ~Settings();
         Settings( const Settings & ) = delete;
         Settings &operator=( const Settings & ) = delete;

@@ -109,6 +109,11 @@ the app's code, so it stays in a section the app adds in code.
 opened, squared's sections, the file's from the app's assets
 (`settings.json`) when there is one, applied, the screen added (1.52.0).
 
+A GUI editor previews another app's file with `Settings( Settings::preview,
+stage, scratch )`: its sections alone, over a scratch preferences store,
+neither `current()` nor the screen's, so the editor's own Settings stays
+its own (1.53.0).
+
 Entry types: `bool`, `number` (a range: a slider, or a field), `text`,
 `choice`, `colour`, `file` (one of a folder's, or added), `action` (a
 button that calls the app). A `file` entry for a font, a skin or a sound
