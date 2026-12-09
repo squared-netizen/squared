@@ -395,7 +395,6 @@ void Table::layout( Painter &painter, const Skin &skin )
                                   row_y[cell.row_] + look.padding.top +
                                       offset( available_height, child_height, look.vertical ),
                                   child_wide, child_height );
-        cell.widget_->invalidate_layout();
         cell.widget_->validate_layout( painter, skin );
     }
 }

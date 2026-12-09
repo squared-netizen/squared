@@ -108,6 +108,27 @@ int main()
         CHECK( column.height() == wrapped ); // taller than the pane: it scrolls
     }
 
+    // Laid out again when its size changes; not when it moves or is given
+    // the size it has. invalidate_tree reaches the widgets inside.
+    {
+        Table table;
+        table.set_padding( 0.0F );
+        Card &in = static_cast<Card &>(
+            table.add( std::make_unique<Card>( "Kit" ) ).fill_x().grow_x().widget() );
+        in.set_lines( { "template.kit 0.2.0", "a kit" } );
+        table.set_bounds( 0.0F, 0.0F, 120.0F, 400.0F );
+        table.validate_layout( painter, skin );
+        CHECK( table.layout_valid() && in.layout_valid() );
+        table.set_bounds( 30.0F, 40.0F, 120.0F, 400.0F );
+        CHECK( table.layout_valid() );
+        table.set_size( 200.0F, 400.0F );
+        CHECK( !table.layout_valid() && in.layout_valid() );
+        table.validate_layout( painter, skin );
+        CHECK( in.width() == 200.0F && in.height() == one.height && in.layout_valid() );
+        table.invalidate_tree();
+        CHECK( !table.layout_valid() && !in.layout_valid() );
+    }
+
     card.paint( painter, skin, 0.0F, 0.0F );
     CHECK( painter.drawn == 4 ); // the title, two lines of the first, the second
 

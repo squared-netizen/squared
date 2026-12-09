@@ -52,7 +52,6 @@ void ScrollPane::layout( Painter &painter, const Skin &skin )
                           std::max( height(), content_->height_for_width( painter, skin, wide ) ) );
     clamp_scroll();
     content_->set_position( 0.0F, -scroll_y_ );
-    content_->invalidate_layout();
     content_->validate_layout( painter, skin );
 }
 

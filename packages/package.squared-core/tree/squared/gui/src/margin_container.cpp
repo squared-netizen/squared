@@ -47,7 +47,6 @@ void MarginContainer::layout( Painter &painter, const Skin &skin )
     content_->set_bounds( margin_.left, margin_.top,
                           std::max( 0.0F, width() - margin_.left - margin_.right ),
                           std::max( 0.0F, height() - margin_.top - margin_.bottom ) );
-    content_->invalidate_layout();
     content_->validate_layout( painter, skin );
 }
 

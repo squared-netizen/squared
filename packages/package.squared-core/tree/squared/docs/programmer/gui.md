@@ -182,6 +182,19 @@ asked for their wrapped height a frame late).
 A column `Flow` wraps by its height, not its width: it is still laid out
 again the next frame when its columns change.
 
+### When a widget is laid out again
+
+A widget is laid out again when its size changes (`set_size`, `set_bounds`),
+or when it calls `invalidate_layout()` because something its layout reads
+changed (its text, its children, its style). Moving it, or giving it the
+size it has, does not: a scroll moves every row without laying any out. A
+container lays out its children by setting their bounds and calling
+`validate_layout`; it needs no `invalidate_layout()` on them.
+
+What every widget reads and none owns — the skin after it is changed, the
+layout classes — is invalidated with `invalidate_tree()`, which reaches every
+widget inside (`Ui::set_layout_class` and `LayoutView` call it) (1.48.0).
+
 ## Leaf widgets
 
 | Type | Header | Purpose |

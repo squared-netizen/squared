@@ -212,7 +212,6 @@ void Drawer::layout( Painter &painter, const Skin &skin )
         const float most = width() * std::clamp( style.share, 0.1F, 1.0F );
         panel_width_ = std::min( std::max( wanted.width, touch_ * 4.0F ), most );
         content_->set_size( panel_width_, height() );
-        content_->invalidate_layout();
         content_->validate_layout( painter, skin );
     } else {
         panel_width_ = 0.0F;

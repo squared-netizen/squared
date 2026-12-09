@@ -64,6 +64,7 @@ class Actor
      * @brief Set the extent in logical units.
      * @param width New width; non-negative.
      * @param height New height; non-negative.
+     * @note Calls `resized()` when the extent changes.
      */
         void set_size( float width, float height ) noexcept;
 
@@ -172,6 +173,11 @@ class Actor
         }
 
     protected:
+        /**
+     * @brief Called by `set_size` when the width or height changed.
+     */
+        virtual void resized() noexcept {}
+
         /**
      * @brief Test whether a local coordinate falls inside this actor.
      * @param local_x Horizontal coordinate local to this actor.
