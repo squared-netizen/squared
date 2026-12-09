@@ -86,6 +86,27 @@ int main()
         CHECK( in.width() == 60.0F && in.height() == 60.0F );
     }
 
+    // Two side by side, each preferring 200, in a table 120 wide: the columns
+    // shrink toward their least, the room shared, and each row as tall as its
+    // label is wrapped at its column's width. Nothing reaches past the table.
+    {
+        Table table;
+        table.set_padding( 0.0F );
+        std::array<Label *, 2> in{};
+        for( Label *&label : in ) {
+            auto made = std::make_unique<Label>( "make a new workspace" );
+            made->set_overflow( TextOverflow::wrap );
+            label = &static_cast<Label &>( table.add( std::move( made ) ).fill_x().widget() );
+        }
+        table.set_bounds( 0.0F, 0.0F, 120.0F, 400.0F );
+        table.validate_layout( painter, skin );
+        const float gap = in[1]->x() - in[0]->width();                     // the skin's spacing
+        CHECK( table.minimum_size( painter, skin ).width == 20.0F + gap ); // a character each
+        CHECK( in[0]->width() == in[1]->width() && in[0]->width() < 100.0F );
+        CHECK( in[1]->x() + in[1]->width() == 120.0F );
+        CHECK( in[0]->height() == 60.0F ); // "make a", "new", "workspace"
+    }
+
     // Ellipsis: whole characters off the end (a UTF-8 one whole) until "…" fits.
     Label cut( "café au lait" );
     cut.set_overflow( TextOverflow::ellipsis );
