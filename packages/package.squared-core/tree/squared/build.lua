@@ -176,7 +176,7 @@ local tests = {
   {"nvim", "nvim_grid_test", {"nvim", "term", "data"}},
   {"nvim", "nvim_client_test", {"nvim", "term", "data"}},
   {"nvim", "nvim_keys_test", {"nvim", "keys"}},
-  {"code", "code_test", {"code", "gui", "font", "files"}},
+  {"code", "code_test", {"code", "gui", "font", "files", "term", "data"}},
   {"term", "pty_test", {"term"}},
   {"term", "piped_process_test", {"term"}},
   {"term", "key_test", {"term"}},

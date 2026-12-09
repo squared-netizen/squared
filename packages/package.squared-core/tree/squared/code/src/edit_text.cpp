@@ -162,6 +162,9 @@ TextPosition EditText::put( TextPosition at, std::string_view text )
     lines.front().insert( 0, head );
     lines.back() += tail;
     replace( at.line, 1, std::move( lines ) );
+    if( edited_ != nullptr ) {
+        edited_( edited_context_, at, at, text );
+    }
     return after( at, text );
 }
 
@@ -172,6 +175,9 @@ void EditText::take( TextPosition from, TextPosition to )
     std::vector<std::string> lines;
     lines.push_back( std::move( joined ) );
     replace( from.line, to.line - from.line + 1, std::move( lines ) );
+    if( edited_ != nullptr ) {
+        edited_( edited_context_, from, to, {} );
+    }
 }
 
 std::string EditText::range( TextPosition from, TextPosition to ) const

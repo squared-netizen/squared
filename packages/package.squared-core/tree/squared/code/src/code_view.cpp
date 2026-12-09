@@ -487,6 +487,20 @@ void CodeView::move_lines( std::ptrdiff_t lines, bool extend )
     goal_ = goal;
 }
 
+void CodeView::set_diagnostics( std::span<const LspDiagnostic> diagnostics )
+{
+    diagnostics_.assign( diagnostics.begin(), diagnostics.end() );
+    // By line, the worst first: the gutter's mark is the worst's.
+    std::ranges::sort( diagnostics_, []( const LspDiagnostic &a, const LspDiagnostic &b ) {
+        return a.from.line != b.from.line ? a.from.line < b.from.line : a.severity < b.severity;
+    } );
+}
+
+std::pair<float, float> CodeView::caret_point() const noexcept
+{
+    return handle_at( caret_ );
+}
+
 void CodeView::set_scroll( float x, float y ) noexcept
 {
     scroll_x_ = x;
@@ -807,6 +821,23 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
                                      in ? color_of( style, spans[next].kind ) : style.text );
                     } );
     }
+    // The problems, underlined: from their start to their end (a cell at least).
+    const auto severity_color = [&]( std::uint8_t severity ) {
+        return severity == 1 ? style.error : severity == 2 ? style.warning : style.note;
+    };
+    for( const LspDiagnostic &d : diagnostics_ ) {
+        for( std::size_t i = std::max( first, d.from.line ); i < last && i <= d.to.line; ++i ) {
+            const std::string_view line = model_->line( i );
+            const std::size_t start = i == d.from.line ? column_of( line, d.from.column, tab ) : 0;
+            std::size_t stop = i == d.to.line ? column_of( line, d.to.column, tab )
+                                              : column_of( line, line.size(), tab );
+            stop = std::max( stop, start + 1 );
+            painter.fill_rectangle( { left + ( static_cast<float>( start ) * cell_w_ ),
+                                      top_of( i ) + line_h_ - ( 2.0F * rule ),
+                                      static_cast<float>( stop - start ) * cell_w_, 2.0F * rule },
+                                    severity_color( d.severity ) );
+        }
+    }
     // The caret (what is being composed at it, underlined, then the bar).
     if( focused_ && editable() && caret_.line >= first && caret_.line < last ) {
         const std::string_view line = model_->line( caret_.line );
@@ -841,6 +872,17 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
     }
     painter.pop_clip();
 
+    // A problem's line: a mark at the gutter's left edge, the worst's colour.
+    std::size_t marked = std::numeric_limits<std::size_t>::max();
+    for( const LspDiagnostic &d : diagnostics_ ) {
+        if( d.from.line == marked || d.from.line < first || d.from.line >= last ) {
+            continue;
+        }
+        marked = d.from.line;
+        painter.fill_rectangle(
+            { x, top_of( d.from.line ), std::max( 3.0F, cell_w_ * 0.4F ), line_h_ },
+            severity_color( d.severity ) );
+    }
     // The line numbers, right-aligned in the gutter: they do not scroll across.
     const float numbers_right = x + gutter_ - ( gutter_pad * cell_w_ );
     for( std::size_t i = first; i < last; ++i ) {
@@ -934,6 +976,13 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
             }
             if( !moved_ ) {
                 const gui::TextPosition at = position_at( event.x, event.y );
+                if( event.x < gutter_ && diagnostic_tapped_ != nullptr &&
+                    std::ranges::any_of(
+                        diagnostics_,
+                        [&]( const LspDiagnostic &d ) { return d.from.line == at.line; } ) ) {
+                    diagnostic_tapped_( diagnostic_context_, *this, at.line );
+                    return true;
+                }
                 if( editable() ) {
                     // The caret at the nearest character's edge.
                     set_caret( at );

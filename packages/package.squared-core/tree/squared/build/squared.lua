@@ -174,7 +174,7 @@ module("nvim", {"term", "data", "keys"})
 -- Code shown by squared's own widgets (CodeView), and files of any size
 -- (MappedText): `import sq.code;` (not in the umbrella: an app with a code
 -- screen, sqIDE, links squared.code).
-module("code", {"gui", "font", "graphics", "files", "app"})
+module("code", {"gui", "font", "graphics", "files", "app", "term", "data"})
 
 -- A module of squared's kind from another folder (a package's, such as
 -- package.squared-tui's sq.tui): built as squared's own are, with its flags,

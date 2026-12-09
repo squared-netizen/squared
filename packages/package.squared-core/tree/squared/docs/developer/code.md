@@ -12,8 +12,10 @@ Reference*). The module comes in steps, each its own release:
    undo, and a save that renames over the file.
 4. **Selection and the clipboard** (1.60.0).
 5. **Syntax colours** (1.61.0): a line lexer, and a code palette in the look.
-6. Then clangd, and Vim mode (the view's buffer driven by an embedded neovim
-   over its RPC channel).
+6. **A language server** (1.62.0): `LspClient` (clangd), diagnostics in the
+   view, and the edits that keep the server's copy in step.
+7. Then Vim mode (the view's buffer driven by an embedded neovim over its RPC
+   channel).
 
 `import sq.code;` is not part of the umbrella. An app with a code screen links
 `squared.code`, which brings in gui, font, graphics, files and app.
@@ -134,6 +136,44 @@ before a language server has said, and for files it doesn't know.
   the surface code is drawn on: Motif's are deep and quiet on its light
   grey, the dark look's bright on its violet.
 
+## LspClient
+
+A language server (clangd) driven over its stdin and stdout: JSON-RPC in
+`Content-Length` frames, through sq.data's JSON.
+
+- **Threads.** Two threads of its own move the bytes, as `NvimClient`'s do.
+  The reader also frames and parses, so a large message (a file's
+  diagnostics) costs the UI thread nothing. Everything else is the UI
+  thread's: requests are queued, and `poll` (each frame) handles what has
+  come.
+- **Starting.** `start` spawns the server (sq.term's `PipedProcess`) in the
+  workspace's root and sends `initialize` at once. Anything sent before the
+  answer waits, in order, then follows `initialized`.
+- **Positions** are bytes in a line, as the views keep them. The client asks
+  for UTF-8 positions (`positionEncodings`, and clangd's own
+  `offsetEncoding`).
+- **Documents.** `open` gives a file whole. EditText then reports every
+  edit, undo and redo included, through `set_on_edit` (the range as it was
+  and the new text), and the app passes each one to `change`, an
+  incremental `didChange` with the document's version moved on. `saved` and
+  `close` tell the rest.
+- **Answers:**
+  - **Diagnostics** (`publishDiagnostics`) are kept by file, and
+    `diagnostics_version` moves.
+  - **Completions** (a list, or `{ items }`) keep each item's label (without
+    clangd's leading space or bullet), what it inserts (a `textEdit`'s
+    `newText` before `insertText`) and its detail, under `completed_id`.
+  - **A definition** (a location, a list, or links) is kept under
+    `defined_id`.
+  - **What the server asks** (a progress token, a configuration) is answered
+    with null, so it doesn't wait.
+- **In the view.** `set_diagnostics` marks each problem's line at the
+  gutter's left edge, in the worst one's colour, and underlines its range.
+  The style's `error`, `warning` and `note` colours come from the look's
+  danger, code number and accent. A tap on a mark calls `set_on_diagnostic`
+  with its line, for the app to show the messages. `caret_point` is where a
+  completion list goes.
+
 ## CodeGlyphs
 
 The glyphs a view draws with: an interface, so the font is the app's.
@@ -198,12 +238,16 @@ interface isn't zoomed under it.
 
 `code/test/code_test.cpp`:
 
-- **EditText:** lines put in and taken out across the file's lines, undo
+- **EditText:** each edit told (an insert, its undo), lines put in and taken
+  out across the file's lines, undo
   back to unmodified, redo, typing that keeps one segment, a save that keeps
   CRLF.
 - **lex_line:** a C++ line of every kind, a preprocessor line, a block
   comment across three lines, Lua's comments, JSON, plain text, and
   `language_for`.
+- **LspClient:** frames whole and partial, URIs both ways, diagnostics,
+  completions and a definition handled, and a server on pipes (`sh`
+  printing an `initialize` answer and diagnostics) read and made ready.
 - **MappedText:** an empty file, CRLF, a last line with and without '\n',
   10,000 lines read from their marks forwards and back, the longest line.
 - **CodeView,** on a fake font 8 × 16 at density 2:
@@ -225,4 +269,5 @@ interface isn't zoomed under it.
     typing over a selection, Cut, a CRLF paste, undo, a handle dragged,
     Select all;
   - colours: a C++ line drawn in the function and text colours, and not the
-    string colour.
+    string colour;
+  - a diagnostic's gutter mark tapped.
