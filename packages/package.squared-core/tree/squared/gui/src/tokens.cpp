@@ -324,7 +324,10 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
 
     DrawerStyle drawer = skin.drawer_style( "default" );
     drawer.panel = fill( t.surface );
-    drawer.tag = fill( t.raised );
+    // The tag closed, see-through: over an editor's text, the text shows
+    // through it. Held, solid.
+    drawer.tag =
+        fill( times( t.raised, { .red = 1.0F, .green = 1.0F, .blue = 1.0F, .alpha = 0.45F } ) );
     drawer.tag_pressed = fill( t.pressed );
     drawer.arrow = t.muted_text;
     skin.add_drawer_style( "default", drawer );
