@@ -342,6 +342,7 @@ node, where it is, and words to show).
 |---|---|
 | `small_target` | A button, check box, choice, number or text field, slider or help marker, shown, laid out narrower or shorter than the skin's `minimum_touch_size` (48) |
 | `exit_out_of_reach` | On a screen (not a pane), a compact width held upright: a button whose tap is `back`, `close` or `quit` with its middle in the top third, out of a thumb's reach. Exits go at the bottom |
+| `off_screen` | A shown widget reaching past the screen's left or right (nothing scrolls sideways), or past its top or foot when no scroll pane or list holds it. Only the outermost is reported, not each widget inside it (1.50.0) |
 | `low_contrast` | The skin's text on its ground under WCAG AA's 4.5:1 (`contrast_ratio`): text and muted text on the surface, the default label's colours, a button's and a text field's text on the control colour |
 
 ```cpp
