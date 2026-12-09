@@ -7,7 +7,8 @@
 // CJK where the machine has it: Android's /system/fonts, Debian's
 // fonts-noto-cjk), bold, sizes, a full set. GlyphAtlas: a glyph found the
 // second time, its coverage as rendered, the dirty rectangle, a glyph no
-// face has, starting again when full or at capacity.
+// face has, starting again when full or at capacity. bake: a page of the
+// glyphs asked for, its BMFont descriptor, what the face lacks left out.
 
 #include <stdio.h>
 
@@ -359,6 +360,44 @@ void atlas()
     CHECK( few.size() == 0 && few.dirty() == ( GlyphAtlas::Rect{ 0, 0, 512, 512 } ) );
 }
 
+void baked()
+{
+    FontSet fonts;
+    Face face;
+    CHECK( !face.open_file( font_path ) );
+    CHECK( !fonts.add( std::move( face ) ) );
+    // ASCII and a code point the face lacks (a CJK one): the second left out.
+    const std::array<CodeRange, 2> codes{ { { U' ', U'~' }, { 0x4E2D, 0x4E2D } } };
+    const std::optional<BakedFont> font = bake( fonts, codes, 32, "page.png" );
+    CHECK( font.has_value() );
+    if( !font ) {
+        return;
+    }
+    CHECK( font->glyphs == 95 );
+    // The smallest page: a power of two, square or twice as wide.
+    CHECK( std::has_single_bit( font->width ) && std::has_single_bit( font->height ) );
+    CHECK( font->width == font->height || font->width == 2 * font->height );
+    CHECK( font->coverage.size() == std::size_t{ font->width } * font->height );
+    CHECK( font->descriptor.starts_with( "info face=\"baked\" size=32 " ) );
+    CHECK( font->descriptor.contains( "page id=0 file=\"page.png\"\n" ) );
+    CHECK( font->descriptor.contains( "chars count=95\n" ) );
+    CHECK( font->descriptor.contains( "\nchar id=77 " ) );     // M
+    CHECK( !font->descriptor.contains( "\nchar id=20013 " ) ); // not the CJK one
+    // The base is the face's ascender at the size; the line its height.
+    const FontMetrics metrics = fonts.metrics();
+    CHECK( font->descriptor.contains(
+        std::format( "common lineHeight={} base={} ", metrics.cell_height, metrics.ascender ) ) );
+    // Something drawn: coverage on the page.
+    CHECK( std::ranges::any_of( font->coverage, []( std::uint8_t v ) { return v > 128; } ) );
+    // Too big for the page allowed: none. No face, or no size: none.
+    CHECK( !bake( fonts, codes, 32, "page.png", 64 ) );
+    FontSet empty;
+    CHECK( !bake( empty, codes, 32, "page.png" ) );
+    CHECK( !bake( fonts, codes, 0, "page.png" ) );
+    // The interface's codes start with ASCII.
+    CHECK( !interface_codes().empty() && interface_codes().front().first == U' ' );
+}
+
 } // namespace
 
 int main()
@@ -369,6 +408,7 @@ int main()
     from_memory_and_errors();
     font_set();
     atlas();
+    baked();
     if( failures > 0 ) {
         std::fprintf( stderr, "font_test: %d failed\n", failures );
         return 1;

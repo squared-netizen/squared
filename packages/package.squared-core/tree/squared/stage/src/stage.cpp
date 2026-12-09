@@ -7,6 +7,7 @@ module sq.stage;
 
 import sq.app;
 import sq.files;
+import sq.font;
 import sq.graphics;
 import sq.gui;
 import sq.messaging;
@@ -332,12 +333,15 @@ struct Stage::ListBinding final
 /// needs its font, is made; `loaded` says whether it all came.
 struct Stage::Drawing final
 {
-        Drawing( files::FileSystem &files, std::string &why );
+        Drawing( files::FileSystem &files, float pixels_per_unit, std::string &why );
 
         graphics::TextureAtlas atlas;
         /// The look's art (gui::make_token_art), its pixels kept for a lost
         /// context: the token skin's shapes, drawn tinted.
         std::unique_ptr<graphics::Texture> look;
+        /// The font's page when it is baked from the skin's default.ttf (at
+        /// the window's density); else the font's page is in the atlas.
+        std::unique_ptr<graphics::Texture> glyphs;
         gui::FontPtr font;
         graphics::SpriteBatch batch;
         gui::Ui ui{ logical_short_side, logical_short_side };
@@ -397,12 +401,14 @@ struct Stage::Drawing final
 
     private:
         /// Load the skin from `files` into the widgets': false, with `why`, when it cannot be.
-        [[nodiscard]] bool load( files::FileSystem &files, std::string &why );
+        [[nodiscard]] bool load( files::FileSystem &files, float pixels_per_unit,
+                                 std::string &why );
         [[nodiscard]] bool load_font( files::FileSystem &files, std::string &why );
+        [[nodiscard]] bool bake_font( files::FileSystem &files, float pixels_per_unit );
 };
 
-Stage::Drawing::Drawing( files::FileSystem &files, std::string &why )
-    : loaded( load( files, why ) )
+Stage::Drawing::Drawing( files::FileSystem &files, float pixels_per_unit, std::string &why )
+    : loaded( load( files, pixels_per_unit, why ) )
 {
     // Fills from the skin's white region share the atlas page with every
     // widget: no texture switch, so no extra draw call.
@@ -411,6 +417,59 @@ Stage::Drawing::Drawing( files::FileSystem &files, std::string &why )
         why = "the skin has no white region to fill with";
         loaded = false;
     }
+}
+
+bool Stage::Drawing::bake_font( files::FileSystem &files, float pixels_per_unit )
+{
+    // The skin's default.fnt names its size (BMFont's info size): the same
+    // font from default.ttf, at that size in this window's pixels, then
+    // drawn at 1/pixels_per_unit, takes the room the bitmap font did, sharp,
+    // with what the bitmap font has not (accents, dashes, the ellipsis,
+    // arrows, check marks), and the system's fonts for what it has not.
+    const std::string directory( skin_directory );
+    const files::FileTextResult fnt = files.internal( directory + "/default.fnt" ).read_string();
+    const files::FileReadResult ttf = files.internal( directory + "/default.ttf" ).read_bytes();
+    if( !fnt || !ttf || !std::isfinite( pixels_per_unit ) || pixels_per_unit <= 0.0F ) {
+        return false;
+    }
+    graphics::BitmapFont sized;
+    if( sized.load( fnt.text ) || sized.info().size <= 0 ) {
+        return false;
+    }
+    const float wanted = static_cast<float>( sized.info().size ) * pixels_per_unit;
+    const auto pixels = static_cast<std::uint16_t>( std::clamp( std::lround( wanted ), 6L, 256L ) );
+    font::Face face;
+    if( face.open_memory( ttf.bytes ) ) {
+        return false;
+    }
+    font::FontSet fonts;
+    if( fonts.add( std::move( face ) ) ) {
+        return false;
+    }
+    static_cast<void>( fonts.add_system_fallbacks() );
+    std::optional<font::BakedFont> baked =
+        font::bake( fonts, font::interface_codes(), pixels, "default.ttf" );
+    graphics::BitmapFont bitmap;
+    if( !baked || bitmap.load( baked->descriptor ) ) {
+        return false;
+    }
+    auto page = std::make_unique<graphics::Texture>();
+    if( !page->create_alpha(
+            baked->width, baked->height, baked->coverage.data(),
+            { graphics::TextureRecoveryPolicy::RetainPixels, nullptr, nullptr } ) ) {
+        return false;
+    }
+    page->set_filter( graphics::TextureFilter::Linear, graphics::TextureFilter::Linear );
+    std::vector<graphics::TextureRegion> pages{ graphics::TextureRegion( *page ) };
+    auto resource = std::make_shared<gui::FontResource>(
+        "default.fnt", std::move( bitmap ), std::move( pages ),
+        static_cast<float>( sized.info().size ) / static_cast<float>( pixels ) );
+    if( !resource->resolved() ) {
+        return false;
+    }
+    glyphs = std::move( page );
+    font = std::move( resource );
+    return true;
 }
 
 bool Stage::Drawing::load_font( files::FileSystem &files, std::string &why )
@@ -445,14 +504,14 @@ bool Stage::Drawing::load_font( files::FileSystem &files, std::string &why )
     return true;
 }
 
-bool Stage::Drawing::load( files::FileSystem &files, std::string &why )
+bool Stage::Drawing::load( files::FileSystem &files, float pixels_per_unit, std::string &why )
 {
     const std::string directory( skin_directory );
     if( !atlas.load( files.internal( directory + "/uiskin.atlas" ) ) ) {
         why = directory + "/uiskin.atlas could not be loaded";
         return false;
     }
-    if( !load_font( files, why ) ) {
+    if( !bake_font( files, pixels_per_unit ) && !load_font( files, why ) ) {
         return false;
     }
     const files::FileTextResult json = files.internal( directory + "/uiskin.json" ).read_string();
@@ -596,11 +655,18 @@ void Stage::attach( app::Runtime &runtime )
     // 1.28.0: 2112, the Ui's root told when a subtree leaves (16).
     // 1.30.0: 2152, the skin's card styles (40).
     // 1.33.0: 2160, when a pinch began (8): a two-finger tap is quick.
-    static_assert( sizeof( Drawing ) == 2160 + tables );
+    // 1.54.0: 2168, the baked font's page (8).
+    static_assert( sizeof( Drawing ) == 2168 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
-    auto drawing = std::make_unique<Drawing>( skin, why );
+    // The window's density, as resize will make it: the font is baked at it.
+    const int short_pixels =
+        std::min( runtime.graphics.pixel_width(), runtime.graphics.pixel_height() );
+    const float side = logical_short_side * 100.0F / static_cast<float>( zoom() );
+    const float pixels_per_unit =
+        short_pixels > 0 ? static_cast<float>( short_pixels ) / side : 1.0F;
+    auto drawing = std::make_unique<Drawing>( skin, pixels_per_unit, why );
     if( !drawing->loaded ) {
         failed_ = true;
         say( "stage: the skin did not load: %s", why.c_str() );

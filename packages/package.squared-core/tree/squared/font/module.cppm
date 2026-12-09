@@ -4,6 +4,7 @@
 export module sq.font;
 
 export import :atlas_glyph;
+export import :baked_font;
 export import :face;
 export import :face_error;
 export import :font_metrics;

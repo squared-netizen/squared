@@ -138,9 +138,11 @@ module("messaging", {"time"})
 module("gui", {"app", "graphics", "math", "data", "dev", "files", "messaging"})
 module("console", {"app", "dev", "messaging", "time"},
        only(graphics == "gles", glob(root .. "/console/src/gles/*.cpp")))
-module("stage", {"app", "gui", "graphics", "assets", "dev", "files", "messaging", "data", "time", "math"})
 module("term", {"keys"})
 module("font", {freetype}, {}, {flags = freetype_includes})
+-- The stage bakes its skin's font (default.ttf) with sq.font.
+module("stage", {"app", "gui", "graphics", "assets", "dev", "files", "messaging", "data", "time", "math",
+                 "font"})
 -- Icons by name (Nerd Fonts' symbols), drawn as gui drawables: `import
 -- sq.icons;` (not in the umbrella: it brings FreeType).
 module("icons", {"gui", "font", "graphics"}, {}, {flags = freetype_includes})
