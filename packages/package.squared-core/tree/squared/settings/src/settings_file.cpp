@@ -4,6 +4,9 @@ module sq.settings;
 
 import std;
 import sq.data;
+import sq.files;
+import sq.preferences;
+import sq.stage;
 
 namespace sq
 {
@@ -133,6 +136,49 @@ std::span<const SettingSection> SettingsFile::sections() const noexcept
 {
     return storage_ != nullptr ? std::span<const SettingSection>( storage_->sections )
                                : std::span<const SettingSection>{};
+}
+
+Settings *start_settings( Stage &stage, std::string_view app_id, StandardSettings standard,
+                          std::string *file_error )
+{
+    // One each, for the process: the Settings keeps views into the file and
+    // a reference to the preferences.
+    static std::optional<preferences::Preferences> kept;
+    static std::optional<Settings> settings;
+    static std::optional<SettingsFile> file;
+    if( settings ) {
+        return &*settings;
+    }
+    files::FileSystem *files = stage.files();
+    if( files == nullptr ) {
+        return nullptr;
+    }
+    auto opened = preferences::Preferences::open( *files, app_id );
+    if( !opened ) {
+        return nullptr;
+    }
+    kept.emplace( std::move( *opened ) );
+    settings.emplace( stage, *kept, standard );
+    if( files->exists( files::FileType::Internal, settings_file_path ) ) {
+        const files::FileReadResult read =
+            files->read( files::FileType::Internal, settings_file_path );
+        auto parsed =
+            read ? SettingsFile::parse( std::string_view(
+                       reinterpret_cast<const char *>( read.bytes.data() ), read.bytes.size() ) )
+                 : std::expected<SettingsFile, std::string>(
+                       std::unexpected( "settings: settings.json did not read" ) );
+        if( parsed ) {
+            file.emplace( std::move( *parsed ) );
+            if( !file->add_to( *settings ) && file_error != nullptr ) {
+                *file_error = "settings: more sections than Settings::max_sections";
+            }
+        } else if( file_error != nullptr ) {
+            *file_error = parsed.error();
+        }
+    }
+    settings->apply();
+    static_cast<void>( stage.add<SettingsScreen>() ); // by its name, so Android keeps it
+    return &*settings;
 }
 
 bool SettingsFile::add_to( Settings &settings ) const noexcept

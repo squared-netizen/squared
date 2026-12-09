@@ -196,6 +196,9 @@ int main()
         CHECK( !keyless && keyless.error().find( "key" ) != std::string::npos );
     }
 
+    // start_settings: with no files (no window's runtime), no Settings.
+    CHECK( sq::start_settings( stage, "dev.squared.test" ) == nullptr );
+
     std::filesystem::remove_all( base );
     std::puts( "settings_test: ok" );
     return 0;
