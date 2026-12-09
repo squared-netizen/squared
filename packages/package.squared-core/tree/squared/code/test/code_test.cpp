@@ -74,6 +74,46 @@ void mapped()
     CHECK( many.longest() == 9 );
 }
 
+void edited()
+{
+    // Edits laid over the file: lines put in and taken out, across lines too,
+    // the file's own lines found as they were; undone and redone.
+    std::string text;
+    for( int i = 0; i < 200; ++i ) {
+        text += "l" + std::to_string( i ) + "\r\n";
+    }
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    CHECK( edit.ready() && edit.line_count() == 201 && !edit.modified() );
+    CHECK( ( edit.insert( { 1, 1 }, "X\nY" ) == gui::TextPosition{ 2, 1 } ) );
+    CHECK( edit.line( 1 ) == "lX" && edit.line( 2 ) == "Y1" && edit.line( 3 ) == "l2" );
+    CHECK( edit.line_count() == 202 && edit.line( 201 ).empty() && edit.modified() );
+    CHECK( edit.range( { 0, 1 }, { 2, 1 } ) == "0\nlX\nY" );
+    edit.erase( { 100, 0 }, { 150, 2 } ); // l99 .. into l149 (a line down, after Y1)
+    CHECK( edit.line( 100 ) == "49" && edit.line( 101 ) == "l150" && edit.line_count() == 152 );
+    CHECK( edit.undo() && edit.line( 100 ) == "l99" && edit.line_count() == 202 );
+    CHECK( edit.undo() && edit.line( 1 ) == "l1" && edit.line_count() == 201 && !edit.modified() );
+    CHECK( edit.redo() && edit.line( 2 ) == "Y1" && edit.modified() );
+    // Typing line after line keeps one typed segment, not one a line.
+    gui::TextPosition at{ 0, 0 };
+    for( int i = 0; i < 50; ++i ) {
+        at = edit.insert( at, "a\n" );
+    }
+    CHECK( edit.line( 49 ) == "a" && edit.line( 50 ) == "l0" );
+
+    // Saved beside, then renamed over: CRLF kept, then it is not modified.
+    const std::string path = "code_test_saved.txt";
+    std::string why;
+    CHECK( edit.save( path, why ) && !edit.modified() );
+    std::ifstream in( path, std::ios::binary );
+    const std::string written( ( std::istreambuf_iterator<char>( in ) ),
+                               std::istreambuf_iterator<char>() );
+    CHECK( written.starts_with( "a\r\na\r\n" ) &&
+           written.find( "lX\r\nY1\r\n" ) != std::string::npos );
+    std::filesystem::remove( path );
+}
+
 /// A font whose cell is 0.4 by 0.8 of its size (8 by 16 at 20 pixels):
 /// every glyph a 6 x 10 box.
 class Glyphs final : public code::CodeGlyphs
@@ -200,6 +240,47 @@ void view()
     view.set_scroll( 0.0F, 1.0e9F );
     CHECK( view.scroll_y() == 1'000.0F * 8.0F );
 
+    // Editing: a tap puts the caret at the nearest character's edge; typing
+    // goes in; Enter keeps the indent (one more after a '{', the '}' put on
+    // a line of its own); Backspace joins lines; Ctrl+Z undoes.
+    std::string source = "int main() {}\n\treturn;\n";
+    auto mapped = std::make_unique<code::MappedText>( held( source ) );
+    mapped->wait();
+    code::EditText editing( std::move( mapped ) );
+    int changes = 0;
+    view.set_text( &editing );
+    view.set_on_change(
+        []( void *context, code::CodeView & ) noexcept { ++*static_cast<int *>( context ); },
+        &changes );
+    ui.layout( painter );
+    CHECK( view.editable() && view.wants_text_input() );
+    const float gutter = view.gutter_width();
+    static_cast<void>( ui.pointer( gui::PointerAction::down, gutter + ( 12.4F * 4.0F ), 4.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, gutter + ( 12.4F * 4.0F ), 4.0F ) );
+    CHECK( ( view.caret() == gui::TextPosition{ 0, 12 } ) );
+    CHECK( view.text_input( "x" ) && editing.line( 0 ) == "int main() {x}" && changes == 1 );
+    CHECK( view.key_down( app::Key::backspace ) && editing.line( 0 ) == "int main() {}" );
+    CHECK( view.key_down( app::Key::enter ) );
+    CHECK( editing.line( 0 ) == "int main() {" && editing.line( 1 ) == "    " &&
+           editing.line( 2 ) == "}" );
+    CHECK( ( view.caret() == gui::TextPosition{ 1, 4 } ) );
+    // On a tab-indented line, Enter indents with a tab.
+    view.set_caret( { 3, 8 } );
+    CHECK( view.key_down( app::Key::enter ) && editing.line( 4 ) == "\t" );
+    // Up keeps its column across a tab (column 4 is just past it).
+    CHECK( view.key_down( app::Key::up ) && ( view.caret() == gui::TextPosition{ 3, 1 } ) );
+    CHECK( view.key_down( app::Key::home ) && ( view.caret() == gui::TextPosition{ 3, 0 } ) );
+    CHECK( view.key_down( app::Key::backspace ) && editing.line( 2 ) == "}\treturn;" );
+    CHECK( view.key_text( "z", { .control = true } ) && editing.line( 3 ) == "\treturn;" );
+    int saves = 0;
+    view.set_on_save(
+        []( void *context, code::CodeView & ) noexcept { ++*static_cast<int *>( context ); },
+        &saves );
+    CHECK( view.key_text( "s", { .control = true } ) && saves == 1 );
+    view.set_model( &lines );
+    CHECK( !view.editable() && !view.text_input( "q" ) );
+    ui.layout( painter );
+
     // A pinch: the code drawn bigger as the fingers part, from the glyphs it
     // has, the line under them staying under them; at the end, the font made
     // again at the new size, and told.
@@ -229,6 +310,7 @@ void view()
 int main()
 {
     mapped();
+    edited();
     view();
     std::puts( "code_test: ok" );
     return 0;

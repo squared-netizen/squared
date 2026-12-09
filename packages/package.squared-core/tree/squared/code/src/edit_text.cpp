@@ -1,0 +1,311 @@
+module sq.code;
+
+import sq.gui;
+import std;
+
+namespace sq::code
+{
+
+using gui::TextPosition;
+
+EditText::EditText()
+    : file_( std::make_unique<MappedText>() )
+{
+    settle();
+}
+
+EditText::EditText( std::unique_ptr<MappedText> file )
+    : file_( file != nullptr ? std::move( file ) : std::make_unique<MappedText>() )
+{
+    if( file_->indexed() ) {
+        settle();
+    }
+}
+
+void EditText::settle() noexcept
+{
+    segments_ = { { .typed = false, .start = 0, .count = file_->line_count() } };
+    ends_ = { file_->line_count() };
+    settled_ = true;
+}
+
+bool EditText::ready() const noexcept
+{
+    return settled_ || file_->indexed();
+}
+
+std::size_t EditText::line_count() const noexcept
+{
+    return settled_ ? ends_.back() : file_->line_count();
+}
+
+std::uint64_t EditText::version() const noexcept
+{
+    return file_->version() + ( changes_ * 2U );
+}
+
+std::pair<std::size_t, std::size_t> EditText::find( std::size_t index ) const noexcept
+{
+    const auto at = std::upper_bound( ends_.begin(), ends_.end(), index );
+    const auto segment = static_cast<std::size_t>( at - ends_.begin() );
+    const std::size_t begins = segment == 0 ? 0 : ends_[segment - 1];
+    return { segment, index - begins };
+}
+
+std::string_view EditText::line( std::size_t index ) const noexcept
+{
+    if( !settled_ ) {
+        return file_->line( index );
+    }
+    if( index >= line_count() ) {
+        return {};
+    }
+    const auto [segment, offset] = find( index );
+    const Segment &s = segments_[segment];
+    return s.typed ? std::string_view( typed_[s.start + offset] ) : file_->line( s.start + offset );
+}
+
+void EditText::sum( std::size_t from ) noexcept
+{
+    ends_.resize( segments_.size() );
+    std::size_t total = from == 0 ? 0 : ends_[from - 1];
+    for( std::size_t i = from; i < segments_.size(); ++i ) {
+        total += segments_[i].count;
+        ends_[i] = total;
+    }
+}
+
+void EditText::replace( std::size_t first, std::size_t count, std::vector<std::string> lines )
+{
+    // The segments cut at `first` and at `first + count`; those between go,
+    // the typed lines go in between.
+    const auto cut = [this]( std::size_t at ) -> std::size_t {
+        if( at >= line_count() ) {
+            return segments_.size();
+        }
+        const auto [segment, offset] = find( at );
+        if( offset == 0 ) {
+            return segment;
+        }
+        Segment &s = segments_[segment];
+        const Segment rest{ .typed = s.typed,
+                            .start = s.start + offset,
+                            .count = s.count - offset };
+        s.count = offset;
+        segments_.insert( segments_.begin() + static_cast<std::ptrdiff_t>( segment ) + 1, rest );
+        sum( segment );
+        return segment + 1;
+    };
+    const std::size_t from = cut( first );
+    const std::size_t to = cut( first + count );
+    segments_.erase( segments_.begin() + static_cast<std::ptrdiff_t>( from ),
+                     segments_.begin() + static_cast<std::ptrdiff_t>( to ) );
+    if( !lines.empty() ) {
+        const Segment added{ .typed = true, .start = typed_.size(), .count = lines.size() };
+        for( std::string &l : lines ) {
+            typed_.push_back( std::move( l ) );
+        }
+        // Typed straight after typed lines: one segment, so typing line by
+        // line does not grow the run.
+        if( from > 0 && segments_[from - 1].typed &&
+            segments_[from - 1].start + segments_[from - 1].count == added.start ) {
+            segments_[from - 1].count += added.count;
+        } else {
+            segments_.insert( segments_.begin() + static_cast<std::ptrdiff_t>( from ), added );
+        }
+    }
+    if( segments_.empty() ) {
+        typed_.emplace_back();
+        segments_.push_back( { .typed = true, .start = typed_.size() - 1, .count = 1 } );
+    }
+    sum( from == 0 ? 0 : from - 1 );
+    ++changes_;
+}
+
+TextPosition EditText::clamp( TextPosition at ) const noexcept
+{
+    at.line = std::min( at.line, line_count() - 1 );
+    const std::string_view text = line( at.line );
+    at.column = std::min( at.column, text.size() );
+    while( at.column > 0 && at.column < text.size() &&
+           ( static_cast<unsigned char>( text[at.column] ) & 0xC0U ) == 0x80U ) {
+        --at.column;
+    }
+    return at;
+}
+
+TextPosition EditText::after( TextPosition at, std::string_view text ) const noexcept
+{
+    const std::size_t breaks = static_cast<std::size_t>( std::ranges::count( text, '\n' ) );
+    if( breaks == 0 ) {
+        return { at.line, at.column + text.size() };
+    }
+    return { at.line + breaks, text.size() - text.rfind( '\n' ) - 1 };
+}
+
+TextPosition EditText::put( TextPosition at, std::string_view text )
+{
+    const std::string_view here = line( at.line );
+    const std::string head( here.substr( 0, at.column ) );
+    const std::string tail( here.substr( at.column ) );
+    std::vector<std::string> lines;
+    std::size_t start = 0;
+    while( true ) {
+        const std::size_t end = text.find( '\n', start );
+        lines.emplace_back(
+            text.substr( start, end == std::string_view::npos ? end : end - start ) );
+        if( end == std::string_view::npos ) {
+            break;
+        }
+        start = end + 1;
+    }
+    lines.front().insert( 0, head );
+    lines.back() += tail;
+    replace( at.line, 1, std::move( lines ) );
+    return after( at, text );
+}
+
+void EditText::take( TextPosition from, TextPosition to )
+{
+    std::string joined( line( from.line ).substr( 0, from.column ) );
+    joined += line( to.line ).substr( to.column );
+    std::vector<std::string> lines;
+    lines.push_back( std::move( joined ) );
+    replace( from.line, to.line - from.line + 1, std::move( lines ) );
+}
+
+std::string EditText::range( TextPosition from, TextPosition to ) const
+{
+    from = clamp( from );
+    to = clamp( to );
+    if( to < from ) {
+        std::swap( from, to );
+    }
+    if( from.line == to.line ) {
+        return std::string( line( from.line ).substr( from.column, to.column - from.column ) );
+    }
+    std::string out( line( from.line ).substr( from.column ) );
+    for( std::size_t i = from.line + 1; i < to.line; ++i ) {
+        out += '\n';
+        out += line( i );
+    }
+    out += '\n';
+    out += line( to.line ).substr( 0, to.column );
+    return out;
+}
+
+TextPosition EditText::insert( TextPosition at, std::string_view text )
+{
+    at = clamp( at );
+    if( !ready() || text.empty() ) {
+        return at;
+    }
+    if( !settled_ ) {
+        settle();
+    }
+    const TextPosition end = put( at, text );
+    undo_.push_back(
+        { .at = at, .removed = {}, .inserted = std::string( text ), .id = ++next_id_ } );
+    redo_.clear();
+    return end;
+}
+
+void EditText::erase( TextPosition from, TextPosition to )
+{
+    from = clamp( from );
+    to = clamp( to );
+    if( to < from ) {
+        std::swap( from, to );
+    }
+    if( !ready() || from == to ) {
+        return;
+    }
+    if( !settled_ ) {
+        settle();
+    }
+    std::string removed = range( from, to );
+    take( from, to );
+    undo_.push_back(
+        { .at = from, .removed = std::move( removed ), .inserted = {}, .id = ++next_id_ } );
+    redo_.clear();
+}
+
+std::optional<TextPosition> EditText::undo()
+{
+    if( undo_.empty() ) {
+        return std::nullopt;
+    }
+    Edit edit = std::move( undo_.back() );
+    undo_.pop_back();
+    if( !edit.inserted.empty() ) {
+        take( edit.at, after( edit.at, edit.inserted ) );
+    }
+    TextPosition caret = edit.at;
+    if( !edit.removed.empty() ) {
+        caret = put( edit.at, edit.removed );
+    }
+    redo_.push_back( std::move( edit ) );
+    return caret;
+}
+
+std::optional<TextPosition> EditText::redo()
+{
+    if( redo_.empty() ) {
+        return std::nullopt;
+    }
+    Edit edit = std::move( redo_.back() );
+    redo_.pop_back();
+    if( !edit.removed.empty() ) {
+        take( edit.at, after( edit.at, edit.removed ) );
+    }
+    TextPosition caret = edit.at;
+    if( !edit.inserted.empty() ) {
+        caret = put( edit.at, edit.inserted );
+    }
+    undo_.push_back( std::move( edit ) );
+    return caret;
+}
+
+bool EditText::save( const std::string &path, std::string &why )
+{
+    // The ending the file had: its first line's.
+    const std::string_view raw = file_->raw();
+    const std::size_t first_end = raw.find( '\n' );
+    const bool crlf =
+        first_end != std::string_view::npos && first_end > 0 && raw[first_end - 1] == '\r';
+    const std::string ending = crlf ? "\r\n" : "\n";
+    const std::string beside = path + ".sqsave";
+    {
+        std::ofstream out( beside, std::ios::binary | std::ios::trunc );
+        if( !out ) {
+            why = beside + " cannot be written";
+            return false;
+        }
+        const std::size_t count = line_count();
+        for( std::size_t i = 0; i < count; ++i ) {
+            const std::string_view text = line( i );
+            out.write( text.data(), static_cast<std::streamsize>( text.size() ) );
+            if( i + 1 < count ) {
+                out.write( ending.data(), static_cast<std::streamsize>( ending.size() ) );
+            }
+        }
+        out.flush();
+        if( !out ) {
+            why = beside + ": the disk would not take it all";
+            std::error_code ignored;
+            std::filesystem::remove( beside, ignored );
+            return false;
+        }
+    }
+    std::error_code error;
+    std::filesystem::rename( beside, path, error );
+    if( error ) {
+        why = path + ": " + error.message();
+        std::filesystem::remove( beside, error );
+        return false;
+    }
+    saved_ = state();
+    return true;
+}
+
+} // namespace sq::code

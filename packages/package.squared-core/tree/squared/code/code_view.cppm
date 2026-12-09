@@ -1,6 +1,7 @@
 export module sq.code:code_view;
 
 export import :code_glyphs;
+export import :edit_text;
 import sq.app;
 import sq.gui;
 import std;
@@ -30,8 +31,37 @@ class CodeView final : public gui::Widget
     public:
         CodeView() = default;
 
-        /** @brief Show `model` (the app keeps it); null: nothing. Back to its top. */
+        /** @brief Show `model` (the app keeps it), read-only; null: nothing. Back to its top. */
         void set_model( const gui::TextModel *model ) noexcept;
+        /** @brief Show and edit `text` (the app keeps it); null: nothing. Back to its top. */
+        void set_text( EditText *text ) noexcept;
+        [[nodiscard]] EditText *text() noexcept { return text_; }
+        /** @brief Typing goes in: an EditText is shown, and it is ready. */
+        [[nodiscard]] bool editable() const noexcept { return text_ != nullptr && text_->ready(); }
+
+        /// The text changed (typed, erased, undone).
+        using Changed = void ( * )( void *context, CodeView &view ) noexcept;
+        void set_on_change( Changed changed, void *context ) noexcept
+        {
+            changed_ = changed;
+            changed_context_ = context;
+        }
+        /// Ctrl+S: the app saves.
+        using Save = void ( * )( void *context, CodeView &view ) noexcept;
+        void set_on_save( Save save, void *context ) noexcept
+        {
+            save_ = save;
+            save_context_ = context;
+        }
+
+        /** @brief Where typing goes in. */
+        [[nodiscard]] gui::TextPosition caret() const noexcept { return caret_; }
+        /** @brief The caret at `at` (kept inside), its line current, in view. */
+        void set_caret( gui::TextPosition at ) noexcept;
+        /** @brief Typed or pasted: put in at the caret. */
+        void insert( std::string_view text );
+        bool undo();
+        bool redo();
         [[nodiscard]] const gui::TextModel *model() const noexcept { return model_; }
 
         /** @brief Draw with `glyphs` (the app keeps them), at `pixels_per_unit` (the window's density). */
@@ -85,11 +115,22 @@ class CodeView final : public gui::Widget
         /// its end the font is made again at the new size, sharp.
         bool pinch( const gui::PinchEvent &event ) override;
         bool key_down( app::Key key, app::KeyModifiers modifiers = {} ) override;
+        /// Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo, Ctrl+S saves (the app's).
+        bool key_text( std::string_view text, app::KeyModifiers modifiers ) override;
+        bool text_input( std::string_view text ) override;
+        bool text_editing( std::string_view text, int, int ) override;
+        void focus_changed( bool focused ) override;
         [[nodiscard]] bool focusable() const noexcept override { return enabled(); }
-        [[nodiscard]] bool wants_text_input() const noexcept override { return false; }
+        [[nodiscard]] bool wants_text_input() const noexcept override { return editable(); }
         [[nodiscard]] bool focus_on_touch() const noexcept override { return true; }
 
     private:
+        /// Enter: a new line, indented as this one (one more after an opening bracket).
+        void new_line();
+        /// The text changed: the caret in view, and told.
+        void changed( gui::TextPosition caret );
+        /// Up or Down by `lines`, to the column it was moved from.
+        void move_lines( std::ptrdiff_t lines );
         /// The cell from the prepared glyphs, times the pinch's zoom.
         void size_cells() noexcept;
         /// The scroll that puts the code's (`column`, `row`) under (`x`, `y`).
@@ -106,6 +147,16 @@ class CodeView final : public gui::Widget
         [[nodiscard]] std::pair<std::size_t, std::size_t> in_view() const noexcept;
 
         const gui::TextModel *model_ = nullptr;
+        EditText *text_ = nullptr;
+        gui::TextPosition caret_{};
+        /// The column Up and Down keep to (tabs expanded); none after other moves.
+        std::optional<std::size_t> goal_;
+        std::string composition_;
+        bool focused_ = false;
+        Changed changed_ = nullptr;
+        void *changed_context_ = nullptr;
+        Save save_ = nullptr;
+        void *save_context_ = nullptr;
         CodeGlyphs *glyphs_ = nullptr;
         float pixels_per_unit_ = 1.0F;
         float font_size_ = 14.0F;
