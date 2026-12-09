@@ -187,7 +187,6 @@ void TabbedPane::layout( Painter &painter, const Skin &skin )
     // Every page has the room above the strip; only the shown one is seen.
     for( const Tab &tab : tabs_ ) {
         tab.page->set_bounds( 0.0F, 0.0F, width(), std::max( 0.0F, height() - strip_ ) );
-        tab.page->invalidate_layout();
         tab.page->validate_layout( painter, skin );
     }
 }

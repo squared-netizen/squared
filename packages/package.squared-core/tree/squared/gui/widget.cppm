@@ -108,6 +108,15 @@ class Widget : public Group
         void invalidate_layout() noexcept;
 
         /**
+     * @brief Invalidate this widget's layout and every widget's inside it.
+     *
+     * For what every widget's layout reads but none of them owns: the skin
+     * after it is changed, or the layout classes. A size change needs no
+     * call: a widget whose size changes is laid out again.
+     */
+        void invalidate_tree() noexcept;
+
+        /**
      * @brief Recompute layout if currently invalid.
      * @param painter Active painter used for measurement.
      * @param skin Skin providing style and spacing values.
@@ -295,6 +304,9 @@ class Widget : public Group
         TooltipFactory tooltip_factory_;
 
     protected:
+        /** @brief Lay out again: the size changed. */
+        void resized() noexcept override;
+
         /**
      * @brief Bridge actor dispatch into widget input handlers.
      * @param event GUI input event to adapt.

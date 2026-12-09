@@ -128,7 +128,6 @@ void Flow::layout( Painter &painter, const Skin &skin )
         } else {
             child->set_bounds( spot.line_at, spot.along, spot.size.width, spot.size.height );
         }
-        child->invalidate_layout();
         child->validate_layout( painter, skin );
     }
     if( direction_ == Direction::column ) {

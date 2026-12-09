@@ -30,8 +30,14 @@ void Actor::set_position( float x, float y ) noexcept
 
 void Actor::set_size( float width, float height ) noexcept
 {
-    width_ = std::max( 0.0F, width );
-    height_ = std::max( 0.0F, height );
+    width = std::max( 0.0F, width );
+    height = std::max( 0.0F, height );
+    if( width == width_ && height == height_ ) {
+        return;
+    }
+    width_ = width;
+    height_ = height;
+    resized();
 }
 
 InputListenerId Actor::add_input_listener( InputListener listener, bool capture )

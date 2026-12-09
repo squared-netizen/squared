@@ -48,7 +48,6 @@ void Stack::layout( Painter &painter, const Skin &skin )
     for( std::size_t index = 0; index < child_count(); ++index ) {
         if( auto *child = actor_cast<Widget>( child_at( index ) ) ) {
             child->set_bounds( 0.0F, 0.0F, width(), height() );
-            child->invalidate_layout();
             child->validate_layout( painter, skin );
         }
     }

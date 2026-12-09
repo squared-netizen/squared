@@ -80,7 +80,6 @@ void PaneFrame::layout( Painter &painter, const Skin &skin )
     close_at_ = close_button( skin );
     content_->set_bounds( style.content_insets.left, style.content_insets.top,
                           std::max( 0.0F, across ), std::max( 0.0F, down ) );
-    content_->invalidate_layout();
     content_->validate_layout( painter, skin );
 }
 

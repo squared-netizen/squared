@@ -169,7 +169,6 @@ void LinearLayout::layout( Painter &painter, const Skin &skin )
         } else {
             child.set_bounds( padding, cursor, cross_size, main_sizes[index] );
         }
-        child.invalidate_layout();
         child.validate_layout( painter, skin );
         cursor += main_sizes[index] + spacing;
     }

@@ -50,6 +50,30 @@ void Widget::invalidate_layout() noexcept
     }
 }
 
+void Widget::invalidate_tree() noexcept
+{
+    invalidate_layout();
+    const auto down = []( auto &self, Actor &actor ) noexcept -> void {
+        auto *group = actor_cast<Group>( &actor );
+        if( group == nullptr ) {
+            return;
+        }
+        for( std::size_t index = 0; index < group->child_count(); ++index ) {
+            Actor *child = group->child_at( index );
+            if( auto *widget = actor_cast<Widget>( child ) ) {
+                widget->layout_valid_ = false;
+            }
+            self( self, *child );
+        }
+    };
+    down( down, *this );
+}
+
+void Widget::resized() noexcept
+{
+    layout_valid_ = false;
+}
+
 void Widget::validate_layout( Painter &painter, const Skin &skin )
 {
     if( layout_valid_ ) {

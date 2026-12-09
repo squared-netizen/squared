@@ -268,9 +268,12 @@ void LayoutView::layout( Painter &painter, const Skin &skin )
 {
     const Size screen = design_size();
     // Laid out for its own classes (an editor's preview), else the window's.
-    scope_->layout_class = classes_ ? *classes_ : layout_class_of( *this );
+    const LayoutClass classes = classes_ ? *classes_ : layout_class_of( *this );
+    if( classes != scope_->layout_class ) {
+        scope_->layout_class = classes;
+        content_->invalidate_tree();
+    }
     content_->set_bounds( 0.0F, 0.0F, screen.width, screen.height );
-    content_->invalidate_layout();
     content_->validate_layout( painter, skin );
     if( fit_pending_ ) {
         fit();

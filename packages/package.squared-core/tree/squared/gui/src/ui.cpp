@@ -300,7 +300,7 @@ void Ui::set_layout_class( LayoutClass classes )
     }
     root_.set_layout_class( classes );
     if( content_ ) {
-        content_->invalidate_layout(); // the same widgets, laid out for the new classes
+        content_->invalidate_tree(); // the same widgets, laid out for the new classes
     }
 }
 
@@ -1092,7 +1092,6 @@ void Ui::layout_tooltip( Painter &painter )
     y = std::clamp( y, margin, maximum_y );
 
     tooltip_widget_->set_bounds( x, y, width, height );
-    tooltip_widget_->invalidate_layout();
     tooltip_widget_->validate_layout( painter, skin_ );
 }
 
