@@ -638,8 +638,9 @@ the demo's `Services`, moved.
 ## The default skin (7.4)
 
 **Compiled into the stage library** (7.4's choice 1): `src/default_skin.cpp`
-holds the four files (`uiskin.atlas`, its page `uiskin.png`, `uiskin.json`,
-`default.fnt`: 46,305 bytes of read-only data, and a 128-byte table) as
+holds the five files (`uiskin.atlas`, its page `uiskin.png`, `uiskin.json`,
+`default.fnt`, and since 1.54.0 `default.ttf`, Droid Sans: 236,944 bytes of
+read-only data, and a 160-byte table) as
 constant bytes, which `tools/embed_files.sh` writes from
 `stage/skin/default/skin/` (choice 3); `detail::default_skin()` returns the
 table. The Stage reads them through one `files::EmbeddedFileSystem`, a
@@ -657,7 +658,22 @@ from the `.so`, which the kernel can drop and read again, where an asset is
 read into the heap first. A read still copies each file into a vector while
 it loads, as before; that is once a window.
 
-**The files** live at `stage/skin/default/`: `skin/`, the four compiled in,
+**The font, baked (1.54.0).** `attach` works out the window's density as
+`resize` will (pixels to a unit), and the Drawing bakes the skin's
+`default.ttf` with `font::bake` at the bitmap font's size (`default.fnt`'s
+info size, 17) in those pixels: one Alpha8 page (its pixels retained for a
+lost context), a BMFont descriptor, and a FontResource drawn at
+17/pixels, so text takes the room it did, but sharp, and with what
+`default.fnt`'s 96 ASCII glyphs lack: `font::interface_codes()` (Latin-1
+and Extended-A, Greek, Cyrillic, dashes, quotes, the bullet and the
+ellipsis, arrows, box drawing, shapes, check marks), what Droid Sans has
+not from the system's fonts (`FontSet::add_system_fallbacks`). A pinch
+zoom draws the page scaled until the next window. Without `default.ttf`,
+or when it cannot be baked, the bitmap font is used, as before. Text now
+comes from its own texture, not the skin's atlas page: a texture switch
+between a widget's ground and its text.
+
+**The files** live at `stage/skin/default/`: `skin/`, the five compiled in,
 `NOTICE.md` (choice 4) and `LICENSE-2.0.txt`, the Apache License that a
 redistribution carries a copy of. Only those: the images the atlas is
 packed from (`raw/`) and the previews came along at first and were taken

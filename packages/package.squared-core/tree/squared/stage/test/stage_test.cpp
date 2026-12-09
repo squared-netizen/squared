@@ -994,6 +994,18 @@ void starts_and_navigates()
     platform.open( app );
     CHECK( mains == 1 );
     CHECK( counts.made == 1 );
+    // The skin's font baked from its default.ttf at the window's density
+    // (1080 pixels to 720 units: 1.5), its size in units the bitmap font's
+    // (17), with what the bitmap font has not: the ellipsis, the middle dot.
+    {
+        const sq::gui::FontResource *font =
+            widgets_of( app )->skin().label_style( "default" ).font.get();
+        CHECK( font != nullptr && font->resolved() );
+        const sq::graphics::BitmapFont &bitmap = *font->bitmap_font();
+        CHECK( bitmap.info().face == "baked" && bitmap.info().size == 26 );
+        CHECK( font->scale() == 17.0F / 26.0F );
+        CHECK( bitmap.glyph( U'\u2026' ) != nullptr && bitmap.glyph( U'\u00B7' ) != nullptr );
+    }
     CHECK( reported( "a model runs already" ) );
     CHECK( !app.stage.failed() );
     CHECK( app.stage.depth() == 1 && app.stage.top() == &landing.layout );
@@ -2897,7 +2909,7 @@ void no_skin_draws_red()
 void the_skin_is_its_files()
 {
     const std::span<const sq::files::EmbeddedFile> table = sq::detail::default_skin();
-    CHECK( table.size() == 4 );
+    CHECK( table.size() == 5 );
     constexpr std::string_view under = "skins/default/skin/";
     for( const sq::files::EmbeddedFile &file : table ) {
         CHECK( file.path.starts_with( under ) );
