@@ -1,0 +1,470 @@
+module sq.code;
+
+import sq.app;
+import sq.font;
+import sq.graphics;
+import sq.gui;
+import std;
+
+namespace sq::code
+{
+
+namespace
+{
+
+/// Further than this a finger moves, and it scrolls instead of tapping.
+constexpr float slop = 12.0F;
+/// A fling slows by e each this many seconds (as Android's scrollers do, about).
+constexpr double fling_time = 0.325;
+/// Slower than this, in logical units a second, a fling has stopped.
+constexpr float fling_stop = 20.0F;
+/// Only the last of a drag's moves count for the fling: those this recent.
+constexpr double fling_window = 0.1;
+/// Between the gutter's edges and its numbers, and the text's left, in cells.
+constexpr float gutter_pad = 1.0F;
+
+[[nodiscard]] std::size_t digits( std::size_t n ) noexcept
+{
+    std::size_t count = 1;
+    while( n >= 10 ) {
+        n /= 10;
+        ++count;
+    }
+    return count;
+}
+
+/// The code point at `at` in `text`, and its length; U+FFFD for a bad byte.
+[[nodiscard]] std::pair<char32_t, std::size_t> decode( std::string_view text,
+                                                       std::size_t at ) noexcept
+{
+    const auto byte = [&]( std::size_t i ) { return static_cast<unsigned char>( text[i] ); };
+    const unsigned char lead = byte( at );
+    if( lead < 0x80U ) {
+        return { lead, 1 };
+    }
+    std::size_t length = 0;
+    char32_t code = 0;
+    if( ( lead & 0xE0U ) == 0xC0U ) {
+        length = 2;
+        code = lead & 0x1FU;
+    } else if( ( lead & 0xF0U ) == 0xE0U ) {
+        length = 3;
+        code = lead & 0x0FU;
+    } else if( ( lead & 0xF8U ) == 0xF0U ) {
+        length = 4;
+        code = lead & 0x07U;
+    } else {
+        return { U'�', 1 };
+    }
+    if( at + length > text.size() ) {
+        return { U'�', 1 };
+    }
+    for( std::size_t i = 1; i < length; ++i ) {
+        if( ( byte( at + i ) & 0xC0U ) != 0x80U ) {
+            return { U'�', 1 };
+        }
+        code = ( code << 6U ) | ( byte( at + i ) & 0x3FU );
+    }
+    return { code, length };
+}
+
+/// Each character of `line` in columns [`from`, `to`): `visit( code, column )`.
+/// Tabs move to the next multiple of `tab`; spaces and tabs are not visited.
+/// Returns the line's width in columns, as far as it was walked.
+template<typename Visit>
+std::size_t each_glyph( std::string_view line, std::size_t from, std::size_t to, std::size_t tab,
+                        const Visit &visit )
+{
+    std::size_t column = 0;
+    std::size_t at = 0;
+    while( at < line.size() && column < to ) {
+        const auto [code, length] = decode( line, at );
+        at += length;
+        if( code == U'\t' ) {
+            column += tab - ( column % tab );
+            continue;
+        }
+        if( code != U' ' && column >= from ) {
+            visit( code, column );
+        }
+        ++column;
+    }
+    return column;
+}
+
+/// The columns of `line`'s leading blanks (tabs expanded).
+[[nodiscard]] std::size_t indent_of( std::string_view line, std::size_t tab ) noexcept
+{
+    std::size_t column = 0;
+    for( const char c : line ) {
+        if( c == ' ' ) {
+            ++column;
+        } else if( c == '\t' ) {
+            column += tab - ( column % tab );
+        } else {
+            return column;
+        }
+    }
+    return std::string_view::npos; // a blank line: its neighbours' guides go through it
+}
+
+} // namespace
+
+void CodeView::set_model( const gui::TextModel *model ) noexcept
+{
+    model_ = model;
+    current_ = 0;
+    scroll_x_ = scroll_y_ = 0.0F;
+    velocity_x_ = velocity_y_ = 0.0F;
+    widest_ = 0;
+    invalidate_layout();
+}
+
+void CodeView::set_glyphs( CodeGlyphs *glyphs, float pixels_per_unit ) noexcept
+{
+    glyphs_ = glyphs;
+    if( std::isfinite( pixels_per_unit ) && pixels_per_unit > 0.0F ) {
+        pixels_per_unit_ = pixels_per_unit;
+    }
+    prepared_ = 0;
+    invalidate_layout();
+}
+
+void CodeView::set_font_size( float units ) noexcept
+{
+    if( std::isfinite( units ) && units > 0.0F ) {
+        font_size_ = units;
+        prepared_ = 0;
+        invalidate_layout();
+    }
+}
+
+void CodeView::set_tab_width( std::uint8_t columns ) noexcept
+{
+    tab_width_ = std::max<std::uint8_t>( 1, columns );
+}
+
+void CodeView::set_style( std::string style )
+{
+    style_ = std::move( style );
+}
+
+void CodeView::set_current_line( std::size_t line ) noexcept
+{
+    current_ = std::min( line, lines() - 1 );
+    reveal_ = true;
+    invalidate_layout();
+}
+
+void CodeView::set_scroll( float x, float y ) noexcept
+{
+    scroll_x_ = x;
+    scroll_y_ = y;
+    clamp_scroll();
+}
+
+std::size_t CodeView::lines() const noexcept
+{
+    return model_ == nullptr ? 1 : std::max<std::size_t>( 1, model_->line_count() );
+}
+
+std::pair<std::size_t, std::size_t> CodeView::in_view() const noexcept
+{
+    const auto first = static_cast<std::size_t>( std::max( 0.0F, scroll_y_ / line_h_ ) );
+    const auto rows = static_cast<std::size_t>( height() / line_h_ ) + 2;
+    return { first, std::min( lines(), first + rows ) };
+}
+
+void CodeView::clamp_scroll() noexcept
+{
+    const float tall = static_cast<float>( lines() ) * line_h_;
+    // The last line may come up to the top: room to read the end.
+    const float most_y = std::max( 0.0F, tall - line_h_ );
+    const float text_width = std::max( 0.0F, width() - gutter_ );
+    const float wide = static_cast<float>( widest_ + 1 ) * cell_w_;
+    const float most_x = std::max( 0.0F, wide - text_width );
+    const float y = std::clamp( scroll_y_, 0.0F, most_y );
+    const float x = std::clamp( scroll_x_, 0.0F, most_x );
+    if( y != scroll_y_ ) {
+        velocity_y_ = 0.0F;
+    }
+    if( x != scroll_x_ ) {
+        velocity_x_ = 0.0F;
+    }
+    scroll_x_ = x;
+    scroll_y_ = y;
+}
+
+void CodeView::reveal() noexcept
+{
+    const float top = static_cast<float>( current_ ) * line_h_;
+    if( top < scroll_y_ ) {
+        scroll_y_ = top;
+    } else if( top + line_h_ > scroll_y_ + height() ) {
+        scroll_y_ = top + line_h_ - height();
+    }
+}
+
+gui::Size CodeView::preferred_size( gui::Painter &, const gui::Skin & ) const
+{
+    return { cell_w_ * 40.0F, line_h_ * 10.0F };
+}
+
+void CodeView::layout( gui::Painter &, const gui::Skin & )
+{
+    const auto pixels = static_cast<std::uint16_t>(
+        std::clamp( std::lround( font_size_ * pixels_per_unit_ ), 4L, 512L ) );
+    if( glyphs_ != nullptr && pixels != prepared_ && glyphs_->prepare( pixels ) ) {
+        prepared_ = pixels;
+        const font::FontMetrics metrics = glyphs_->metrics();
+        if( metrics.cell_width > 0 && metrics.cell_height > 0 ) {
+            cell_w_ = static_cast<float>( metrics.cell_width ) / pixels_per_unit_;
+            line_h_ = static_cast<float>( metrics.cell_height ) / pixels_per_unit_;
+        }
+    }
+    gutter_ = static_cast<float>( std::max<std::size_t>( 3, digits( lines() ) ) ) * cell_w_ +
+              ( 2.0F * gutter_pad * cell_w_ );
+    current_ = std::min( current_, lines() - 1 );
+    if( reveal_ ) {
+        reveal_ = false;
+        reveal();
+    }
+    clamp_scroll();
+}
+
+void CodeView::act( double delta_seconds )
+{
+    Widget::act( delta_seconds );
+    clock_ += delta_seconds;
+    if( flinging() && !finger_ ) {
+        const auto step = static_cast<float>( delta_seconds );
+        scroll_x_ += velocity_x_ * step;
+        scroll_y_ += velocity_y_ * step;
+        const auto slow = static_cast<float>( std::exp( -delta_seconds / fling_time ) );
+        velocity_x_ *= slow;
+        velocity_y_ *= slow;
+        if( std::hypot( velocity_x_, velocity_y_ ) < fling_stop ) {
+            velocity_x_ = velocity_y_ = 0.0F;
+        }
+        clamp_scroll();
+    }
+}
+
+void CodeView::paint_glyph( gui::Painter &painter, char32_t code, float left, float top,
+                            graphics::Color color ) const
+{
+    const std::optional<font::AtlasGlyph> glyph = glyphs_->glyph( code, {} );
+    if( !glyph || glyph->width == 0 || glyph->height == 0 ) {
+        return;
+    }
+    const font::FontMetrics metrics = glyphs_->metrics();
+    const float scale = pixels_per_unit_;
+    // A glyph wider than its cell (an icon a whole em wide) is drawn smaller
+    // to fit, about the same middle; the rest as they are.
+    const float fit =
+        glyph->advance > static_cast<std::int16_t>( metrics.cell_width )
+            ? static_cast<float>( metrics.cell_width ) / static_cast<float>( glyph->advance )
+            : 1.0F;
+    const float tall = static_cast<float>( glyph->height ) * fit;
+    const float middle = static_cast<float>( metrics.ascender - glyph->top ) +
+                         ( static_cast<float>( glyph->height ) * 0.5F );
+    const graphics::TextureRegion region( glyphs_->texture(), glyph->x, glyph->y, glyph->width,
+                                          glyph->height, false );
+    painter.draw_region( region,
+                         { left + ( static_cast<float>( glyph->left ) * fit / scale ),
+                           top + ( ( middle - ( tall * 0.5F ) ) / scale ),
+                           static_cast<float>( glyph->width ) * fit / scale, tall / scale },
+                         color );
+}
+
+void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, float y ) const
+{
+    const gui::CodeStyle &style = skin.code_style( style_ );
+    const gui::Rectangle whole{ x, y, width(), height() };
+    painter.push_clip( whole );
+    painter.fill_rectangle( whole, style.background );
+    painter.fill_rectangle( { x, y, gutter_, height() }, style.gutter );
+    if( model_ == nullptr || glyphs_ == nullptr || prepared_ == 0 ) {
+        painter.pop_clip();
+        return;
+    }
+
+    const auto [first, last] = in_view();
+    const float text_left = x + gutter_;
+    const float left = text_left - scroll_x_;
+    const auto first_column = static_cast<std::size_t>( std::max( 0.0F, scroll_x_ / cell_w_ ) );
+    const std::size_t columns = static_cast<std::size_t>( ( width() - gutter_ ) / cell_w_ ) + 2;
+    const std::size_t tab = tab_width_;
+    const auto top_of = [&]( std::size_t i ) {
+        return y + ( static_cast<float>( i ) * line_h_ ) - scroll_y_;
+    };
+
+    // Every glyph in view rendered first (again, if the atlas started again
+    // part way), then sent up once, then drawn.
+    for( int pass = 0; pass < 2; ++pass ) {
+        const std::uint32_t generation = glyphs_->generation();
+        for( std::size_t i = first; i < last; ++i ) {
+            const std::string_view line = model_->line( i );
+            const std::size_t wide = each_glyph(
+                line, first_column, first_column + columns, tab, [&]( char32_t code, std::size_t ) {
+                    static_cast<void>( glyphs_->glyph( code, {} ) );
+                } );
+            // Walked only as far as the view: a line going on past it is
+            // taken as wide as its bytes (about its columns), not walked.
+            widest_ = std::max( widest_, wide < first_column + columns ? wide : line.size() );
+            for( const char digit : std::to_string( i + 1 ) ) {
+                static_cast<void>( glyphs_->glyph( static_cast<char32_t>( digit ), {} ) );
+            }
+        }
+        if( glyphs_->generation() == generation ) {
+            break;
+        }
+    }
+    glyphs_->upload();
+
+    // The current line's band, across the text and the gutter.
+    if( current_ >= first && current_ < last ) {
+        painter.fill_rectangle( { x, top_of( current_ ), width(), line_h_ }, style.current_line );
+    }
+
+    // The text, clipped clear of the gutter: the guides, then the glyphs.
+    painter.push_clip( { text_left, y, std::max( 0.0F, width() - gutter_ ), height() } );
+    const float rule = std::max( 1.0F / pixels_per_unit_, 1.0F );
+    std::size_t carried = 0; // a blank line's guides: the line above's
+    for( std::size_t i = first; i < last; ++i ) {
+        const std::string_view line = model_->line( i );
+        std::size_t indent = indent_of( line, tab );
+        if( indent == std::string_view::npos ) {
+            indent = carried;
+        } else {
+            carried = indent;
+        }
+        for( std::size_t level = 0; level < indent; level += tab ) {
+            const float at = left + ( static_cast<float>( level ) * cell_w_ );
+            painter.fill_rectangle( { at, top_of( i ), rule, line_h_ }, style.indent_guide );
+        }
+        each_glyph( line, first_column, first_column + columns, tab,
+                    [&]( char32_t code, std::size_t column ) {
+                        paint_glyph( painter, code,
+                                     left + ( static_cast<float>( column ) * cell_w_ ), top_of( i ),
+                                     style.text );
+                    } );
+    }
+    painter.pop_clip();
+
+    // The line numbers, right-aligned in the gutter: they do not scroll across.
+    const float numbers_right = x + gutter_ - ( gutter_pad * cell_w_ );
+    for( std::size_t i = first; i < last; ++i ) {
+        const std::string number = std::to_string( i + 1 );
+        float at = numbers_right - ( static_cast<float>( number.size() ) * cell_w_ );
+        for( const char digit : number ) {
+            paint_glyph( painter, static_cast<char32_t>( digit ), at, top_of( i ),
+                         i == current_ ? style.current_number : style.line_number );
+            at += cell_w_;
+        }
+    }
+    painter.pop_clip();
+}
+
+bool CodeView::pointer_event( const gui::PointerEvent &event )
+{
+    if( !enabled() ) {
+        return false;
+    }
+    const auto sample = [&] {
+        samples_[sampled_ % samples_.size()] = { clock_, event.x, event.y };
+        ++sampled_;
+    };
+    switch( event.action ) {
+        case gui::PointerAction::down:
+            if( !contains( event.x, event.y ) ) {
+                return false;
+            }
+            finger_ = event.pointer_id;
+            down_x_ = event.x;
+            down_y_ = event.y;
+            down_scroll_x_ = scroll_x_;
+            down_scroll_y_ = scroll_y_;
+            moved_ = false;
+            velocity_x_ = velocity_y_ = 0.0F; // a finger down stops a fling
+            sampled_ = 0;
+            sample();
+            return true;
+        case gui::PointerAction::move:
+            if( finger_ != event.pointer_id ) {
+                return false;
+            }
+            if( std::abs( event.x - down_x_ ) > slop || std::abs( event.y - down_y_ ) > slop ) {
+                moved_ = true;
+            }
+            if( moved_ ) {
+                set_scroll( down_scroll_x_ - ( event.x - down_x_ ),
+                            down_scroll_y_ - ( event.y - down_y_ ) );
+            }
+            sample();
+            return true;
+        case gui::PointerAction::up: {
+            if( finger_ != event.pointer_id ) {
+                return false;
+            }
+            finger_.reset();
+            if( !moved_ ) {
+                const float row = ( event.y + scroll_y_ ) / line_h_;
+                set_current_line( static_cast<std::size_t>( std::max( 0.0F, row ) ) );
+                return true;
+            }
+            // The fling: how fast the finger went over its last moves.
+            sample();
+            const std::size_t kept = std::min( sampled_, samples_.size() );
+            const Sample &newest = samples_[( sampled_ - 1 ) % samples_.size()];
+            const Sample *oldest = &newest;
+            for( std::size_t k = 1; k < kept; ++k ) {
+                const Sample &s = samples_[( sampled_ - 1 - k ) % samples_.size()];
+                if( newest.at - s.at > fling_window ) {
+                    break;
+                }
+                oldest = &s;
+            }
+            const auto span = static_cast<float>( newest.at - oldest->at );
+            if( span > 0.0F ) {
+                velocity_x_ = -( newest.x - oldest->x ) / span;
+                velocity_y_ = -( newest.y - oldest->y ) / span;
+                if( std::hypot( velocity_x_, velocity_y_ ) < fling_stop ) {
+                    velocity_x_ = velocity_y_ = 0.0F;
+                }
+            }
+            return true;
+        }
+        case gui::PointerAction::cancel:
+            finger_.reset();
+            return false;
+    }
+    return false;
+}
+
+bool CodeView::key_down( app::Key key, app::KeyModifiers )
+{
+    if( !enabled() || model_ == nullptr ) {
+        return false;
+    }
+    const std::size_t last = lines() - 1;
+    const auto page = static_cast<std::size_t>( std::max( 1.0F, height() / line_h_ ) - 1.0F );
+    switch( key ) {
+        case app::Key::up:
+            set_current_line( current_ - std::min<std::size_t>( current_, 1 ) );
+            return true;
+        case app::Key::down:
+            set_current_line( std::min( last, current_ + 1 ) );
+            return true;
+        case app::Key::page_up:
+            set_current_line( current_ - std::min( current_, page ) );
+            return true;
+        case app::Key::page_down:
+            set_current_line( std::min( last, current_ + page ) );
+            return true;
+        default:
+            return false;
+    }
+}
+
+} // namespace sq::code

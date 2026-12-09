@@ -171,6 +171,10 @@ module("settings", {"stage", "gui", "preferences", "data", "files", "dialogs"})
 -- sq.nvim;` (not in the umbrella's import, nor linked with it: an app with
 -- an nvim frontend, sqIDE's CodeEditor, links squared.nvim).
 module("nvim", {"term", "data", "keys"})
+-- Code shown by squared's own widgets (CodeView), and files of any size
+-- (MappedText): `import sq.code;` (not in the umbrella: an app with a code
+-- screen, sqIDE, links squared.code).
+module("code", {"gui", "font", "graphics", "files", "app"})
 
 -- A module of squared's kind from another folder (a package's, such as
 -- package.squared-tui's sq.tui): built as squared's own are, with its flags,

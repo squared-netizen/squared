@@ -340,6 +340,23 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     card.padding = t.padding;
     skin.add_card_style( "default", card );
 
+    // Code: on the background, a gutter a step up, the current line a faint
+    // band of the text's colour, the guides fainter still.
+    CodeStyle code = skin.code_style( "default" );
+    code.background = t.background;
+    code.gutter = t.background;
+    code.text = t.text;
+    code.line_number = t.muted_text;
+    code.current_number = t.text;
+    code.current_line =
+        times( t.text, { .red = 1.0F, .green = 1.0F, .blue = 1.0F, .alpha = 0.06F } );
+    code.indent_guide =
+        times( t.text, { .red = 1.0F, .green = 1.0F, .blue = 1.0F, .alpha = 0.10F } );
+    code.selection =
+        times( t.accent, { .red = 1.0F, .green = 1.0F, .blue = 1.0F, .alpha = 0.35F } );
+    code.caret = t.accent;
+    skin.add_code_style( "default", code );
+
     WindowStyle window = skin.window_style( "default" );
     window.background = fill( t.surface );
     window.title_background = fill( t.raised );

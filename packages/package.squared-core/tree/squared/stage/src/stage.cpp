@@ -656,7 +656,8 @@ void Stage::attach( app::Runtime &runtime )
     // 1.30.0: 2152, the skin's card styles (40).
     // 1.33.0: 2160, when a pinch began (8): a two-finger tap is quick.
     // 1.54.0: 2168, the baked font's page (8).
-    static_assert( sizeof( Drawing ) == 2168 + tables );
+    // 1.56.0: 2208, the skin's code styles (40).
+    static_assert( sizeof( Drawing ) == 2208 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
