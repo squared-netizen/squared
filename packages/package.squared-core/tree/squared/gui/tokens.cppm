@@ -50,6 +50,16 @@ struct Tokens final
         float spacing{ 8.0F };
         /// The least a finger is given: anything tapped is at least this tall.
         float touch{ 48.0F };
+        /// Code's syntax colours (a look.json's "code"), on the surface:
+        /// a language's words, types, strings, numbers, comments, preprocessor
+        /// lines, names called (1.61.0).
+        graphics::Color code_keyword{ graphics::Color::from_rgba8( 0xFF, 0x7E, 0xDB ) };
+        graphics::Color code_type{ graphics::Color::from_rgba8( 0x72, 0xF1, 0xB8 ) };
+        graphics::Color code_string{ graphics::Color::from_rgba8( 0xFE, 0xDE, 0x5D ) };
+        graphics::Color code_number{ graphics::Color::from_rgba8( 0xF9, 0x7E, 0x72 ) };
+        graphics::Color code_comment{ graphics::Color::from_rgba8( 0x84, 0x8B, 0xBD ) };
+        graphics::Color code_preprocessor{ graphics::Color::from_rgba8( 0xFE, 0x44, 0x50 ) };
+        graphics::Color code_function{ graphics::Color::from_rgba8( 0x36, 0xF9, 0xF6 ) };
 };
 
 /** @brief The default look's tokens: sqterm's dark palette. */
@@ -63,7 +73,8 @@ struct Tokens final
 
 /**
  * @brief A look.json's tokens (a look cartridge's): "colors" by token name,
- * "#rrggbb" or "#rrggbbaa", and "measures" in logical units. A token it does
+ * "#rrggbb" or "#rrggbbaa", "code" (keyword, type, string, number, comment,
+ * preprocessor, function) the same way, and "measures" in logical units. A token it does
  * not name keeps `base`'s. Nothing, with `why`, when it is not such a file:
  * not JSON, a colour that is not one, a measure out of reason.
  */

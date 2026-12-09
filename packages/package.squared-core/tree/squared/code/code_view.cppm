@@ -2,6 +2,7 @@ export module sq.code:code_view;
 
 export import :code_glyphs;
 export import :edit_text;
+export import :lexer;
 import sq.app;
 import sq.gui;
 import std;
@@ -88,6 +89,9 @@ class CodeView final : public gui::Widget
         void set_font_size( float units ) noexcept;
         [[nodiscard]] float font_size() const noexcept { return font_size_; }
         void set_tab_width( std::uint8_t columns ) noexcept;
+        /** @brief The language its colours are lexed as (language_for a file's path). */
+        void set_language( Language language ) noexcept { language_ = language; }
+        [[nodiscard]] Language language() const noexcept { return language_; }
         void set_style( std::string style );
 
         /// The code's size changed by a pinch: the new `font_size`, to keep.
@@ -202,6 +206,7 @@ class CodeView final : public gui::Widget
         /// The size the glyphs were prepared at, in pixels; 0 before.
         std::uint16_t prepared_ = 0;
         std::uint8_t tab_width_ = 4;
+        Language language_ = Language::plain;
         std::string style_{ "default" };
         std::size_t current_ = 0;
         bool reveal_ = false;

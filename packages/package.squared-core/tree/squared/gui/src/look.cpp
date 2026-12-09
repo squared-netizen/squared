@@ -56,6 +56,14 @@ Tokens motif_tokens() noexcept
     t.border = graphics::Color::from_rgba8( 0x5C, 0x61, 0x67 );
     t.danger = graphics::Color::from_rgba8( 0x9E, 0x1F, 0x1F );
     t.shade = graphics::Color::from_rgba8( 0x20, 0x22, 0x26, 0x80 );
+    // Code on the light field: deep, quiet colours, each readable on it.
+    t.code_keyword = graphics::Color::from_rgba8( 0x1D, 0x35, 0x8C );
+    t.code_type = graphics::Color::from_rgba8( 0x5B, 0x2A, 0x86 );
+    t.code_string = graphics::Color::from_rgba8( 0x17, 0x4D, 0x1B );
+    t.code_number = graphics::Color::from_rgba8( 0x66, 0x30, 0x00 );
+    t.code_comment = graphics::Color::from_rgba8( 0x3A, 0x3F, 0x46 );
+    t.code_preprocessor = graphics::Color::from_rgba8( 0x80, 0x1A, 0x1A );
+    t.code_function = graphics::Color::from_rgba8( 0x08, 0x3F, 0x57 );
     t.radius = 0.0F;
     t.stroke = 2.0F;
     t.padding = 10.0F;
@@ -84,6 +92,31 @@ std::optional<Tokens> parse_look( std::string_view json, std::string &why, const
         { "danger", &t.danger },
         { "shade", &t.shade },
     } };
+    const std::array<std::pair<std::string_view, graphics::Color *>, 7> code{ {
+        { "keyword", &t.code_keyword },
+        { "type", &t.code_type },
+        { "string", &t.code_string },
+        { "number", &t.code_number },
+        { "comment", &t.code_comment },
+        { "preprocessor", &t.code_preprocessor },
+        { "function", &t.code_function },
+    } };
+    if( const data::JsonValue *found = parsed.value.find( "code" ) ) {
+        for( const auto &[name, color] : code ) {
+            const data::JsonValue *value = found->find( name );
+            if( value == nullptr ) {
+                continue;
+            }
+            const std::string *text = value->string_if();
+            const std::optional<graphics::Color> made =
+                text != nullptr ? hex_color( *text ) : std::nullopt;
+            if( !made ) {
+                why = "code." + std::string( name ) + " is not #rrggbb or #rrggbbaa";
+                return std::nullopt;
+            }
+            *color = *made;
+        }
+    }
     if( const data::JsonValue *found = parsed.value.find( "colors" ) ) {
         for( const auto &[name, color] : colors ) {
             const data::JsonValue *value = found->find( name );

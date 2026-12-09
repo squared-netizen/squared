@@ -355,6 +355,13 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     code.selection =
         times( t.accent, { .red = 1.0F, .green = 1.0F, .blue = 1.0F, .alpha = 0.35F } );
     code.caret = t.accent;
+    code.keyword = t.code_keyword;
+    code.type = t.code_type;
+    code.string = t.code_string;
+    code.number = t.code_number;
+    code.comment = t.code_comment;
+    code.preprocessor = t.code_preprocessor;
+    code.function = t.code_function;
     skin.add_code_style( "default", code );
 
     WindowStyle window = skin.window_style( "default" );

@@ -20,6 +20,33 @@ constexpr double fling_time = 0.325;
 constexpr float fling_stop = 20.0F;
 /// Only the last of a drag's moves count for the fling: those this recent.
 constexpr double fling_window = 0.1;
+/// How far above the view the lexer starts: a block comment begun further up
+/// is not seen (clangd's colours, when it says, have no such edge).
+constexpr std::size_t lex_back = 200;
+
+[[nodiscard]] graphics::Color color_of( const gui::CodeStyle &style, TokenKind kind ) noexcept
+{
+    switch( kind ) {
+        case TokenKind::keyword:
+            return style.keyword;
+        case TokenKind::type:
+            return style.type;
+        case TokenKind::string:
+            return style.string;
+        case TokenKind::number:
+            return style.number;
+        case TokenKind::comment:
+            return style.comment;
+        case TokenKind::preprocessor:
+            return style.preprocessor;
+        case TokenKind::function:
+            return style.function;
+        case TokenKind::text:
+            break;
+    }
+    return style.text;
+}
+
 /// Held this long without moving, a finger selects the word under it.
 constexpr double long_press = 0.5;
 /// Between the gutter's edges and its numbers, and the text's left, in cells.
@@ -70,7 +97,7 @@ constexpr float gutter_pad = 1.0F;
     return { code, length };
 }
 
-/// Each character of `line` in columns [`from`, `to`): `visit( code, column )`.
+/// Each character of `line` in columns [`from`, `to`): `visit( code, column, byte )`.
 /// Tabs move to the next multiple of `tab`; spaces and tabs are not visited.
 /// Returns the line's width in columns, as far as it was walked.
 template<typename Visit>
@@ -87,7 +114,7 @@ std::size_t each_glyph( std::string_view line, std::size_t from, std::size_t to,
             continue;
         }
         if( code != U' ' && column >= from ) {
-            visit( code, column );
+            visit( code, column, at - length );
         }
         ++column;
     }
@@ -698,10 +725,11 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
         const std::uint32_t generation = glyphs_->generation();
         for( std::size_t i = first; i < last; ++i ) {
             const std::string_view line = model_->line( i );
-            const std::size_t wide = each_glyph(
-                line, first_column, first_column + columns, tab, [&]( char32_t code, std::size_t ) {
-                    static_cast<void>( glyphs_->glyph( code, {} ) );
-                } );
+            const std::size_t wide =
+                each_glyph( line, first_column, first_column + columns, tab,
+                            [&]( char32_t code, std::size_t, std::size_t ) {
+                                static_cast<void>( glyphs_->glyph( code, {} ) );
+                            } );
             // Walked only as far as the view: a line going on past it is
             // taken as wide as its bytes (about its columns), not walked.
             widest_ = std::max( widest_, wide < first_column + columns ? wide : line.size() );
@@ -744,6 +772,14 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
     }
     const float rule = std::max( 1.0F / pixels_per_unit_, 1.0F );
     std::size_t carried = 0; // a blank line's guides: the line above's
+    // Whether the first line in view starts in a block comment: the lines
+    // above it lexed (as far back as `lex_back`), their colours not kept.
+    std::vector<TokenSpan> spans;
+    bool in_comment = false;
+    for( std::size_t i = first - std::min( first, lex_back ); i < first; ++i ) {
+        spans.clear();
+        lex_line( language_, model_->line( i ), in_comment, spans );
+    }
     for( std::size_t i = first; i < last; ++i ) {
         const std::string_view line = model_->line( i );
         std::size_t indent = indent_of( line, tab );
@@ -756,11 +792,19 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
             const float at = left + ( static_cast<float>( level ) * cell_w_ );
             painter.fill_rectangle( { at, top_of( i ), rule, line_h_ }, style.indent_guide );
         }
+        // Its colours: the lexer's spans, in order, walked with the glyphs.
+        spans.clear();
+        lex_line( language_, line, in_comment, spans );
+        std::size_t next = 0;
         each_glyph( line, first_column, first_column + columns, tab,
-                    [&]( char32_t code, std::size_t column ) {
+                    [&]( char32_t code, std::size_t column, std::size_t byte ) {
+                        while( next < spans.size() && spans[next].end <= byte ) {
+                            ++next;
+                        }
+                        const bool in = next < spans.size() && spans[next].begin <= byte;
                         paint_glyph( painter, code,
                                      left + ( static_cast<float>( column ) * cell_w_ ), top_of( i ),
-                                     style.text );
+                                     in ? color_of( style, spans[next].kind ) : style.text );
                     } );
     }
     // The caret (what is being composed at it, underlined, then the bar).

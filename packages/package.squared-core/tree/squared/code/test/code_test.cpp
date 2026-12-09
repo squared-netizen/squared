@@ -114,6 +114,55 @@ void edited()
     std::filesystem::remove( path );
 }
 
+/// The kinds `line` lexes into, one letter a byte: k keyword, t type, s
+/// string, n number, c comment, p preprocessor, f function, '.' text.
+[[nodiscard]] std::string kinds( code::Language language, std::string_view line, bool &in_comment )
+{
+    std::vector<code::TokenSpan> spans;
+    code::lex_line( language, line, in_comment, spans );
+    std::string out( line.size(), '.' );
+    for( const code::TokenSpan &span : spans ) {
+        const char letter = "ktsncpf"[static_cast<int>( span.kind ) - 1];
+        for( std::uint32_t i = span.begin; i < span.end; ++i ) {
+            out[i] = letter;
+        }
+    }
+    return out;
+}
+
+[[nodiscard]] bool same( const std::string &got, std::string_view wanted )
+{
+    if( got != wanted ) {
+        std::fprintf( stderr, "lexed \"%s\", wanted \"%.*s\"\n", got.c_str(),
+                      static_cast<int>( wanted.size() ), wanted.data() );
+    }
+    return got == wanted;
+}
+
+void lexed()
+{
+    using code::Language;
+    bool open = false;
+    CHECK( same( kinds( Language::cpp, "int f(x) { return \"a\\\"b\" + 12; } // done", open ),
+                 "ttt.f......kkkkkk.ssssss...nn....ccccccc" ) );
+    CHECK( !open );
+    CHECK( same( kinds( Language::cpp, "#include <a> // x", open ), "pppppppppppppcccc" ) );
+    // A block comment carried from line to line.
+    CHECK( same( kinds( Language::cpp, "a /* b", open ), "..cccc" ) && open );
+    CHECK( same( kinds( Language::cpp, "still", open ), "ccccc" ) && open );
+    CHECK( same( kinds( Language::cpp, "x */ y", open ), "cccc.." ) && !open );
+    CHECK( same( kinds( Language::lua, "local x = nil -- why", open ), "kkkkk.....kkk.cccccc" ) );
+    CHECK( same( kinds( Language::lua, "--[[ a", open ), "cccccc" ) && open );
+    CHECK( same( kinds( Language::lua, "]] end", open ), "cc.kkk" ) && !open );
+    CHECK( same( kinds( Language::json, R"({"a": true, "b": 1.5})", open ),
+                 ".sss..kkkk..sss..nnn." ) );
+    CHECK( same( kinds( Language::plain, "int x", open ), "....." ) );
+    CHECK( code::language_for( "a/b/main.cppm" ) == Language::cpp );
+    CHECK( code::language_for( "build.lua" ) == Language::lua );
+    CHECK( code::language_for( "x.json" ) == Language::json );
+    CHECK( code::language_for( "notes.txt" ) == Language::plain );
+}
+
 /// The platform's clipboard, held here.
 class Clipboard final : public app::ClipboardService
 {
@@ -180,9 +229,11 @@ class Recording final : public gui::Painter
         }
         void fill_rectangle( const gui::Rectangle &, graphics::Color ) override {}
         void stroke_rectangle( const gui::Rectangle &, graphics::Color, float ) override {}
+        std::vector<graphics::Color> colours;
         void draw_region( const graphics::TextureRegion &, const gui::Rectangle &at,
-                          graphics::Color ) override
+                          graphics::Color colour ) override
         {
+            colours.push_back( colour );
             ++glyphs;
             lowest = std::max( lowest, at.y );
         }
@@ -335,6 +386,20 @@ void view()
     view.select_all();
     CHECK( view.anchor() == gui::TextPosition{} && view.caret().line == editing.line_count() - 1 );
 
+    // Colours: lexed as C++, "f" (a name called) drawn in the function colour.
+    view.set_language( code::Language::cpp );
+    view.set_scroll( 0.0F, 0.0F );
+    ui.layout( painter );
+    painter.colours.clear();
+    ui.paint( painter );
+    const gui::CodeStyle &style = ui.skin().code_style( "default" );
+    const auto drawn = [&]( graphics::Color c ) {
+        return std::ranges::any_of( painter.colours, [&]( graphics::Color d ) {
+            return d.red == c.red && d.green == c.green && d.blue == c.blue;
+        } );
+    };
+    CHECK( drawn( style.function ) && drawn( style.text ) && !drawn( style.string ) );
+
     view.set_model( &lines );
     CHECK( !view.editable() && !view.text_input( "q" ) );
     ui.layout( painter );
@@ -369,6 +434,7 @@ int main()
 {
     mapped();
     edited();
+    lexed();
     view();
     std::puts( "code_test: ok" );
     return 0;
