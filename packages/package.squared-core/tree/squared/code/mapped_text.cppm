@@ -51,6 +51,8 @@ class MappedText final : public gui::TextModel
         [[nodiscard]] bool indexed() const noexcept;
         /** @brief The longest line found so far, in bytes (what a view scrolls across). */
         [[nodiscard]] std::size_t longest() const noexcept;
+        /** @brief The file's bytes as they are (line endings and all). */
+        [[nodiscard]] std::string_view raw() const noexcept { return text_; }
         /** @brief The file's size, in bytes. */
         [[nodiscard]] std::size_t size() const noexcept { return text_.size(); }
 

@@ -92,6 +92,56 @@ std::size_t each_glyph( std::string_view line, std::size_t from, std::size_t to,
     return column;
 }
 
+/// The column (tabs expanded) byte `at` of `line` is drawn at.
+[[nodiscard]] std::size_t column_of( std::string_view line, std::size_t at,
+                                     std::size_t tab ) noexcept
+{
+    std::size_t column = 0;
+    std::size_t i = 0;
+    while( i < line.size() && i < at ) {
+        const auto [code, length] = decode( line, i );
+        i += length;
+        column = code == U'\t' ? column + tab - ( column % tab ) : column + 1;
+    }
+    return column;
+}
+
+/// The byte of `line` nearest column `wanted` (a character's start).
+[[nodiscard]] std::size_t byte_at( std::string_view line, std::size_t wanted,
+                                   std::size_t tab ) noexcept
+{
+    std::size_t column = 0;
+    std::size_t i = 0;
+    while( i < line.size() ) {
+        const auto [code, length] = decode( line, i );
+        const std::size_t next = code == U'\t' ? column + tab - ( column % tab ) : column + 1;
+        if( wanted < next ) {
+            // Nearer this character's end: after it.
+            return ( wanted - column ) * 2 >= ( next - column ) ? i + length : i;
+        }
+        column = next;
+        i += length;
+    }
+    return line.size();
+}
+
+[[nodiscard]] std::size_t previous_char( std::string_view line, std::size_t at ) noexcept
+{
+    if( at == 0 ) {
+        return 0;
+    }
+    --at;
+    while( at > 0 && ( static_cast<unsigned char>( line[at] ) & 0xC0U ) == 0x80U ) {
+        --at;
+    }
+    return at;
+}
+
+[[nodiscard]] std::size_t next_char( std::string_view line, std::size_t at ) noexcept
+{
+    return at >= line.size() ? line.size() : at + decode( line, at ).second;
+}
+
 /// The columns of `line`'s leading blanks (tabs expanded).
 [[nodiscard]] std::size_t indent_of( std::string_view line, std::size_t tab ) noexcept
 {
@@ -110,9 +160,19 @@ std::size_t each_glyph( std::string_view line, std::size_t from, std::size_t to,
 
 } // namespace
 
+void CodeView::set_text( EditText *text ) noexcept
+{
+    set_model( text );
+    text_ = text;
+}
+
 void CodeView::set_model( const gui::TextModel *model ) noexcept
 {
     model_ = model;
+    text_ = nullptr;
+    caret_ = {};
+    goal_.reset();
+    composition_.clear();
     current_ = 0;
     scroll_x_ = scroll_y_ = 0.0F;
     velocity_x_ = velocity_y_ = 0.0F;
@@ -154,6 +214,95 @@ void CodeView::set_current_line( std::size_t line ) noexcept
     current_ = std::min( line, lines() - 1 );
     reveal_ = true;
     invalidate_layout();
+}
+
+void CodeView::set_caret( gui::TextPosition at ) noexcept
+{
+    caret_ = text_ != nullptr ? text_->clamp( at ) : gui::TextPosition{};
+    current_ = caret_.line;
+    reveal_ = true;
+    invalidate_layout();
+}
+
+void CodeView::changed( gui::TextPosition caret )
+{
+    set_caret( caret );
+    goal_.reset();
+    if( changed_ != nullptr ) {
+        changed_( changed_context_, *this );
+    }
+}
+
+void CodeView::insert( std::string_view text )
+{
+    if( !editable() || text.empty() ) {
+        return;
+    }
+    changed( text_->insert( caret_, text ) );
+}
+
+bool CodeView::undo()
+{
+    if( !editable() ) {
+        return false;
+    }
+    const std::optional<gui::TextPosition> at = text_->undo();
+    if( at ) {
+        changed( *at );
+    }
+    return at.has_value();
+}
+
+bool CodeView::redo()
+{
+    if( !editable() ) {
+        return false;
+    }
+    const std::optional<gui::TextPosition> at = text_->redo();
+    if( at ) {
+        changed( *at );
+    }
+    return at.has_value();
+}
+
+void CodeView::new_line()
+{
+    const std::string_view line = text_->line( caret_.line );
+    std::string_view indent = line.substr( 0, line.find_first_not_of( " \t" ) );
+    indent = indent.substr( 0, std::min( indent.size(), caret_.column ) );
+    // One level more after an opening bracket (or a colon, as Python's
+    // blocks); a tab when the line is indented with tabs, else spaces.
+    const std::string_view before = line.substr( 0, caret_.column );
+    const std::size_t last = before.find_last_not_of( " \t" );
+    const char opener = last == std::string_view::npos ? '\0' : before[last];
+    const bool deeper = opener == '{' || opener == '[' || opener == '(' || opener == ':';
+    const std::string unit = !indent.empty() && indent.front() == '\t'
+                                 ? std::string( "\t" )
+                                 : std::string( tab_width_, ' ' );
+    std::string typed = "\n" + std::string( indent ) + ( deeper ? unit : std::string() );
+    const gui::TextPosition inside = text_->insert( caret_, typed );
+    // Between a pair ({|}): the closer on a line of its own, at the old indent.
+    const std::string_view rest = text_->line( inside.line ).substr( inside.column );
+    const char closer = rest.empty() ? '\0' : rest.front();
+    if( deeper && ( ( opener == '{' && closer == '}' ) || ( opener == '[' && closer == ']' ) ||
+                    ( opener == '(' && closer == ')' ) ) ) {
+        static_cast<void>( text_->insert( inside, "\n" + std::string( indent ) ) );
+    }
+    changed( inside );
+}
+
+void CodeView::move_lines( std::ptrdiff_t lines )
+{
+    const std::size_t tab = tab_width_;
+    if( !goal_ ) {
+        goal_ = column_of( text_->line( caret_.line ), caret_.column, tab );
+    }
+    const auto line = static_cast<std::size_t>(
+        std::clamp<std::ptrdiff_t>( static_cast<std::ptrdiff_t>( caret_.line ) + lines, 0,
+                                    static_cast<std::ptrdiff_t>( this->lines() ) - 1 ) );
+    const std::optional<std::size_t> goal = goal_;
+    set_caret( { line, byte_at( text_->line( line ), *goal, tab ) } );
+    goal_ = goal;
 }
 
 void CodeView::set_scroll( float x, float y ) noexcept
@@ -374,6 +523,11 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
                 static_cast<void>( glyphs_->glyph( static_cast<char32_t>( digit ), {} ) );
             }
         }
+        for( std::size_t at = 0; at < composition_.size(); ) {
+            const auto [code, length] = decode( composition_, at );
+            static_cast<void>( glyphs_->glyph( code, {} ) );
+            at += length;
+        }
         if( glyphs_->generation() == generation ) {
             break;
         }
@@ -407,6 +561,25 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
                                      left + ( static_cast<float>( column ) * cell_w_ ), top_of( i ),
                                      style.text );
                     } );
+    }
+    // The caret (what is being composed at it, underlined, then the bar).
+    if( focused_ && editable() && caret_.line >= first && caret_.line < last ) {
+        const std::string_view line = model_->line( caret_.line );
+        float at = left + ( static_cast<float>( column_of( line, caret_.column, tab ) ) * cell_w_ );
+        const float top = top_of( caret_.line );
+        if( !composition_.empty() ) {
+            const float start = at;
+            for( std::size_t k = 0; k < composition_.size(); ) {
+                const auto [code, length] = decode( composition_, k );
+                paint_glyph( painter, code, at, top, style.caret );
+                at += cell_w_;
+                k += length;
+            }
+            painter.fill_rectangle( { start, top + line_h_ - rule, at - start, rule },
+                                    style.caret );
+        }
+        painter.fill_rectangle( { at, top, std::max( rule, cell_w_ * 0.15F ), line_h_ },
+                                style.caret );
     }
     painter.pop_clip();
 
@@ -468,7 +641,19 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
             finger_.reset();
             if( !moved_ ) {
                 const float row = ( event.y + scroll_y_ ) / line_h_;
-                set_current_line( static_cast<std::size_t>( std::max( 0.0F, row ) ) );
+                const auto line = static_cast<std::size_t>( std::max( 0.0F, row ) );
+                if( editable() ) {
+                    // The caret at the nearest character's edge.
+                    const float column = ( event.x - gutter_ + scroll_x_ ) / cell_w_;
+                    const auto at = std::min( line, lines() - 1 );
+                    set_caret( { at, byte_at( text_->line( at ),
+                                              static_cast<std::size_t>(
+                                                  std::max( 0.0F, std::round( column ) ) ),
+                                              tab_width_ ) } );
+                    goal_.reset();
+                } else {
+                    set_current_line( line );
+                }
                 return true;
             }
             // The fling: how fast the finger went over its last moves.
@@ -507,21 +692,147 @@ bool CodeView::key_down( app::Key key, app::KeyModifiers )
     }
     const std::size_t last = lines() - 1;
     const auto page = static_cast<std::size_t>( std::max( 1.0F, height() / line_h_ ) - 1.0F );
+    if( !editable() ) {
+        switch( key ) {
+            case app::Key::up:
+                set_current_line( current_ - std::min<std::size_t>( current_, 1 ) );
+                return true;
+            case app::Key::down:
+                set_current_line( std::min( last, current_ + 1 ) );
+                return true;
+            case app::Key::page_up:
+                set_current_line( current_ - std::min( current_, page ) );
+                return true;
+            case app::Key::page_down:
+                set_current_line( std::min( last, current_ + page ) );
+                return true;
+            default:
+                return false;
+        }
+    }
+    const std::string_view line = text_->line( caret_.line );
     switch( key ) {
+        case app::Key::left:
+            if( caret_.column > 0 ) {
+                set_caret( { caret_.line, previous_char( line, caret_.column ) } );
+            } else if( caret_.line > 0 ) {
+                set_caret( { caret_.line - 1, text_->line( caret_.line - 1 ).size() } );
+            }
+            goal_.reset();
+            return true;
+        case app::Key::right:
+            if( caret_.column < line.size() ) {
+                set_caret( { caret_.line, next_char( line, caret_.column ) } );
+            } else if( caret_.line < last ) {
+                set_caret( { caret_.line + 1, 0 } );
+            }
+            goal_.reset();
+            return true;
         case app::Key::up:
-            set_current_line( current_ - std::min<std::size_t>( current_, 1 ) );
+            move_lines( -1 );
             return true;
         case app::Key::down:
-            set_current_line( std::min( last, current_ + 1 ) );
+            move_lines( 1 );
             return true;
         case app::Key::page_up:
-            set_current_line( current_ - std::min( current_, page ) );
+            move_lines( -static_cast<std::ptrdiff_t>( page ) );
             return true;
         case app::Key::page_down:
-            set_current_line( std::min( last, current_ + page ) );
+            move_lines( static_cast<std::ptrdiff_t>( page ) );
+            return true;
+        case app::Key::home: {
+            // To the first non-blank, then to the very start (as editors do).
+            const std::size_t first = std::min( line.find_first_not_of( " \t" ), line.size() );
+            set_caret( { caret_.line, caret_.column == first ? 0 : first } );
+            goal_.reset();
+            return true;
+        }
+        case app::Key::end:
+            set_caret( { caret_.line, line.size() } );
+            goal_.reset();
+            return true;
+        case app::Key::enter:
+            new_line();
+            return true;
+        case app::Key::tab:
+            insert( std::string(
+                tab_width_ - ( column_of( line, caret_.column, tab_width_ ) % tab_width_ ), ' ' ) );
+            return true;
+        case app::Key::backspace:
+            if( caret_.column > 0 ) {
+                const gui::TextPosition from{ caret_.line, previous_char( line, caret_.column ) };
+                text_->erase( from, caret_ );
+                changed( from );
+            } else if( caret_.line > 0 ) {
+                const gui::TextPosition from{ caret_.line - 1,
+                                              text_->line( caret_.line - 1 ).size() };
+                text_->erase( from, caret_ );
+                changed( from );
+            }
+            return true;
+        case app::Key::delete_key:
+            if( caret_.column < line.size() ) {
+                text_->erase( caret_, { caret_.line, next_char( line, caret_.column ) } );
+            } else if( caret_.line < last ) {
+                text_->erase( caret_, { caret_.line + 1, 0 } );
+            } else {
+                return true;
+            }
+            changed( caret_ );
             return true;
         default:
             return false;
+    }
+}
+
+bool CodeView::key_text( std::string_view text, app::KeyModifiers modifiers )
+{
+    if( !enabled() || !editable() || !modifiers.control ) {
+        return false;
+    }
+    if( text == "z" || text == "Z" ) {
+        return modifiers.shift ? redo() : undo();
+    }
+    if( text == "y" || text == "Y" ) {
+        return redo();
+    }
+    if( text == "s" || text == "S" ) {
+        if( save_ != nullptr ) {
+            save_( save_context_, *this );
+        }
+        return true;
+    }
+    return false;
+}
+
+bool CodeView::text_input( std::string_view text )
+{
+    if( !enabled() || !editable() || text.empty() ) {
+        return false;
+    }
+    composition_.clear();
+    if( text == "\n" || text == "\r" ) {
+        new_line();
+    } else {
+        insert( text );
+    }
+    return true;
+}
+
+bool CodeView::text_editing( std::string_view text, int, int )
+{
+    if( !enabled() || !editable() ) {
+        return false;
+    }
+    composition_.assign( text );
+    return true;
+}
+
+void CodeView::focus_changed( bool focused )
+{
+    focused_ = focused;
+    if( !focused ) {
+        composition_.clear();
     }
 }
 

@@ -8,7 +8,8 @@ Reference*). The module comes in steps, each its own release:
    current-line band, indent guides, smooth scroll and fling.
 2. **Smooth pinch zoom** (1.57.0): the code scales while pinching, then is
    drawn again sharp at the new size when the pinch ends.
-3. Editing: typing, Backspace, Enter with indent, undo and save.
+3. **Editing** (1.58.0): `EditText`, typing, Backspace, Enter with indent,
+   undo, and a save that renames over the file.
 4. Then selection and the clipboard, syntax colours, clangd, and Vim mode
    (the view's buffer driven by an embedded neovim over its RPC channel).
 
@@ -41,6 +42,53 @@ pays for one line break per line.
   renaming (nvim, most) leave the mapping as it was. A file cut short in
   place would take pages from under it, so an app opens a file that may
   change again when it changes.
+
+## EditText
+
+A file's lines, edited, at any size. The file stays mapped (a `MappedText`),
+and the edits are laid over it:
+
+- **Segments.** The text is a run of segments, each either some of the
+  file's lines in order or some typed lines. An edit replaces the lines it
+  touches with new typed ones, so it costs what those lines do, not the
+  file. Typed lines go into a `std::deque` that only grows, so
+  `string_view`s into it stay good. Lines typed straight after typed lines
+  extend that segment, so typing line after line doesn't grow the run.
+- **Finding a line** is a binary search of the segments' cumulative ends,
+  then the file's line (from its marks) or the typed line.
+- **Undo and redo** keep each edit's place, what it removed and what it
+  inserted, as `TextBuffer` does. `modified()` compares the state the text
+  is in (its last edit's id) with the state last saved, so undoing back to
+  the saved text reads as unmodified.
+- **Edits wait for the index.** Until `ready()` (every line of the file
+  found), it reads as the MappedText does and edits are refused. A file
+  needs a second's walk at most.
+- **Saving** writes `path.sqsave` beside the file, then renames it over the
+  file. The mapping, which is the old file (now unlinked), stays good, and
+  a crash leaves the old file or the new, never half of one. Lines are
+  joined by the ending the file's first line had (CRLF or LF).
+
+## Editing in CodeView
+
+`set_text(EditText*)` shows a text to edit; `set_model` stays read-only.
+
+- **The caret** goes where a tap lands, at the nearest character's edge
+  (tabs expanded). It is drawn as a bar in the style's `caret` colour, with
+  anything being composed (an IME's word in progress) underlined before it.
+- **Keys:**
+  - the arrows (Up and Down keep the column they started from, tabs
+    expanded);
+  - Home (to the first non-blank, then to the start), End, Page Up and
+    Page Down;
+  - Tab (spaces to the next tab stop);
+  - Backspace and Delete (joining lines at the ends);
+  - Enter: see below.
+- **Enter** keeps the line's indent. After `{`, `[`, `(` or `:` it adds one
+  level (a tab when the line is indented with tabs, else `tab_width`
+  spaces). Between a pair (`{|}`) it puts the closer on a line of its own.
+- **Ctrl shortcuts** come through `key_text`: Ctrl+Z undoes, Ctrl+Shift+Z
+  and Ctrl+Y redo, and Ctrl+S calls `set_on_save` (the app saves).
+- **Every change** calls `set_on_change` (an unsaved mark, autosave).
 
 ## CodeGlyphs
 
@@ -106,6 +154,9 @@ interface isn't zoomed under it.
 
 `code/test/code_test.cpp`:
 
+- **EditText:** lines put in and taken out across the file's lines, undo
+  back to unmodified, redo, typing that keeps one segment, a save that keeps
+  CRLF.
 - **MappedText:** an empty file, CRLF, a last line with and without '\n',
   10,000 lines read from their marks forwards and back, the longest line.
 - **CodeView,** on a fake font 8 × 16 at density 2:
@@ -119,4 +170,7 @@ interface isn't zoomed under it.
   - the scroll's end;
   - a pinch: drawn 1.5 times bigger from the same glyphs, the line under the
     fingers kept under them, the font made again at twice the size when it
-    ends, the new size told, and no bigger than the most.
+    ends, the new size told, and no bigger than the most;
+  - editing: a tap's caret, typing, Backspace, Enter after `{` between
+    braces and on a tab-indented line, Up across a tab, Home, Backspace
+    joining lines, Ctrl+Z, Ctrl+S.
