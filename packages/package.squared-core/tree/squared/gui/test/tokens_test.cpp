@@ -119,6 +119,14 @@ void skin_from_tokens()
     skin.text_field_style( "default" ).focused->draw( painter, { 0.0F, 0.0F, 100.0F, 50.0F } );
     CHECK( same( painter.colours.front(), t.background ) &&
            same( painter.colours.back(), t.accent ) );
+    // A drawer's tag, closed: see-through, so text under it shows; held, solid.
+    painter.colours.clear();
+    skin.drawer_style( "default" ).tag->draw( painter, { 0.0F, 0.0F, 21.0F, 60.0F } );
+    CHECK( !painter.colours.empty() && painter.colours.back().alpha < 0.5F &&
+           painter.colours.back().red == t.raised.red );
+    painter.colours.clear();
+    skin.drawer_style( "default" ).tag_pressed->draw( painter, { 0.0F, 0.0F, 21.0F, 60.0F } );
+    CHECK( !painter.colours.empty() && painter.colours.back().alpha == 1.0F );
     // A tint given when drawn multiplies the drawable's own.
     painter.colours.clear();
     const TintedDrawable half(
