@@ -1,6 +1,7 @@
 export module sq.settings:settings_file;
 
 import std;
+import sq.stage;
 import :settings;
 
 export namespace sq
@@ -54,5 +55,25 @@ class SettingsFile final
         SettingsFile() = default;
         std::shared_ptr<const Storage> storage_; ///< stays put as the file is copied or moved
 };
+
+/** @brief Where an app's settings file is, in its assets (FileType::Internal). */
+inline constexpr std::string_view settings_file_path = "settings.json";
+
+/**
+ * @brief An app's Settings, made once for the process (the UI thread): its
+ * preferences opened as `app_id`'s, squared's `standard` sections, then the
+ * sections of its `settings.json` (its assets', `settings_file_path`, FileType::Internal) when
+ * it has one, applied, and the screen added (`push settings`). What sqgui's
+ * `add settings` writes into squared_main:
+ * ```cpp
+ * sq::start_settings( app.stage, "com.example.game" );
+ * ```
+ * Null when the preferences did not open (no files: squared's defaults); a
+ * second call gives the first's. `file_error` (when given) says why the
+ * file's sections were left out.
+ */
+Settings *start_settings( Stage &stage, std::string_view app_id,
+                          StandardSettings standard = StandardSettings::all,
+                          std::string *file_error = nullptr );
 
 } // namespace sq

@@ -104,6 +104,11 @@ if( file ) { file->add_to( settings ); }                  // else file.error() s
 The file has `toggle`, `number`, `choice` and `text`; an `action` calls
 the app's code, so it stays in a section the app adds in code.
 
+`sq::start_settings( app.stage, "com.example.game" )` does it all in
+`squared_main` (what sqgui's `add settings` writes): the app's preferences
+opened, squared's sections, the file's from the app's assets
+(`settings.json`) when there is one, applied, the screen added (1.52.0).
+
 Entry types: `bool`, `number` (a range: a slider, or a field), `text`,
 `choice`, `colour`, `file` (one of a folder's, or added), `action` (a
 button that calls the app). A `file` entry for a font, a skin or a sound
