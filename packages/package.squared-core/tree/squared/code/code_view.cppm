@@ -1,0 +1,127 @@
+export module sq.code:code_view;
+
+export import :code_glyphs;
+import sq.app;
+import sq.gui;
+import std;
+
+export namespace sq::code
+{
+
+/**
+ * @brief Code, shown: a TextModel's lines in a monospace font, with line
+ * numbers in a gutter, a band behind the current line and a rule at each
+ * indent level. Read-only for now (build step 1: docs/developer/code.md).
+ *
+ * Only the lines in view are looked at, so a model of any size (MappedText)
+ * scrolls as fast as a short one. A drag scrolls it, pixel by pixel; let go
+ * moving, it flings on and slows. The gutter stays put when it scrolls
+ * across. A tap makes its line the current one; the arrows and Page keys
+ * move it, the view following.
+ *
+ * Its text is drawn glyph by glyph from a CodeGlyphs (the app's font; the
+ * view asks it for the size `font_size` makes at the window's density).
+ * Every colour is the skin's code style (gui::CodeStyle, from the look).
+ * Tabs go to the next multiple of `tab_width` columns. A model and glyphs
+ * given are the app's, kept alive while the view shows them.
+ */
+class CodeView final : public gui::Widget
+{
+    public:
+        CodeView() = default;
+
+        /** @brief Show `model` (the app keeps it); null: nothing. Back to its top. */
+        void set_model( const gui::TextModel *model ) noexcept;
+        [[nodiscard]] const gui::TextModel *model() const noexcept { return model_; }
+
+        /** @brief Draw with `glyphs` (the app keeps them), at `pixels_per_unit` (the window's density). */
+        void set_glyphs( CodeGlyphs *glyphs, float pixels_per_unit ) noexcept;
+        /** @brief The code's size, in logical units: a line about this tall. */
+        void set_font_size( float units ) noexcept;
+        [[nodiscard]] float font_size() const noexcept { return font_size_; }
+        void set_tab_width( std::uint8_t columns ) noexcept;
+        void set_style( std::string style );
+
+        /** @brief The line the band is behind (0-based). */
+        [[nodiscard]] std::size_t current_line() const noexcept { return current_; }
+        /** @brief Make `line` the current one, and bring it into view. */
+        void set_current_line( std::size_t line ) noexcept;
+
+        [[nodiscard]] float scroll_x() const noexcept { return scroll_x_; }
+        [[nodiscard]] float scroll_y() const noexcept { return scroll_y_; }
+        void set_scroll( float x, float y ) noexcept;
+        /** @brief Moving on after a fling, in logical units a second. */
+        [[nodiscard]] bool flinging() const noexcept
+        {
+            return velocity_x_ != 0.0F || velocity_y_ != 0.0F;
+        }
+
+        /** @brief A character's width and a line's height, from the last layout. */
+        [[nodiscard]] float cell_width() const noexcept { return cell_w_; }
+        [[nodiscard]] float line_height() const noexcept { return line_h_; }
+        /** @brief The gutter's width, from the last layout. */
+        [[nodiscard]] float gutter_width() const noexcept { return gutter_; }
+
+        [[nodiscard]] gui::Size preferred_size( gui::Painter &painter,
+                                                const gui::Skin &skin ) const override;
+        void layout( gui::Painter &painter, const gui::Skin &skin ) override;
+        void act( double delta_seconds ) override;
+        void paint( gui::Painter &painter, const gui::Skin &skin, float x, float y ) const override;
+        bool pointer_event( const gui::PointerEvent &event ) override;
+        bool key_down( app::Key key, app::KeyModifiers modifiers = {} ) override;
+        [[nodiscard]] bool focusable() const noexcept override { return enabled(); }
+        [[nodiscard]] bool wants_text_input() const noexcept override { return false; }
+        [[nodiscard]] bool focus_on_touch() const noexcept override { return true; }
+
+    private:
+        /// The scroll kept inside what there is to see.
+        void clamp_scroll() noexcept;
+        /// The current line brought into view.
+        void reveal() noexcept;
+        /// One glyph, its cell's left at `left` and top at `top`.
+        void paint_glyph( gui::Painter &painter, char32_t code, float left, float top,
+                          graphics::Color color ) const;
+        [[nodiscard]] std::size_t lines() const noexcept;
+        /// The lines in view: the first, and one past the last.
+        [[nodiscard]] std::pair<std::size_t, std::size_t> in_view() const noexcept;
+
+        const gui::TextModel *model_ = nullptr;
+        CodeGlyphs *glyphs_ = nullptr;
+        float pixels_per_unit_ = 1.0F;
+        float font_size_ = 14.0F;
+        /// The size the glyphs were prepared at, in pixels; 0 before.
+        std::uint16_t prepared_ = 0;
+        std::uint8_t tab_width_ = 4;
+        std::string style_{ "default" };
+        std::size_t current_ = 0;
+        bool reveal_ = false;
+        /// From the last layout, in logical units.
+        float cell_w_ = 8.0F;
+        float line_h_ = 16.0F;
+        float gutter_ = 0.0F;
+        float scroll_x_ = 0.0F;
+        float scroll_y_ = 0.0F;
+        /// The widest line drawn yet, in columns: how far across it scrolls.
+        mutable std::size_t widest_ = 0;
+        /// A finger down: which, where, the scroll then, and where it was
+        /// lately (for the fling), on the view's clock.
+        std::optional<std::int64_t> finger_;
+        float down_x_ = 0.0F;
+        float down_y_ = 0.0F;
+        float down_scroll_x_ = 0.0F;
+        float down_scroll_y_ = 0.0F;
+        bool moved_ = false;
+        struct Sample
+        {
+                double at = 0.0;
+                float x = 0.0F;
+                float y = 0.0F;
+        };
+        std::array<Sample, 4> samples_{};
+        std::size_t sampled_ = 0;
+        double clock_ = 0.0;
+        float velocity_x_ = 0.0F;
+        float velocity_y_ = 0.0F;
+};
+
+} // namespace sq::code

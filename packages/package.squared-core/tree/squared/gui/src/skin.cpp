@@ -119,6 +119,16 @@ Skin::Skin()
     card.title = text;
     card.text = muted_text;
     add_card_style( "default", card );
+    CodeStyle code;
+    code.background = surface;
+    code.gutter = surface;
+    code.text = text;
+    code.current_number = text;
+    code.line_number = muted_text;
+    code.caret = accent;
+    code.selection = accent;
+    code.selection.alpha = 0.35F;
+    add_code_style( "default", code );
 }
 
 void Skin::add_drawable( std::string name, DrawablePtr drawable )
@@ -252,6 +262,16 @@ void Skin::add_card_style( std::string name, CardStyle style )
 const CardStyle &Skin::card_style( std::string_view name ) const
 {
     return style_or_default( card_styles_, name );
+}
+
+void Skin::add_code_style( std::string name, CodeStyle style )
+{
+    code_styles_[std::move( name )] = style;
+}
+
+const CodeStyle &Skin::code_style( std::string_view name ) const
+{
+    return style_or_default( code_styles_, name );
 }
 
 void Skin::add_text_field_style( std::string name, TextFieldStyle style )

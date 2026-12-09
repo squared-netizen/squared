@@ -15,6 +15,7 @@ export import :src.help_marker_style;
 export import :src.tabbed_pane_style;
 export import :src.drawer_style;
 export import :src.card_style;
+export import :src.code_style;
 export import :src.slider_style;
 export import :src.touchpad_style;
 export import :src.text_field_style;
@@ -225,6 +226,13 @@ class Skin
         void add_card_style( std::string name, CardStyle style );
 
         /**
+     * @brief Register a code style (sq.code's CodeView).
+     * @param name Style name; replaces an existing one.
+     * @param style Style copied into the skin.
+     */
+        void add_code_style( std::string name, CodeStyle style );
+
+        /**
      * @brief Look up a panel style.
      * @param name Style name to look up.
      * @return Named style, or `default` when the name is absent.
@@ -338,6 +346,13 @@ class Skin
      */
         [[nodiscard]] const CardStyle &card_style( std::string_view name ) const;
 
+        /**
+     * @brief Find a code style.
+     * @param name Style name; one the skin lacks is its `default`.
+     * @return The style.
+     */
+        [[nodiscard]] const CodeStyle &code_style( std::string_view name ) const;
+
     private:
         std::unordered_map<std::string, DrawablePtr> drawables_;
         std::unordered_map<std::string, FontPtr> fonts_;
@@ -356,6 +371,7 @@ class Skin
         std::unordered_map<std::string, TabbedPaneStyle> tabbed_pane_styles_;
         std::unordered_map<std::string, DrawerStyle> drawer_styles_;
         std::unordered_map<std::string, CardStyle> card_styles_;
+        std::unordered_map<std::string, CodeStyle> code_styles_;
 };
 
 } // namespace sq::gui

@@ -158,6 +158,13 @@
       "kinds": [
         "screen"
       ]
+    },
+    {
+      "name": "sq.code",
+      "summary": "code shown by squared's widgets (CodeView), and files of any size (MappedText)",
+      "kinds": [
+        "screen"
+      ]
     }
   ]
 }
