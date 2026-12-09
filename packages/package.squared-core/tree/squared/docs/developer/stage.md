@@ -635,6 +635,24 @@ unchecked-optional-access could not see the invariant). The skin is read
 from `skins/default/skin` in the compiled-in files (below). The loading is
 the demo's `Services`, moved.
 
+## The look (1.59.0)
+
+The skin's styles are drawn from a look's tokens (`gui::apply_tokens`).
+`Stage::set_look(tokens)` chooses the look:
+
+- **Where tokens come from.** `gui::dark_tokens()` is the default and
+  sqterm's palette. `gui::motif_tokens()` is Motif's industrial greys, with
+  square corners and a steel blue accent. `gui::parse_look(json, why)` reads
+  a look cartridge's `look.json`: colours `#rrggbb` or `#rrggbbaa`,
+  measures within reason. A token the file doesn't name keeps the base's.
+- **With a window up**, the Drawing restyles at once: the art is made again
+  for the look's radius and stroke, the styles are applied again, and the
+  screen's widgets are measured again. The art textures of earlier looks are
+  kept until the window goes, since a drawable not made again may still
+  draw from one.
+- **Without one**, the look is kept (a pointer, made only when a look is
+  set, so the Stage grows by 8 bytes) for the next window's Drawing.
+
 ## The default skin (7.4)
 
 **Compiled into the stage library** (7.4's choice 1): `src/default_skin.cpp`

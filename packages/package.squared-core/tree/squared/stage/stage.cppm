@@ -357,6 +357,18 @@ class Stage final
         [[nodiscard]] float pixels_per_unit() const noexcept;
 
         /**
+         * @brief The look the interface is drawn in: a look's tokens
+         * (gui::parse_look reads a look.json; gui::motif_tokens, the Motif
+         * look). Applied now when a window is up, its every style made again;
+         * else when one comes. gui::dark_tokens() until set (1.59.0).
+         */
+        void set_look( const gui::Tokens &tokens );
+        [[nodiscard]] gui::Tokens look() const noexcept
+        {
+            return look_ != nullptr ? *look_ : gui::dark_tokens();
+        }
+
+        /**
          * @brief Call `hook( context, graphics )` each time the drawing
          * surface is made (the first, and each one after Android took it
          * away), before the screen is built again: what an app's own
@@ -730,6 +742,7 @@ class Stage final
         IconSource icon_source_ = nullptr;
         void *icon_context_ = nullptr;
         std::unique_ptr<Drawing> drawing_;
+        std::unique_ptr<gui::Tokens> look_;
         std::array<Shown, max_depth> screens_{};
         std::array<Change, 4> pending_{};
         std::array<const detail::ScreenEntry *, max_added> added_{};
@@ -776,8 +789,9 @@ class Stage final
 // whether a pinch makes it, in the last byte of padding (12.6b); where icons
 // come from and its context (16); the system gestures and the drawer tags
 // kept clear of them (1.21.0, 48: a pointer, four 8-byte rects, a count); the
-// two-finger tap's hook and its context (1.33.0, 16). The bindings, and the
-// fingers a pinch follows, are the window's, in its Drawing.
-static_assert( sizeof( Stage ) == 4168 );
+// two-finger tap's hook and its context (1.33.0, 16); the look set, kept for
+// the next window (1.59.0, 8: made only when one is set). The bindings, and
+// the fingers a pinch follows, are the window's, in its Drawing.
+static_assert( sizeof( Stage ) == 4176 );
 
 } // namespace sq

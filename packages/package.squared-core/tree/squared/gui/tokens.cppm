@@ -56,6 +56,21 @@ struct Tokens final
 [[nodiscard]] Tokens dark_tokens() noexcept;
 
 /**
+ * @brief The Motif look's tokens: industrial greys, square corners, a steel
+ * blue for what is chosen, dark text on light fields (1.59.0).
+ */
+[[nodiscard]] Tokens motif_tokens() noexcept;
+
+/**
+ * @brief A look.json's tokens (a look cartridge's): "colors" by token name,
+ * "#rrggbb" or "#rrggbbaa", and "measures" in logical units. A token it does
+ * not name keeps `base`'s. Nothing, with `why`, when it is not such a file:
+ * not JSON, a colour that is not one, a measure out of reason.
+ */
+[[nodiscard]] std::optional<Tokens> parse_look( std::string_view json, std::string &why,
+                                                const Tokens &base = Tokens{} );
+
+/**
  * @brief The art a token skin draws with, made on the CPU: white shapes,
  * coloured when drawn (tinted). One image, RGBA8888, its pieces where
  * `TokenArt::Piece` says; a texture is made from it (`Texture::create_rgba`)

@@ -140,10 +140,40 @@ void skin_from_tokens()
 
 } // namespace
 
+void looks()
+{
+    // A look.json: the tokens it names, the rest the base's.
+    std::string why;
+    const auto read = parse_look(
+        R"({"colors": {"accent": "#112233", "shade": "#00000080"}, "measures": {"radius": 0, "padding": 9.5}})",
+        why );
+    CHECK( read.has_value() );
+    CHECK( read->accent.blue > 0.19F && read->accent.blue < 0.21F && read->accent.alpha == 1.0F );
+    CHECK( read->shade.alpha > 0.49F && read->shade.alpha < 0.51F );
+    CHECK( read->radius == 0.0F && read->padding == 9.5F &&
+           read->text.red == dark_tokens().text.red );
+    // What is not such a file says why.
+    CHECK( !parse_look( "{", why ) && why == "not JSON" );
+    CHECK( !parse_look( R"({"colors": {"text": "white"}})", why ) &&
+           why.starts_with( "colors.text" ) );
+    CHECK( !parse_look( R"({"measures": {"touch": -1}})", why ) &&
+           why.starts_with( "measures.touch" ) );
+
+    // Motif: square, grey, its text readable on every ground it is on.
+    const Tokens motif = motif_tokens();
+    CHECK( motif.radius == 0.0F );
+    CHECK( contrast_ratio( motif.text, motif.surface ) >= minimum_contrast );
+    CHECK( contrast_ratio( motif.text, motif.raised ) >= minimum_contrast );
+    CHECK( contrast_ratio( motif.text, motif.background ) >= minimum_contrast );
+    CHECK( contrast_ratio( motif.accent_text, motif.accent ) >= minimum_contrast );
+    CHECK( contrast_ratio( motif.muted_text, motif.surface ) >= 3.0F );
+}
+
 int main()
 {
     art_is_white_shapes();
     skin_from_tokens();
+    looks();
     std::puts( "tokens: all assertions passed" );
     return 0;
 }

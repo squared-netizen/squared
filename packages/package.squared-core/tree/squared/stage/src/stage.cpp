@@ -333,12 +333,21 @@ struct Stage::ListBinding final
 /// needs its font, is made; `loaded` says whether it all came.
 struct Stage::Drawing final
 {
-        Drawing( files::FileSystem &files, float pixels_per_unit, std::string &why );
+        Drawing( files::FileSystem &files, float pixels_per_unit, const gui::Tokens &tokens,
+                 std::string &why );
+
+        /// The skin's styles drawn from `tokens` (gui::apply_tokens), the art
+        /// made again for their radius and stroke: false, with `why`, when
+        /// the art's texture cannot be made.
+        [[nodiscard]] bool restyle( const gui::Tokens &tokens, std::string &why );
 
         graphics::TextureAtlas atlas;
         /// The look's art (gui::make_token_art), its pixels kept for a lost
         /// context: the token skin's shapes, drawn tinted.
         std::unique_ptr<graphics::Texture> look;
+        /// Looks drawn before (set_look): kept, as a drawable not made again
+        /// may still draw from one, until the window goes.
+        std::vector<std::unique_ptr<graphics::Texture>> earlier_looks;
         /// The font's page when it is baked from the skin's default.ttf (at
         /// the window's density); else the font's page is in the atlas.
         std::unique_ptr<graphics::Texture> glyphs;
@@ -402,13 +411,14 @@ struct Stage::Drawing final
     private:
         /// Load the skin from `files` into the widgets': false, with `why`, when it cannot be.
         [[nodiscard]] bool load( files::FileSystem &files, float pixels_per_unit,
-                                 std::string &why );
+                                 const gui::Tokens &tokens, std::string &why );
         [[nodiscard]] bool load_font( files::FileSystem &files, std::string &why );
         [[nodiscard]] bool bake_font( files::FileSystem &files, float pixels_per_unit );
 };
 
-Stage::Drawing::Drawing( files::FileSystem &files, float pixels_per_unit, std::string &why )
-    : loaded( load( files, pixels_per_unit, why ) )
+Stage::Drawing::Drawing( files::FileSystem &files, float pixels_per_unit, const gui::Tokens &tokens,
+                         std::string &why )
+    : loaded( load( files, pixels_per_unit, tokens, why ) )
 {
     // Fills from the skin's white region share the atlas page with every
     // widget: no texture switch, so no extra draw call.
@@ -504,7 +514,8 @@ bool Stage::Drawing::load_font( files::FileSystem &files, std::string &why )
     return true;
 }
 
-bool Stage::Drawing::load( files::FileSystem &files, float pixels_per_unit, std::string &why )
+bool Stage::Drawing::load( files::FileSystem &files, float pixels_per_unit,
+                           const gui::Tokens &tokens, std::string &why )
 {
     const std::string directory( skin_directory );
     if( !atlas.load( files.internal( directory + "/uiskin.atlas" ) ) ) {
@@ -540,18 +551,26 @@ bool Stage::Drawing::load( files::FileSystem &files, float pixels_per_unit, std:
     }
     // The look, over the atlas skin: every style drawn from the tokens
     // (gui::apply_tokens), the atlas keeping the font and what tokens do not
-    // name. The default look is sqterm's dark palette.
-    const gui::Tokens tokens = gui::dark_tokens();
+    // name. The default look is sqterm's dark palette (set_look: another).
+    return restyle( tokens, why );
+}
+
+bool Stage::Drawing::restyle( const gui::Tokens &tokens, std::string &why )
+{
     const gui::TokenArt art = gui::make_token_art( tokens );
-    look = std::make_unique<graphics::Texture>();
-    if( !look->create_rgba(
+    auto made = std::make_unique<graphics::Texture>();
+    if( !made->create_rgba(
             art.width, art.height, art.pixels.data(),
             { graphics::TextureRecoveryPolicy::RetainPixels, nullptr, nullptr } ) ) {
         why = "the look's art could not be made into a texture";
         return false;
     }
-    look->set_filter( graphics::TextureFilter::Linear, graphics::TextureFilter::Linear );
-    gui::apply_tokens( ui.skin(), tokens, gui::token_regions( *look, art ) );
+    made->set_filter( graphics::TextureFilter::Linear, graphics::TextureFilter::Linear );
+    gui::apply_tokens( ui.skin(), tokens, gui::token_regions( *made, art ) );
+    if( look != nullptr ) {
+        earlier_looks.push_back( std::move( look ) );
+    }
+    look = std::move( made );
     return true;
 }
 
@@ -657,7 +676,8 @@ void Stage::attach( app::Runtime &runtime )
     // 1.33.0: 2160, when a pinch began (8): a two-finger tap is quick.
     // 1.54.0: 2168, the baked font's page (8).
     // 1.56.0: 2208, the skin's code styles (40).
-    static_assert( sizeof( Drawing ) == 2208 + tables );
+    // 1.59.0: 2232, the looks drawn before (24).
+    static_assert( sizeof( Drawing ) == 2232 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
@@ -667,7 +687,7 @@ void Stage::attach( app::Runtime &runtime )
     const float side = logical_short_side * 100.0F / static_cast<float>( zoom() );
     const float pixels_per_unit =
         short_pixels > 0 ? static_cast<float>( short_pixels ) / side : 1.0F;
-    auto drawing = std::make_unique<Drawing>( skin, pixels_per_unit, why );
+    auto drawing = std::make_unique<Drawing>( skin, pixels_per_unit, look(), why );
     if( !drawing->loaded ) {
         failed_ = true;
         say( "stage: the skin did not load: %s", why.c_str() );
@@ -677,6 +697,23 @@ void Stage::attach( app::Runtime &runtime )
     drawing_->ui.set_text_input_service( text_input_ );
     resize( runtime.graphics.pixel_width(), runtime.graphics.pixel_height() );
     show_top();
+}
+
+void Stage::set_look( const gui::Tokens &tokens )
+{
+    look_ = std::make_unique<gui::Tokens>( tokens );
+    if( drawing_ == nullptr ) {
+        return; // the next window's
+    }
+    std::string why;
+    if( !drawing_->restyle( tokens, why ) ) {
+        say( "stage: the look did not change: %s", why.c_str() );
+        return;
+    }
+    // Measured again in the new look's sizes (its padding, its touch).
+    if( gui::Widget *content = drawing_->ui.content() ) {
+        content->invalidate_tree();
+    }
 }
 
 void Stage::detach() noexcept
