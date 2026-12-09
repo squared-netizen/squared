@@ -6,8 +6,8 @@ Reference*). The module comes in steps, each its own release:
 
 1. **`CodeView`, read-only** (1.56.0): `MappedText`, the gutter, the
    current-line band, indent guides, smooth scroll and fling.
-2. Smooth pinch zoom: the code scales while pinching, then is drawn again
-   sharp at the new size when the pinch ends.
+2. **Smooth pinch zoom** (1.57.0): the code scales while pinching, then is
+   drawn again sharp at the new size when the pinch ends.
 3. Editing: typing, Backspace, Enter with indent, undo and save.
 4. Then selection and the clipboard, syntax colours, clangd, and Vim mode
    (the view's buffer driven by an embedded neovim over its RPC channel).
@@ -84,6 +84,24 @@ paint.
   look: on the background, the current line a 6% band of the text's
   colour, the guides 10%.
 
+## Pinch zoom
+
+A pinch over the view is the view's (`pinch` returns true at `begin`), so the
+interface isn't zoomed under it.
+
+- **While the fingers move**, the code is drawn at `zoom` times its size from
+  the glyphs it already has. The cell and the gutter grow by `zoom`, and each
+  glyph is drawn at `pixels_per_unit / zoom`. No new font is made until the
+  fingers lift, so it follows them every frame.
+- **It zooms about the fingers.** The code under their middle at `begin`
+  (a column and a line, fractions kept) is scrolled to stay under their
+  middle as it moves.
+- **When the fingers lift**, `font_size` becomes `font_size × zoom` (kept
+  within 6 to 72 units). The glyphs are prepared again at that size, so the
+  code ends sharp. The next layout puts the same place back under the
+  fingers, and `set_on_zoom` tells the app the size, for it to keep (sqIDE
+  keeps one for each workspace).
+
 ## Tests
 
 `code/test/code_test.cpp`:
@@ -98,4 +116,7 @@ paint.
   - a fling that slows and stops;
   - a tap's current line;
   - Page Down;
-  - the scroll's end.
+  - the scroll's end;
+  - a pinch: drawn 1.5 times bigger from the same glyphs, the line under the
+    fingers kept under them, the font made again at twice the size when it
+    ends, the new size told, and no bigger than the most.

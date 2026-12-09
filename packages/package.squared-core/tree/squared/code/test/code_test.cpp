@@ -74,7 +74,8 @@ void mapped()
     CHECK( many.longest() == 9 );
 }
 
-/// A font 8 by 16 at any size: every glyph a 6 x 10 box.
+/// A font whose cell is 0.4 by 0.8 of its size (8 by 16 at 20 pixels):
+/// every glyph a 6 x 10 box.
 class Glyphs final : public code::CodeGlyphs
 {
     public:
@@ -87,7 +88,10 @@ class Glyphs final : public code::CodeGlyphs
         }
         [[nodiscard]] font::FontMetrics metrics() const noexcept override
         {
-            return { .cell_width = 8, .cell_height = 16, .ascender = 12, .descender = -4 };
+            return { .cell_width = static_cast<std::uint16_t>( pixels * 2 / 5 ),
+                     .cell_height = static_cast<std::uint16_t>( pixels * 4 / 5 ),
+                     .ascender = 12,
+                     .descender = -4 };
         }
         [[nodiscard]] std::optional<font::AtlasGlyph> glyph( char32_t,
                                                              font::GlyphStyle ) noexcept override
@@ -195,6 +199,29 @@ void view()
     // It scrolls no further than the last line at the top.
     view.set_scroll( 0.0F, 1.0e9F );
     CHECK( view.scroll_y() == 1'000.0F * 8.0F );
+
+    // A pinch: the code drawn bigger as the fingers part, from the glyphs it
+    // has, the line under them staying under them; at the end, the font made
+    // again at the new size, and told.
+    float kept = 0.0F;
+    view.set_on_zoom(
+        []( void *context, float size ) noexcept { *static_cast<float *>( context ) = size; },
+        &kept );
+    view.set_scroll( 0.0F, 80.0F );                                         // line 10 at the top
+    CHECK( view.pinch( { gui::PinchPhase::begin, 1.0F, 100.0F, 40.0F } ) ); // line 15 under them
+    CHECK( view.pinch( { gui::PinchPhase::change, 1.5F, 100.0F, 40.0F } ) );
+    CHECK( view.zoom() == 1.5F && view.line_height() == 12.0F && glyphs.pixels == 20 );
+    CHECK( ( view.scroll_y() + 40.0F ) / view.line_height() == 15.0F );
+    CHECK( view.pinch( { gui::PinchPhase::change, 2.0F, 100.0F, 40.0F } ) );
+    CHECK( view.pinch( { gui::PinchPhase::end, 2.0F, 100.0F, 40.0F } ) );
+    ui.layout( painter );
+    CHECK( kept == 20.0F && view.font_size() == 20.0F && glyphs.pixels == 40 );
+    CHECK( view.zoom() == 1.0F && view.line_height() == 16.0F );
+    CHECK( ( view.scroll_y() + 40.0F ) / view.line_height() == 15.0F );
+    // Never past the most: a pinch far apart stops there.
+    CHECK( view.pinch( { gui::PinchPhase::begin, 1.0F, 100.0F, 40.0F } ) );
+    CHECK( view.pinch( { gui::PinchPhase::change, 100.0F, 100.0F, 40.0F } ) );
+    CHECK( view.zoom() * view.font_size() == code::CodeView::most_font );
 }
 
 } // namespace

@@ -205,6 +205,60 @@ void CodeView::reveal() noexcept
     }
 }
 
+void CodeView::size_cells() noexcept
+{
+    cell_w_ = base_w_ * zoom_;
+    line_h_ = base_h_ * zoom_;
+    gutter_ = static_cast<float>( std::max<std::size_t>( 3, digits( lines() ) ) ) * cell_w_ +
+              ( 2.0F * gutter_pad * cell_w_ );
+}
+
+void CodeView::anchor( float column, float row, float x, float y ) noexcept
+{
+    scroll_x_ = ( column * cell_w_ ) - ( x - gutter_ );
+    scroll_y_ = ( row * line_h_ ) - y;
+    clamp_scroll();
+}
+
+bool CodeView::pinch( const gui::PinchEvent &event )
+{
+    if( !enabled() || model_ == nullptr ) {
+        return false;
+    }
+    switch( event.phase ) {
+        case gui::PinchPhase::begin:
+            velocity_x_ = velocity_y_ = 0.0F;
+            finger_.reset(); // the first finger's drag is the pinch's now
+            zoom_ = 1.0F;
+            pinch_column_ = ( event.x - gutter_ + scroll_x_ ) / cell_w_;
+            pinch_row_ = ( event.y + scroll_y_ ) / line_h_;
+            return true;
+        case gui::PinchPhase::change:
+            // Drawn bigger or smaller from the glyphs it has: no new font
+            // until the fingers lift, so it follows them every frame.
+            zoom_ = std::clamp( event.scale, least_font / font_size_, most_font / font_size_ );
+            size_cells();
+            anchor( pinch_column_, pinch_row_, event.x, event.y );
+            return true;
+        case gui::PinchPhase::end: {
+            const float size = std::clamp( font_size_ * zoom_, least_font, most_font );
+            zoom_ = 1.0F;
+            pinch_x_ = event.x;
+            pinch_y_ = event.y;
+            reanchor_ = true;
+            if( size != font_size_ ) {
+                set_font_size( size );
+                if( zoomed_ != nullptr ) {
+                    zoomed_( zoomed_context_, size );
+                }
+            }
+            invalidate_layout();
+            return true;
+        }
+    }
+    return false;
+}
+
 gui::Size CodeView::preferred_size( gui::Painter &, const gui::Skin & ) const
 {
     return { cell_w_ * 40.0F, line_h_ * 10.0F };
@@ -218,13 +272,16 @@ void CodeView::layout( gui::Painter &, const gui::Skin & )
         prepared_ = pixels;
         const font::FontMetrics metrics = glyphs_->metrics();
         if( metrics.cell_width > 0 && metrics.cell_height > 0 ) {
-            cell_w_ = static_cast<float>( metrics.cell_width ) / pixels_per_unit_;
-            line_h_ = static_cast<float>( metrics.cell_height ) / pixels_per_unit_;
+            base_w_ = static_cast<float>( metrics.cell_width ) / pixels_per_unit_;
+            base_h_ = static_cast<float>( metrics.cell_height ) / pixels_per_unit_;
         }
     }
-    gutter_ = static_cast<float>( std::max<std::size_t>( 3, digits( lines() ) ) ) * cell_w_ +
-              ( 2.0F * gutter_pad * cell_w_ );
+    size_cells();
     current_ = std::min( current_, lines() - 1 );
+    if( reanchor_ ) {
+        reanchor_ = false;
+        anchor( pinch_column_, pinch_row_, pinch_x_, pinch_y_ );
+    }
     if( reveal_ ) {
         reveal_ = false;
         reveal();
@@ -258,7 +315,8 @@ void CodeView::paint_glyph( gui::Painter &painter, char32_t code, float left, fl
         return;
     }
     const font::FontMetrics metrics = glyphs_->metrics();
-    const float scale = pixels_per_unit_;
+    // The glyphs' pixels to logical units: a pinch draws them bigger.
+    const float scale = pixels_per_unit_ / zoom_;
     // A glyph wider than its cell (an icon a whole em wide) is drawn smaller
     // to fit, about the same middle; the rest as they are.
     const float fit =
