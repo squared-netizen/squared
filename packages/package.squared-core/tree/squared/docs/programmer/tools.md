@@ -38,7 +38,7 @@ C++ standard library at all; the lines under it are where it looked.
 
 ## sqgen
 
-Compiles an app's `sq_app/names.json` and `sq_app/layouts/*.json` into C++:
+Compiles an app's `sq/names.json` and `sq/layouts/*.json` into C++:
 typed keys (`names.hpp`) and constant layout tables (`layouts.hpp`,
 `layouts.cpp`). The app's build runs it for you whenever those files exist,
 so you rarely run it yourself:
@@ -52,7 +52,7 @@ its problems and its exit status: [layouts.md](layouts.md#sqgen-the-build-step).
 
 Zips documentation into one archive, for reading on another device or sharing.
 
-From the workspace root, it archives every docs tree in the workspace: `docs/` (generated output), `squared/docs/`, `sq_app/docs/`, `sq_android/docs/`, and any other top-level directory's `docs/`. Empty trees are skipped.
+From the workspace root, it archives every docs tree in the workspace: `docs/` (yours; generated output in `docs/api/`), `squared/docs/`, `sq_app/docs/` (an older workspace's), `sq_android/docs/`, and any other top-level directory's `docs/`. Empty trees are skipped.
 
     tools/docs-archive.sh --list                      # what would go in; writes nothing
     tools/docs-archive.sh                             # -> ~/<project>-docs-<date>.zip

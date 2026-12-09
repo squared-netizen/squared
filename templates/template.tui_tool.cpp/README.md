@@ -1,8 +1,8 @@
 # template.tui_tool.cpp
 
-A C++23 terminal tool, made to grow: its core (`sq_app/src/core/`) knows
+A C++23 terminal tool, made to grow: its core (`sq_app/modules/core/`) knows
 nothing of the terminal, so a test drives it with no screen, and its
-frontend (`sq_app/src/prompt.cppm`, `main.cpp`) draws it with squared-tui
+frontend (`sq_app/modules/prompt.cppm`, `main.cpp`) draws it with squared-tui
 (`sq.tui`). Text is parsed with sqedit's PEG (`third_party/sqedit`,
 `import sqedit.peg;`), never with `<regex>`: every build refuses it.
 

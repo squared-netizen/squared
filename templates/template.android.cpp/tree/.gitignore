@@ -17,6 +17,11 @@ compile_commands.json
 .*.squared-tmp/
 
 
+# The build writes the list of every asset path (squared answers directory
+# questions on device from it), rebuilt whenever an asset changes. Only the
+# index: a bundle manifest written by hand in SQ-INF/ belongs in git.
+sq_app/assets/SQ-INF/index
+
 # Signing material never belongs in a repository.
 *.keystore
 *.jks

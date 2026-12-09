@@ -22,8 +22,8 @@ line. Fix that, then run again; the later errors are often echoes of the first.
 ## Where things are
 
 ```text
-sq_app/src/main.cpp   your program. Start here.
-build.lua             how the program is built (sq/build/template.lua does the work).
+sq_app/src/main.cpp  your program. Start here.
+build.lua            how the program is built (sq/build/template.lua does the work).
 ```
 
 If `kit.edu_cpp` is in the kit list above, the lessons are in `lessons/cpp/`.
@@ -49,4 +49,4 @@ Every setting is listed at the top of `sq/build/app.lua`.
 
 Every `.cpp` file directly inside `sq_app/src/` is compiled together into one
 program, and exactly one of them may contain `main`. Headers go in
-`sq_app/include/`.
+`sq_app/src/`.

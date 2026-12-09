@@ -2,7 +2,7 @@
 
 ## An app
 
-An app is a layout file and one function. `sq_app/layouts/landing.json`:
+An app is a layout file and one function. `sq/layouts/landing.json`:
 
 ```json
 { "rows": [ [ { "type": "label", "text": "Hello" } ],

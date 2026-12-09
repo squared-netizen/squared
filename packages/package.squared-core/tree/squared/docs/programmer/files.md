@@ -230,7 +230,7 @@ replaces it along with everything else, so it cannot go stale.
 
 Two things to know:
 
-- Keep `sq_android/assets/SQ-INF/index` in your `.gitignore`. It is a
+- Keep `sq_app/assets/SQ-INF/index` in your `.gitignore`. It is a
   build product.
 - Do not put assets under `assets/SQ-INF/`. It is the bundle's metadata
   directory, excluded from the index and hidden from listings &mdash; from

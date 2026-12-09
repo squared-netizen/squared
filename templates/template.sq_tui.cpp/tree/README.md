@@ -15,7 +15,7 @@ does. It runs in sqterm, Termux and any Linux terminal.
 ```sh
 sqmake        # build: build/{{project_name}}
 sqmake run    # build and run it (q quits)
-sqmake test   # build and run each sq_app/test/*.cpp
+sqmake test   # build and run each test/*.cpp
 ```
 
 What it needs: clang and libc++ with `import std;` (sqterm's clang 23),
@@ -25,13 +25,13 @@ build.lua). `sqmake --debug run` builds with `-O0 -g`.
 ## Layout
 
 ```text
-sq_app/src/main.cpp     the loop: open the terminal, draw, show, wait for a key
-sq_app/src/board.cppm   what it shows and how a key changes it (a module, so tests draw it)
-sq_app/test/            tests: the board drawn with no terminal (sq::tui::Test)
-sq_pkg/squared_tui/     squared-tui (sq.tui), package.squared-tui's: shared
-build.lua               yours: sqmake's build; includes sq/build/template.lua
-sq/build/               the template's and each package's build (generator-owned)
-SQ-INF/                 what this workspace is and was made from (square reads it)
+sq_app/src/main.cpp        the loop: open the terminal, draw, show, wait for a key
+sq_app/modules/board.cppm  what it shows and how a key changes it (a module, so tests draw it)
+test/                      tests: the board drawn with no terminal (sq::tui::Test)
+sq_pkg/squared_tui/        squared-tui (sq.tui), package.squared-tui's: shared
+build.lua                  yours: sqmake's build; includes sq/build/template.lua
+sq/build/                  the template's and each package's build (generator-owned)
+SQ-INF/                    what this workspace is and was made from (square reads it)
 ```
 
 ## How it draws
@@ -44,7 +44,7 @@ included.
 
 `sq::tui::Test` is a screen with no terminal behind it: it renders into
 squared's own terminal emulator, the one sqterm draws, so a test asserts on
-what a person would see (`sq_app/test/board_test.cpp`).
+what a person would see (`test/board_test.cpp`).
 
 ## Who owns what
 

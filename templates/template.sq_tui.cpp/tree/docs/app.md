@@ -1,11 +1,14 @@
-# sq_app — your code
+# Your workspace
 
-This is the **user working directory**. Everything in it is yours; the
+`sq_app/` is the **user working directory**. Everything in it is yours; the
 generator never writes here after making it.
 
 ```text
-sq_app/src/     your modules (*.cppm) and sources (*.cpp): all compiled
-sq_app/test/    tests, each a .cpp with its own main: `sqmake test`
+sq_app/src/      the program (main.cpp): all compiled
+sq_app/modules/  what it shows (board.cppm), so a test can draw it
+sq_app/assets/   files the app reads at run time (its settings.json, images)
+test/            tests, each a .cpp with its own main: `sqmake test`
+docs/            your notes: design, decisions, how-tos (this file is one)
 ```
 
 ## What you can use

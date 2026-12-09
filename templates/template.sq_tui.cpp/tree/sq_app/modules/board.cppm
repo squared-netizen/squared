@@ -1,5 +1,5 @@
 // {{project_name}}: what the program shows and how a key changes it, a module
-// of its own so a test can draw it with no terminal (sq_app/test/board_test.cpp)
+// of its own so a test can draw it with no terminal (test/board_test.cpp)
 // and main.cpp only runs the loop.
 
 export module board;

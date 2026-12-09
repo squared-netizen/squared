@@ -1,4 +1,4 @@
-# sq_app/test
+# test
 
 Drop a `.cpp` here with its own `main` and `sqmake test` will build and run it.
 

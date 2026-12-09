@@ -39,7 +39,7 @@ void squared_main( sq::App &app )
 }
 ```
 
-`layouts::landing` is `sq_app/layouts/landing.json`, compiled by the build
+`layouts::landing` is `sq/layouts/landing.json`, compiled by the build
 ([layouts.md](layouts.md#sqgen-the-build-step)).
 
 ## `squared_main`

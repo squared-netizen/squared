@@ -1,4 +1,4 @@
-# sq_lua: your Lua scripts
+# sq_app/lua: your Lua scripts
 
 Seeded once; the generator never touches these files again.
 
@@ -13,7 +13,7 @@ int main()
 {
     lua_State *L = luaL_newstate();
     luaL_openlibs(L);
-    if (luaL_dofile(L, "sq_lua/main.lua") != LUA_OK) {
+    if (luaL_dofile(L, "sq_app/lua/main.lua") != LUA_OK) {
         std::println("{}", lua_tostring(L, -1));
     }
     lua_close(L);

@@ -15,7 +15,7 @@
 --   app = {name = "hello", uses = {"sq.data"}}   -- then: import sq.data;
 --
 -- The verbs: `sqmake` builds build/NAME; `sqmake run` runs it; `sqmake test`
--- builds and runs each sq_app/test/*.cpp, linked with the app's modules
+-- builds and runs each test/*.cpp, linked with the app's modules
 -- (sq_app/src/**/*.cppm, and the packages': sq.tui), never its main. The
 -- compiler is $CXX, else clang++: clang and libc++ 19 or later, with
 -- `import std;` (sqterm's is 23).
@@ -65,6 +65,10 @@ for _, f in ipairs(s.app.exclude or {}) do excluded[f] = true end
 -- once as a library the program and each test link (a test may import them),
 -- and its *.cpp. The packages' modules (sq.tui) join them.
 local modules, srcs = {}, {}
+-- Modules in sq_app/modules (and any in src/).
+for _, f in ipairs(glob("sq_app/modules/**/*.cppm")) do
+  if not excluded[f] then modules[#modules + 1] = f end
+end
 for _, f in ipairs(glob("sq_app/src/**/*.cppm")) do
   if not excluded[f] then modules[#modules + 1] = f end
 end
@@ -93,14 +97,14 @@ verb("run", {needs = {bin}, call = function() return exec{bin} end})
 
 -- Each test: one program from one source, with the modules (not the app's main).
 local tests = {}
-for _, src in ipairs(glob("sq_app/test/*.cpp")) do
+for _, src in ipairs(glob("test/*.cpp")) do
   local t = src:match("([^/]+)%.cpp$")
   tests[#tests + 1] = exe{name = "test/" .. t, srcs = {src}, deps = {modules_lib}, flags = flags, link = link,
                           default = false}
 end
 verb("test", {needs = tests, call = function()
   if #tests == 0 then
-    print("no tests: add .cpp files under sq_app/test/")
+    print("no tests: add .cpp files under test/")
     return 0
   end
   local failed = 0

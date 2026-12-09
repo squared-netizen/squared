@@ -27,7 +27,7 @@ Conventions for this workspace. Seeded by squared-pg; yours to change.
 
 ## The shape of the program
 
-- `sq_app/src/core/` is the core: no `sq.tui`, no drawing, no terminal.
+- `sq_app/modules/core/` is the core: no `sq.tui`, no drawing, no terminal.
   Keys or text go in, structured results come out, and a test drives it
   alone.
 - `prompt.cppm` is the frontend: it asks the core and draws the answer, a

@@ -11,7 +11,7 @@ needs, and says so).
 ```sh
 sqmake        # build: build/{{project_name}}
 sqmake run    # build and run
-sqmake test   # build and run each sq_app/test/*.cpp
+sqmake test   # build and run each test/*.cpp
 ```
 
 No CMake, no make, no package manager, no network: a compiler and sqmake
@@ -22,11 +22,13 @@ meant to work on a phone. `sqmake --debug run` builds with `-O0 -g` into
 ## Layout
 
 ```text
-sq_app/        your code — headers in include/, sources in src/
-sq_kit/        kit-provided headers (generator-owned)
-build.lua      yours: sqmake's build; includes sq/build/template.lua
-sq/build/      the template's and each kit's build, in Lua (generator-owned)
-SQ-INF/        what this workspace is and was made from (square reads it)
+sq_app/    your code — sources and headers in src/, modules in modules/, assets/
+test/      your tests (sqmake test)
+docs/      your notes
+sq_kit/    kit-provided headers (generator-owned)
+build.lua  yours: sqmake's build; includes sq/build/template.lua
+sq/build/  the template's and each kit's build, in Lua (generator-owned)
+SQ-INF/    what this workspace is and was made from (square reads it)
 ```
 
 ## Who owns what
@@ -35,7 +37,7 @@ SQ-INF/        what this workspace is and was made from (square reads it)
 |---|---|---|
 | `sq_app/**` | you | never touched |
 | `build.lua`, `README.md`, `.gitignore` | you | never touched |
-| `sq_lua/**` (with kit.lua) | you | never touched |
+| `sq_app/lua/**` (with kit.lua) | you | never touched |
 | `sq/build/**`, `sq_kit/**` | generator | rewritten |
 | `SQ-INF/**` | generator, then square | rewritten |
 

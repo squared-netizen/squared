@@ -11,7 +11,7 @@
 --   app = {name = "hello", uses = {"sq.data"}}   -- then: import sq.data;
 --
 -- The verbs: `sqmake` builds build/NAME; `sqmake run` runs it; `sqmake test`
--- builds and runs each sq_app/test/*.cpp, linked with the app's modules
+-- builds and runs each test/*.cpp, linked with the app's modules
 -- (sq_app/src/**/*.cppm; never its main) and those it uses. The compiler is
 -- $CXX, else clang++ (sqmake's toolchain).
 --
@@ -57,6 +57,10 @@ for _, f in ipairs(s.app.exclude or {}) do excluded[f] = true end
 -- once as a library the program and each test link (a test may import them),
 -- and its *.cpp.
 local modules, srcs = {}, {}
+-- Modules in sq_app/modules (and any in src/).
+for _, f in ipairs(glob("sq_app/modules/**/*.cppm")) do
+  if not excluded[f] then modules[#modules + 1] = f end
+end
 for _, f in ipairs(glob("sq_app/src/**/*.cppm")) do
   if not excluded[f] then modules[#modules + 1] = f end
 end
@@ -68,7 +72,7 @@ for _, f in ipairs(kit_srcs) do
   if f:match("%.cppm$") then modules[#modules + 1] = f else srcs[#srcs + 1] = f end
 end
 
-local flags = {"-Isq_app/include", "-Wall", "-Wextra", "-Wpedantic", kit_flags, s.app.flags or {}}
+local flags = {"-Isq_app/src", "-Wall", "-Wextra", "-Wpedantic", kit_flags, s.app.flags or {}}
 local link = {kit_link, s.app.link or {}}
 local deps = squared_deps
 if #modules > 0 then
@@ -80,13 +84,13 @@ verb("run", {needs = {bin}, call = function() return exec{bin} end})
 
 -- Each test: one program from one source, with the kits (not the app's main).
 local tests = {}
-for _, src in ipairs(glob("sq_app/test/*.cpp")) do
+for _, src in ipairs(glob("test/*.cpp")) do
   local t = src:match("([^/]+)%.cpp$")
   tests[#tests + 1] = exe{name = "test/" .. t, srcs = {src}, deps = deps, flags = flags, link = link, default = false}
 end
 verb("test", {needs = tests, call = function()
   if #tests == 0 then
-    print("no tests: add .cpp files under sq_app/test/")
+    print("no tests: add .cpp files under test/")
     return 0
   end
   local failed = 0

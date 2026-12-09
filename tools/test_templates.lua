@@ -139,8 +139,8 @@ for _, entry in ipairs(terminal) do
   status, out = build(ws, 'name = "hello", ' .. here)
   check(t .. ": sq/build/uses.lua (square's list)", status == 0 and out:find("Hello, Ada!", 1, true), out)
 
-  run("mkdir -p " .. q(ws .. "/sq_app/test"))
-  write(ws .. "/sq_app/test/json.cpp", 'import sq.data;\nint main() { return sq::data::parse_json("[1]") ? 0 : 1; }\n')
+  run("mkdir -p " .. q(ws .. "/test"))
+  write(ws .. "/test/json.cpp", 'import sq.data;\nint main() { return sq::data::parse_json("[1]") ? 0 : 1; }\n')
   status, out = build(ws, 'name = "hello", ' .. here, "test")
   check(t .. ": a test imports what is used", status == 0 and out:find("tests passed", 1, true), out)
   os.remove(ws .. "/sq/build/uses.lua")

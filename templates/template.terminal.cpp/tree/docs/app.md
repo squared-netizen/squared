@@ -1,6 +1,6 @@
-# sq_app — your code
+# Your workspace
 
-This is the **user working directory**. Everything in it is yours.
+`sq_app/` is the **user working directory**. Everything in it is yours.
 
 The generator guarantees two things about this directory (Generator
 Architecture §2.7.3):
@@ -12,8 +12,11 @@ Architecture §2.7.3):
 ## Layout
 
 ```text
-sq_app/include/    your headers
-sq_app/src/        your sources — every .cpp here is compiled and linked
+sq_app/src/      your sources (*.cpp, and any headers): all compiled
+sq_app/modules/  your modules (*.cppm), ordered by what they import
+sq_app/assets/   files the app reads at run time (its settings.json, images)
+test/            tests, each a .cpp with its own main: `sqmake test`
+docs/            your notes: design, decisions, how-tos (this file is one)
 ```
 
 Add files freely. The build globs; there is no list to maintain.
