@@ -10,6 +10,13 @@ export namespace sq::gui
 class Painter;
 class Skin;
 
+/** @brief What a label does with text wider than it is. */
+enum class TextOverflow : std::uint8_t {
+    none,     ///< One line, cut at the edge (the default).
+    wrap,     ///< Lines broken between words; as tall as they are at its width.
+    ellipsis, ///< One line, ended with "…" where it would not fit.
+};
+
 /** @brief Read-only text widget. */
 class Label final : public Widget
 {
@@ -49,6 +56,28 @@ class Label final : public Widget
         void set_muted( bool muted ) noexcept { muted_ = muted; }
 
         /**
+     * @brief Choose what text wider than the label does.
+     * @param overflow `wrap` breaks lines (height_for_width), `ellipsis` ends
+     * the line with "…".
+     */
+        void set_overflow( TextOverflow overflow );
+
+        /** @brief Return what text wider than the label does. */
+        [[nodiscard]] TextOverflow overflow() const noexcept { return overflow_; }
+
+        /**
+     * @brief Report the least size: a wrapped label's one character wide and
+     * as tall as its preferred; an ellipsis's "…"; else nothing.
+     */
+        [[nodiscard]] Size minimum_size( Painter &painter, const Skin &skin ) const override;
+
+        /**
+     * @brief Report the height at a width: a wrapped label's lines there.
+     */
+        [[nodiscard]] float height_for_width( Painter &painter, const Skin &skin,
+                                              float width ) const override;
+
+        /**
      * @brief Report the measured text size.
      * @param painter Active painter used for measurement.
      * @param skin Skin providing the selected label style and font.
@@ -67,6 +96,7 @@ class Label final : public Widget
         std::string text_;
         std::string style_{ "default" };
         bool muted_{ false };
+        TextOverflow overflow_{ TextOverflow::none };
 };
 
 } // namespace sq::gui

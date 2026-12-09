@@ -177,7 +177,8 @@ its width, then each row as tall as its cells at their columns), a vertical
 `LinearLayout`, `MarginContainer` and `Stack` do, and answer it for
 themselves. The default is the preferred height, so a widget whose height
 does not depend on its width needs nothing (1.47.0; before, `Card` and `Flow`
-asked for their wrapped height a frame late).
+asked for their wrapped height a frame late). A `Label` set to
+`TextOverflow::wrap` is one of them (1.49.0).
 
 A column `Flow` wraps by its height, not its width: it is still laid out
 again the next frame when its columns change.
@@ -199,7 +200,7 @@ widget inside (`Ui::set_layout_class` and `LayoutView` call it) (1.48.0).
 
 | Type | Header | Purpose |
 |---|---|---|
-| `Label` | `squared/gui/label.cppm` | Read-only text widget |
+| `Label` | `squared/gui/label.cppm` | Read-only text widget. `set_overflow`: `TextOverflow::none` (one line, cut at the edge), `wrap` (lines broken between words, as tall as they are at its width) or `ellipsis` (one line ended with "…") (1.49.0) |
 | `Image` | `squared/gui/image.cppm` | Widget rendering one shared drawable |
 | `Separator` | `squared/gui/separator.cppm` | Thin vertical or horizontal divider line |
 | `Space` | `squared/gui/space.cppm` | An empty cell: shows nothing, keeps a place in a table (a layout's `space`) |
