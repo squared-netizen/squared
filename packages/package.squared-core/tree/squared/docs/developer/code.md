@@ -11,8 +11,9 @@ Reference*). The module comes in steps, each its own release:
 3. **Editing** (1.58.0): `EditText`, typing, Backspace, Enter with indent,
    undo, and a save that renames over the file.
 4. **Selection and the clipboard** (1.60.0).
-5. Then syntax colours, clangd, and Vim mode (the view's buffer driven by an
-   embedded neovim over its RPC channel).
+5. **Syntax colours** (1.61.0): a line lexer, and a code palette in the look.
+6. Then clangd, and Vim mode (the view's buffer driven by an embedded neovim
+   over its RPC channel).
 
 `import sq.code;` is not part of the umbrella. An app with a code screen links
 `squared.code`, which brings in gui, font, graphics, files and app.
@@ -111,6 +112,28 @@ and the edits are laid over it:
   Stage's, Android's). A paste drops '\r', so CRLF text keeps the file's
   own endings when it is saved.
 
+## Syntax colours
+
+`lex_line(language, line, in_comment, spans)` gives one line's colours
+before a language server has said, and for files it doesn't know.
+
+- **What it finds:** keywords, types, strings (to the same quote, past
+  escaped ones; one left open ends with the line), numbers, comments, C's
+  preprocessor lines, and names followed by `(` (functions).
+- **Languages:** C-like (C++, C, Java, Kotlin, JavaScript, TypeScript, Rust,
+  Go: near enough for colours), Lua, JSON, Python and shell.
+  `language_for(path)` picks one by the extension; anything else is plain.
+- **One line at a time.** `in_comment` carries a block comment (`/* */`,
+  Lua's `--[[ ]]`) from one line to the next. A view lexes only what it
+  shows, starting 200 lines above the first line in view to learn whether
+  that line begins inside a comment. A comment opened further up than that
+  is missed; clangd's colours (step 6) have no such edge.
+- **Colours** are the skin's code style: keyword, type, string, number,
+  comment, preprocessor, function. They come from the look's tokens, which
+  a look.json sets under `"code"`. Each look's are readable (WCAG AA) on
+  the surface code is drawn on: Motif's are deep and quiet on its light
+  grey, the dark look's bright on its violet.
+
 ## CodeGlyphs
 
 The glyphs a view draws with: an interface, so the font is the app's.
@@ -178,6 +201,9 @@ interface isn't zoomed under it.
 - **EditText:** lines put in and taken out across the file's lines, undo
   back to unmodified, redo, typing that keeps one segment, a save that keeps
   CRLF.
+- **lex_line:** a C++ line of every kind, a preprocessor line, a block
+  comment across three lines, Lua's comments, JSON, plain text, and
+  `language_for`.
 - **MappedText:** an empty file, CRLF, a last line with and without '\n',
   10,000 lines read from their marks forwards and back, the longest line.
 - **CodeView,** on a fake font 8 × 16 at density 2:
@@ -197,4 +223,6 @@ interface isn't zoomed under it.
     joining lines, Ctrl+Z, Ctrl+S;
   - selection: a held finger's word and the bar, Copy, Shift+Right and Left,
     typing over a selection, Cut, a CRLF paste, undo, a handle dragged,
-    Select all.
+    Select all;
+  - colours: a C++ line drawn in the function and text colours, and not the
+    string colour.

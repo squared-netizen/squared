@@ -167,6 +167,18 @@ void looks()
     CHECK( contrast_ratio( motif.text, motif.background ) >= minimum_contrast );
     CHECK( contrast_ratio( motif.accent_text, motif.accent ) >= minimum_contrast );
     CHECK( contrast_ratio( motif.muted_text, motif.surface ) >= 3.0F );
+    // Code's colours readable where code is drawn (the surface), in both looks.
+    for( const Tokens &look : { motif, dark_tokens() } ) {
+        for( const sq::graphics::Color c :
+             { look.code_keyword, look.code_type, look.code_string, look.code_number,
+               look.code_comment, look.code_preprocessor, look.code_function } ) {
+            CHECK( contrast_ratio( c, look.surface ) >= minimum_contrast );
+        }
+    }
+    // A look.json's code colours.
+    const auto coded = parse_look( R"({"code": {"comment": "#808080"}})", why );
+    CHECK( coded && coded->code_comment.red > 0.5F && coded->code_comment.red < 0.51F );
+    CHECK( !parse_look( R"({"code": {"string": 3}})", why ) && why.starts_with( "code.string" ) );
 }
 
 int main()

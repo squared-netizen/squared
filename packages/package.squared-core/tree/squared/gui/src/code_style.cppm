@@ -31,6 +31,15 @@ struct CodeStyle
         graphics::Color selection{ graphics::Color::from_rgba8( 74, 144, 226, 90 ) };
         /** @brief The caret. */
         graphics::Color caret{ graphics::Color::from_rgba8( 74, 144, 226 ) };
+        /** @brief Syntax (1.61.0): a language's words, types, strings, numbers, comments,
+         *  preprocessor lines, names called. */
+        graphics::Color keyword{ graphics::Color::from_rgba8( 198, 120, 221 ) };
+        graphics::Color type{ graphics::Color::from_rgba8( 86, 182, 194 ) };
+        graphics::Color string{ graphics::Color::from_rgba8( 152, 195, 121 ) };
+        graphics::Color number{ graphics::Color::from_rgba8( 209, 154, 102 ) };
+        graphics::Color comment{ graphics::Color::from_rgba8( 127, 132, 142 ) };
+        graphics::Color preprocessor{ graphics::Color::from_rgba8( 224, 108, 117 ) };
+        graphics::Color function{ graphics::Color::from_rgba8( 97, 175, 239 ) };
 };
 
 } // namespace sq::gui
