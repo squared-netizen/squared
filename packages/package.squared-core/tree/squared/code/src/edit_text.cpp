@@ -122,6 +122,53 @@ void EditText::replace( std::size_t first, std::size_t count, std::vector<std::s
     ++changes_;
 }
 
+void EditText::replace_lines( std::size_t first, std::size_t count, std::vector<std::string> lines )
+{
+    if( !ready() ) {
+        return;
+    }
+    if( !settled_ ) {
+        settle();
+    }
+    const std::size_t total = line_count();
+    first = std::min( first, total );
+    count = std::min( count, total - first );
+    // As an edit is told: the range as it was, and the text that took its
+    // place, line breaks and all.
+    const auto end_of = [this]( std::size_t l ) { return TextPosition{ l, line( l ).size() }; };
+    std::string joined;
+    for( std::size_t i = 0; i < lines.size(); ++i ) {
+        joined += ( i > 0 ? "\n" : "" ) + lines[i];
+    }
+    TextPosition from{ first, 0 };
+    TextPosition to = from;
+    std::string text;
+    if( count == 0 ) {
+        // Lines put in: before `first`, or after the last.
+        if( first < total ) {
+            text = joined + "\n";
+        } else {
+            from = to = end_of( total - 1 );
+            text = "\n" + joined;
+        }
+    } else if( !lines.empty() ) {
+        to = end_of( first + count - 1 );
+        text = joined;
+    } else if( first + count < total ) {
+        to = { first + count, 0 }; // lines taken out, their breaks with them
+    } else if( first > 0 ) {
+        from = end_of( first - 1 );
+        to = end_of( total - 1 );
+    } else {
+        to = end_of( total - 1 ); // all of it: one empty line left
+    }
+    replace( first, count, std::move( lines ) );
+    ++outside_;
+    if( edited_ != nullptr ) {
+        edited_( edited_context_, from, to, text );
+    }
+}
+
 TextPosition EditText::clamp( TextPosition at ) const noexcept
 {
     at.line = std::min( at.line, line_count() - 1 );

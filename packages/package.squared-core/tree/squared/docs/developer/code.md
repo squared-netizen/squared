@@ -14,8 +14,8 @@ Reference*). The module comes in steps, each its own release:
 5. **Syntax colours** (1.61.0): a line lexer, and a code palette in the look.
 6. **A language server** (1.62.0): `LspClient` (clangd), diagnostics in the
    view, and the edits that keep the server's copy in step.
-7. Then Vim mode (the view's buffer driven by an embedded neovim over its RPC
-   channel).
+7. **Vim mode** (1.63.0): `NvimMode`, the view's text edited by neovim over
+   its RPC channel.
 
 `import sq.code;` is not part of the umbrella. An app with a code screen links
 `squared.code`, which brings in gui, font, graphics, files and app.
@@ -174,6 +174,34 @@ A language server (clangd) driven over its stdin and stdout: JSON-RPC in
   with its line, for the app to show the messages. `caret_point` is where a
   completion list goes.
 
+## Vim mode
+
+`NvimMode` is the view's `KeySink`: keys, typed text and taps go to an
+embedded neovim (`nvim --embed`, sq.nvim's `NvimClient`, whose threads move
+the bytes) instead of the view's own editing. nvim owns the buffer, its
+modes, its undo and its writes; the view only shows them.
+
+- **The channel.** At the start the client asks nvim for its channel id
+  (`nvim_get_api_info`), then runs Lua (`telling()`) that sets up
+  `nvim_buf_attach` and autocommands. These notify that channel with:
+  - `sq_lines`: a buffer's changed lines, as its `on_lines` says them. The
+    same lines are replaced in the EditText (`replace_lines`: no undo step,
+    told to `set_on_edit` like any edit, so a language server follows). A
+    file is never sent whole: both sides open it from disk, and only the
+    changes cross.
+  - `sq_cursor`: the cursor, the mode, and visual mode's other end. The view
+    shows the selection (whole lines for `V`) and the caret's shape: a block
+    in normal mode, a bar inserting, a line under replacing.
+  - `sq_written`: a buffer written; the text is marked saved.
+  - `sq_buffer`: another buffer shown (`:e`, a tag jump). The app opens that
+    file and calls `follow` to mirror it.
+- **The rest.** The UI is attached small with `ext_cmdline`,
+  `ext_messages` and `ext_popupmenu`, so `grid()` has the command line, the
+  messages and the completion menu for the app to draw; its cells are not
+  drawn. A tap sets nvim's cursor (`nvim_win_set_cursor`).
+- **Swappable.** Another editor, or one an app writes, is another
+  `KeySink` with its own channel; the view doesn't know which it has.
+
 ## CodeGlyphs
 
 The glyphs a view draws with: an interface, so the font is the app's.
@@ -235,6 +263,15 @@ interface isn't zoomed under it.
   keeps one for each workspace).
 
 ## Tests
+
+`code/test/nvim_mode_test.cpp`, against a real `nvim --embed --clean`
+(skipped when there is no nvim on PATH):
+
+- `dd` and an insert mirrored, with the caret's shape following the mode;
+- visual mode's selection, then Escape clearing it;
+- a tap moving nvim's cursor;
+- `u` mirrored;
+- `:w` writing the file and marking the text saved.
 
 `code/test/code_test.cpp`:
 

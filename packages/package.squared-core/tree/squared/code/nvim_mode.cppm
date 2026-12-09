@@ -1,0 +1,92 @@
+export module sq.code:nvim_mode;
+
+export import :code_view;
+export import :edit_text;
+import sq.app;
+import sq.gui;
+import sq.nvim;
+import std;
+
+export namespace sq::code
+{
+
+/**
+ * @brief Vim mode: a CodeView's text edited by neovim, over its RPC channel
+ * (msgpack-RPC on pipes, sq.nvim's NvimClient: threads of its own move the
+ * bytes). The view shows; nvim owns the buffer, its modes, its undo and its
+ * writes. Keys, typed text and taps go to nvim (it is the view's KeySink);
+ * nvim tells, through Lua it is given at the start:
+ *
+ *   sq_lines   a buffer's lines changed (its on_lines): the same lines
+ *              replaced in the EditText (replace_lines), so a file of any
+ *              size is never sent whole, only what changes;
+ *   sq_cursor  the cursor, the mode, and visual mode's other end;
+ *   sq_written a buffer written (the text is as its file);
+ *   sq_buffer  another buffer shown (`:e`, a tag jump): its file, for the
+ *              app to open and `follow`.
+ *
+ * The UI is attached small with ext_cmdline, ext_messages and
+ * ext_popupmenu, so `grid()` has the command line, the messages and
+ * completion for the app to draw; its cells are not drawn.
+ *
+ * Another editor (or one of the app's own) is another KeySink: the view
+ * does not know which.
+ */
+class NvimMode final : public KeySink
+{
+    public:
+        struct Options
+        {
+                std::string program = "nvim";
+                std::vector<std::string> arguments;
+                std::vector<std::string> environment;
+                std::string directory;
+                /// The file to edit (as the EditText was opened from it).
+                std::string path;
+        };
+
+        NvimMode() = default;
+        ~NvimMode() override;
+        NvimMode( const NvimMode & ) = delete;
+        NvimMode &operator=( const NvimMode & ) = delete;
+        NvimMode( NvimMode && ) = delete;
+        NvimMode &operator=( NvimMode && ) = delete;
+
+        /** @brief nvim started on `options.path`, mirrored into `text`; why not, when it cannot be. */
+        [[nodiscard]] std::optional<std::string> start( const Options &options, EditText &text );
+        [[nodiscard]] bool running() noexcept { return nvim_.running(); }
+        void stop() noexcept { nvim_.stop(); }
+
+        /** @brief Mirror nvim's buffer `path` into `text` from now on (after `switched`). */
+        void follow( std::string path, EditText &text ) noexcept;
+        /** @brief nvim's news, handled: lines into the text, the cursor into `view`. Each frame. */
+        void poll( CodeView &view );
+        /** @brief nvim shows another file's buffer: its path, once. */
+        [[nodiscard]] std::optional<std::string> switched() noexcept
+        {
+            return std::exchange( switched_, {} );
+        }
+        /** @brief An Ex command (`w`, `e other.cpp`). */
+        void command( std::string_view command );
+
+        [[nodiscard]] const nvim::NvimGrid &grid() const noexcept { return nvim_.grid(); }
+        [[nodiscard]] nvim::NvimClient &client() noexcept { return nvim_; }
+
+        bool key( app::Key key, app::KeyModifiers modifiers ) override;
+        bool text( std::string_view text, app::KeyModifiers modifiers ) override;
+        void tapped( gui::TextPosition at ) override;
+
+        /** @brief The Lua that makes nvim tell (sq_lines, sq_cursor, sq_written, sq_buffer). */
+        [[nodiscard]] static std::string_view telling() noexcept;
+
+    private:
+        nvim::NvimClient nvim_;
+        EditText *text_ = nullptr;
+        std::string path_;
+        std::optional<std::string> switched_;
+        /// Asked for our channel's id; the Lua sent once it came.
+        std::uint32_t channel_asked_ = 0;
+        bool attached_ = false;
+};
+
+} // namespace sq::code

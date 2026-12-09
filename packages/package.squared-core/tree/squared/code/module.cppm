@@ -10,6 +10,8 @@
 //   LspClient   a language server (clangd) on pipes: documents opened and
 //               changed, diagnostics, completions, definitions; threads of
 //               its own move and parse the bytes
+//   NvimMode    Vim mode: the view's text edited by neovim over its RPC
+//               channel; its lines, cursor and modes mirrored
 //   CodeGlyphs  the monospace glyphs a view draws with (the app's font)
 //   CodeView    the widget: gutter, current-line band, indent guides,
 //               smooth scroll and fling
@@ -22,3 +24,4 @@ export import :edit_text;
 export import :lexer;
 export import :lsp_client;
 export import :mapped_text;
+export import :nvim_mode;

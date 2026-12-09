@@ -267,11 +267,29 @@ void CodeView::changed( gui::TextPosition caret )
 
 void CodeView::insert( std::string_view text )
 {
+    if( sink_ != nullptr && !text.empty() ) {
+        static_cast<void>( sink_->text( text, {} ) ); // the editor that owns the text puts it in
+        return;
+    }
     if( !editable() || text.empty() ) {
         return;
     }
     static_cast<void>( erase_selection() );
     changed( text_->insert( caret_, text ) );
+}
+
+void CodeView::show_cursor( gui::TextPosition caret,
+                            std::optional<gui::TextPosition> anchor ) noexcept
+{
+    if( text_ == nullptr ) {
+        return;
+    }
+    caret_ = text_->clamp( caret );
+    anchor_ = anchor ? text_->clamp( *anchor ) : caret_;
+    current_ = caret_.line;
+    bar_wanted_ = false;
+    reveal_ = true;
+    invalidate_layout();
 }
 
 void CodeView::move_to( gui::TextPosition at, bool extend ) noexcept
@@ -309,7 +327,7 @@ std::string CodeView::selected_text() const
 
 bool CodeView::erase_selection()
 {
-    if( !editable() || !has_selection() ) {
+    if( !editable() || !has_selection() || sink_ != nullptr ) {
         return false;
     }
     const gui::TextPosition from = std::min( anchor_, caret_ );
@@ -330,7 +348,7 @@ bool CodeView::copy()
 
 bool CodeView::cut()
 {
-    if( !editable() || !copy() ) {
+    if( !editable() || sink_ != nullptr || !copy() ) {
         return false;
     }
     static_cast<void>( erase_selection() );
@@ -424,7 +442,7 @@ void CodeView::make_bar()
 
 bool CodeView::undo()
 {
-    if( !editable() ) {
+    if( !editable() || sink_ != nullptr ) {
         return false;
     }
     const std::optional<gui::TextPosition> at = text_->undo();
@@ -436,7 +454,7 @@ bool CodeView::undo()
 
 bool CodeView::redo()
 {
-    if( !editable() ) {
+    if( !editable() || sink_ != nullptr ) {
         return false;
     }
     const std::optional<gui::TextPosition> at = text_->redo();
@@ -662,7 +680,7 @@ void CodeView::act( double delta_seconds )
     Widget::act( delta_seconds );
     clock_ += delta_seconds;
     // Held still: the word there selected, the bar over it.
-    if( finger_ && !moved_ && !pressed_long_ && dragging_ == 0 && editable() ) {
+    if( finger_ && !moved_ && !pressed_long_ && dragging_ == 0 && editable() && sink_ == nullptr ) {
         held_ += delta_seconds;
         if( held_ >= long_press ) {
             pressed_long_ = true;
@@ -854,13 +872,21 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
             painter.fill_rectangle( { start, top + line_h_ - rule, at - start, rule },
                                     style.caret );
         }
-        if( !has_selection() ) {
+        if( shape_ == CaretShape::block ) {
+            // A cell, see-through, its character showing through it.
+            graphics::Color block = style.caret;
+            block.alpha *= 0.55F;
+            painter.fill_rectangle( { at, top, cell_w_, line_h_ }, block );
+        } else if( shape_ == CaretShape::underline ) {
+            painter.fill_rectangle( { at, top + line_h_ - ( 2.0F * rule ), cell_w_, 2.0F * rule },
+                                    style.caret );
+        } else if( !has_selection() ) {
             painter.fill_rectangle( { at, top, std::max( rule, cell_w_ * 0.15F ), line_h_ },
                                     style.caret );
         }
     }
     // The selection's handles: a square under each end, for a finger to drag.
-    if( has_selection() && editable() ) {
+    if( has_selection() && editable() && sink_ == nullptr ) {
         const float size = std::max( 10.0F, line_h_ * 0.6F );
         for( const gui::TextPosition end : { anchor_, caret_ } ) {
             if( end.line < first || end.line >= last ) {
@@ -983,7 +1009,9 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
                     diagnostic_tapped_( diagnostic_context_, *this, at.line );
                     return true;
                 }
-                if( editable() ) {
+                if( sink_ != nullptr ) {
+                    sink_->tapped( at );
+                } else if( editable() ) {
                     // The caret at the nearest character's edge.
                     set_caret( at );
                     goal_.reset();
@@ -1026,6 +1054,9 @@ bool CodeView::key_down( app::Key key, app::KeyModifiers modifiers )
 {
     if( !enabled() || model_ == nullptr ) {
         return false;
+    }
+    if( sink_ != nullptr ) {
+        return sink_->key( key, modifiers );
     }
     const std::size_t last = lines() - 1;
     const auto page = static_cast<std::size_t>( std::max( 1.0F, height() / line_h_ ) - 1.0F );
@@ -1133,6 +1164,9 @@ bool CodeView::key_down( app::Key key, app::KeyModifiers modifiers )
 
 bool CodeView::key_text( std::string_view text, app::KeyModifiers modifiers )
 {
+    if( sink_ != nullptr && enabled() ) {
+        return sink_->text( text, modifiers );
+    }
     if( !enabled() || !editable() || !modifiers.control ) {
         return false;
     }
@@ -1166,6 +1200,10 @@ bool CodeView::key_text( std::string_view text, app::KeyModifiers modifiers )
 
 bool CodeView::text_input( std::string_view text )
 {
+    if( sink_ != nullptr && enabled() && !text.empty() ) {
+        composition_.clear();
+        return sink_->text( text, {} );
+    }
     if( !enabled() || !editable() || text.empty() ) {
         return false;
     }
