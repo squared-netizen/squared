@@ -123,6 +123,14 @@ Settings::Settings( Stage &stage, preferences::Preferences &preferences,
     static_cast<void>( stage_.custom( "settings_view", &make_settings_view ) );
 }
 
+Settings::Settings( Preview, Stage &stage, preferences::Preferences &preferences ) noexcept
+    : stage_( stage )
+    , preferences_( preferences )
+    , standard_( StandardSettings::none )
+    , export_to_( nullptr )
+    , import_from_( nullptr )
+{}
+
 Settings::~Settings()
 {
     if( the_settings == this ) {

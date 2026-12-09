@@ -172,6 +172,17 @@ int main()
         const sq::SettingsFile copy = *file;
         CHECK( copy.sections()[0].entries[0].key == "game.sound" );
 
+        // A preview: the file's sections alone, and the app's Settings stays current.
+        {
+            sq::Settings app_settings( stage, preferences );
+            sq::Settings preview( sq::Settings::preview, stage, preferences );
+            CHECK( sq::Settings::current() == &app_settings );
+            CHECK( preview.sections().empty() && preview.standard() == sq::StandardSettings::none );
+            CHECK( file->add_to( preview ) && preview.sections().size() == 2 );
+            CHECK( preview.make_view() != nullptr );
+            CHECK( sq::Settings::current() == &app_settings );
+        }
+
         sq::Settings settings( stage, preferences );
         const std::size_t before = settings.sections().size();
         CHECK( file->add_to( settings ) );
