@@ -12,6 +12,25 @@ export namespace sq::code
 {
 
 /**
+ * @brief Keys, typed text and taps, for an editor that owns the text instead
+ * of the view (Vim mode: nvim over its RPC channel, NvimMode; another, or the
+ * app's own). It edits the text (EditText::replace_lines) and moves the caret
+ * (CodeView::show_cursor); the view only shows them.
+ */
+class KeySink
+{
+    public:
+        virtual ~KeySink() = default;
+        virtual bool key( app::Key key, app::KeyModifiers modifiers ) = 0;
+        virtual bool text( std::string_view text, app::KeyModifiers modifiers ) = 0;
+        /** @brief A tap at `at`: where the editor's cursor goes. */
+        virtual void tapped( gui::TextPosition at ) = 0;
+};
+
+/** @brief How the caret is drawn: a bar (inserting), a block (Vim's normal mode), a line under. */
+enum class CaretShape : std::uint8_t { bar, block, underline };
+
+/**
  * @brief Code, shown: a TextModel's lines in a monospace font, with line
  * numbers in a gutter, a band behind the current line and a rule at each
  * indent level. Read-only for now (build step 1: docs/developer/code.md).
@@ -78,6 +97,17 @@ class CodeView final : public gui::Widget
         bool paste();
         /** @brief The bar over the selection (Cut, Copy, Paste, Select all) is up. */
         [[nodiscard]] bool bar_shown() const noexcept;
+        /** @brief Keys, text and taps to `sink` (null: the view edits again). With
+         *  one, the view never edits the text itself: what is typed or pasted
+         *  goes to the sink, and cut, undo and redo are the sink's to do. */
+        void set_key_sink( KeySink *sink ) noexcept { sink_ = sink; }
+        [[nodiscard]] KeySink *key_sink() const noexcept { return sink_; }
+        void set_caret_shape( CaretShape shape ) noexcept { shape_ = shape; }
+        [[nodiscard]] CaretShape caret_shape() const noexcept { return shape_; }
+        /** @brief The caret where a sink's editor has it, and its selection (`anchor`: Vim's visual mode). */
+        void show_cursor( gui::TextPosition caret,
+                          std::optional<gui::TextPosition> anchor ) noexcept;
+
         /** @brief Typed or pasted: put in at the caret. */
         void insert( std::string_view text );
         bool undo();
@@ -198,6 +228,8 @@ class CodeView final : public gui::Widget
         gui::TextPosition caret_{};
         gui::TextPosition anchor_{};
         app::ClipboardService *clipboard_ = nullptr;
+        KeySink *sink_ = nullptr;
+        CaretShape shape_ = CaretShape::bar;
         /// The bar's buttons (a child), and whether it is wanted.
         gui::Widget *bar_ = nullptr;
         bool bar_wanted_ = false;

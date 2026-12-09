@@ -66,8 +66,25 @@ class EditText final : public gui::TextModel
             edited_context_ = context;
         }
 
+        /**
+         * @brief Lines [`first`, `first + count`) replaced by `lines`, as
+         * another editor that owns the text changed them (Vim mode: nvim's
+         * buffer, mirrored). No undo step (the other editor keeps its own);
+         * told to `set_on_edit` as an edit is. A first past the end adds.
+         */
+        void replace_lines( std::size_t first, std::size_t count, std::vector<std::string> lines );
+        /** @brief The text is as its file now (the other editor wrote it). */
+        void mark_saved() noexcept
+        {
+            saved_ = state();
+            saved_outside_ = outside_;
+        }
+
         /** @brief Changed since it was opened or last saved. */
-        [[nodiscard]] bool modified() const noexcept { return saved_ != state(); }
+        [[nodiscard]] bool modified() const noexcept
+        {
+            return saved_ != state() || saved_outside_ != outside_;
+        }
         /** @brief Written to `path` (beside it, then renamed over it); false, with `why`, when not. */
         bool save( const std::string &path, std::string &why );
 
@@ -114,6 +131,9 @@ class EditText final : public gui::TextModel
         std::vector<std::size_t> ends_;
         /// The lines typed: added to, never taken from (a deque: they stay put).
         std::deque<std::string> typed_;
+        /// Edits another editor made (replace_lines), and how many at the last save.
+        std::uint64_t outside_ = 0;
+        std::uint64_t saved_outside_ = 0;
         Edited edited_ = nullptr;
         void *edited_context_ = nullptr;
         std::uint64_t next_id_ = 0;
