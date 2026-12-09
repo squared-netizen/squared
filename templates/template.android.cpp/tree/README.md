@@ -34,7 +34,7 @@ of the workspace's own, for one that changes squared itself.
 `sq/build/template.lua` says what each setting of `build.lua` does (the API
 levels, the background service, the debug build's Console and log);
 `.sqmake.lua` with `separate_debug = false` keeps the debug build in
-`build/`. An app with `sq_app/names.json` or `sq_app/layouts/` needs
+`build/`. An app with `sq/names.json` or `sq/layouts/` needs
 sqgui-gen on PATH for it (`pkg install sqgui`).
 
 No Gradle, no Android Studio, no Java in the build, no make and no shell: a
@@ -73,13 +73,15 @@ serial `sqmake devices` shows). `run-as` needs a debuggable build: `sqmake
 ## Layout
 
 ```text
-sq_app/        your code — portable C++, no Android headers
-sq_android/    the platform layer — manifest, resources, entry point
-sq_kit/        kit-provided headers (generator-owned)
-build.lua      yours: sqmake's build; includes sq/build/template.lua
-sq/build/      the template's and each kit's build, in Lua (generator-owned)
-tools/         device.sh: how the build reaches a device (adb, or Android's installer)
-SQ-INF/        what this workspace is and was made from (square reads it)
+sq_app/      your code — portable C++, no Android headers: src/, modules/, assets/
+sq/layouts/  your screens, for the GUI editor (sq/names.json beside them)
+docs/        your notes
+sq_android/  the platform layer — manifest, resources, entry point
+sq_kit/      kit-provided headers (generator-owned)
+build.lua    yours: sqmake's build; includes sq/build/template.lua
+sq/build/    the template's and each kit's build, in Lua (generator-owned)
+tools/       device.sh: how the build reaches a device (adb, or Android's installer)
+SQ-INF/      what this workspace is and was made from (square reads it)
 ```
 
 ## Who owns what
@@ -99,10 +101,10 @@ work.
 
 ## Where to start
 
-`sq_app/src/main.cpp` and `sq_app/layouts/landing.json`: a screen that says
+`sq_app/src/main.cpp` and `sq/layouts/landing.json`: a screen that says
 Hello and has a Quit button. `squared_main` pushes it; the build compiles the
 layout file into `layouts::landing`. Add a screen by adding a layout file, a
-model with `app.run<YourModel>()`. `sq_app/README.md` has the rest.
+model with `app.run<YourModel>()`. `docs/app.md` has the rest.
 
 Note what `sq_app/` does **not** include: no `<android/...>`, no EGL, no GLES.
 The platform layer runs your app through `sq::App`; the same code compiles

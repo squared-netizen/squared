@@ -27,12 +27,12 @@ call sites shorter, not to replace the library.
 `FileHandle`.
 
 If `kit.lua` was applied, `import lua;` gives Lua 5.4's C API (built with
-the app) and `sq_lua/` holds the scripts.
+the app) and `sq_app/lua/` holds the scripts.
 
 ## Before committing
 
 ```sh
 sqmake          # warning-free
-sqmake test     # if you have added tests under sq_app/test/
+sqmake test     # if you have added tests under test/
 square verify   # nothing generated changed by hand
 ```

@@ -7,7 +7,7 @@ A **layout** is a screen or a pane as data: a table of nodes, each one a
 widget, where it sits in its cell, what it shows and what a tap sends.
 There are two ways to make one, and both make the same thing:
 
-- **A layout file**, `sq_app/layouts/<name>.json`, which the build compiles
+- **A layout file**, `sq/layouts/<name>.json`, which the build compiles
   into a constant table with `sqgen` ([below](#sqgen-the-build-step)). It is
   also what the visual editor will read and write.
 - **C++**: a screen's `build()` writes the same table through a
@@ -165,7 +165,7 @@ item.use`): the row gives it its item's, and only its element's addresses
 ## `names.json`
 
 Every address the app's model and screens use, in one file,
-`sq_app/names.json`. `sqgen` makes each one a typed key, and checks every
+`sq/names.json`. `sqgen` makes each one a typed key, and checks every
 `bind` and `tap` in the layout files against it.
 
 ```json
@@ -211,7 +211,7 @@ root.add<sq::gui::Slider>().bind( names::settings_volume );
 
 ## sqgen: the build step
 
-An app with `sq_app/names.json` or any `sq_app/layouts/*.json` has them
+An app with `sq/names.json` or any `sq/layouts/*.json` has them
 compiled before its own sources, into `build/gen/`, by `sqgui-gen` (sqgui's;
 it was squared's `sqgen`, and still prints as `sqgen`): installed with `pkg
 install sqgui`, found on PATH. You do nothing else to turn it on; an app

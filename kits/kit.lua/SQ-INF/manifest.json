@@ -3,10 +3,10 @@
   "format_version": 3,
   "kind": "kit",
   "id": "kit.lua",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "tree": "tree/",
   "title": "Lua Scripting Kit",
-  "description": "Lua 5.4 in the workspace: its sources, built with the app, and the lua module (import lua;) with its whole C API. An sq_lua/ folder for scripts. Nothing to install.",
+  "description": "Lua 5.4 in the workspace: its sources, built with the app, and the lua module (import lua;) with its whole C API. An sq_app/lua/ folder for scripts. Nothing to install.",
   "requires_features": [],
   "license": "MIT",
   "authors": [
@@ -58,7 +58,7 @@
           "sq/build/kit_lua.lua"
         ],
         "user": [
-          "sq_lua/**"
+          "sq_app/lua/**"
         ],
         "shared": []
       }

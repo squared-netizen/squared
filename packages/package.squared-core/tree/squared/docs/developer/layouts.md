@@ -292,7 +292,7 @@ one field by field.
 ## The app build: `mk/pkg_squared_core.mk`
 
 The package's mk file, not the project template, so no template change. It
-applies only when `sq_app/names.json` or `sq_app/layouts/*.json` exists:
+applies only when `sq/names.json` or `sq/layouts/*.json` exists:
 
 - `sqgui-gen` is found on PATH (or `SQGUI_GEN=`), as clang is; without it
   an app that has layouts stops with what to install (`pkg install sqgui`).

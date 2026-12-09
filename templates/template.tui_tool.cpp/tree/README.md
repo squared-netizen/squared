@@ -15,7 +15,7 @@ sqterm, Termux and any Linux terminal.
 ```sh
 sqmake          # build: build/{{project_name}}
 sqmake run      # build and run it (q quits)
-sqmake test     # build and run each sq_app/test/*.cpp
+sqmake test     # build and run each test/*.cpp
 sqmake lint     # every source as .clang-format lays it out
 sqmake format   # lay every source out so
 ```
@@ -28,16 +28,16 @@ builds with `-O0 -g`.
 ## Layout
 
 ```text
-sq_app/src/core/        the core: no terminal, no drawing (command.cppm parses keys with a grammar)
-sq_app/src/prompt.cppm  the frontend: what the screen shows and how a key changes it
-sq_app/src/main.cpp     the loop: open the terminal, draw, show, wait for a key
-sq_app/test/            tests: the core alone, and the frontend drawn with no terminal
-third_party/sqedit/     sqedit's PEG (import sqedit.peg;), MIT
-docs/                   design documents
-sq_pkg/squared_tui/     squared-tui (sq.tui), package.squared-tui's: shared
-build.lua               yours: sqmake's build; includes sq/build/template.lua
-sq/build/               the template's and each package's build (generator-owned)
-SQ-INF/                 what this workspace is and was made from (square reads it)
+sq_app/modules/core/        the core: no terminal, no drawing (command.cppm parses keys with a grammar)
+sq_app/modules/prompt.cppm  the frontend: what the screen shows and how a key changes it
+sq_app/src/main.cpp         the loop: open the terminal, draw, show, wait for a key
+test/                       tests: the core alone, and the frontend drawn with no terminal
+third_party/sqedit/         sqedit's PEG (import sqedit.peg;), MIT
+docs/                       design documents
+sq_pkg/squared_tui/         squared-tui (sq.tui), package.squared-tui's: shared
+build.lua                   yours: sqmake's build; includes sq/build/template.lua
+sq/build/                   the template's and each package's build (generator-owned)
+SQ-INF/                     what this workspace is and was made from (square reads it)
 ```
 
 ## Conventions

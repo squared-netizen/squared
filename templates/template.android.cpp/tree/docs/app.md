@@ -1,12 +1,15 @@
-# sq_app — your code
+# Your workspace
 
-The **user working directory**. Everything in it is yours; the generator will
+`sq_app/` is the **user working directory**. Everything in it is yours; the generator will
 not write here again.
 
 ```text
-sq_app/src/        your sources — every .cpp here is compiled
-sq_app/layouts/    your screens, one JSON file each
-sq_app/names.json  your model's addresses, when you have a model
+sq_app/src/      your sources (*.cpp, and any headers): all compiled
+sq_app/modules/  your modules (*.cppm), ordered by what they import
+sq_app/assets/   files the app reads at run time (its settings.json, images)
+sq/layouts/      its screens, one JSON file each (the GUI editor's)
+sq/names.json    its model's addresses, when it has a model
+docs/            your notes: design, decisions, how-tos (this file is one)
 ```
 
 ## Where it starts
@@ -42,7 +45,7 @@ More: `squared/docs/programmer/include-layout.md`.
 
 ## Screens are layout files
 
-`layouts/landing.json` is the screen `layouts::landing`. The build compiles
+`sq/layouts/landing.json` is the screen `layouts::landing`. The build compiles
 every file in `layouts/` (and `names.json`) into C++ before your sources, and
 a mistake in one stops the build with the file and the place:
 `landing.json: rows[1][0].tap: not a tap`. The format, every key, and the

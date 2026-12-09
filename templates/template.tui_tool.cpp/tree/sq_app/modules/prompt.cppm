@@ -1,7 +1,7 @@
 // {{project_name}}: the frontend. What the screen shows and how a key changes
 // it; the core (core/command.cppm) does the parsing, this only asks it and
 // draws the answer. A module of its own so a test draws it with no terminal
-// (sq_app/test/prompt_test.cpp), and main.cpp only runs the loop.
+// (test/prompt_test.cpp), and main.cpp only runs the loop.
 
 export module prompt;
 

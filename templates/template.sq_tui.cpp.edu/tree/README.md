@@ -16,7 +16,7 @@ sqmake run
 ```
 
 That builds `sq_app/src/main.cpp` and runs it: move the @ with h j k l, and
-press q to stop. Change the file, run it again. `sq_app/TRY.md` has things
+press q to stop. Change the file, run it again. `TRY.md` has things
 to try.
 
 If the compiler prints errors, read the **first** one. It names a file and a
@@ -31,8 +31,8 @@ squared (`pkg install squared`, or a `squared/` folder beside build.lua).
 ## Where things are
 
 ```text
-sq_app/src/main.cpp    your program. Start here.
-sq_app/TRY.md          things to try
-sq_pkg/squared_tui/    squared-tui, the screen and the keyboard (not yours to change yet)
-build.lua              how the program is built (sq/build/template.lua does the work)
+sq_app/src/main.cpp  your program. Start here.
+TRY.md               things to try
+sq_pkg/squared_tui/  squared-tui, the screen and the keyboard (not yours to change yet)
+build.lua            how the program is built (sq/build/template.lua does the work)
 ```

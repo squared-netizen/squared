@@ -8,7 +8,7 @@
 //               Header-only, no dependencies beyond the standard library.
 //
 // With kit.lua, `import lua;` in a .cpp of your own gives Lua 5.4's C API,
-// to run the scripts in sq_lua/.
+// to run the scripts in sq_app/lua/.
 
 #include "app.hpp"
 

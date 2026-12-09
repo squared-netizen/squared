@@ -177,7 +177,7 @@ The index is a build product that happens to sit in the source tree, so it
 belongs in the project's `.gitignore`:
 
 ```
-sq_android/assets/SQ-INF/
+sq_app/assets/SQ-INF/
 ```
 
 It is regenerated on every packaging run; committing it would only produce

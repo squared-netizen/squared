@@ -3,7 +3,7 @@
   "format_version": 3,
   "kind": "template",
   "id": "template.sq_tui.cpp.edu",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "tree": "tree/",
   "title": "C++ screen teaching workspace (squared-tui)",
   "description": "A place to learn C++ by drawing on the terminal's screen with squared-tui's Simple: clear, put, show and key(), an @ moved with h j k l, and things to try. The step after template.term.edu.cpp's printed lines. Needs sqmake, clang with libc++, and squared.",
@@ -89,7 +89,10 @@
     "square": {
       "roles": {
         "app": "sq_app",
-        "build": "build"
+        "build": "build",
+        "assets": "sq_app/assets",
+        "tests": "test",
+        "docs": "docs"
       }
     }
   }

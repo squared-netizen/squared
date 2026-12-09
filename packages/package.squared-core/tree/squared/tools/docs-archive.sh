@@ -9,9 +9,10 @@
 #   ... --workspace DIR                               archive DIR's docs trees
 #
 # Workspace mode collects, when present and not empty:
-#   docs/             generated output: doxygen, LDoc, anything a tool writes
+#   docs/             your own, hand-written; generated output (doxygen, LDoc)
+#                     in docs/api/
 #   squared/docs/     the framework's programmer and developer docs
-#   sq_app/docs/      your own, hand-written
+#   sq_app/docs/      your own, in a workspace of the older shape
 #   sq_android/docs/  platform notes, if you keep any
 #   <dir>/docs/       any other top-level directory's docs (a kit's, say)
 # Paths inside the archive are kept as they are in the workspace.

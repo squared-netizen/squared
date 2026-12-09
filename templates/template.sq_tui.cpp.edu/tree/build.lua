@@ -3,6 +3,6 @@
 --
 --   sqmake          build/{{project_name}}
 --   sqmake run      run it (in a terminal: it takes the whole screen)
---   sqmake test     build and run each sq_app/test/*.cpp
+--   sqmake test     build and run each test/*.cpp
 app = {name = "{{project_name}}"}
 include("sq/build/template.lua")

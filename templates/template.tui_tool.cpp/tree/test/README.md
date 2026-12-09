@@ -1,4 +1,4 @@
-# sq_app/test
+# test
 
 Drop a `.cpp` here with its own `main` and `sqmake test` builds and runs it,
 linked with your modules, sq.tui and sqedit.peg (never your main).

@@ -3,7 +3,7 @@
   "format_version": 3,
   "kind": "template",
   "id": "template.android.cpp",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "tree": "tree/",
   "title": "Android C++ NativeActivity application",
   "description": "A plain NDK workspace: C++20, NativeActivity, no Java and no Gradle. Builds a signed APK with sqmake and a compiler.",
@@ -115,10 +115,11 @@
       "roles": {
         "app": "sq_app",
         "android": "sq_android",
-        "assets": "sq_android/assets",
-        "layouts": "sq_app/layouts",
+        "assets": "sq_app/assets",
+        "layouts": "sq/layouts",
         "build": "build",
-        "docs": "docs"
+        "docs": "docs",
+        "tests": "test"
       }
     }
   }

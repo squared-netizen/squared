@@ -3,7 +3,7 @@
   "format_version": 3,
   "kind": "template",
   "id": "template.terminal.cpp",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "tree": "tree/",
   "title": "C++ terminal application",
   "description": "A C++20 terminal application workspace that builds with sqmake and a compiler, nothing else. Runs on sqterm, Termux and Linux. Optionally scriptable with kit.lua.",
@@ -42,7 +42,7 @@
           "sq/build"
         ],
         "resource": [
-          "assets"
+          "sq_app/assets"
         ]
       },
       "integration_areas": [
@@ -103,7 +103,10 @@
     "square": {
       "roles": {
         "app": "sq_app",
-        "build": "build"
+        "build": "build",
+        "assets": "sq_app/assets",
+        "tests": "test",
+        "docs": "docs"
       }
     }
   }

@@ -35,7 +35,7 @@
 --     package = nil,              -- the manifest's package: for run, uninstall
 --     device = {"bash", "tools/device.sh"},
 --                                 -- what talks to the device (build/android.lua)
---     sqgui_gen = "sqgui-gen",    -- for sq_app/names.json, sq_app/layouts/
+--     sqgui_gen = "sqgui-gen",    -- for sq/names.json, sq/layouts/
 --     sqconsole = "sqconsole",    -- `sqmake console`: a debug build's Console
 --   }
 --
@@ -47,7 +47,7 @@
 -- (the platform side), sq_app/third_party/**/*.c, sq_android/AndroidManifest.xml,
 -- res/ and assets/. classes.dex is squared's shims (tools/dexgen/shims.dex,
 -- committed): nothing is built to run during the build. An app with
--- sq_app/names.json or sq_app/layouts/ needs sqgui-gen, the SDK's (pkg
+-- sq/names.json or sq/layouts/ needs sqgui-gen, the SDK's (pkg
 -- install sqgui).
 
 -- The settings, read as every template reads them (sq/build/app.lua),
@@ -135,6 +135,7 @@ local function add(list)
     if not excluded[f] then srcs[#srcs + 1] = f end
   end
 end
+add(glob("sq_app/modules/**/*.cppm"))
 add(glob("sq_app/src/**/*.cppm"))
 add(glob("sq_app/src/**/*.cpp"))
 add(glob("sq_android/*.cpp"))
@@ -160,14 +161,14 @@ for _, file in ipairs(parts) do
   add(k.srcs or {})
 end
 
--- sqgui-gen (sqgui's; once squared's sqgen): sq_app/names.json and sq_app/layouts/*.json
+-- sqgui-gen (sqgui's; once squared's sqgen): sq/names.json and sq/layouts/*.json
 -- into C++ (names.hpp, layouts.hpp, layouts.cpp in build/gen), for an app
 -- with either; the app's sources include them, so every compile waits. An
 -- app with neither builds without it. sqgui-gen is the SDK's, on PATH (or
 -- app.sqgui_gen; app.sqgen, its old name, still says so), as sqedit is.
 local gen_flags, after = {}, {}
-local names = glob("sq_app/names.json")
-local layouts = glob("sq_app/layouts/*.json")
+local names = glob("sq/names.json")
+local layouts = glob("sq/layouts/*.json")
 if #names + #layouts > 0 then
   local gen = toolchain.build .. "/gen"
   -- Which files there are, so adding or removing one regenerates too.
@@ -177,7 +178,7 @@ if #names + #layouts > 0 then
   local listed = write_file(gen .. "/inputs", table.concat(inputs, "\n") .. "\n")
   local cmd = {a.sqgui_gen or a.sqgen or "sqgui-gen"}
   if #names > 0 then cmd[#cmd + 1] = {"--names", names[1]} end
-  if #layouts > 0 then cmd[#cmd + 1] = {"--layouts", "sq_app/layouts"} end
+  if #layouts > 0 then cmd[#cmd + 1] = {"--layouts", "sq/layouts"} end
   cmd[#cmd + 1] = {"--out", gen}
   local cpp = gen .. "/layouts.cpp"
   -- touch: sqgui-gen leaves an unchanged file as it was.
@@ -247,7 +248,7 @@ end
 
 -- squared's asset index (assets/SQ-INF/index): every asset path, sorted,
 -- written only when it changes; apkpack link checks it against the files.
-local assets = "sq_android/assets"
+local assets = "sq_app/assets"
 local listed = {}
 for _, f in ipairs(glob(assets .. "/**/*")) do
   local rel = f:sub(#assets + 2)
