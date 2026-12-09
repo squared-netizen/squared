@@ -42,6 +42,19 @@ class CodeView final : public gui::Widget
         void set_tab_width( std::uint8_t columns ) noexcept;
         void set_style( std::string style );
 
+        /// The code's size changed by a pinch: the new `font_size`, to keep.
+        using Zoomed = void ( * )( void *context, float font_size ) noexcept;
+        void set_on_zoom( Zoomed zoomed, void *context ) noexcept
+        {
+            zoomed_ = zoomed;
+            zoomed_context_ = context;
+        }
+        /** @brief The least and most a pinch makes `font_size`, in logical units. */
+        static constexpr float least_font = 6.0F;
+        static constexpr float most_font = 72.0F;
+        /** @brief A pinch under way: how much bigger it draws the code than `font_size`. */
+        [[nodiscard]] float zoom() const noexcept { return zoom_; }
+
         /** @brief The line the band is behind (0-based). */
         [[nodiscard]] std::size_t current_line() const noexcept { return current_; }
         /** @brief Make `line` the current one, and bring it into view. */
@@ -68,12 +81,19 @@ class CodeView final : public gui::Widget
         void act( double delta_seconds ) override;
         void paint( gui::Painter &painter, const gui::Skin &skin, float x, float y ) const override;
         bool pointer_event( const gui::PointerEvent &event ) override;
+        /// A pinch scales the code, smoothly, about the fingers' middle; at
+        /// its end the font is made again at the new size, sharp.
+        bool pinch( const gui::PinchEvent &event ) override;
         bool key_down( app::Key key, app::KeyModifiers modifiers = {} ) override;
         [[nodiscard]] bool focusable() const noexcept override { return enabled(); }
         [[nodiscard]] bool wants_text_input() const noexcept override { return false; }
         [[nodiscard]] bool focus_on_touch() const noexcept override { return true; }
 
     private:
+        /// The cell from the prepared glyphs, times the pinch's zoom.
+        void size_cells() noexcept;
+        /// The scroll that puts the code's (`column`, `row`) under (`x`, `y`).
+        void anchor( float column, float row, float x, float y ) noexcept;
         /// The scroll kept inside what there is to see.
         void clamp_scroll() noexcept;
         /// The current line brought into view.
@@ -95,6 +115,19 @@ class CodeView final : public gui::Widget
         std::string style_{ "default" };
         std::size_t current_ = 0;
         bool reveal_ = false;
+        /// The prepared glyphs' cell, in logical units.
+        float base_w_ = 8.0F;
+        float base_h_ = 16.0F;
+        /// A pinch: the zoom, the code's place under the fingers, and that
+        /// place kept for the layout after the font is made again.
+        float zoom_ = 1.0F;
+        float pinch_column_ = 0.0F;
+        float pinch_row_ = 0.0F;
+        float pinch_x_ = 0.0F;
+        float pinch_y_ = 0.0F;
+        bool reanchor_ = false;
+        Zoomed zoomed_ = nullptr;
+        void *zoomed_context_ = nullptr;
         /// From the last layout, in logical units.
         float cell_w_ = 8.0F;
         float line_h_ = 16.0F;
