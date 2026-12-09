@@ -82,16 +82,27 @@ An app turns any of these off, and adds its own.
 
 ### An app's own sections
 
-Declared as data, in code or as JSON next to the app's layouts (sqgui's
-editor can show it later):
+Declared as data, in code or as JSON: the app's `sq_app/assets/settings.json`,
+which the GUI editor edits, read by `sq::SettingsFile` (1.51.0):
 
 ```json
-{"section": "Terminal", "entries": [
-  {"key": "terminal.scrollback", "type": "number", "label": "Scrollback", "min": 100, "max": 100000, "default": 5000},
-  {"key": "terminal.bell", "type": "choice", "label": "Bell", "choices": ["off", "flash", "vibrate"], "default": "flash"},
-  {"key": "terminal.shell", "type": "file", "label": "Shell", "kinds": ["program"], "default": "zsh"}
+{"sections": [
+  {"title": "Terminal", "entries": [
+    {"key": "terminal.scrollback", "type": "number", "label": "Scrollback", "least": 100, "most": 100000, "step": 100, "default": 5000},
+    {"key": "terminal.bell", "type": "choice", "label": "Bell", "choices": ["off", "flash", "vibrate"], "default": "flash"},
+    {"key": "terminal.wrap", "type": "toggle", "label": "Wrap lines", "default": true},
+    {"key": "terminal.title", "type": "text", "label": "Title", "default": ""}
+  ]}
 ]}
 ```
+
+```cpp
+static const auto file = sq::SettingsFile::parse( text ); // the asset's text
+if( file ) { file->add_to( settings ); }                  // else file.error() says where
+```
+
+The file has `toggle`, `number`, `choice` and `text`; an `action` calls
+the app's code, so it stays in a section the app adds in code.
 
 Entry types: `bool`, `number` (a range: a slider, or a field), `text`,
 `choice`, `colour`, `file` (one of a folder's, or added), `action` (a
@@ -166,7 +177,8 @@ reached and its fingers reach nothing until lifted).
    `choice`, `text`, `action`) and squared's Zoom, Input and Preferences
    (Reset all). Still to come: Appearance, Text and Colours (the Stage
    switching skins and fonts live first), Export and Import (phase 1b),
-   sections declared as JSON, the colour and file entries.
+   the colour and file entries. Sections declared as JSON:
+   `sq::SettingsFile` (1.51.0).
 3. sqterm and sqIDE: their settings moved in, the screen in their drawers.
 4. sqgui: sections shown and edited in the GUI editor.
 
