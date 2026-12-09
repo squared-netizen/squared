@@ -362,6 +362,9 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     code.comment = t.code_comment;
     code.preprocessor = t.code_preprocessor;
     code.function = t.code_function;
+    code.error = t.danger;
+    code.warning = t.code_number;
+    code.note = t.accent;
     skin.add_code_style( "default", code );
 
     WindowStyle window = skin.window_style( "default" );

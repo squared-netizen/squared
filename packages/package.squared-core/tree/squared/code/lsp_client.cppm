@@ -1,0 +1,154 @@
+export module sq.code:lsp_client;
+
+import sq.data;
+import sq.gui;
+import sq.term;
+import std;
+
+export namespace sq::code
+{
+
+/** @brief A problem a language server found: where, how bad (1 error .. 4 hint), what. */
+struct LspDiagnostic
+{
+        gui::TextPosition from;
+        gui::TextPosition to;
+        std::uint8_t severity = 1;
+        std::string message;
+};
+
+/** @brief One of a completion's items: what it shows, what it puts in, what it is. */
+struct LspCompletion
+{
+        std::string label;
+        std::string insert;
+        std::string detail;
+};
+
+/** @brief A place in a file: a definition's. */
+struct LspLocation
+{
+        std::string path;
+        gui::TextPosition at;
+};
+
+/**
+ * @brief A language server (clangd) driven over its stdin and stdout:
+ * JSON-RPC in Content-Length frames, through sq.data's JSON.
+ *
+ * Two threads of its own move the bytes: one reads the server's output and
+ * frames and parses its messages, one writes. Everything else is the UI
+ * thread's, and nothing on it waits: requests are queued, `poll` (each
+ * frame) takes what has come. Positions are bytes in a line (the client asks
+ * for UTF-8 positions, as clangd gives them), as the views' are.
+ *
+ * Documents are given whole once (`open`), then by their changes, as
+ * EditText's edits are made (`change`). Until the server has answered
+ * `initialize`, what is sent waits.
+ */
+class LspClient final
+{
+    public:
+        struct Options
+        {
+                std::string program = "clangd";
+                std::vector<std::string> arguments;
+                /// The workspace: its root, where the server starts.
+                std::string root;
+                std::vector<std::string> environment;
+        };
+
+        LspClient() = default;
+        ~LspClient();
+        LspClient( const LspClient & ) = delete;
+        LspClient &operator=( const LspClient & ) = delete;
+        LspClient( LspClient && ) = delete;
+        LspClient &operator=( LspClient && ) = delete;
+
+        /** @brief The server started and asked to initialize; why not, when it cannot be. */
+        [[nodiscard]] std::optional<std::string> start( const Options &options );
+        /** @brief The server is running (it may not have answered yet). */
+        [[nodiscard]] bool running() noexcept;
+        /** @brief It answered `initialize`: what is sent goes straight on. */
+        [[nodiscard]] bool ready() const noexcept { return ready_; }
+        /** @brief The server ended (its stdin closed, then signals) and the threads with it. */
+        void stop() noexcept;
+
+        void open( std::string_view path, std::string_view language_id, std::string_view text );
+        /** @brief Text from `from` up to `to` (as it was) replaced by `text`. */
+        void change( std::string_view path, gui::TextPosition from, gui::TextPosition to,
+                     std::string_view text );
+        void saved( std::string_view path );
+        void close( std::string_view path );
+
+        /** @brief Completions at `at` asked for: the request's id (`completed_id` once answered). */
+        std::int64_t complete( std::string_view path, gui::TextPosition at );
+        /** @brief Where what is at `at` is defined, asked for: the request's id. */
+        std::int64_t define( std::string_view path, gui::TextPosition at );
+
+        /** @brief What came since, handled: diagnostics kept, answers noted. UI thread. */
+        void poll();
+        /** @brief One message handled, as `poll` does each (a test's, too). */
+        void handle( const data::JsonValue &message );
+
+        [[nodiscard]] std::span<const LspDiagnostic> diagnostics( std::string_view path ) const;
+        /** @brief Moves on whenever any file's diagnostics do. */
+        [[nodiscard]] std::uint64_t diagnostics_version() const noexcept
+        {
+            return diagnostics_version_;
+        }
+        [[nodiscard]] std::int64_t completed_id() const noexcept { return completed_id_; }
+        [[nodiscard]] const std::vector<LspCompletion> &completions() const noexcept
+        {
+            return completions_;
+        }
+        [[nodiscard]] std::int64_t defined_id() const noexcept { return defined_id_; }
+        [[nodiscard]] const std::optional<LspLocation> &definition() const noexcept
+        {
+            return definition_;
+        }
+        /** @brief What went wrong last (a message the server's output broke on). */
+        [[nodiscard]] const std::string &broken() const noexcept { return broken_; }
+
+        /** @brief `message` framed: Content-Length, a blank line, the JSON. */
+        [[nodiscard]] static std::string frame( const data::JsonValue &message );
+        /** @brief The whole frames at the front of `bytes`, taken off it and parsed (bad ones skipped). */
+        [[nodiscard]] static std::vector<data::JsonValue> unframe( std::string &bytes );
+        /** @brief A path as a file: URI, and back. */
+        [[nodiscard]] static std::string uri_of( std::string_view path );
+        [[nodiscard]] static std::string path_of( std::string_view uri );
+
+    private:
+        void send( data::JsonValue message );
+        std::int64_t request( std::string_view method, data::JsonValue params );
+        void notify( std::string_view method, data::JsonValue params );
+        void read_loop();
+        void write_loop();
+
+        term::PipedProcess process_;
+        std::mutex mutex_;
+        std::condition_variable wake_;
+        std::vector<data::JsonValue> inbox_; ///< parsed by the reader, not yet handled
+        std::string outbox_;                 ///< framed, not yet written
+        bool stopping_ = false;
+        std::thread reader_;
+        std::thread writer_;
+
+        std::int64_t next_id_ = 1;
+        std::int64_t initialize_id_ = 0;
+        bool ready_ = false;
+        /// Sent before the server answered initialize: sent then, in order.
+        std::vector<data::JsonValue> waiting_;
+        std::map<std::string, std::int64_t> versions_;
+        std::map<std::string, std::vector<LspDiagnostic>, std::less<>> diagnostics_;
+        std::uint64_t diagnostics_version_ = 0;
+        /// The requests asked, and which answer each wants.
+        std::map<std::int64_t, std::string> asked_;
+        std::int64_t completed_id_ = 0;
+        std::vector<LspCompletion> completions_;
+        std::int64_t defined_id_ = 0;
+        std::optional<LspLocation> definition_;
+        std::string broken_;
+};
+
+} // namespace sq::code

@@ -56,6 +56,16 @@ class EditText final : public gui::TextModel
         [[nodiscard]] bool can_undo() const noexcept { return !undo_.empty(); }
         [[nodiscard]] bool can_redo() const noexcept { return !redo_.empty(); }
 
+        /// An edit made (typed, erased, undone, redone): the text from `from`
+        /// up to `to`, as it was, became `text`. What a language server is told.
+        using Edited = void ( * )( void *context, gui::TextPosition from, gui::TextPosition to,
+                                   std::string_view text ) noexcept;
+        void set_on_edit( Edited edited, void *context ) noexcept
+        {
+            edited_ = edited;
+            edited_context_ = context;
+        }
+
         /** @brief Changed since it was opened or last saved. */
         [[nodiscard]] bool modified() const noexcept { return saved_ != state(); }
         /** @brief Written to `path` (beside it, then renamed over it); false, with `why`, when not. */
@@ -104,6 +114,8 @@ class EditText final : public gui::TextModel
         std::vector<std::size_t> ends_;
         /// The lines typed: added to, never taken from (a deque: they stay put).
         std::deque<std::string> typed_;
+        Edited edited_ = nullptr;
+        void *edited_context_ = nullptr;
         std::uint64_t next_id_ = 0;
         std::uint64_t saved_ = 0;
         std::vector<Edit> undo_;

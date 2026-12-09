@@ -3,6 +3,7 @@ export module sq.code:code_view;
 export import :code_glyphs;
 export import :edit_text;
 export import :lexer;
+export import :lsp_client;
 import sq.app;
 import sq.gui;
 import std;
@@ -107,6 +108,19 @@ class CodeView final : public gui::Widget
         /** @brief A pinch under way: how much bigger it draws the code than `font_size`. */
         [[nodiscard]] float zoom() const noexcept { return zoom_; }
 
+        /** @brief A language server's problems in what it shows: marked in the gutter, underlined. */
+        void set_diagnostics( std::span<const LspDiagnostic> diagnostics );
+        /// A tap on a line's mark in the gutter: its line, for the app to say its problems.
+        using DiagnosticTapped = void ( * )( void *context, CodeView &view,
+                                             std::size_t line ) noexcept;
+        void set_on_diagnostic( DiagnosticTapped tapped, void *context ) noexcept
+        {
+            diagnostic_tapped_ = tapped;
+            diagnostic_context_ = context;
+        }
+        /** @brief Where the caret is drawn, the view's own (a completion list goes under it). */
+        [[nodiscard]] std::pair<float, float> caret_point() const noexcept;
+
         /** @brief The line the band is behind (0-based). */
         [[nodiscard]] std::size_t current_line() const noexcept { return current_; }
         /** @brief Make `line` the current one, and bring it into view. */
@@ -207,6 +221,9 @@ class CodeView final : public gui::Widget
         std::uint16_t prepared_ = 0;
         std::uint8_t tab_width_ = 4;
         Language language_ = Language::plain;
+        std::vector<LspDiagnostic> diagnostics_;
+        DiagnosticTapped diagnostic_tapped_ = nullptr;
+        void *diagnostic_context_ = nullptr;
         std::string style_{ "default" };
         std::size_t current_ = 0;
         bool reveal_ = false;

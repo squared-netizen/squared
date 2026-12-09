@@ -40,6 +40,10 @@ struct CodeStyle
         graphics::Color comment{ graphics::Color::from_rgba8( 127, 132, 142 ) };
         graphics::Color preprocessor{ graphics::Color::from_rgba8( 224, 108, 117 ) };
         graphics::Color function{ graphics::Color::from_rgba8( 97, 175, 239 ) };
+        /** @brief A language server's problems: errors, warnings, the rest (1.62.0). */
+        graphics::Color error{ graphics::Color::from_rgba8( 224, 80, 80 ) };
+        graphics::Color warning{ graphics::Color::from_rgba8( 229, 192, 123 ) };
+        graphics::Color note{ graphics::Color::from_rgba8( 97, 175, 239 ) };
 };
 
 } // namespace sq::gui

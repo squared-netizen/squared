@@ -12,6 +12,7 @@ import sq.font;
 import sq.graphics;
 import sq.gui;
 import sq.app;
+import sq.data;
 
 import std;
 
@@ -102,6 +103,30 @@ void edited()
     }
     CHECK( edit.line( 49 ) == "a" && edit.line( 50 ) == "l0" );
 
+    // Each edit told, as a language server is: the range as it was, what came.
+    struct Told
+    {
+            int edits = 0;
+            gui::TextPosition from;
+            gui::TextPosition to;
+            std::string text;
+    } told;
+    edit.set_on_edit(
+        []( void *context, gui::TextPosition from, gui::TextPosition to,
+            std::string_view text ) noexcept {
+            auto &t = *static_cast<Told *>( context );
+            ++t.edits;
+            t.from = from;
+            t.to = to;
+            t.text = text;
+        },
+        &told );
+    static_cast<void>( edit.insert( { 0, 0 }, "Q" ) );
+    CHECK( told.edits == 1 && told.text == "Q" && told.from == told.to );
+    CHECK( edit.undo() && told.edits == 2 && told.text.empty() &&
+           ( told.to == gui::TextPosition{ 0, 1 } ) );
+    edit.set_on_edit( nullptr, nullptr );
+
     // Saved beside, then renamed over: CRLF kept, then it is not modified.
     const std::string path = "code_test_saved.txt";
     std::string why;
@@ -161,6 +186,65 @@ void lexed()
     CHECK( code::language_for( "build.lua" ) == Language::lua );
     CHECK( code::language_for( "x.json" ) == Language::json );
     CHECK( code::language_for( "notes.txt" ) == Language::plain );
+}
+
+void language_server()
+{
+    using data::JsonValue;
+    // Frames: as many whole ones as have come, the rest kept for later.
+    const JsonValue hello( JsonValue::Object{ { "id", JsonValue( std::int64_t{ 7 } ) } } );
+    std::string bytes = code::LspClient::frame( hello ) + code::LspClient::frame( hello );
+    bytes += "Content-Length: 40\r\n\r\n{\"part";
+    const std::vector<JsonValue> got = code::LspClient::unframe( bytes );
+    CHECK( got.size() == 2 && bytes == "Content-Length: 40\r\n\r\n{\"part" );
+    CHECK( code::LspClient::uri_of( "/a b/c#.cpp" ) == "file:///a%20b/c%23.cpp" );
+    CHECK( code::LspClient::path_of( "file:///a%20b/c%23.cpp" ) == "/a b/c#.cpp" );
+
+    // Answers handled: diagnostics kept by file, completions, a definition.
+    code::LspClient client;
+    const auto parse = []( std::string_view json ) { return data::parse_json( json ).value; };
+    client.handle(
+        parse( R"({"method": "textDocument/publishDiagnostics", "params": {"uri": "file:///w/a.cpp",
+        "diagnostics": [{"range": {"start": {"line": 2, "character": 4}, "end": {"line": 2, "character": 9}},
+                         "severity": 1, "message": "unknown type"}]}})" ) );
+    CHECK( client.diagnostics( "/w/a.cpp" ).size() == 1 && client.diagnostics_version() == 1 );
+    CHECK( client.diagnostics( "/w/a.cpp" )[0].message == "unknown type" );
+    CHECK( ( client.diagnostics( "/w/a.cpp" )[0].from == gui::TextPosition{ 2, 4 } ) );
+    CHECK( client.diagnostics( "/w/b.cpp" ).empty() );
+    const std::int64_t asked = client.complete( "/w/a.cpp", { 2, 4 } );
+    client.handle( parse( std::string( R"({"id": )" ) + std::to_string( asked ) +
+                          R"(, "result": {"isIncomplete": false, "items": [
+        {"label": " vector", "insertText": "vector", "detail": "class"},
+        {"label": "vec2", "textEdit": {"newText": "vec2", "range": {}}}]}})" ) );
+    CHECK( client.completed_id() == asked && client.completions().size() == 2 );
+    CHECK( client.completions()[0].label == "vector" && client.completions()[1].insert == "vec2" );
+    const std::int64_t defined = client.define( "/w/a.cpp", { 2, 4 } );
+    client.handle( parse(
+        std::string( R"({"id": )" ) + std::to_string( defined ) +
+        R"(, "result": [{"uri": "file:///w/b.hpp", "range": {"start": {"line": 9, "character": 1}}}]})" ) );
+    CHECK( client.defined_id() == defined && client.definition() &&
+           client.definition()->path == "/w/b.hpp" && client.definition()->at.line == 9 );
+
+    // A server on pipes: it answers initialize, then says what it found.
+    const std::string said =
+        code::LspClient::frame( parse( R"({"jsonrpc": "2.0", "id": 1, "result": {}})" ) ) +
+        code::LspClient::frame(
+            parse( R"({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics",
+            "params": {"uri": "file:///x.cpp", "diagnostics": [{"range": {"start": {"line": 0, "character": 0},
+            "end": {"line": 0, "character": 1}}, "severity": 2, "message": "w"}]}})" ) );
+    code::LspClient server;
+    code::LspClient::Options options;
+    options.program = "sh";
+    options.arguments = { "-c", R"(printf "%s" "$1"; cat > /dev/null)", "sh", said };
+    CHECK( !server.start( options ) );
+    for( int i = 0; i < 200 && server.diagnostics( "/x.cpp" ).empty(); ++i ) {
+        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+        server.poll();
+    }
+    CHECK( server.ready() && server.diagnostics( "/x.cpp" ).size() == 1 );
+    CHECK( server.diagnostics( "/x.cpp" )[0].severity == 2 );
+    server.open( "/x.cpp", "cpp", "int x;" ); // sent now it is ready
+    server.stop();
 }
 
 /// The platform's clipboard, held here.
@@ -400,6 +484,26 @@ void view()
     };
     CHECK( drawn( style.function ) && drawn( style.text ) && !drawn( style.string ) );
 
+    // A language server's problem: marked in the gutter and underlined in its
+    // colour; a tap on the mark says which line.
+    const code::LspDiagnostic problem{
+        .from = { 1, 0 }, .to = { 1, 2 }, .severity = 1, .message = "bad"
+    };
+    view.set_caret( { 0, 0 } ); // nothing selected: no bar over the lines
+    view.set_diagnostics( std::span( &problem, 1 ) );
+    std::size_t tapped = 99;
+    view.set_on_diagnostic(
+        []( void *context, code::CodeView &, std::size_t line ) noexcept {
+            *static_cast<std::size_t *>( context ) = line;
+        },
+        &tapped );
+    painter.colours.clear();
+    ui.layout( painter );
+    ui.paint( painter );
+    static_cast<void>( ui.pointer( gui::PointerAction::down, 2.0F, 12.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, 2.0F, 12.0F ) );
+    CHECK( tapped == 1 );
+
     view.set_model( &lines );
     CHECK( !view.editable() && !view.text_input( "q" ) );
     ui.layout( painter );
@@ -435,6 +539,7 @@ int main()
     mapped();
     edited();
     lexed();
+    language_server();
     view();
     std::puts( "code_test: ok" );
     return 0;
