@@ -340,10 +340,10 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     card.padding = t.padding;
     skin.add_card_style( "default", card );
 
-    // Code: on the background, a gutter a step up, the current line a faint
+    // Code: on a field's ground, the gutter the screen's, the current line a faint
     // band of the text's colour, the guides fainter still.
     CodeStyle code = skin.code_style( "default" );
-    code.background = t.background;
+    code.background = t.surface;
     code.gutter = t.background;
     code.text = t.text;
     code.line_number = t.muted_text;
