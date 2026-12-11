@@ -179,17 +179,18 @@ int main()
         static_cast<void>( ui.pointer( PointerAction::up, again.x, again.y ) );
         CHECK( clicks[5] == 2 );
 
-        // Two fingers: each its own, one scrolling, the other still a tap.
+        // Two fingers: the one that went down last is watched, and drags;
+        // the other is still a tap, lifted where its button went.
         Button &fifth = *made[4];
         const Point other = middle( fifth );
-        CHECK( ui.pointer( PointerAction::down, again.x, again.y, 0, 1 ) );
+        CHECK( ui.pointer( PointerAction::down, again.x, again.y, 0, 1 ) && sixth.pressed() );
         CHECK( ui.pointer( PointerAction::down, other.x, other.y, 0, 2 ) && fifth.pressed() );
-        static_cast<void>( ui.pointer( PointerAction::move, again.x, again.y - 50.0F, 0, 1 ) );
-        CHECK( !sixth.pressed() && fifth.pressed() && scroll.scroll_y() == 150.0F );
-        static_cast<void>( ui.pointer( PointerAction::up, again.x, again.y - 50.0F, 0, 1 ) );
+        static_cast<void>( ui.pointer( PointerAction::move, other.x, other.y - 50.0F, 0, 2 ) );
+        CHECK( !fifth.pressed() && sixth.pressed() && scroll.scroll_y() == 150.0F );
+        static_cast<void>( ui.pointer( PointerAction::up, other.x, other.y - 50.0F, 0, 2 ) );
         static_cast<void>(
-            ui.pointer( PointerAction::up, middle( fifth ).x, middle( fifth ).y, 0, 2 ) );
-        CHECK( clicks[5] == 2 && clicks[4] == 1 );
+            ui.pointer( PointerAction::up, middle( sixth ).x, middle( sixth ).y, 0, 1 ) );
+        CHECK( clicks[5] == 3 && clicks[4] == 0 );
     }
 
     // Nothing to scroll (the content fits): a drag stays the button's.
