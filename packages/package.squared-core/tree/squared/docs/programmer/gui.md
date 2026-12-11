@@ -162,7 +162,7 @@ widget under the first finger, then its parents.
 ### A drag that scrolls
 
 A finger that goes down on a button in a `ScrollPane` or a `List` and moves
-more than `Widget::drag_slop` (8 units) along the way it scrolls scrolls
+more than `drag_slop` (8 units, `Widget::touch_slop`) along the way it scrolls scrolls
 it, and the button is sent `PointerAction::cancel`: it lets go, unclicked,
 wherever the finger is lifted. A tap, a finger that moves less, is the
 button's as before. A widget of your own needs nothing for this, if it lets

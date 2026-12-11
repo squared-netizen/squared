@@ -246,7 +246,7 @@ void Widget::input_capture( InputEvent &event )
     const float dx = event.stage_x - event.down_x;
     const float dy = event.stage_y - event.down_y;
     if( action == PointerAction::move &&
-        ( std::abs( dx ) > drag_slop || std::abs( dy ) > drag_slop ) ) {
+        ( std::abs( dx ) > touch_slop || std::abs( dy ) > touch_slop ) ) {
         for( const Actor *actor = event.target(); actor != nullptr && actor != this;
              actor = actor->parent() ) {
             const auto *widget = actor_cast<Widget>( actor );

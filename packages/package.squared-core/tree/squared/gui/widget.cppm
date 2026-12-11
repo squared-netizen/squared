@@ -38,7 +38,7 @@ class Widget : public Group
          * @brief How far a finger moves, in logical units, before it drags:
          * nearer, a lift is a tap (intercept_pointer(), keeps_drag()).
          */
-        static constexpr float drag_slop = 8.0F;
+        static constexpr float touch_slop = 8.0F;
 
         ~Widget() override = default;
 
@@ -166,7 +166,7 @@ class Widget : public Group
      * and the button never clicks.
      *
      * Offered every pointer event of a pointer that goes to a widget inside
-     * this one. Once it has moved more than `drag_slop` from where it went
+     * this one. Once it has moved more than `touch_slop` from where it went
      * down, a move that a widget inside keeps (that widget, or one between it
      * and this: keeps_drag()) comes as a `PointerAction::cancel` instead:
      * the pointer is not this one's. Allocates nothing; the base takes
@@ -184,7 +184,7 @@ class Widget : public Group
      * for what a finger drags itself (a joystick, a pad, a text area); a
      * scroll pane keeps the drags along what it scrolls. The base says no.
      * @param dx How far the pointer has gone across since it went down, in
-     * logical units (more than `drag_slop` this way or `dy`).
+     * logical units (more than `touch_slop` this way or `dy`).
      * @param dy How far it has gone down since.
      */
         [[nodiscard]] virtual bool keeps_drag( float dx, float dy ) const noexcept;

@@ -45,6 +45,9 @@ class List final : public Widget
         /** @brief Row tables built at most; rows that would need more stay empty. */
         static constexpr std::size_t max_rows_built = 64;
 
+        /** @brief How far a finger moves, in logical units, before it scrolls. */
+        static constexpr float drag_slop = touch_slop;
+
         /** @brief What a row asks for until it is measured: 8 rows at most. */
         static constexpr std::uint32_t preferred_rows = 8;
 

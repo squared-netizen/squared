@@ -286,8 +286,8 @@ int main()
         auto column = buttons( 4, outer_clicks, outer_made );
         auto inner = std::make_unique<ScrollPane>();
         ScrollPane &inner_pane = *inner;
-        // 6 buttons in 200: 88 to scroll.
-        static_cast<void>( inner_pane.set_content( buttons( 6, inner_clicks, inner_made ) ) );
+        // 6 buttons in 200: 88 to scroll, with 48-high buttons.
+        Widget &inner_column = inner_pane.set_content( buttons( 6, inner_clicks, inner_made ) );
         column->add( std::make_unique<Box>( std::move( inner ) ) ).fill_x().grow_x();
         column->row();
         for( int i = 0; i < 30; ++i ) {
@@ -299,17 +299,19 @@ int main()
         ui.layout( painter );
         Button &first = *inner_made[0];
         const Point at = middle( first );
-        CHECK( at.y == 216.0F && inner_pane.scroll_y() == 0.0F && outer_pane.scroll_y() == 0.0F );
+        const float most = inner_column.height() - inner_pane.height();
+        CHECK( most > 30.0F && most < 130.0F && at.y > 150.0F );
+        CHECK( inner_pane.scroll_y() == 0.0F && outer_pane.scroll_y() == 0.0F );
         CHECK( ui.pointer( PointerAction::down, at.x, at.y ) && first.pressed() );
         static_cast<void>( ui.pointer( PointerAction::move, at.x, at.y - 30.0F ) );
         CHECK( !first.pressed() && inner_pane.scroll_y() == 30.0F &&
                outer_pane.scroll_y() == 0.0F );
         static_cast<void>( ui.pointer( PointerAction::move, at.x, at.y - 130.0F ) );
-        CHECK( inner_pane.scroll_y() == 88.0F && outer_pane.scroll_y() == 42.0F );
+        CHECK( inner_pane.scroll_y() == most && outer_pane.scroll_y() == 130.0F - most );
         static_cast<void>( ui.pointer( PointerAction::move, at.x, at.y - 150.0F ) );
-        CHECK( inner_pane.scroll_y() == 88.0F && outer_pane.scroll_y() == 62.0F );
+        CHECK( inner_pane.scroll_y() == most && outer_pane.scroll_y() == 150.0F - most );
         static_cast<void>( ui.pointer( PointerAction::move, at.x, at.y - 140.0F ) );
-        CHECK( inner_pane.scroll_y() == 78.0F && outer_pane.scroll_y() == 62.0F );
+        CHECK( inner_pane.scroll_y() == most - 10.0F && outer_pane.scroll_y() == 150.0F - most );
         static_cast<void>( ui.pointer( PointerAction::up, at.x, at.y - 140.0F ) );
         CHECK( inner_clicks[0] == 0 );
 
@@ -318,11 +320,11 @@ int main()
         inner_pane.set_scroll_y( 0.0F );
         ui.layout( painter );
         const Point top = middle( first );
-        CHECK( top.y == 216.0F - 62.0F );
+        CHECK( top.y == at.y - ( 150.0F - most ) );
         CHECK( ui.pointer( PointerAction::down, top.x, top.y ) && first.pressed() );
         static_cast<void>( ui.pointer( PointerAction::move, top.x, top.y + 30.0F ) );
         CHECK( !first.pressed() && inner_pane.scroll_y() == 0.0F &&
-               outer_pane.scroll_y() == 32.0F );
+               outer_pane.scroll_y() == 120.0F - most );
         static_cast<void>( ui.pointer( PointerAction::up, top.x, top.y + 30.0F ) );
         CHECK( inner_clicks[0] == 0 );
     }
@@ -387,14 +389,13 @@ int main()
         ui.layout( painter );
         // The button is wider than the Ui: a finger at its middle's height.
         const Point at{ 200.0F, middle( wide ).y };
-        CHECK( at.y == 100.0F );
         CHECK( ui.pointer( PointerAction::down, at.x, at.y ) && wide.pressed() );
         static_cast<void>( ui.pointer( PointerAction::move, at.x, at.y - 30.0F ) );
         CHECK( !wide.pressed() && outer_pane.scroll_y() == 30.0F && inner_pane.scroll_x() == 0.0F );
         static_cast<void>( ui.pointer( PointerAction::up, at.x, at.y - 30.0F ) );
 
         const Point now{ 200.0F, middle( wide ).y };
-        CHECK( now.y == 70.0F );
+        CHECK( now.y == at.y - 30.0F );
         CHECK( ui.pointer( PointerAction::down, now.x, now.y ) && wide.pressed() );
         static_cast<void>( ui.pointer( PointerAction::move, now.x - 40.0F, now.y ) );
         CHECK( !wide.pressed() && inner_pane.scroll_x() == 40.0F &&

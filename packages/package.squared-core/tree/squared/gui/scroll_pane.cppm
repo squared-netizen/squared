@@ -39,6 +39,9 @@ class ScrollPane final : public Widget
     public:
         static constexpr ActorInterfaceId actor_interface_id = 0x53'43'52'4CU;
 
+        /** @brief How far a finger moves, in logical units, before it scrolls. */
+        static constexpr float drag_slop = touch_slop;
+
         [[nodiscard]] void *actor_interface( ActorInterfaceId id ) noexcept override
         {
             return id == actor_interface_id ? this : Widget::actor_interface( id );
