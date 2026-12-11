@@ -72,6 +72,28 @@ class InputEvent final
         }
 
         /**
+     * @brief Take the pointer from the target, in the capture phase: a
+     * scroll pane whose drag began on a button inside it. Handles and stops
+     * the event, as cancel() does, and records the current actor as the one
+     * that took it. The Ui then sends the target a `pointer_cancel`, so it
+     * lets go without a click, and sends this pointer's later events to the
+     * current actor.
+     */
+        void claim() noexcept
+        {
+            claimed_ = true;
+            handled_ = true;
+            stopped_ = true;
+            handled_by_ = current_target_;
+        }
+
+        /**
+     * @brief Read the claimed flag.
+     * @return true when an actor took the pointer from the target (claim()).
+     */
+        [[nodiscard]] bool claimed() const noexcept { return claimed_; }
+
+        /**
      * @brief Read the handled flag.
      * @return true when any listener or handler handled the event.
      */
@@ -137,6 +159,7 @@ class InputEvent final
         bool handled_{ false };
         bool stopped_{ false };
         bool cancelled_{ false };
+        bool claimed_{ false };
 };
 
 } // namespace sq::gui

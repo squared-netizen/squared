@@ -159,6 +159,36 @@ and a second finger is a press of its own (`pointer_event`, its own
 `pointer_id`), not a pinch; the first is not cancelled. The Ui asks the
 widget under the first finger, then its parents.
 
+### A drag that scrolls
+
+A finger that goes down on a button in a `ScrollPane` or a `List` and moves
+up or down more than `drag_slop` (8 units) scrolls it, and the button is
+sent `PointerAction::cancel`: it lets go, unclicked, wherever the finger is
+lifted. A tap, a finger that moves less, is the button's as before. A
+widget of your own needs nothing for this, if it lets go on a cancel as the
+framework's do.
+
+A container of your own that scrolls (or drags what is in it) takes a
+finger the same way, by overriding `intercept_pointer`: it is shown each
+pointer event on its way to a widget inside it, before that widget, and
+true takes the rest of that pointer, to its `pointer_event`.
+
+```cpp
+bool intercept_pointer(const sq::gui::PointerEvent& event) override
+{
+    if (event.action == sq::gui::PointerAction::down) {
+        down_x_ = event.x;  // a tap, maybe: the widget's
+        return false;
+    }
+    // Far enough across: mine, and the widget under the finger is cancelled.
+    return event.action == sq::gui::PointerAction::move &&
+           std::abs(event.x - down_x_) > slop;
+}
+```
+
+A widget a finger drags itself (a pad, a stick, a text area) says so with
+`keeps_drag()` true: no container around it is offered its fingers.
+
 ## Widget base
 
 | Type | Header | Purpose |
@@ -218,7 +248,7 @@ widget inside (`Ui::set_layout_class` and `LayoutView` call it) (1.48.0).
 | `LinearLayout` | `squared/gui/linear_layout.cppm` | Container stacking children along one axis with optional growth |
 | `Stack` | `squared/gui/stack.cppm` | Container overlaying children into the same box, later on top |
 | `MarginContainer` | `squared/gui/margin_container.cppm` | Container adding fixed insets around one child |
-| `ScrollPane` | `squared/gui/scroll_pane.cppm` | Container clipping and vertically scrolling a taller child. The child is as wide as the pane (its minimum, if that is wider), never its preferred width, and as tall as it is at that width (`height_for_width`): what wraps, wraps (1.47.1) |
+| `ScrollPane` | `squared/gui/scroll_pane.cppm` | Container clipping and vertically scrolling a taller child. The child is as wide as the pane (its minimum, if that is wider), never its preferred width, and as tall as it is at that width (`height_for_width`): what wraps, wraps (1.47.1). Dragged from anywhere in it: a finger that moves up or down more than `drag_slop` on a button scrolls, and the button lets go unclicked (1.64.0) |
 | `List` | `squared/gui/list.cppm` | A list of any length holding widgets only for the rows it shows, reused as it scrolls |
 
 **`List`** is what a layout's `list` node builds; the Stage binds it to a

@@ -562,6 +562,24 @@ bool Ui::pointer( PointerAction action, float x, float y, int button, std::int64
     ++dispatching_; // the handler is read after: a popup it closes waits
     const bool handled = root_.dispatch_input( routed, target );
     auto *handler = actor_cast<Widget>( routed.handled_by() );
+    if( routed.claimed() && handler != nullptr && handler != target ) {
+        // A widget around the target took the pointer (a scroll pane, as the
+        // finger dragged along it): the rest of it is that widget's, and the
+        // target lets go of it, never clicked.
+        captures_[pointer_id] = handler;
+        if( press_tooltip_active_ && pointer_id == press_tooltip_pointer_id_ ) {
+            press_tooltip_active_ = false;
+            press_tooltip_owner_ = nullptr;
+            press_tooltip_elapsed_ = 0.0;
+        }
+        InputEvent cancelled;
+        cancelled.type = InputType::pointer_cancel;
+        cancelled.pointer_id = pointer_id;
+        cancelled.stage_x = x;
+        cancelled.stage_y = y;
+        cancelled.button = button;
+        static_cast<void>( root_.dispatch_input( cancelled, target ) );
+    }
     --dispatching_;
     if( action == PointerAction::down && handler ) {
         captures_[pointer_id] = handler;

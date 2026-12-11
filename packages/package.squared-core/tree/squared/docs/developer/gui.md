@@ -201,12 +201,13 @@ shows (two vectors), and a few floats.
   guess the scroll corrects, for a case no app has yet.
 - **Drag to scroll.** Its own `pointer_event` scrolls when no row's widget
   took the finger (a label, a row's padding). A finger on a row's button is
-  the button's (Ui captures the pointer for it); the list watches with a
-  capture-phase listener (one `std::function` holding `this`, made once),
-  and once the finger has moved `drag_slop` (8 units) it turns that move
-  into a cancel (the button lets go: no tap), scrolls, and stops the moves
-  and the release after it. Events for the list itself are left to
-  `pointer_event`, so nothing scrolls twice.
+  the button's (Ui captures the pointer for it) until it has moved
+  `drag_slop` (8 units) up or down: then the list takes it
+  (`intercept_pointer`, see [Taking a pointer](#taking-a-pointer-1640)),
+  the button is cancelled (it lets go: no tap), and the rest of the drag is
+  the list's own `pointer_event`. Until 1.64.0 the list watched with a
+  capture-phase listener (a `std::function`, copied into a vector on every
+  pointer event) and turned the move into a cancel itself.
 - **Copying the row**, not pointing at it: a C++ screen's layout lives in the
   Stage's scratch, which a C++ pane writes over, and rows are built later
   (a rotation adds tables). The words and numbers are copied whole (offsets
@@ -303,6 +304,51 @@ listener on the input-event path: the pinch is not a pointer event, has no
 capture or bubble phase, and is asked at most once per widget per pinch.
 Chosen over a `PinchHandler` registered with the Ui (a table of pointers to
 keep in step with the tree: priority 1 and 4 both say no).
+
+## Taking a pointer (1.64.0)
+
+A finger that went down on a button inside a `ScrollPane` was the button's
+to its release: the button handled the down, so the `Ui` captured the
+pointer for it and stopped the event, and the pane, a parent seeing only
+the bubble phase, never saw the drag. The pane did not scroll, and a finger
+lifted over the button still clicked it. `List` and sqIDE's `Scroller`
+each worked round it with a capture listener of their own.
+
+The way round is now the framework's, for any container:
+
+- **`Actor::input_capture( event )`**, a virtual called on each actor
+  between the root and the target in the capture phase, before its capture
+  listeners. No listener, no `std::function`, nothing allocated.
+- **`Widget::intercept_pointer( event )`**: `Widget::input_capture` makes
+  the pointer event local and offers it. True takes the pointer:
+  **`InputEvent::claim()`** handles and stops the event, and records the
+  widget.
+- **`Ui::pointer`**, seeing a claim by a widget other than the target,
+  moves the pointer's capture to it, sends the target a `pointer_cancel`
+  (every widget already lets go on one, unclicked: the pinch and the
+  long-press tooltip send it too), and drops a long-press tooltip waiting
+  on that finger. The rest of the pointer goes to the claimer's
+  `pointer_event`.
+- **`Widget::keeps_drag()`**: a widget a finger drags itself (`Joystick`,
+  `TrackPad`, `TextArea`, `CodeView`, `IconPicker`, `LayoutView`) says
+  true, and no widget around it is offered its pointer. `ScrollPane` and
+  `List` say true while they have somewhere to scroll, so in a pane inside
+  a pane the inner one scrolls. The check walks from the target to the
+  offering widget: a few virtual calls per ancestor, as the local
+  coordinates' walk already is.
+
+`ScrollPane` takes a finger once it has moved more than `drag_slop` (8
+units, `List`'s) from where it went down, if it moved more up or down than
+across and the pane has somewhere to scroll; it scrolls by all of the way
+the finger went, so what was under it stays under it. A finger that moves
+across first is the widget's for good (a slider dragged): the pane stops
+watching it. A pane with nothing to scroll leaves every finger alone.
+Tested by `gui/test/scroll_claim_test.cpp`; `stage_test` still checks a
+list's drag from a row's button.
+
+Not done: a pane in a pane that cannot scroll any further does not hand
+the drag to the outer one (Android does), and `ScrollPane` scrolls up and
+down only.
 
 ## BatchPainter
 

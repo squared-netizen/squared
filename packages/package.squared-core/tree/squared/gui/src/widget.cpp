@@ -100,6 +100,16 @@ bool Widget::pointer_event( const PointerEvent & )
     return false;
 }
 
+bool Widget::intercept_pointer( const PointerEvent & )
+{
+    return false;
+}
+
+bool Widget::keeps_drag() const noexcept
+{
+    return false;
+}
+
 bool Widget::pinch( const PinchEvent & )
 {
     return false;
@@ -209,6 +219,38 @@ void Widget::input_event( InputEvent &event )
     if( handled ) {
         event.handle();
         event.stop();
+    }
+}
+
+void Widget::input_capture( InputEvent &event )
+{
+    PointerAction action = PointerAction::move;
+    switch( event.type ) {
+        case InputType::pointer_move:
+            break;
+        case InputType::pointer_down:
+            action = PointerAction::down;
+            break;
+        case InputType::pointer_up:
+            action = PointerAction::up;
+            break;
+        case InputType::pointer_cancel:
+            action = PointerAction::cancel;
+            break;
+        default:
+            return;
+    }
+    // A drag on a widget that drags itself (or inside one) stays there.
+    for( const Actor *actor = event.target(); actor != nullptr && actor != this;
+         actor = actor->parent() ) {
+        const auto *widget = actor_cast<Widget>( actor );
+        if( widget != nullptr && widget->keeps_drag() ) {
+            return;
+        }
+    }
+    if( intercept_pointer(
+            { action, event.pointer_id, event.local_x(), event.local_y(), event.button } ) ) {
+        event.claim();
     }
 }
 

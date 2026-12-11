@@ -154,6 +154,31 @@ class Widget : public Group
         virtual bool pointer_event( const PointerEvent &event );
 
         /**
+     * @brief See a pointer on its way to a widget inside this one, before
+     * that widget sees it, and take it if it is this one's: a scroll pane
+     * takes a finger that drags along it from a button, so the drag scrolls
+     * and the button never clicks.
+     *
+     * Offered every pointer event of a pointer that goes to a widget inside
+     * this one, unless that widget, or one between it and this, keeps its
+     * drags (keeps_drag()). Allocates nothing; the base takes nothing.
+     * @param event Pointer payload, in this widget's local coordinates.
+     * @return true to take the pointer: the widget it was going to is sent a
+     * `PointerAction::cancel` (it lets go, unclicked), and this pointer's
+     * later events, to its up, come to this widget's pointer_event().
+     */
+        virtual bool intercept_pointer( const PointerEvent &event );
+
+        /**
+     * @brief Whether a drag that starts on this widget, or on one inside it,
+     * stays its own: no widget around it takes the pointer
+     * (intercept_pointer()). True for what a finger drags itself (a
+     * joystick, a pad, a text area, a scroll pane that can scroll); the base
+     * says no.
+     */
+        [[nodiscard]] virtual bool keeps_drag() const noexcept;
+
+        /**
      * @brief Take a two-finger pinch that starts over this widget, instead of
      * the UI's zoom: a terminal scales its font, a map its view.
      *
@@ -312,6 +337,13 @@ class Widget : public Group
      * @param event GUI input event to adapt.
      */
         void input_event( InputEvent &event ) override;
+
+        /**
+     * @brief Offer a pointer on its way to a widget inside this one to
+     * intercept_pointer(), and claim it when that takes it.
+     * @param event GUI input event in its capture phase.
+     */
+        void input_capture( InputEvent &event ) override;
 };
 
 /**

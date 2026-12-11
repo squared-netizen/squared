@@ -13,7 +13,6 @@ import std;
 export namespace sq::gui
 {
 
-class InputEvent;
 class Painter;
 class Skin;
 class Table;
@@ -165,6 +164,15 @@ class List final : public Widget
         /** @brief Drag to scroll, where no row's widget took the pointer. */
         bool pointer_event( const PointerEvent &event ) override;
 
+        /**
+         * @brief Take a finger that moves more than `drag_slop` up or down
+         * from a row's widget: the list scrolls, the widget lets go unclicked.
+         */
+        bool intercept_pointer( const PointerEvent &event ) override;
+
+        /** @brief While it has rows to scroll: a pane around it leaves its drags. */
+        [[nodiscard]] bool keeps_drag() const noexcept override;
+
     private:
         /// Row tables until there are `wanted` (at most `max_rows_built`).
         void build_rows( std::size_t wanted, const Skin &skin );
@@ -173,7 +181,6 @@ class List final : public Widget
         void place( Painter &painter, const Skin &skin );
         void scroll_by( float delta ) noexcept;
         [[nodiscard]] float most_scroll() const noexcept;
-        void watch( InputEvent &event );
         void tell( std::size_t slot, std::uint32_t index ) noexcept;
 
         std::vector<LayoutNode> nodes_;
