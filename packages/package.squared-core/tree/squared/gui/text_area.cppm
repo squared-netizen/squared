@@ -108,6 +108,8 @@ class TextArea : public Widget
         void act( double delta_seconds ) override;
         void paint( Painter &painter, const Skin &skin, float x, float y ) const override;
         bool pointer_event( const PointerEvent &event ) override;
+        /// A drag on it moves its text: a scroll pane around it leaves it.
+        [[nodiscard]] bool keeps_drag( float, float ) const noexcept override { return true; }
         bool key_down( app::Key key, app::KeyModifiers modifiers = {} ) override;
         bool text_input( std::string_view text ) override;
         bool text_editing( std::string_view text, int, int ) override;

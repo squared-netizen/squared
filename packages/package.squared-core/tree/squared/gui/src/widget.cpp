@@ -100,6 +100,16 @@ bool Widget::pointer_event( const PointerEvent & )
     return false;
 }
 
+bool Widget::intercept_pointer( const PointerEvent & )
+{
+    return false;
+}
+
+bool Widget::keeps_drag( float, float ) const noexcept
+{
+    return false;
+}
+
 bool Widget::pinch( const PinchEvent & )
 {
     return false;
@@ -209,6 +219,47 @@ void Widget::input_event( InputEvent &event )
     if( handled ) {
         event.handle();
         event.stop();
+    }
+}
+
+void Widget::input_capture( InputEvent &event )
+{
+    PointerAction action = PointerAction::move;
+    switch( event.type ) {
+        case InputType::pointer_move:
+            break;
+        case InputType::pointer_down:
+            action = PointerAction::down;
+            break;
+        case InputType::pointer_up:
+            action = PointerAction::up;
+            break;
+        case InputType::pointer_cancel:
+            action = PointerAction::cancel;
+            break;
+        default:
+            return;
+    }
+    // A drag that a widget inside keeps (one that drags itself, a scroll
+    // pane along what it scrolls) stays there: this one is told the pointer
+    // is not its. Nearer than the slop it is no drag yet.
+    const float dx = event.stage_x - event.down_x;
+    const float dy = event.stage_y - event.down_y;
+    if( action == PointerAction::move &&
+        ( std::abs( dx ) > touch_slop || std::abs( dy ) > touch_slop ) ) {
+        for( const Actor *actor = event.target(); actor != nullptr && actor != this;
+             actor = actor->parent() ) {
+            const auto *widget = actor_cast<Widget>( actor );
+            if( widget != nullptr && widget->keeps_drag( dx, dy ) ) {
+                action = PointerAction::cancel;
+                break;
+            }
+        }
+    }
+    if( intercept_pointer(
+            { action, event.pointer_id, event.local_x(), event.local_y(), event.button } ) &&
+        action != PointerAction::cancel ) {
+        event.claim();
     }
 }
 

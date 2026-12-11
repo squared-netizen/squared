@@ -59,6 +59,8 @@ class IconPicker final : public gui::Widget
                                                 const gui::Skin &skin ) const override;
         void paint( gui::Painter &painter, const gui::Skin &skin, float x, float y ) const override;
         bool pointer_event( const gui::PointerEvent &event ) override;
+        /// A drag on it moves its grid: a scroll pane around it leaves it.
+        [[nodiscard]] bool keeps_drag( float, float ) const noexcept override { return true; }
         bool text_input( std::string_view text ) override;
         bool key_down( app::Key key, app::KeyModifiers modifiers ) override;
         [[nodiscard]] bool focusable() const noexcept override { return true; }

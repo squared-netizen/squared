@@ -58,6 +58,7 @@ bool ActorRoot::dispatch_input( InputEvent &event, Actor *target )
     event.handled_ = false;
     event.stopped_ = false;
     event.cancelled_ = false;
+    event.claimed_ = false;
     event.target_ = target;
     auto select_current = [&event]( Actor &actor, InputPhase phase ) {
         event.current_target_ = &actor;

@@ -157,7 +157,7 @@ void Ui::forget( const Actor &subtree ) noexcept
         pinch_owner_ = nullptr;
     }
     for( auto capture = captures_.begin(); capture != captures_.end(); ) {
-        if( is_descendant_of( capture->second, &subtree ) ) {
+        if( is_descendant_of( capture->second.widget, &subtree ) ) {
             capture = captures_.erase( capture );
         } else {
             ++capture;
@@ -337,7 +337,8 @@ void Ui::update( double delta_seconds )
                         cancelled.pointer_id = press_tooltip_pointer_id_;
                         cancelled.stage_x = tooltip_anchor_x_;
                         cancelled.stage_y = tooltip_anchor_y_;
-                        static_cast<void>( root_.dispatch_input( cancelled, capture->second ) );
+                        static_cast<void>(
+                            root_.dispatch_input( cancelled, capture->second.widget ) );
                         captures_.erase( capture );
                     }
                 }
@@ -523,9 +524,15 @@ bool Ui::pointer( PointerAction action, float x, float y, int button, std::int64
     }
 
     Widget *target = nullptr;
+    float down_x = x;
+    float down_y = y;
     const auto capture = captures_.find( pointer_id );
     if( capture != captures_.end() ) {
-        target = capture->second;
+        target = capture->second.widget;
+        if( action != PointerAction::down ) {
+            down_x = capture->second.down_x;
+            down_y = capture->second.down_y;
+        }
     } else {
         target = widget_at( x, y );
     }
@@ -559,12 +566,34 @@ bool Ui::pointer( PointerAction action, float x, float y, int button, std::int64
     routed.stage_x = x;
     routed.stage_y = y;
     routed.button = button;
+    routed.down_x = down_x;
+    routed.down_y = down_y;
     ++dispatching_; // the handler is read after: a popup it closes waits
     const bool handled = root_.dispatch_input( routed, target );
     auto *handler = actor_cast<Widget>( routed.handled_by() );
+    if( routed.claimed() && handler != nullptr && handler != target ) {
+        // A widget around the target took the pointer (a scroll pane, as the
+        // finger dragged along it): the rest of it is that widget's, and the
+        // target lets go of it, never clicked.
+        captures_[pointer_id] = { handler, down_x, down_y };
+        if( press_tooltip_active_ && pointer_id == press_tooltip_pointer_id_ ) {
+            press_tooltip_active_ = false;
+            press_tooltip_owner_ = nullptr;
+            press_tooltip_elapsed_ = 0.0;
+        }
+        InputEvent cancelled;
+        cancelled.type = InputType::pointer_cancel;
+        cancelled.pointer_id = pointer_id;
+        cancelled.stage_x = x;
+        cancelled.stage_y = y;
+        cancelled.button = button;
+        cancelled.down_x = down_x;
+        cancelled.down_y = down_y;
+        static_cast<void>( root_.dispatch_input( cancelled, target ) );
+    }
     --dispatching_;
     if( action == PointerAction::down && handler ) {
-        captures_[pointer_id] = handler;
+        captures_[pointer_id] = { handler, x, y };
     }
     close_waiting();
     if( action == PointerAction::up || action == PointerAction::cancel ) {

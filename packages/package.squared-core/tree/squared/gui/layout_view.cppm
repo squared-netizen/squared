@@ -244,6 +244,8 @@ class LayoutView final : public Widget
                                   bool require_touchable = true ) noexcept override;
 
         bool pointer_event( const PointerEvent &event ) override;
+        /// A drag on it moves the view: a scroll pane around it leaves it.
+        [[nodiscard]] bool keeps_drag( float, float ) const noexcept override { return true; }
 
         bool pinch( const PinchEvent &event ) override;
 

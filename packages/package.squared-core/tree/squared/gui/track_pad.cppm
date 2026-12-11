@@ -72,6 +72,8 @@ class TrackPad final : public Widget
         void paint( Painter &painter, const Skin &skin, float x, float y ) const override;
 
         bool pointer_event( const PointerEvent &event ) override;
+        /// A drag on it moves the pad: a scroll pane around it leaves it.
+        [[nodiscard]] bool keeps_drag( float, float ) const noexcept override { return true; }
 
         void act( double delta_seconds ) override;
 

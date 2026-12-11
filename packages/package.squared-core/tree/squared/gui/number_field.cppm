@@ -111,6 +111,8 @@ class NumberField final : public Widget
         [[nodiscard]] Size preferred_size( Painter &painter, const Skin &skin ) const override;
         void paint( Painter &painter, const Skin &skin, float x, float y ) const override;
         bool pointer_event( const PointerEvent &event ) override;
+        /// A drag across its value changes it: a pane around that scrolls across leaves it.
+        [[nodiscard]] bool keeps_drag( float dx, float dy ) const noexcept override;
         bool key_down( app::Key key, app::KeyModifiers modifiers = {} ) override;
         bool text_input( std::string_view text ) override;
         void focus_changed( bool focused ) override;

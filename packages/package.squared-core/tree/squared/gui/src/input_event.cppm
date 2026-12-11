@@ -34,6 +34,17 @@ class InputEvent final
         /** @brief Pointer button index; 0 is the primary button. */
         int button{ 0 };
 
+        /**
+         * @brief Where this pointer went down, in stage logical coordinates
+         * (the Ui fills it; for the down itself, where it is). With
+         * `stage_x` and `stage_y`, how far a drag has gone
+         * (Widget::keeps_drag()).
+         */
+        float down_x{ 0.0F };
+
+        /** @brief See `down_x`. */
+        float down_y{ 0.0F };
+
         /** @brief Portable key name for key events. */
         app::Key key{ app::Key::unknown };
 
@@ -70,6 +81,28 @@ class InputEvent final
                 handled_by_ = current_target_;
             }
         }
+
+        /**
+     * @brief Take the pointer from the target, in the capture phase: a
+     * scroll pane whose drag began on a button inside it. Handles and stops
+     * the event, as cancel() does, and records the current actor as the one
+     * that took it. The Ui then sends the target a `pointer_cancel`, so it
+     * lets go without a click, and sends this pointer's later events to the
+     * current actor.
+     */
+        void claim() noexcept
+        {
+            claimed_ = true;
+            handled_ = true;
+            stopped_ = true;
+            handled_by_ = current_target_;
+        }
+
+        /**
+     * @brief Read the claimed flag.
+     * @return true when an actor took the pointer from the target (claim()).
+     */
+        [[nodiscard]] bool claimed() const noexcept { return claimed_; }
 
         /**
      * @brief Read the handled flag.
@@ -137,6 +170,7 @@ class InputEvent final
         bool handled_{ false };
         bool stopped_{ false };
         bool cancelled_{ false };
+        bool claimed_{ false };
 };
 
 } // namespace sq::gui

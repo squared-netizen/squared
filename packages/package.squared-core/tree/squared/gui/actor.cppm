@@ -192,6 +192,15 @@ class Actor
      */
         virtual void input_event( InputEvent &event );
 
+        /**
+     * @brief See an event on its way to an actor inside this one, before
+     * that actor and before this one's capture listeners: the capture phase.
+     * The base does nothing; a widget offers pointers to
+     * `Widget::intercept_pointer` here.
+     * @param event The event in its capture phase.
+     */
+        virtual void input_capture( InputEvent &event );
+
     private:
         friend class Group;
         friend class ActorRoot;

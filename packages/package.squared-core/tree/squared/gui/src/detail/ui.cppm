@@ -356,7 +356,14 @@ class Ui final : public Popups, public TextInputHost
         Widget *content_{ nullptr };
         Insets safe_area_{};
         Widget *focused_{ nullptr };
-        std::unordered_map<std::int64_t, Widget *> captures_;
+        /// A pointer's widget, from its down to its up, and where it went down.
+        struct Capture
+        {
+                Widget *widget;
+                float down_x;
+                float down_y;
+        };
+        std::unordered_map<std::int64_t, Capture> captures_;
         /// The widget a pinch goes to, from its begin to its end.
         Widget *pinch_owner_{ nullptr };
         app::TextInputService *text_input_service_{ nullptr };

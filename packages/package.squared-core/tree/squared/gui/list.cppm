@@ -13,7 +13,6 @@ import std;
 export namespace sq::gui
 {
 
-class InputEvent;
 class Painter;
 class Skin;
 class Table;
@@ -47,7 +46,7 @@ class List final : public Widget
         static constexpr std::size_t max_rows_built = 64;
 
         /** @brief How far a finger moves, in logical units, before it scrolls. */
-        static constexpr float drag_slop = 8.0F;
+        static constexpr float drag_slop = touch_slop;
 
         /** @brief What a row asks for until it is measured: 8 rows at most. */
         static constexpr std::uint32_t preferred_rows = 8;
@@ -165,6 +164,20 @@ class List final : public Widget
         /** @brief Drag to scroll, where no row's widget took the pointer. */
         bool pointer_event( const PointerEvent &event ) override;
 
+        /**
+         * @brief Take a finger that moves more than `drag_slop` up or down
+         * from a row's widget: the list scrolls, the widget lets go unclicked.
+         * One that moves across first is the widget's, or a pane's around.
+         */
+        bool intercept_pointer( const PointerEvent &event ) override;
+
+        /**
+         * @brief Keeps a drag up or down while it has rows to scroll: a pane
+         * around it leaves those drags. At its end, the panes around it
+         * scroll on (ScrollPane::scroll_outer).
+         */
+        [[nodiscard]] bool keeps_drag( float dx, float dy ) const noexcept override;
+
     private:
         /// Row tables until there are `wanted` (at most `max_rows_built`).
         void build_rows( std::size_t wanted, const Skin &skin );
@@ -173,7 +186,6 @@ class List final : public Widget
         void place( Painter &painter, const Skin &skin );
         void scroll_by( float delta ) noexcept;
         [[nodiscard]] float most_scroll() const noexcept;
-        void watch( InputEvent &event );
         void tell( std::size_t slot, std::uint32_t index ) noexcept;
 
         std::vector<LayoutNode> nodes_;
@@ -191,6 +203,7 @@ class List final : public Widget
         float row_height_ = 0.0F;
         float row_width_ = 0.0F;
         float scroll_ = 0.0F;
+        float start_x_ = 0.0F;
         float start_y_ = 0.0F;
         float last_y_ = 0.0F;
         float wanted_ = -1.0F; // restore_scroll's offset, until the rows reach it; < 0: none

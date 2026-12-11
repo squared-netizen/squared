@@ -65,10 +65,18 @@ bool Actor::remove_input_listener( InputListenerId id ) noexcept
 void Actor::input_event( InputEvent & )
 {}
 
+void Actor::input_capture( InputEvent & )
+{}
+
 void Actor::notify_input( InputEvent &event, bool capture_only )
 {
     if( !capture_only ) {
         input_event( event );
+        if( event.stopped() ) {
+            return;
+        }
+    } else if( event.phase() == InputPhase::capture ) {
+        input_capture( event );
         if( event.stopped() ) {
             return;
         }
