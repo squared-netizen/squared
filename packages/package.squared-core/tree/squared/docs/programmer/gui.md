@@ -240,6 +240,34 @@ What every widget reads and none owns — the skin after it is changed, the
 layout classes — is invalidated with `invalidate_tree()`, which reaches every
 widget inside (`Ui::set_layout_class` and `LayoutView` call it) (1.48.0).
 
+### When the screen is drawn (1.65.0)
+
+The screen is drawn only when something on it changed, and only where it
+changed; between, the app sleeps until a touch, a timer a widget asked for,
+or the model sends. A widget needs nothing to be part of this: what it draws
+is compared frame to frame (the Ui hashes its painter calls), so a label
+given new text, a button pressed, a page scrolled or a panel moved is found
+and drawn again by itself, where it was and where it is.
+
+Three calls on `Widget`, all allocation-free, cover the rest:
+
+| Call | When |
+|---|---|
+| `request_frame()` | It changes with time and nothing else wakes the app: an animation's next step, from `act()` |
+| `request_frame_in( seconds )` | A timer: a long press, a caret's blink. The frame's `act()` asks again if it wants more |
+| `repaint()` | It draws differently with the same painter calls: a texture's pixels changed in place |
+
+A frame that drew is followed by one more, so an `act()` that moves
+something a little each frame keeps the frames coming without a call; ask
+when the change is not drawn yet (a timer counting down). A hidden widget
+(a tab not chosen, a closed drawer's panel, its own `set_visible(false)`) or
+one off the screen asks for nothing, and draws nothing: switching tabs draws
+the pane again, not the screen around it.
+
+`act( delta )` is told the real time since the last frame. After the app
+slept, the time asleep is given before the touch that woke it, so what a
+touch starts (a long press) starts from the touch.
+
 ## Leaf widgets
 
 | Type | Header | Purpose |

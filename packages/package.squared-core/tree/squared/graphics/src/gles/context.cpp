@@ -48,6 +48,31 @@ EGLSurface g_surface = EGL_NO_SURFACE;
 EGLConfig g_config = nullptr;
 
 /*
+ * Drawing only what changed. EGL_EXT_buffer_age says what the buffer about to
+ * be drawn already holds; EGL_KHR_swap_buffers_with_damage tells the
+ * compositor what changed. Both are optional: without the first every frame
+ * is drawn whole, without the second the whole window is presented.
+ */
+constexpr EGLint k_buffer_age = 0x313D; // EGL_BUFFER_AGE_EXT
+using SwapWithDamage = EGLBoolean ( * )( EGLDisplay, EGLSurface, EGLint *, EGLint );
+bool g_has_buffer_age = false;
+SwapWithDamage g_swap_with_damage = nullptr;
+/// The next present's damage, bottom-left as EGL wants it; no width: the whole window.
+std::array<EGLint, 4> g_damage{};
+
+[[nodiscard]] bool has_extension( std::string_view all, std::string_view name ) noexcept
+{
+    while( !all.empty() ) {
+        const std::size_t space = all.find( ' ' );
+        if( all.substr( 0, space ) == name ) {
+            return true;
+        }
+        all = space == std::string_view::npos ? std::string_view{} : all.substr( space + 1 );
+    }
+    return false;
+}
+
+/*
  * RGBA8 with a 16-bit depth buffer and 8-bit stencil.
  *
  * Depth and stencil are requested even though the 2D path does not use them:
@@ -101,6 +126,13 @@ bool ensure_display() noexcept
 
     g_display = display;
     g_config = config;
+    const char *extensions = eglQueryString( display, EGL_EXTENSIONS );
+    const std::string_view all = extensions != nullptr ? extensions : "";
+    g_has_buffer_age = has_extension( all, "EGL_EXT_buffer_age" );
+    if( has_extension( all, "EGL_KHR_swap_buffers_with_damage" ) ) {
+        g_swap_with_damage =
+            reinterpret_cast<SwapWithDamage>( eglGetProcAddress( "eglSwapBuffersWithDamageKHR" ) );
+    }
     return true;
 }
 
@@ -289,12 +321,49 @@ void Context::clear( Color color ) noexcept
              static_cast<GLbitfield>( GL_STENCIL_BUFFER_BIT ) );
 }
 
+void Context::clear_area( Color color, int x, int y, int width, int height ) noexcept
+{
+    if( width <= 0 || height <= 0 ) {
+        return;
+    }
+    // GL counts rows from the bottom.
+    glEnable( GL_SCISSOR_TEST );
+    glScissor( x, pixel_height_ - y - height, width, height );
+    clear( color );
+    glDisable( GL_SCISSOR_TEST );
+}
+
+int Context::buffer_age() const noexcept
+{
+    if( !g_has_buffer_age || g_display == EGL_NO_DISPLAY || g_surface == EGL_NO_SURFACE ) {
+        return 0;
+    }
+    EGLint age = 0;
+    if( eglQuerySurface( g_display, g_surface, k_buffer_age, &age ) != EGL_TRUE ) {
+        return 0;
+    }
+    return static_cast<int>( age );
+}
+
+void Context::set_damage( int x, int y, int width, int height ) noexcept
+{
+    if( width <= 0 || height <= 0 ) {
+        g_damage = {};
+        return;
+    }
+    g_damage = { x, pixel_height_ - y - height, width, height };
+}
+
 bool Context::present() noexcept
 {
     if( g_display == EGL_NO_DISPLAY || g_surface == EGL_NO_SURFACE ) {
         return false;
     }
-    if( eglSwapBuffers( g_display, g_surface ) == EGL_TRUE ) {
+    std::array<EGLint, 4> damage = std::exchange( g_damage, {} );
+    const EGLBoolean swapped = g_swap_with_damage != nullptr && damage[2] > 0
+                                   ? g_swap_with_damage( g_display, g_surface, damage.data(), 1 )
+                                   : eglSwapBuffers( g_display, g_surface );
+    if( swapped == EGL_TRUE ) {
         return true;
     }
 

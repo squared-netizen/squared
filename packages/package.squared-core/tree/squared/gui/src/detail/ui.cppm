@@ -161,6 +161,40 @@ class Ui final : public Popups, public TextInputHost
         void paint( Painter &painter ) const;
 
         /**
+     * @brief What changed on the screen since the last call: each widget on
+     * the screen is painted into a hash of what it draws, and one that draws
+     * differently, or came, went, moved or asked to (`Widget::repaint`), is
+     * part of the answer. Call after layout(), once a frame. Allocates
+     * nothing; draws nothing.
+     * @param measure Painter that measures text, as layout()'s.
+     * @return The area to draw again, in logical units; empty (no width)
+     * when nothing changed, the whole window at the first call, after
+     * repaint_all(), a resize or a modal pane shown or closed.
+     */
+        [[nodiscard]] Rectangle sign( Painter &measure );
+
+        /**
+     * @brief Paint only what is in `area`, clipped to it: the widgets on the
+     * screen at the last sign() that meet it. The rest of the picture is
+     * the last frame's.
+     * @param painter Painter receiving the drawing.
+     * @param area What sign() said changed (or more), in logical units.
+     */
+        void paint( Painter &painter, const Rectangle &area ) const;
+
+        /** @brief The next sign() answers the whole window. */
+        void repaint_all() noexcept { repaint_all_ = true; }
+
+        /**
+     * @brief When a frame is wanted next (`Widget::request_frame_in`, a
+     * tooltip's delay): `time_point::max()` when nothing waits on time.
+     */
+        [[nodiscard]] std::chrono::steady_clock::time_point frame_due() const noexcept
+        {
+            return root_.frame_due();
+        }
+
+        /**
      * @brief Consume one framework application event.
      * @param event Event to translate and dispatch.
      * @return true when the Ui handled the event.
@@ -328,8 +362,23 @@ class Ui final : public Popups, public TextInputHost
         [[nodiscard]] Skin &skin() noexcept { return skin_; }
 
     private:
+        /// What sign() paints into: a hash of the calls (defined in ui.cpp).
+        class Signer;
         [[nodiscard]] Widget *widget_at( float x, float y ) noexcept;
         static void paint_tree( const Actor &, Painter &, const Skin &, float, float );
+        /// sign()'s walk: each visible widget inside `clip` hashed, what
+        /// changed added to `changed`.
+        static void sign_tree( Actor &actor, Signer &signer, const Skin &skin, float parent_x,
+                               float parent_y, const Rectangle &clip, Rectangle &changed );
+        /// The widgets in `actor` drawn at the last sign(), gone from the
+        /// screen: their areas added to `changed`.
+        static void unpaint( Actor &actor, Rectangle &changed ) noexcept;
+        /// paint( painter, area )'s walk.
+        static void paint_within( const Actor &actor, Painter &painter, const Skin &skin,
+                                  float parent_x, float parent_y, const Rectangle &area );
+        void update_tooltips( double elapsed );
+        /// A frame when the tooltip waited for is due.
+        void ask_tooltip_frame() noexcept;
         void set_focus( Widget *widget );
         bool focus_next( bool reverse );
         bool focus_direction( app::Key direction );
@@ -416,8 +465,14 @@ class Ui final : public Popups, public TextInputHost
         float tooltip_anchor_x_{ 0.0F };
         float tooltip_anchor_y_{ 0.0F };
         bool tooltip_pointer_anchor_{ false };
+        /// The next sign() answers the whole window (in the padding above).
+        bool repaint_all_{ true };
         Widget *tooltip_owner_{ nullptr };
         Widget *tooltip_widget_{ nullptr };
+        /// What the Ui draws itself (its size, a modal pane's dimming), hashed.
+        std::uint64_t signature_{ 0 };
+        /// Where widgets taken out of the tree were drawn: changed at the next sign().
+        Rectangle pending_{};
 };
 
 } // namespace sq::gui

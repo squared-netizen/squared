@@ -584,7 +584,17 @@ class Stage final
         void clear() noexcept;
         [[nodiscard]] bool event( const app::Event &event );
         void update( std::chrono::nanoseconds delta ) noexcept;
+        /// Lay out and find what changed: false when this frame draws
+        /// nothing (render() may then be skipped, and the swap with it).
+        [[nodiscard]] bool prepare_frame() noexcept;
+        /// Draws what prepare_frame() found changed, and what the buffer
+        /// lacks from the frames before (its age); prepares first if not yet.
         void render( graphics::Context &graphics ) noexcept;
+        /// How long the loop may wait before the next frame: 0 for at once,
+        /// max for until an event or the model wakes it.
+        [[nodiscard]] std::chrono::nanoseconds idle_wait() noexcept;
+        /// The next frame is drawn whole: something drew over the window.
+        void redraw_all() noexcept;
         void resize( int pixel_width, int pixel_height ) noexcept;
         void set_safe_area( const app::SafeArea &area ) noexcept;
         /**

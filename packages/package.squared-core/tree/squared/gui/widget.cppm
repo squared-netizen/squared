@@ -333,11 +333,51 @@ class Widget : public Group
             return static_cast<bool>( tooltip_factory_ );
         }
 
+        /**
+     * @brief Ask for the next frame: the screen is drawn only when something
+     * changed, and the app sleeps between, so a widget that changes with
+     * time (an animation, a timer) asks for each frame it needs, from act().
+     *
+     * What a widget changes on input or from act() and then draws
+     * differently is found by itself (the Ui compares what each widget
+     * draws, frame to frame), and one more frame comes after any that drew
+     * something: an act() that moves a little each frame needs no call. A
+     * widget that is hidden (its own or a parent's set_visible(false): a tab
+     * not chosen), or was not on the screen at the last frame, asks for
+     * nothing. Allocates nothing.
+     */
+        void request_frame() noexcept { request_frame_in( 0.0 ); }
+
+        /**
+     * @brief Ask for a frame `seconds` from now, or sooner if one is asked
+     * for already: a timer (a long press, a caret's blink). The frame's
+     * act() asks again if it wants more. As request_frame(), a hidden widget
+     * asks for nothing.
+     * @param seconds How long from now; 0 or less, the next frame.
+     */
+        void request_frame_in( double seconds ) noexcept;
+
+        /**
+     * @brief Draw this widget again at the next frame even if it draws as it
+     * did: for a change the Ui cannot see in what it draws (the pixels of a
+     * texture it draws, changed in place). Allocates nothing.
+     */
+        void repaint() noexcept { repaint_ = true; }
+
     private:
         friend class Ui;
         bool layout_valid_{ false };
         bool enabled_{ true };
+        /// Drawn at the last frame (Ui::sign): on the screen, its area `shown_`.
+        bool painted_{ false };
+        /// repaint() was called: drawn again at the next frame.
+        bool repaint_{ false };
         TooltipFactory tooltip_factory_;
+        /// What it drew at the last frame, as a hash of its painter calls.
+        std::uint64_t signature_{ 0 };
+        /// Where on the screen it drew, in whole logical units: left, top,
+        /// right, bottom, clipped to its parents.
+        std::array<std::int16_t, 4> shown_{};
 
     protected:
         /** @brief Lay out again: the size changed. */

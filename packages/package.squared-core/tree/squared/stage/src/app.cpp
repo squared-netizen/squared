@@ -214,6 +214,32 @@ void App::render( graphics::Context &graphics )
     stage.render( graphics );
 }
 
+std::chrono::nanoseconds App::idle_wait() noexcept
+{
+    using std::chrono::nanoseconds;
+    // A model on this thread runs in the frames: no frame, no turn.
+    if( model_ != nullptr && model_->on_ui_thread() ) {
+        return nanoseconds::zero();
+    }
+    const nanoseconds wait = stage.idle_wait();
+    if( wait <= nanoseconds::zero() ) {
+        return nanoseconds::zero();
+    }
+    // The model on its own thread wakes the UI when it sends; unless it has
+    // sent already, then the next frame takes it.
+    return line_.ui().ready_to_sleep() ? wait : nanoseconds::zero();
+}
+
+int App::wake_fd() const noexcept
+{
+    return line_.ui().wake_fd();
+}
+
+void App::woke() noexcept
+{
+    line_.ui().woke();
+}
+
 void App::foreground()
 {
     if( visible_ ) {
