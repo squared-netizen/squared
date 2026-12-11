@@ -178,7 +178,7 @@ class CodeView final : public gui::Widget
         void paint( gui::Painter &painter, const gui::Skin &skin, float x, float y ) const override;
         bool pointer_event( const gui::PointerEvent &event ) override;
         /// A drag on it moves its code: a scroll pane around it leaves it.
-        [[nodiscard]] bool keeps_drag() const noexcept override { return true; }
+        [[nodiscard]] bool keeps_drag( float, float ) const noexcept override { return true; }
         /// A pinch scales the code, smoothly, about the fingers' middle; at
         /// its end the font is made again at the new size, sharp.
         bool pinch( const gui::PinchEvent &event ) override;

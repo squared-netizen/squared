@@ -116,7 +116,16 @@ void List::restore_scroll( float offset ) noexcept
 
 void List::scroll_by( float delta ) noexcept
 {
+    const float was = scroll_;
     set_scroll_y( scroll_ + delta );
+    float left = delta - ( scroll_ - was );
+    if( left != 0.0F ) {
+        // At its end: the panes around it scroll on, and move the list (and
+        // the finger's place in it) as far the other way.
+        float across = 0.0F;
+        ScrollPane::scroll_outer( *this, across, left );
+        last_y_ += left;
+    }
 }
 
 void List::build_table()
@@ -254,8 +263,9 @@ bool List::pointer_event( const PointerEvent &event )
         return false;
     }
     if( event.action == PointerAction::move ) {
-        scroll_by( last_y_ - event.y );
+        const float delta = last_y_ - event.y;
         last_y_ = event.y;
+        scroll_by( delta );
         return true;
     }
     pointer_.reset();
@@ -271,20 +281,31 @@ bool List::intercept_pointer( const PointerEvent &event )
     switch( event.action ) {
         case PointerAction::down:
             pointer_ = event.pointer_id;
+            start_x_ = event.x;
             start_y_ = event.y;
             last_y_ = event.y;
             dragging_ = false;
             return false;
-        case PointerAction::move:
-            if( !pointer_ || *pointer_ != event.pointer_id || dragging_ ||
-                std::abs( event.y - start_y_ ) < drag_slop ) {
+        case PointerAction::move: {
+            if( !pointer_ || *pointer_ != event.pointer_id || dragging_ ) {
+                return false;
+            }
+            const float across = std::abs( event.x - start_x_ );
+            const float along = std::abs( event.y - start_y_ );
+            if( across <= drag_slop && along <= drag_slop ) {
                 return false; // still a tap, maybe
+            }
+            if( along <= across || most_scroll() <= 0.0F ) {
+                pointer_.reset(); // across, or nowhere to go: not the list's
+                return false;
             }
             // A drag: the list takes the finger, and the widget under it lets go.
             dragging_ = true;
-            scroll_by( last_y_ - event.y );
+            const float delta = last_y_ - event.y;
             last_y_ = event.y;
+            scroll_by( delta );
             return true;
+        }
         case PointerAction::up:
         case PointerAction::cancel:
             if( pointer_ && *pointer_ == event.pointer_id && !dragging_ ) {
@@ -295,9 +316,9 @@ bool List::intercept_pointer( const PointerEvent &event )
     return false;
 }
 
-bool List::keeps_drag() const noexcept
+bool List::keeps_drag( float dx, float dy ) const noexcept
 {
-    return enabled() && most_scroll() > 0.0F;
+    return enabled() && std::abs( dy ) >= std::abs( dx ) && most_scroll() > 0.0F;
 }
 
 } // namespace sq::gui

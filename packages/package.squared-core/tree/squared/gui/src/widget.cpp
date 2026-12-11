@@ -105,7 +105,7 @@ bool Widget::intercept_pointer( const PointerEvent & )
     return false;
 }
 
-bool Widget::keeps_drag() const noexcept
+bool Widget::keeps_drag( float, float ) const noexcept
 {
     return false;
 }
@@ -240,16 +240,25 @@ void Widget::input_capture( InputEvent &event )
         default:
             return;
     }
-    // A drag on a widget that drags itself (or inside one) stays there.
-    for( const Actor *actor = event.target(); actor != nullptr && actor != this;
-         actor = actor->parent() ) {
-        const auto *widget = actor_cast<Widget>( actor );
-        if( widget != nullptr && widget->keeps_drag() ) {
-            return;
+    // A drag that a widget inside keeps (one that drags itself, a scroll
+    // pane along what it scrolls) stays there: this one is told the pointer
+    // is not its. Nearer than the slop it is no drag yet.
+    const float dx = event.stage_x - event.down_x;
+    const float dy = event.stage_y - event.down_y;
+    if( action == PointerAction::move &&
+        ( std::abs( dx ) > drag_slop || std::abs( dy ) > drag_slop ) ) {
+        for( const Actor *actor = event.target(); actor != nullptr && actor != this;
+             actor = actor->parent() ) {
+            const auto *widget = actor_cast<Widget>( actor );
+            if( widget != nullptr && widget->keeps_drag( dx, dy ) ) {
+                action = PointerAction::cancel;
+                break;
+            }
         }
     }
     if( intercept_pointer(
-            { action, event.pointer_id, event.local_x(), event.local_y(), event.button } ) ) {
+            { action, event.pointer_id, event.local_x(), event.local_y(), event.button } ) &&
+        action != PointerAction::cancel ) {
         event.claim();
     }
 }

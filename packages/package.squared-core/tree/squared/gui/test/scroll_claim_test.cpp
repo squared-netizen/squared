@@ -58,23 +58,25 @@ class Pad final : public Widget
             }
             return true;
         }
-        [[nodiscard]] bool keeps_drag() const noexcept override { return true; }
+        [[nodiscard]] bool keeps_drag( float, float ) const noexcept override { return true; }
         int moves = 0;
         int cancels = 0;
 };
 
-/// One widget, 200 high: a pane in a pane needs a height of its own.
+/// One widget, as big as the box: 200 high unless told (a pane in a pane
+/// needs a height of its own), or wide (what a pane scrolls across).
 class Box final : public Widget
 {
     public:
-        explicit Box( std::unique_ptr<Widget> child )
+        explicit Box( std::unique_ptr<Widget> child, Size size = { 0.0F, 200.0F } )
             : child_( child.get() )
+            , size_( size )
         {
             static_cast<void>( add_actor( std::move( child ) ) );
         }
         [[nodiscard]] Size preferred_size( Painter &, const Skin & ) const override
         {
-            return { 0.0F, 200.0F };
+            return size_;
         }
         void layout( Painter &painter, const Skin &skin ) override
         {
@@ -84,6 +86,7 @@ class Box final : public Widget
 
     private:
         Widget *child_;
+        Size size_;
 };
 
 /// The middle of `widget`, in the Ui's coordinates.
@@ -131,7 +134,7 @@ int main()
         static_cast<void>( scroll.set_content( buttons( 40, clicks, made ) ) );
         ui.set_content( std::move( pane ) );
         ui.layout( painter );
-        CHECK( scroll.height() == 800.0F && scroll.keeps_drag() );
+        CHECK( scroll.height() == 800.0F && scroll.keeps_drag( 0.0F, -20.0F ) );
         Button &sixth = *made[5];
         const Point at = middle( sixth );
 
@@ -203,7 +206,7 @@ int main()
         static_cast<void>( scroll.set_content( buttons( 2, clicks, made ) ) );
         ui.set_content( std::move( pane ) );
         ui.layout( painter );
-        CHECK( !scroll.keeps_drag() );
+        CHECK( !scroll.keeps_drag( 0.0F, 20.0F ) );
         const Point at = middle( *made[0] );
         CHECK( ui.pointer( PointerAction::down, at.x, at.y ) );
         static_cast<void>( ui.pointer( PointerAction::move, at.x, at.y + 20.0F ) );
@@ -258,7 +261,7 @@ int main()
         ui.layout( painter );
         outer_pane.set_scroll_y( 1.0e9F );
         ui.layout( painter );
-        CHECK( inner_pane.height() == 200.0F && inner_pane.keeps_drag() );
+        CHECK( inner_pane.height() == 200.0F && inner_pane.keeps_drag( 0.0F, -30.0F ) );
         const float outer_scrolled = outer_pane.scroll_y();
         Button &first = *inner_made[0];
         const Point at = middle( first );
@@ -268,6 +271,136 @@ int main()
         CHECK( outer_pane.scroll_y() == outer_scrolled );
         static_cast<void>( ui.pointer( PointerAction::up, at.x, at.y - 30.0F ) );
         CHECK( inner_clicks[0] == 0 );
+    }
+
+    // A pane in a pane, mid-drag: what the inner one cannot scroll, at its
+    // end, the outer one scrolls; back the other way, the inner one first.
+    {
+        Ui ui( 400.0F, 800.0F );
+        std::vector<int> outer_clicks;
+        std::vector<Button *> outer_made;
+        std::vector<int> inner_clicks;
+        std::vector<Button *> inner_made;
+        auto outer = std::make_unique<ScrollPane>();
+        ScrollPane &outer_pane = *outer;
+        auto column = buttons( 4, outer_clicks, outer_made );
+        auto inner = std::make_unique<ScrollPane>();
+        ScrollPane &inner_pane = *inner;
+        // 6 buttons in 200: 88 to scroll.
+        static_cast<void>( inner_pane.set_content( buttons( 6, inner_clicks, inner_made ) ) );
+        column->add( std::make_unique<Box>( std::move( inner ) ) ).fill_x().grow_x();
+        column->row();
+        for( int i = 0; i < 30; ++i ) {
+            column->add( std::make_unique<Pad>() ).fill_x().grow_x();
+            column->row();
+        }
+        static_cast<void>( outer_pane.set_content( std::move( column ) ) );
+        ui.set_content( std::move( outer ) );
+        ui.layout( painter );
+        Button &first = *inner_made[0];
+        const Point at = middle( first );
+        CHECK( at.y == 216.0F && inner_pane.scroll_y() == 0.0F && outer_pane.scroll_y() == 0.0F );
+        CHECK( ui.pointer( PointerAction::down, at.x, at.y ) && first.pressed() );
+        static_cast<void>( ui.pointer( PointerAction::move, at.x, at.y - 30.0F ) );
+        CHECK( !first.pressed() && inner_pane.scroll_y() == 30.0F &&
+               outer_pane.scroll_y() == 0.0F );
+        static_cast<void>( ui.pointer( PointerAction::move, at.x, at.y - 130.0F ) );
+        CHECK( inner_pane.scroll_y() == 88.0F && outer_pane.scroll_y() == 42.0F );
+        static_cast<void>( ui.pointer( PointerAction::move, at.x, at.y - 150.0F ) );
+        CHECK( inner_pane.scroll_y() == 88.0F && outer_pane.scroll_y() == 62.0F );
+        static_cast<void>( ui.pointer( PointerAction::move, at.x, at.y - 140.0F ) );
+        CHECK( inner_pane.scroll_y() == 78.0F && outer_pane.scroll_y() == 62.0F );
+        static_cast<void>( ui.pointer( PointerAction::up, at.x, at.y - 140.0F ) );
+        CHECK( inner_clicks[0] == 0 );
+
+        // From the start: the inner one at its top, dragged down, and the
+        // outer one scrolls back. The button lets go all the same.
+        inner_pane.set_scroll_y( 0.0F );
+        ui.layout( painter );
+        const Point top = middle( first );
+        CHECK( top.y == 216.0F - 62.0F );
+        CHECK( ui.pointer( PointerAction::down, top.x, top.y ) && first.pressed() );
+        static_cast<void>( ui.pointer( PointerAction::move, top.x, top.y + 30.0F ) );
+        CHECK( !first.pressed() && inner_pane.scroll_y() == 0.0F &&
+               outer_pane.scroll_y() == 32.0F );
+        static_cast<void>( ui.pointer( PointerAction::up, top.x, top.y + 30.0F ) );
+        CHECK( inner_clicks[0] == 0 );
+    }
+
+    // A pane that scrolls across: a drag across scrolls it, a drag up or
+    // down stays the button's, a tap taps.
+    {
+        Ui ui( 400.0F, 800.0F );
+        int clicks = 0;
+        auto pane = std::make_unique<ScrollPane>();
+        ScrollPane &scroll = *pane;
+        scroll.set_axes( ScrollAxes::horizontal );
+        auto made = std::make_unique<Button>( "Wide", [&clicks] { ++clicks; } );
+        Button &wide = *made;
+        static_cast<void>( scroll.set_content(
+            std::make_unique<Box>( std::move( made ), Size{ 1000.0F, 100.0F } ) ) );
+        ui.set_content( std::move( pane ) );
+        ui.layout( painter );
+        CHECK( wide.width() == 1000.0F && wide.height() == 800.0F );
+        CHECK( scroll.keeps_drag( -20.0F, 0.0F ) && !scroll.keeps_drag( 0.0F, -20.0F ) );
+        CHECK( ui.pointer( PointerAction::down, 200.0F, 400.0F ) );
+        static_cast<void>( ui.pointer( PointerAction::up, 200.0F, 400.0F ) );
+        CHECK( clicks == 1 && scroll.scroll_x() == 0.0F );
+
+        CHECK( ui.pointer( PointerAction::down, 200.0F, 400.0F ) );
+        static_cast<void>( ui.pointer( PointerAction::move, 180.0F, 400.0F ) );
+        CHECK( !wide.pressed() && scroll.scroll_x() == 20.0F && scroll.scroll_y() == 0.0F );
+        static_cast<void>( ui.pointer( PointerAction::move, 100.0F, 400.0F ) );
+        CHECK( scroll.scroll_x() == 100.0F );
+        static_cast<void>( ui.pointer( PointerAction::up, 100.0F, 400.0F ) );
+        CHECK( clicks == 1 );
+
+        CHECK( ui.pointer( PointerAction::down, 200.0F, 400.0F ) );
+        static_cast<void>( ui.pointer( PointerAction::move, 200.0F, 430.0F ) );
+        CHECK( wide.pressed() && scroll.scroll_x() == 100.0F );
+        static_cast<void>( ui.pointer( PointerAction::up, 200.0F, 430.0F ) );
+        CHECK( clicks == 2 );
+    }
+
+    // A pane across in a pane up and down: each takes the drags its way.
+    {
+        Ui ui( 400.0F, 800.0F );
+        std::vector<int> outer_clicks;
+        std::vector<Button *> outer_made;
+        int clicks = 0;
+        auto outer = std::make_unique<ScrollPane>();
+        ScrollPane &outer_pane = *outer;
+        auto inner = std::make_unique<ScrollPane>();
+        ScrollPane &inner_pane = *inner;
+        inner_pane.set_axes( ScrollAxes::horizontal );
+        auto made = std::make_unique<Button>( "Wide", [&clicks] { ++clicks; } );
+        Button &wide = *made;
+        static_cast<void>( inner_pane.set_content(
+            std::make_unique<Box>( std::move( made ), Size{ 1000.0F, 100.0F } ) ) );
+        auto column = std::make_unique<Table>();
+        column->set_padding( 0.0F );
+        column->add( std::make_unique<Box>( std::move( inner ) ) ).fill_x().grow_x();
+        column->row();
+        column->add( buttons( 30, outer_clicks, outer_made ) ).fill_x().grow_x();
+        static_cast<void>( outer_pane.set_content( std::move( column ) ) );
+        ui.set_content( std::move( outer ) );
+        ui.layout( painter );
+        // The button is wider than the Ui: a finger at its middle's height.
+        const Point at{ 200.0F, middle( wide ).y };
+        CHECK( at.y == 100.0F );
+        CHECK( ui.pointer( PointerAction::down, at.x, at.y ) && wide.pressed() );
+        static_cast<void>( ui.pointer( PointerAction::move, at.x, at.y - 30.0F ) );
+        CHECK( !wide.pressed() && outer_pane.scroll_y() == 30.0F && inner_pane.scroll_x() == 0.0F );
+        static_cast<void>( ui.pointer( PointerAction::up, at.x, at.y - 30.0F ) );
+
+        const Point now{ 200.0F, middle( wide ).y };
+        CHECK( now.y == 70.0F );
+        CHECK( ui.pointer( PointerAction::down, now.x, now.y ) && wide.pressed() );
+        static_cast<void>( ui.pointer( PointerAction::move, now.x - 40.0F, now.y ) );
+        CHECK( !wide.pressed() && inner_pane.scroll_x() == 40.0F &&
+               outer_pane.scroll_y() == 30.0F );
+        static_cast<void>( ui.pointer( PointerAction::up, now.x - 40.0F, now.y ) );
+        CHECK( clicks == 0 );
     }
 
     std::printf( "scroll_claim_test: all passed  sizeof(ScrollPane)=%zu\n", sizeof( ScrollPane ) );

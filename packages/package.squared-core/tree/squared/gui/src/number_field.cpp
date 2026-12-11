@@ -188,6 +188,11 @@ void NumberField::paint( Painter &painter, const Skin &skin, float x, float y ) 
     }
 }
 
+bool NumberField::keeps_drag( float dx, float dy ) const noexcept
+{
+    return pressed_ == Part::value && std::abs( dx ) > std::abs( dy );
+}
+
 bool NumberField::pointer_event( const PointerEvent &event )
 {
     if( !enabled() ) {

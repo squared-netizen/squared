@@ -34,6 +34,12 @@ class Widget : public Group
         /** @brief Identifier published for actor_cast<Widget>(). */
         static constexpr ActorInterfaceId actor_interface_id = 0x57'44'47'54U;
 
+        /**
+         * @brief How far a finger moves, in logical units, before it drags:
+         * nearer, a lift is a tap (intercept_pointer(), keeps_drag()).
+         */
+        static constexpr float drag_slop = 8.0F;
+
         ~Widget() override = default;
 
         /**
@@ -160,8 +166,11 @@ class Widget : public Group
      * and the button never clicks.
      *
      * Offered every pointer event of a pointer that goes to a widget inside
-     * this one, unless that widget, or one between it and this, keeps its
-     * drags (keeps_drag()). Allocates nothing; the base takes nothing.
+     * this one. Once it has moved more than `drag_slop` from where it went
+     * down, a move that a widget inside keeps (that widget, or one between it
+     * and this: keeps_drag()) comes as a `PointerAction::cancel` instead:
+     * the pointer is not this one's. Allocates nothing; the base takes
+     * nothing.
      * @param event Pointer payload, in this widget's local coordinates.
      * @return true to take the pointer: the widget it was going to is sent a
      * `PointerAction::cancel` (it lets go, unclicked), and this pointer's
@@ -170,13 +179,15 @@ class Widget : public Group
         virtual bool intercept_pointer( const PointerEvent &event );
 
         /**
-     * @brief Whether a drag that starts on this widget, or on one inside it,
-     * stays its own: no widget around it takes the pointer
-     * (intercept_pointer()). True for what a finger drags itself (a
-     * joystick, a pad, a text area, a scroll pane that can scroll); the base
-     * says no.
+     * @brief Whether a drag on this widget, or on one inside it, stays its
+     * own: no widget around it takes the pointer (intercept_pointer()). True
+     * for what a finger drags itself (a joystick, a pad, a text area); a
+     * scroll pane keeps the drags along what it scrolls. The base says no.
+     * @param dx How far the pointer has gone across since it went down, in
+     * logical units (more than `drag_slop` this way or `dy`).
+     * @param dy How far it has gone down since.
      */
-        [[nodiscard]] virtual bool keeps_drag() const noexcept;
+        [[nodiscard]] virtual bool keeps_drag( float dx, float dy ) const noexcept;
 
         /**
      * @brief Take a two-finger pinch that starts over this widget, instead of

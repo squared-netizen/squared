@@ -34,6 +34,17 @@ class InputEvent final
         /** @brief Pointer button index; 0 is the primary button. */
         int button{ 0 };
 
+        /**
+         * @brief Where this pointer went down, in stage logical coordinates
+         * (the Ui fills it; for the down itself, where it is). With
+         * `stage_x` and `stage_y`, how far a drag has gone
+         * (Widget::keeps_drag()).
+         */
+        float down_x{ 0.0F };
+
+        /** @brief See `down_x`. */
+        float down_y{ 0.0F };
+
         /** @brief Portable key name for key events. */
         app::Key key{ app::Key::unknown };
 

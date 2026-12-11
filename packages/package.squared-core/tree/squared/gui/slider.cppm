@@ -96,6 +96,12 @@ class Slider final : public Widget
      */
         bool pointer_event( const PointerEvent & ) override;
 
+        /// A drag across moves its knob: a pane around it that scrolls across leaves it.
+        [[nodiscard]] bool keeps_drag( float dx, float dy ) const noexcept override
+        {
+            return std::abs( dx ) > std::abs( dy );
+        }
+
         /**
      * @brief Adjust the value with arrow keys.
      * @note Parameters match the Widget::key_down signature: a portable key

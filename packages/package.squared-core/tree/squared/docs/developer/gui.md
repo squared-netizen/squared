@@ -329,26 +329,54 @@ The way round is now the framework's, for any container:
   long-press tooltip send it too), and drops a long-press tooltip waiting
   on that finger. The rest of the pointer goes to the claimer's
   `pointer_event`.
-- **`Widget::keeps_drag()`**: a widget a finger drags itself (`Joystick`,
-  `TrackPad`, `TextArea`, `CodeView`, `IconPicker`, `LayoutView`) says
-  true, and no widget around it is offered its pointer. `ScrollPane` and
-  `List` say true while they have somewhere to scroll, so in a pane inside
-  a pane the inner one scrolls. The check walks from the target to the
-  offering widget: a few virtual calls per ancestor, as the local
-  coordinates' walk already is.
+- **`Widget::keeps_drag( dx, dy )`**: asked of each widget from the target
+  up to the offering one, once the finger has gone more than
+  `Widget::drag_slop` (8 units) from where it went down, with how far it
+  went. A widget a finger drags itself (`Joystick`, `TrackPad`,
+  `TextArea`, `CodeView`, `IconPicker`, `LayoutView`) says true; `Slider`,
+  and a `NumberField` pressed on its value, say true for a drag across;
+  `ScrollPane` and `List` say true for a drag along a way they have
+  somewhere to scroll. When one does, the offering widget is shown a
+  `PointerAction::cancel` for the move instead: the pointer is not its (a
+  pane stops watching it). Nearer than the slop nothing is asked: a finger's
+  first wobble decides nothing. The walk is a few virtual calls per
+  ancestor, as the local coordinates' walk already is.
+- **`InputEvent::down_x` and `down_y`**: where the pointer went down, in
+  stage coordinates, which `keeps_drag` needs. The `Ui` keeps them with the
+  pointer's capture (its map's value is now a widget and a point, 16 bytes
+  instead of 8, no allocation more).
 
-`ScrollPane` takes a finger once it has moved more than `drag_slop` (8
-units, `List`'s) from where it went down, if it moved more up or down than
-across and the pane has somewhere to scroll; it scrolls by all of the way
+`ScrollPane` takes a finger once it has moved more than the slop from where
+it went down, along a way it scrolls (`set_axes`: up and down, the default,
+across, or both) and has somewhere to scroll; it scrolls by all of the way
 the finger went, so what was under it stays under it. A finger that moves
-across first is the widget's for good (a slider dragged): the pane stops
-watching it. A pane with nothing to scroll leaves every finger alone.
+the other way first is not the pane's: the pane stops watching it, and it
+is the widget's (a slider dragged), or a pane's around that scrolls that
+way. A pane with nothing to scroll leaves every finger alone.
+
+Scrolling across, the child has its preferred width (at least the pane's),
+and the height of the pane unless it scrolls up and down too. Two floats
+and a byte more (`scroll_x_`, the pointer's last x, the axes): what the
+pane already had held the rest.
+
+**A pane in a pane** (or a `List` in one): the inner one keeps the drags
+along what it scrolls, and what it cannot scroll, at its end, goes to the
+panes around it, the nearest first (`ScrollPane::scroll_outer`, a walk up
+the parents with `actor_cast`, nothing allocated): a list flicked past its
+last row scrolls the page on, as Android's nested scrolling does. Back the
+other way, the inner one scrolls first. Only along the inner one's own
+axes: a drag up a pane that scrolls up and down never moves the one around
+it across. An outer pane that scrolls moves the inner one and the finger's
+place in it, so the inner one adds what the outer ones scrolled to where it
+last saw the finger; without that, the next move would read the outer
+scroll as the finger's and scroll back. A drag that starts the inner one's
+way at its end (a pane at its top, dragged down) goes out the same way.
+
 Tested by `gui/test/scroll_claim_test.cpp`; `stage_test` still checks a
 list's drag from a row's button.
 
-Not done: a pane in a pane that cannot scroll any further does not hand
-the drag to the outer one (Android does), and `ScrollPane` scrolls up and
-down only.
+Not done: a pane does not fling (a drag stops where the finger does), and
+`List` scrolls up and down only, as before.
 
 ## BatchPainter
 
