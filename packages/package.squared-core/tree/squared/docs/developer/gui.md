@@ -356,8 +356,8 @@ way. A pane with nothing to scroll leaves every finger alone.
 
 Scrolling across, the child has its preferred width (at least the pane's),
 and the height of the pane unless it scrolls up and down too. Two floats
-and a byte more (`scroll_x_`, the pointer's last x, the axes): what the
-pane already had held the rest.
+and a byte more (`scroll_x_`, the pointer's last x, the axes), which
+padding makes 16 bytes: a `ScrollPane` is 240 bytes, from 224.
 
 **A pane in a pane** (or a `List` in one): the inner one keeps the drags
 along what it scrolls, and what it cannot scroll, at its end, goes to the
