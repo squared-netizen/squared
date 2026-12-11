@@ -595,6 +595,7 @@ class TelegraphLine final
 
         [[nodiscard]] Telegraph &model() noexcept { return model_; }
         [[nodiscard]] TelegraphUi &ui() noexcept { return ui_; }
+        [[nodiscard]] const TelegraphUi &ui() const noexcept { return ui_; }
 
     private:
         friend class Telegraph;

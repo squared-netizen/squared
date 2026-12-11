@@ -1,0 +1,308 @@
+// Redraw: a frame draws only what changed. The Ui signs each widget's paint
+// calls (Ui::sign): what it returns is the area to draw again, nothing when
+// nothing changed; Ui::paint( painter, area ) draws only the widgets there.
+// Hidden widgets (a tab not chosen) and widgets off the screen draw nothing
+// and ask for no frames. Counts the frames an idle screen draws, and the
+// allocations an idle frame makes.
+
+#include <stdio.h>
+#include <stdlib.h>
+
+import sq.gui;
+
+import std;
+
+namespace
+{
+
+std::size_t allocations = 0;
+
+} // namespace
+
+void *operator new( std::size_t size )
+{
+    ++allocations;
+    void *p = std::malloc( size == 0 ? 1 : size ); // NOLINT(cppcoreguidelines-no-malloc)
+    if( p == nullptr ) {
+        std::abort();
+    }
+    return p;
+}
+void *operator new( std::size_t size, std::align_val_t align )
+{
+    ++allocations;
+    void *p = nullptr;
+    if( ::posix_memalign( &p, static_cast<std::size_t>( align ), size == 0 ? 1 : size ) != 0 ) {
+        std::abort();
+    }
+    return p;
+}
+void operator delete( void *p ) noexcept
+{
+    std::free( p ); // NOLINT(cppcoreguidelines-no-malloc)
+}
+void operator delete( void *p, std::size_t /*size*/ ) noexcept
+{
+    std::free( p ); // NOLINT(cppcoreguidelines-no-malloc)
+}
+void operator delete( void *p, std::align_val_t /*align*/ ) noexcept
+{
+    std::free( p ); // NOLINT(cppcoreguidelines-no-malloc)
+}
+void operator delete( void *p, std::size_t /*size*/, std::align_val_t /*align*/ ) noexcept
+{
+    std::free( p ); // NOLINT(cppcoreguidelines-no-malloc)
+}
+
+namespace
+{
+
+#define CHECK( ... )                                                                               \
+    do {                                                                                           \
+        if( !( __VA_ARGS__ ) ) {                                                                   \
+            std::fprintf( stderr, "redraw_test.cpp:%d: %s\n", __LINE__, #__VA_ARGS__ );            \
+            std::abort();                                                                          \
+        }                                                                                          \
+    } while( false )
+
+using namespace sq::gui;
+using Color = sq::graphics::Color;
+
+/// Text is 8 by 16 a character; the fills drawn are kept.
+class Recording final : public Painter
+{
+    public:
+        std::vector<Rectangle> fills;
+        [[nodiscard]] Size measure_text( std::string_view text ) override
+        {
+            return { 8.0F * static_cast<float>( text.size() ), 16.0F };
+        }
+        void fill_rectangle( const Rectangle &r, Color ) override { fills.push_back( r ); }
+        void stroke_rectangle( const Rectangle &, Color, float ) override {}
+        void draw_region( const sq::graphics::TextureRegion &, const Rectangle &, Color ) override
+        {}
+        void draw_text( std::string_view, float, float, Color ) override {}
+        void push_clip( const Rectangle & ) override {}
+        void pop_clip() override {}
+};
+
+/// A filled square. `blink` > 0: it changes colour every `blink` seconds,
+/// asking for the frame when it is due, as a caret would.
+class Tile final : public Widget
+{
+    public:
+        Color color{ 0.2F, 0.4F, 0.6F, 1.0F };
+        double blink = 0.0;
+        bool lit = false;
+        int acts = 0;
+
+        [[nodiscard]] Size preferred_size( Painter &, const Skin & ) const override
+        {
+            return { width(), height() };
+        }
+        void paint( Painter &painter, const Skin &, float x, float y ) const override
+        {
+            const Color shown = lit ? Color{ 1.0F, 1.0F, 1.0F, 1.0F } : color;
+            painter.fill_rectangle( { x, y, width(), height() }, shown );
+        }
+        void act( double delta_seconds ) override
+        {
+            Widget::act( delta_seconds );
+            ++acts;
+            if( blink <= 0.0 ) {
+                return;
+            }
+            since_ += delta_seconds;
+            if( since_ >= blink ) {
+                since_ -= blink;
+                lit = !lit;
+            }
+            request_frame_in( blink - since_ );
+        }
+
+    private:
+        double since_ = 0.0;
+};
+
+/// The screen: tiles where they are put, and a tabbed pane in the lower half.
+class Board final : public Widget
+{
+    public:
+        Tile *top = nullptr;
+        Tile *right = nullptr;
+        Tile *off = nullptr;
+        TabbedPane *pane = nullptr;
+        std::array<Tile *, 2> pages{};
+
+        Board()
+        {
+            top = &place( 0.0F, 0.0F, 100.0F, 100.0F );
+            right = &place( 200.0F, 0.0F, 100.0F, 100.0F );
+            off = &place( 500.0F, 0.0F, 100.0F, 100.0F ); // beyond the window's 400
+            auto tabs = std::make_unique<TabbedPane>();
+            pane = tabs.get();
+            for( Tile *&page : pages ) {
+                auto made = std::make_unique<Tile>();
+                page = made.get();
+                pane->add_tab( "Page", std::move( made ) );
+            }
+            Actor &added = add_actor( std::move( tabs ) );
+            added.set_bounds( 0.0F, 400.0F, 400.0F, 400.0F );
+        }
+        [[nodiscard]] Size preferred_size( Painter &, const Skin & ) const override
+        {
+            return { 400.0F, 800.0F };
+        }
+        std::unique_ptr<Actor> take( Tile &tile ) { return remove_actor( tile ); }
+
+    private:
+        Tile &place( float x, float y, float w, float h )
+        {
+            Actor &added = add_actor( std::make_unique<Tile>() );
+            added.set_bounds( x, y, w, h );
+            return static_cast<Tile &>( added );
+        }
+};
+
+[[nodiscard]] bool nothing( const Rectangle &r )
+{
+    return !( r.width > 0.0F && r.height > 0.0F );
+}
+
+[[nodiscard]] bool same( const Rectangle &a, const Rectangle &b )
+{
+    return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
+}
+
+[[nodiscard]] bool within( const Rectangle &inner, const Rectangle &outer )
+{
+    return inner.x >= outer.x && inner.y >= outer.y &&
+           inner.x + inner.width <= outer.x + outer.width &&
+           inner.y + inner.height <= outer.y + outer.height;
+}
+
+[[nodiscard]] bool asked_for_frame( const Ui &ui )
+{
+    return ui.frame_due() != std::chrono::steady_clock::time_point::max();
+}
+
+/// One frame as the Stage makes it: act, lay out, sign. The area changed.
+Rectangle frame( Ui &ui, Recording &painter, double delta )
+{
+    ui.update( delta );
+    ui.layout( painter );
+    return ui.sign( painter );
+}
+
+} // namespace
+
+int main()
+{
+    Recording painter;
+    Ui ui( 400.0F, 800.0F );
+    Board &board = static_cast<Board &>( ui.set_content( std::make_unique<Board>() ) );
+    ui.layout( painter );
+
+    // The first frame draws all of it; the next, with nothing changed, nothing.
+    const Rectangle window{ 0.0F, 0.0F, 400.0F, 800.0F };
+    CHECK( same( ui.sign( painter ), window ) );
+    CHECK( nothing( frame( ui, painter, 1.0 / 60.0 ) ) );
+    CHECK( !asked_for_frame( ui ) ); // a still screen asks for no frame: it sleeps
+
+    // One tile changed: only it is drawn again.
+    board.top->color = Color{ 0.9F, 0.1F, 0.1F, 1.0F };
+    CHECK( same( frame( ui, painter, 1.0 / 60.0 ), Rectangle{ 0.0F, 0.0F, 100.0F, 100.0F } ) );
+    CHECK( nothing( frame( ui, painter, 1.0 / 60.0 ) ) );
+
+    // repaint(): drawn again though it draws the same.
+    board.right->repaint();
+    CHECK( same( frame( ui, painter, 1.0 / 60.0 ), Rectangle{ 200.0F, 0.0F, 100.0F, 100.0F } ) );
+
+    // Moved: where it was and where it is.
+    board.right->set_position( 250.0F, 0.0F );
+    CHECK( same( frame( ui, painter, 1.0 / 60.0 ), Rectangle{ 200.0F, 0.0F, 150.0F, 100.0F } ) );
+
+    // Drawing only the area: the tiles there, not the others.
+    painter.fills.clear();
+    ui.paint( painter, Rectangle{ 0.0F, 0.0F, 100.0F, 100.0F } );
+    CHECK( painter.fills.size() == 1 &&
+           same( painter.fills[0], Rectangle{ 0.0F, 0.0F, 100.0F, 100.0F } ) );
+
+    // Off the screen: never drawn, and its frames are not asked for.
+    CHECK( nothing( frame( ui, painter, 0.0 ) ) );
+    board.off->request_frame();
+    CHECK( !asked_for_frame( ui ) );
+    board.off->color = Color{ 0.0F, 1.0F, 0.0F, 1.0F };
+    CHECK( nothing( frame( ui, painter, 1.0 / 60.0 ) ) );
+
+    // A tab not chosen: hidden, so neither drawn nor asking for frames.
+    Tile &hidden = *board.pages[1];
+    CHECK( !hidden.visible() );
+    hidden.request_frame();
+    CHECK( !asked_for_frame( ui ) );
+    hidden.color = Color{ 0.0F, 0.0F, 1.0F, 1.0F };
+    CHECK( nothing( frame( ui, painter, 1.0 / 60.0 ) ) );
+
+    // A shown widget's request is kept until its frame.
+    board.top->request_frame();
+    CHECK( asked_for_frame( ui ) );
+    static_cast<void>( frame( ui, painter, 1.0 / 60.0 ) );
+    CHECK( !asked_for_frame( ui ) );
+
+    // Choosing the other tab draws the pane again, and nothing above it.
+    const Rectangle lower{ 0.0F, 400.0F, 400.0F, 400.0F };
+    board.pane->select( 1 );
+    const Rectangle switched = frame( ui, painter, 1.0 / 60.0 );
+    CHECK( !nothing( switched ) && within( switched, lower ) );
+    CHECK( nothing( frame( ui, painter, 1.0 / 60.0 ) ) );
+
+    // Taken off the screen: where it was is drawn again.
+    std::unique_ptr<Actor> taken = board.take( *board.top );
+    CHECK( same( frame( ui, painter, 1.0 / 60.0 ), Rectangle{ 0.0F, 0.0F, 100.0F, 100.0F } ) );
+    taken.reset();
+
+    // An idle second: before this change every one of its 60 frames was
+    // drawn; now none is, and the loop is asked for none.
+    int drawn = 0;
+    for( int i = 0; i < 60; ++i ) {
+        if( !nothing( frame( ui, painter, 1.0 / 60.0 ) ) ) {
+            ++drawn;
+        }
+    }
+    CHECK( drawn == 0 && !asked_for_frame( ui ) );
+    std::printf( "idle second: %d of 60 frames drawn\n", drawn );
+
+    // A caret-like blink, every half second: two frames drawn a second, and
+    // between them a frame asked for when the next is due. (A 64th of a
+    // second, so the half second is exact.)
+    Tile &blinking = *board.right;
+    blinking.blink = 0.5;
+    drawn = 0;
+    for( int i = 0; i < 64; ++i ) {
+        if( !nothing( frame( ui, painter, 1.0 / 64.0 ) ) ) {
+            ++drawn;
+        }
+        CHECK( asked_for_frame( ui ) );
+    }
+    CHECK( drawn == 2 );
+    std::printf( "blinking second: %d of 64 frames drawn\n", drawn );
+    blinking.blink = 0.0;
+    static_cast<void>( frame( ui, painter, 1.0 / 60.0 ) );
+
+    // An idle frame allocates nothing.
+    static_cast<void>( frame( ui, painter, 1.0 / 60.0 ) );
+    const std::size_t before = allocations;
+    for( int i = 0; i < 60; ++i ) {
+        static_cast<void>( frame( ui, painter, 1.0 / 60.0 ) );
+    }
+    const std::size_t made = allocations - before;
+    CHECK( made == 0 );
+    std::printf( "idle frames: %zu allocations in 60\n", made );
+
+    // A resize draws all of it.
+    ui.resize( 300.0F, 800.0F );
+    CHECK( same( frame( ui, painter, 1.0 / 60.0 ), Rectangle{ 0.0F, 0.0F, 300.0F, 800.0F } ) );
+
+    std::printf( "redraw_test: passed\n" );
+    return 0;
+}

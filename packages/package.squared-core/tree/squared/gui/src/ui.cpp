@@ -142,6 +142,9 @@ void Ui::close_pane( PaneFrame &pane )
 
 void Ui::forget( const Actor &subtree ) noexcept
 {
+    // Where it was drawn is drawn again, without it. The Ui owns the tree:
+    // it is told of the subtree as const only because it must not keep it.
+    unpaint( const_cast<Actor &>( subtree ), pending_ );
     if( is_descendant_of( tooltip_owner_, &subtree ) ) {
         hide_tooltip();
     }
@@ -316,8 +319,35 @@ void Ui::resize( float width, float height )
 void Ui::update( double delta_seconds )
 {
     const double elapsed = std::isfinite( delta_seconds ) ? std::max( 0.0, delta_seconds ) : 0.0;
+    // The frame asked for has come: what wants another asks again, in act().
+    root_.frame_came( RootGroup::FrameClock::now() );
     root_.act( elapsed );
+    update_tooltips( elapsed );
+    ask_tooltip_frame();
+}
 
+void Ui::ask_tooltip_frame() noexcept
+{
+    // The same order update_tooltips() looks in: a press, then a hover, then the focus.
+    double wait = std::numeric_limits<double>::infinity();
+    if( press_tooltip_active_ && press_tooltip_owner_ ) {
+        if( tooltip_owner_ != press_tooltip_owner_ ) {
+            wait = tooltip_config_.long_press_delay - press_tooltip_elapsed_;
+        }
+    } else if( hover_tooltip_owner_ ) {
+        if( tooltip_owner_ != hover_tooltip_owner_ ) {
+            wait = tooltip_config_.hover_delay - hover_tooltip_elapsed_;
+        }
+    } else if( focus_tooltip_owner_ && tooltip_owner_ != focus_tooltip_owner_ ) {
+        wait = tooltip_config_.focus_delay - focus_tooltip_elapsed_;
+    }
+    if( std::isfinite( wait ) ) {
+        root_.ask_frame_in( wait );
+    }
+}
+
+void Ui::update_tooltips( double elapsed )
+{
     if( tooltip_owner_ && !tooltip_owner_allowed( tooltip_owner_ ) ) {
         hide_tooltip();
     }
@@ -415,6 +445,338 @@ void Ui::paint( Painter &painter ) const
                                     style.modal_overlay );
         }
         paint_tree( *child, painter, skin_, 0.0F, 0.0F );
+    }
+}
+
+// ---- what changed ----------------------------------------------------------------------------------
+
+namespace
+{
+
+[[nodiscard]] bool nothing_in( const Rectangle &area ) noexcept
+{
+    return !( area.width > 0.0F && area.height > 0.0F );
+}
+
+/// Both: what is in each. Empty when they do not meet.
+[[nodiscard]] Rectangle overlap_of( const Rectangle &a, const Rectangle &b ) noexcept
+{
+    const float left = std::max( a.x, b.x );
+    const float top = std::max( a.y, b.y );
+    const float right = std::min( a.x + a.width, b.x + b.width );
+    const float bottom = std::min( a.y + a.height, b.y + b.height );
+    return { left, top, std::max( 0.0F, right - left ), std::max( 0.0F, bottom - top ) };
+}
+
+/// The smallest rectangle around both; an empty one adds nothing.
+[[nodiscard]] Rectangle union_of( const Rectangle &a, const Rectangle &b ) noexcept
+{
+    if( nothing_in( a ) ) {
+        return b;
+    }
+    if( nothing_in( b ) ) {
+        return a;
+    }
+    const float left = std::min( a.x, b.x );
+    const float top = std::min( a.y, b.y );
+    const float right = std::max( a.x + a.width, b.x + b.width );
+    const float bottom = std::max( a.y + a.height, b.y + b.height );
+    return { left, top, right - left, bottom - top };
+}
+
+using Shown = std::array<std::int16_t, 4>;
+
+/// A whole number of logical units, as Shown keeps it.
+[[nodiscard]] std::int16_t whole_unit( float value ) noexcept
+{
+    constexpr auto lowest = static_cast<float>( std::numeric_limits<std::int16_t>::min() );
+    constexpr auto highest = static_cast<float>( std::numeric_limits<std::int16_t>::max() );
+    return static_cast<std::int16_t>( std::clamp( value, lowest, highest ) );
+}
+
+/// `area` grown out to whole logical units: left, top, right, bottom.
+[[nodiscard]] Shown whole_units( const Rectangle &area ) noexcept
+{
+    return { whole_unit( std::floor( area.x ) ), whole_unit( std::floor( area.y ) ),
+             whole_unit( std::ceil( area.x + area.width ) ),
+             whole_unit( std::ceil( area.y + area.height ) ) };
+}
+
+[[nodiscard]] Rectangle rectangle_of( const Shown &shown ) noexcept
+{
+    return { static_cast<float>( shown[0] ), static_cast<float>( shown[1] ),
+             static_cast<float>( shown[2] - shown[0] ), static_cast<float>( shown[3] - shown[1] ) };
+}
+
+} // namespace
+
+/// A painter that draws nothing: each call, and what it was given, mixed
+/// into a hash. Text is measured by the real painter, which layout used.
+class Ui::Signer final : public Painter
+{
+    public:
+        explicit Signer( Painter &measure ) noexcept
+            : measure_( measure )
+        {}
+
+        void restart() noexcept { value_ = basis; }
+
+        [[nodiscard]] std::uint64_t value() const noexcept { return value_; }
+
+        void mix( std::uint64_t word ) noexcept
+        {
+            value_ = ( value_ ^ word ) * prime;
+            value_ ^= value_ >> 29U;
+        }
+
+        void mix( float number ) noexcept
+        {
+            mix( std::uint64_t{ std::bit_cast<std::uint32_t>( number ) } );
+        }
+
+        void mix( const Rectangle &area ) noexcept
+        {
+            mix( area.x );
+            mix( area.y );
+            mix( area.width );
+            mix( area.height );
+        }
+
+        void mix( graphics::Color color ) noexcept
+        {
+            mix( color.red );
+            mix( color.green );
+            mix( color.blue );
+            mix( color.alpha );
+        }
+
+        void mix( const void *address ) noexcept
+        {
+            mix( std::uint64_t{ std::bit_cast<std::uintptr_t>( address ) } );
+        }
+
+        void mix( const Shown &shown ) noexcept { mix( std::bit_cast<std::uint64_t>( shown ) ); }
+
+        void mix( std::string_view text ) noexcept
+        {
+            mix( std::uint64_t{ text.size() } );
+            for( std::size_t at = 0; at < text.size(); at += sizeof( std::uint64_t ) ) {
+                std::uint64_t word = 0;
+                std::memcpy( &word, text.data() + at,
+                             std::min( sizeof( std::uint64_t ), text.size() - at ) );
+                mix( word );
+            }
+        }
+
+        [[nodiscard]] Size measure_text( std::string_view text ) override
+        {
+            return measure_.measure_text( text );
+        }
+
+        [[nodiscard]] Size measure_text( std::string_view text, const FontResource *font ) override
+        {
+            return measure_.measure_text( text, font );
+        }
+
+        [[nodiscard]] const FontResource *default_font() const noexcept override
+        {
+            return measure_.default_font();
+        }
+
+        void fill_rectangle( const Rectangle &rectangle, graphics::Color color ) override
+        {
+            mix( std::uint64_t{ 1 } );
+            mix( rectangle );
+            mix( color );
+        }
+
+        void stroke_rectangle( const Rectangle &rectangle, graphics::Color color,
+                               float thickness ) override
+        {
+            mix( std::uint64_t{ 2 } );
+            mix( rectangle );
+            mix( color );
+            mix( thickness );
+        }
+
+        void draw_region( const graphics::TextureRegion &region, const Rectangle &rectangle,
+                          graphics::Color color ) override
+        {
+            mix( std::uint64_t{ 3 } );
+            mix( region.valid() ? static_cast<const void *>( &region.texture() ) : nullptr );
+            mix( region.u1() );
+            mix( region.v1() );
+            mix( region.u2() );
+            mix( region.v2() );
+            mix( std::uint64_t{ region.rotated_clockwise() } );
+            mix( rectangle );
+            mix( color );
+        }
+
+        void draw_text( std::string_view text, float x, float y, graphics::Color color ) override
+        {
+            mix( std::uint64_t{ 4 } );
+            mix( text );
+            mix( x );
+            mix( y );
+            mix( color );
+        }
+
+        void draw_text( std::string_view text, float x, float y, const FontResource *font,
+                        graphics::Color color ) override
+        {
+            mix( std::uint64_t{ 5 } );
+            mix( static_cast<const void *>( font ) );
+            mix( text );
+            mix( x );
+            mix( y );
+            mix( color );
+        }
+
+        void push_clip( const Rectangle &rectangle ) override
+        {
+            mix( std::uint64_t{ 6 } );
+            mix( rectangle );
+        }
+
+        void pop_clip() override { mix( std::uint64_t{ 7 } ); }
+
+    private:
+        static constexpr std::uint64_t basis = 14695981039346656037ULL;
+        static constexpr std::uint64_t prime = 1099511628211ULL;
+        Painter &measure_;
+        std::uint64_t value_{ basis };
+};
+
+Rectangle Ui::sign( Painter &measure )
+{
+    Signer signer( measure );
+    const Group &root = root_.root();
+    const Rectangle window{ 0.0F, 0.0F, root.width(), root.height() };
+    // What the Ui draws itself: the window, and a modal pane's dimming under it.
+    signer.restart();
+    signer.mix( window );
+    if( const PaneFrame *modal = top_modal() ) {
+        for( std::size_t index = 0; index < root.child_count(); ++index ) {
+            if( root.child_at( index ) == modal ) {
+                signer.mix( std::uint64_t{ index } );
+            }
+        }
+        signer.mix( skin_.window_style( modal->style() ).modal_overlay );
+    }
+    const bool all = repaint_all_ || signer.value() != signature_;
+    signature_ = signer.value();
+    repaint_all_ = false;
+
+    Rectangle changed = std::exchange( pending_, Rectangle{} );
+    Group &children = root_.root();
+    for( std::size_t index = 0; index < children.child_count(); ++index ) {
+        sign_tree( *children.child_at( index ), signer, skin_, 0.0F, 0.0F, window, changed );
+    }
+    return all ? window : overlap_of( changed, window );
+}
+
+void Ui::sign_tree( Actor &actor, Signer &signer, const Skin &skin, float parent_x, float parent_y,
+                    const Rectangle &clip, Rectangle &changed )
+{
+    if( !actor.visible() ) {
+        unpaint( actor, changed );
+        return;
+    }
+    const float x = parent_x + actor.x();
+    const float y = parent_y + actor.y();
+    Rectangle inside = clip;
+    if( auto *widget = actor_cast<Widget>( &actor ) ) {
+        // Drawn clipped to itself and its parents (paint_tree): no further.
+        inside = overlap_of( clip, { x, y, widget->width(), widget->height() } );
+        if( nothing_in( inside ) ) {
+            unpaint( actor, changed );
+            return;
+        }
+        const Shown shown = whole_units( inside );
+        signer.restart();
+        signer.mix( shown );
+        widget->paint( signer, skin, x, y );
+        const std::uint64_t signature = signer.value();
+        if( !widget->painted_ || widget->repaint_ || signature != widget->signature_ ) {
+            if( widget->painted_ ) {
+                changed = union_of( changed, rectangle_of( widget->shown_ ) );
+            }
+            changed = union_of( changed, rectangle_of( shown ) );
+        }
+        widget->painted_ = true;
+        widget->repaint_ = false;
+        widget->signature_ = signature;
+        widget->shown_ = shown;
+    }
+    if( auto *group = actor_cast<Group>( &actor ) ) {
+        for( std::size_t index = 0; index < group->child_count(); ++index ) {
+            sign_tree( *group->child_at( index ), signer, skin, x, y, inside, changed );
+        }
+    }
+}
+
+void Ui::unpaint( Actor &actor, Rectangle &changed ) noexcept
+{
+    if( auto *widget = actor_cast<Widget>( &actor ) ) {
+        // Nothing inside a widget off the screen is on it: stop here.
+        if( !widget->painted_ ) {
+            return;
+        }
+        changed = union_of( changed, rectangle_of( widget->shown_ ) );
+        widget->painted_ = false;
+    }
+    if( auto *group = actor_cast<Group>( &actor ) ) {
+        for( std::size_t index = 0; index < group->child_count(); ++index ) {
+            unpaint( *group->child_at( index ), changed );
+        }
+    }
+}
+
+void Ui::paint( Painter &painter, const Rectangle &area ) const
+{
+    if( nothing_in( area ) ) {
+        return;
+    }
+    painter.push_clip( area );
+    const PaneFrame *modal = top_modal();
+    for( std::size_t index = 0; index < root_.root().child_count(); ++index ) {
+        const Actor *child = root_.root().child_at( index );
+        if( child == modal ) {
+            const WindowStyle &style = skin_.window_style( modal->style() );
+            painter.fill_rectangle( { 0.0F, 0.0F, root_.root().width(), root_.root().height() },
+                                    style.modal_overlay );
+        }
+        paint_within( *child, painter, skin_, 0.0F, 0.0F, area );
+    }
+    painter.pop_clip();
+}
+
+void Ui::paint_within( const Actor &actor, Painter &painter, const Skin &skin, float parent_x,
+                       float parent_y, const Rectangle &area )
+{
+    if( !actor.visible() ) {
+        return;
+    }
+    const auto *widget = actor_cast<Widget>( &actor );
+    if( widget != nullptr &&
+        ( !widget->painted_ ||
+          nothing_in( overlap_of( rectangle_of( widget->shown_ ), area ) ) ) ) {
+        return; // off the screen, or on it away from what changed
+    }
+    const float x = parent_x + actor.x();
+    const float y = parent_y + actor.y();
+    if( widget != nullptr ) {
+        painter.push_clip( { x, y, widget->width(), widget->height() } );
+        widget->paint( painter, skin, x, y );
+    }
+    if( const auto *group = actor_cast<Group>( &actor ) ) {
+        for( std::size_t index = 0; index < group->child_count(); ++index ) {
+            paint_within( *group->child_at( index ), painter, skin, x, y, area );
+        }
+    }
+    if( widget != nullptr ) {
+        painter.pop_clip();
     }
 }
 

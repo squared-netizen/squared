@@ -2951,6 +2951,62 @@ void a_bad_layout_is_said()
 
 } // namespace
 
+/// A still screen draws nothing and the loop may sleep until something
+/// happens; a change draws, then one frame more; a model on the UI thread
+/// keeps the frames coming, since it runs in them.
+void an_idle_screen_sleeps()
+{
+    using std::chrono::nanoseconds;
+    start = Start::no_model;
+    Platform platform( assets_directory() );
+    sq::App &app = the_app;
+    platform.open( app );
+    // As the template's frame: update, then render only what needs it.
+    const auto drawn = [&] {
+        app.update( std::chrono::milliseconds( 16 ) );
+        const bool needed = app.needs_render();
+        if( needed ) {
+            app.render( platform.graphics );
+        }
+        return needed;
+    };
+    CHECK( drawn() );
+    int settling = 0;
+    while( drawn() && settling < 10 ) {
+        ++settling;
+    }
+    CHECK( settling < 10 );
+    // An idle second: before, all 60 frames were drawn and swapped.
+    int frames = 0;
+    for( int i = 0; i < 60; ++i ) {
+        frames += drawn() ? 1 : 0;
+    }
+    CHECK( frames == 0 );
+    std::printf( "stage_test: an idle second draws %d of 60 frames\n", frames );
+    CHECK( app.idle_wait() == nanoseconds::max() );
+    app.woke();
+    // Drawn over (a console, a new surface): all of it once; one more frame
+    // follows a frame that drew, and draws nothing new.
+    app.redraw_all();
+    CHECK( drawn() );
+    CHECK( app.idle_wait() == nanoseconds::zero() );
+    CHECK( !drawn() );
+    CHECK( app.idle_wait() == nanoseconds::max() );
+    app.woke();
+    app.quit();
+    app.dispose();
+
+    start = Start::inline_model;
+    Platform inline_platform( assets_directory() );
+    inline_platform.open( app );
+    for( int i = 0; i < 5; ++i ) {
+        inline_platform.frame( app );
+    }
+    CHECK( app.idle_wait() == nanoseconds::zero() );
+    app.quit();
+    app.dispose();
+}
+
 int main()
 {
     the_skin_is_its_files();
@@ -2975,6 +3031,7 @@ int main()
     keeps_running_in_the_background();
     a_pinch_zooms_the_ui();
     frames_after_a_build_allocate_nothing();
+    an_idle_screen_sleeps();
     no_skin_draws_red();
     a_bad_layout_is_said();
     std::printf( "stage_test: ok (%zu lines reported)\n", reports.size() );

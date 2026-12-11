@@ -526,3 +526,62 @@ situation where a test matters most - after a change:
 All four `graphics` tests (then `graphics2d`'s), the `gui` painter test and the skin spike now
 list their archives. Verified by touching a `files` source and a `gui` source
 and confirming both binaries relink.
+
+## Drawing only what changed (1.65.0)
+
+Until 1.64 the Android loop polled with a zero timeout and drew every frame,
+the whole screen, whether or not anything had changed: an idle screen cost
+sixty full paints and swaps a second. Now a frame is drawn only when
+something changed, only where it changed, and the loop sleeps between.
+
+**Finding what changed.** `Ui::sign( painter )` walks the visible tree and
+paints each widget into `Ui::Signer`, a `Painter` that draws nothing and
+hashes every call and its arguments (text measured by the real painter, as
+layout was). Each widget keeps the hash (`signature_`, 8 bytes), where it
+was on the screen in whole logical units, clipped to its parents (`shown_`,
+four `int16`, 8 bytes), and two bits (`painted_`, `repaint_`, in padding):
+16 bytes a widget. A widget whose hash or place changed adds its old and new
+places to the frame's damage; one hidden, clipped away or removed (through
+`RootGroup::subtree_leaving`) adds its old place. `painted_` false means
+nothing inside is painted either, so the walk stops there. The window's size
+and a modal pane's dimming are hashed by the Ui itself: a change there
+draws everything.
+
+Hashing over dirty flags: nothing a widget author writes can forget to mark
+itself, and every existing widget, sqIDE's and sqterm's included, works
+unchanged. The cost is a CPU paint pass when a frame is prepared; on an
+idle screen that is only when the loop wakes, and it allocates nothing.
+
+**Drawing it.** `Ui::paint( painter, area )` clips to the area and paints
+only the widgets whose `shown_` meets it. The Stage turns the area into
+whole pixels and keeps the last three frames' (`Drawing::Redraw`): with
+`EGL_EXT_buffer_age` the buffer about to be drawn holds a frame `age` old,
+so what changed since then is drawn too (unknown age, or older than three:
+all of it). It clears only that box (`Context::clear_area`, a scissored
+clear) and tells the compositor what changed
+(`eglSwapBuffersWithDamageKHR`, through `Context::set_damage`).
+
+**Sleeping.** `Application` gained five hooks, defaults keeping the old
+behaviour for any other platform: `idle_wait()` (0: a frame at once; max:
+until something happens), `wake_fd()` and `woke()` (the Telegraph's
+eventfd, watched on the looper), `needs_render()` (false: no render, no
+swap) and `redraw_all()`. The App asks the Stage: 0 while a layout, a
+screen change or a send to the model is waiting, and for one frame after
+any frame that drew; else the soonest frame a widget asked for
+(`RootGroup::frame_due`, kept until it comes), or max. A model on the UI
+thread runs in the frames, so it never sleeps; one on its own thread wakes
+the UI through `TelegraphUi::ready_to_sleep()` and the wake descriptor.
+
+The template's loop waits that long in `ALooper_pollOnce`. Woken, it first
+gives the App the time asleep (`catch_up`), then the input that woke it, so
+timers waited for count it and what the input starts starts from now. The
+Console, a new window, a resize, a redraw request and regained focus draw
+everything. While the keyboard is up the safe area is measured every half
+second, by time rather than by frames.
+
+Sizes: `Drawing` +120 (`Redraw` 88, the Ui's signature and pending damage
+24, the root's next frame 8); `Stage` and `App` unchanged; 16 bytes a
+widget. Measured in `gui/test/redraw_test.cpp` and `stage/test/stage_test.cpp`:
+an idle second draws 0 of 60 frames (was 60), a half-second blink 2, and an
+idle frame allocates nothing.
+

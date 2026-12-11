@@ -161,6 +161,25 @@ bool Widget::keyboard_on_focus() const noexcept
     return wants_text_input();
 }
 
+void Widget::request_frame_in( double seconds ) noexcept
+{
+    // A widget not on the screen at the last frame (a tab not chosen, a
+    // panel slid off) wants nothing drawn: its frames are not asked for.
+    if( !painted_ ) {
+        return;
+    }
+    Actor *top = this;
+    for( Actor *current = this; current != nullptr; current = current->parent() ) {
+        if( !current->visible() ) {
+            return;
+        }
+        top = current;
+    }
+    if( auto *root = actor_cast<RootGroup>( top ) ) {
+        root->ask_frame_in( seconds );
+    }
+}
+
 void Widget::set_tooltip( std::string text )
 {
     if( text.empty() ) {

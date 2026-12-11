@@ -685,6 +685,8 @@ void CodeView::act( double delta_seconds )
         if( held_ >= long_press ) {
             pressed_long_ = true;
             select_word( position_at( down_x_, down_y_ ) );
+        } else {
+            request_frame_in( long_press - held_ ); // held still: a frame when it is a long press
         }
     }
     if( flinging() && !finger_ ) {
@@ -698,6 +700,9 @@ void CodeView::act( double delta_seconds )
             velocity_x_ = velocity_y_ = 0.0F;
         }
         clamp_scroll();
+        if( flinging() ) {
+            request_frame(); // still gliding
+        }
     }
 }
 

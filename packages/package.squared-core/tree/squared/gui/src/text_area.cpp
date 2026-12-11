@@ -407,6 +407,8 @@ void TextArea::act( double delta_seconds )
             tap_ = std::pair{ down_x_, down_y_ };
             tap_word_ = true;
             invalidate_layout();
+        } else {
+            request_frame_in( long_press - held_ ); // held still: a frame when it is a long press
         }
     }
 }

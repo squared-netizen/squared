@@ -88,6 +88,40 @@ class Application
      */
         virtual void render( graphics::Context &graphics ) = 0;
 
+        /**
+         * @brief How long the platform may wait for input before the next
+         * frame: 0 for at once (the default, a frame every turn), max for
+         * until something happens. Asked before each wait; anything that
+         * wakes the loop ends the wait early.
+         */
+        [[nodiscard]] virtual std::chrono::nanoseconds idle_wait() noexcept
+        {
+            return std::chrono::nanoseconds::zero();
+        }
+
+        /**
+         * @brief A file descriptor that becomes readable when work arrives
+         * from another thread (-1: none). The platform watches it while it
+         * waits and calls woke() when it fires.
+         */
+        [[nodiscard]] virtual int wake_fd() const noexcept { return -1; }
+
+        /** @brief The wait ended, or wake_fd() fired: clear what woke it. */
+        virtual void woke() noexcept {}
+
+        /**
+         * @brief Whether this frame draws anything (the default: always).
+         * Asked after update(); when false the platform skips render() and
+         * the swap.
+         */
+        [[nodiscard]] virtual bool needs_render() noexcept { return true; }
+
+        /**
+         * @brief Draw all of the next frame: the platform drew over the
+         * window (a console, a new surface, a size change).
+         */
+        virtual void redraw_all() noexcept {}
+
         /** @brief Notify the application that frame updates are pausing. */
         virtual void pause() {}
 

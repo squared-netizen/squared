@@ -133,6 +133,9 @@ void Flow::layout( Painter &painter, const Skin &skin )
     if( direction_ == Direction::column ) {
         const float asked = laid_out_ ? across_ : one_line( painter, skin ).across;
         relayout_ = made.across != asked;
+        if( relayout_ ) {
+            request_frame(); // laid out again at the next frame's act()
+        }
         across_ = made.across;
         laid_out_ = true;
     }

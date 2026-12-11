@@ -183,6 +183,9 @@ void Drawer::act( double delta_seconds )
     progress_ = progress_ < target ? std::min( target, progress_ + step )
                                    : std::max( target, progress_ - step );
     place_panel();
+    if( progress_ != target ) {
+        request_frame(); // sliding: the next step
+    }
 }
 
 Size Drawer::preferred_size( Painter &, const Skin & ) const

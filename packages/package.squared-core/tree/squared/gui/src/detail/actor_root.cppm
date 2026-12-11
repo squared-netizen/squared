@@ -45,6 +45,28 @@ class RootGroup final : public Group
         Leaving leaving = nullptr;
         void *leaving_context = nullptr;
 
+        /** @brief The clock a frame is asked for by (`Widget::request_frame_in`). */
+        using FrameClock = std::chrono::steady_clock;
+        /**
+         * @brief The soonest a widget asked for a frame: `max()` when none
+         * did. Kept until it comes: the Ui forgets it at the frame that is
+         * due (`Ui::update`), and a widget that wants more asks again then.
+         */
+        FrameClock::time_point frame_due = FrameClock::time_point::max();
+
+        /** @brief A frame `seconds` from now, or sooner if one is asked for already. */
+        void ask_frame_in( double seconds ) noexcept
+        {
+            // Not a number, or less than nothing: now. An hour at most: a
+            // frame asked for further off is asked for again before then.
+            constexpr double longest = 3600.0;
+            const double wait = seconds > 0.0 ? std::min( seconds, longest ) : 0.0;
+            const FrameClock::time_point due =
+                FrameClock::now() + std::chrono::duration_cast<FrameClock::duration>(
+                                        std::chrono::duration<double>( wait ) );
+            frame_due = std::min( frame_due, due );
+        }
+
     protected:
         void subtree_leaving( const Actor &subtree ) noexcept override
         {
@@ -143,6 +165,23 @@ class ActorRoot
         /** @brief The window's size classes, for the tree's actors (`layout_class_of`). */
         void set_layout_class( LayoutClass classes ) noexcept { root_.layout_class = classes; }
         [[nodiscard]] LayoutClass layout_class() const noexcept { return root_.layout_class; }
+
+        /** @brief A frame `seconds` from now (`Widget::request_frame_in`). */
+        void ask_frame_in( double seconds ) noexcept { root_.ask_frame_in( seconds ); }
+
+        /** @brief The soonest frame asked for; `max()` when none is. */
+        [[nodiscard]] RootGroup::FrameClock::time_point frame_due() const noexcept
+        {
+            return root_.frame_due;
+        }
+
+        /** @brief Forget the frame asked for if it is due by `now`: this is it. */
+        void frame_came( RootGroup::FrameClock::time_point now ) noexcept
+        {
+            if( root_.frame_due <= now ) {
+                root_.frame_due = RootGroup::FrameClock::time_point::max();
+            }
+        }
 
     private:
         RootGroup root_;

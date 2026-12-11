@@ -298,6 +298,35 @@ class LineWriter final
 /// The first line of a saved stack: what it is, and which form.
 constexpr std::string_view saved_header = "squared screens 1";
 
+/// A box in pixels, from the window's top left.
+struct PixelBox final
+{
+        int x = 0;
+        int y = 0;
+        int width = 0;
+        int height = 0;
+};
+
+[[nodiscard]] bool nothing_in( const PixelBox &box ) noexcept
+{
+    return box.width <= 0 || box.height <= 0;
+}
+
+[[nodiscard]] PixelBox union_of( const PixelBox &a, const PixelBox &b ) noexcept
+{
+    if( nothing_in( a ) ) {
+        return b;
+    }
+    if( nothing_in( b ) ) {
+        return a;
+    }
+    const int left = std::min( a.x, b.x );
+    const int top = std::min( a.y, b.y );
+    const int right = std::max( a.x + a.width, b.x + b.width );
+    const int bottom = std::max( a.y + a.height, b.y + b.height );
+    return { left, top, right - left, bottom - top };
+}
+
 } // namespace
 
 /// A list shown, bound to a model's list: the widget, the list's names, and
@@ -390,6 +419,28 @@ struct Stage::Drawing final
                 /// When the second finger came down: a tap is quick.
                 std::chrono::steady_clock::time_point began{};
         } pinch;
+
+        /// What the frames drew, so a frame draws only what changed and what
+        /// the buffer it draws into lacks (graphics::Context::buffer_age).
+        struct Redraw final
+        {
+                /// What changed in each of the last frames drawn, newest first.
+                std::array<PixelBox, 3> drawn{};
+                /// What prepare_frame() found changed, in logical units.
+                gui::Rectangle area{};
+                /// The context and size the last frame was drawn for.
+                std::uint64_t generation = 0;
+                int pixel_width = 0;
+                int pixel_height = 0;
+                /// How many of `drawn` are known.
+                std::uint8_t history = 0;
+                /// prepare_frame() ran for this frame.
+                bool prepared = false;
+                /// The last frame drew something: one more follows it.
+                bool drew = false;
+                /// The next frame is drawn whole.
+                bool whole = true;
+        } redraw;
 
         /// What a C++ screen writes into, and the table it wrote. Last, so
         /// the window's size is the rest plus exactly this.
@@ -677,7 +728,9 @@ void Stage::attach( app::Runtime &runtime )
     // 1.54.0: 2168, the baked font's page (8).
     // 1.56.0: 2208, the skin's code styles (40).
     // 1.59.0: 2232, the looks drawn before (24).
-    static_assert( sizeof( Drawing ) == 2232 + tables );
+    // 1.65.0: 2352, what the frames drew (88), the Ui's signature and what
+    // left the screen (24), and its root's next frame (8).
+    static_assert( sizeof( Drawing ) == 2352 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
@@ -782,6 +835,7 @@ void Stage::resize( int pixel_width, int pixel_height ) noexcept
     drawing_->camera.update();
     drawing_->painter.set_viewport( logical_width_, logical_height_, pixel_width, pixel_height );
     drawing_->ui.resize( logical_width_, logical_height_ );
+    drawing_->redraw.whole = true;
     set_safe_area( safe_area_ );
 }
 
@@ -1160,23 +1214,142 @@ void Stage::update( std::chrono::nanoseconds delta ) noexcept
     }
 }
 
+bool Stage::prepare_frame() noexcept
+{
+    if( failed_ || broken_ || drawing_ == nullptr ) {
+        return true; // the dark red, drawn each frame
+    }
+    // What changed since the last frame is laid out again: a bound label's
+    // new text, a list scrolled. Nothing, when nothing did.
+    settle();
+    Drawing::Redraw &redraw = drawing_->redraw;
+    drawing_->ui.layout( drawing_->painter );
+    redraw.area = drawing_->ui.sign( drawing_->painter );
+    redraw.prepared = true;
+    const bool changed = redraw.area.width > 0.0F && redraw.area.height > 0.0F;
+    redraw.drew = changed || redraw.whole;
+    return redraw.drew;
+}
+
 void Stage::render( graphics::Context &graphics ) noexcept
 {
     if( failed_ || broken_ || drawing_ == nullptr ) {
         graphics.clear( dark_red );
         return;
     }
-    graphics.clear( slate );
-    // What changed since the last frame is laid out again: a bound label's
-    // new text, a list scrolled. Nothing, when nothing did.
-    settle();
-    drawing_->ui.layout( drawing_->painter );
+    Drawing::Redraw &redraw = drawing_->redraw;
+    if( !redraw.prepared ) {
+        static_cast<void>( prepare_frame() );
+    }
+    redraw.prepared = false;
+    const int width = graphics.pixel_width();
+    const int height = graphics.pixel_height();
+    if( graphics.generation() != redraw.generation || width != redraw.pixel_width ||
+        height != redraw.pixel_height ) {
+        redraw.whole = true; // a new surface, or a new size
+        redraw.generation = graphics.generation();
+        redraw.pixel_width = width;
+        redraw.pixel_height = height;
+    }
+    const PixelBox screen{ 0, 0, width, height };
+    // What changed, out to whole pixels.
+    PixelBox changed = screen;
+    if( !redraw.whole && logical_width_ > 0.0F && logical_height_ > 0.0F ) {
+        const float sx = static_cast<float>( width ) / logical_width_;
+        const float sy = static_cast<float>( height ) / logical_height_;
+        const gui::Rectangle &area = redraw.area;
+        const int left = std::max( 0, static_cast<int>( std::floor( area.x * sx ) ) );
+        const int top = std::max( 0, static_cast<int>( std::floor( area.y * sy ) ) );
+        const int right =
+            std::min( width, static_cast<int>( std::ceil( ( area.x + area.width ) * sx ) ) );
+        const int bottom =
+            std::min( height, static_cast<int>( std::ceil( ( area.y + area.height ) * sy ) ) );
+        changed = right > left && bottom > top ? PixelBox{ left, top, right - left, bottom - top }
+                                               : PixelBox{};
+    }
+    // The buffer drawn into holds a frame `age` old: what changed since then
+    // is drawn again too. Unknown, or older than what is kept: all of it.
+    const int age = graphics.buffer_age();
+    PixelBox drawn = changed;
+    if( redraw.whole || age <= 0 || age - 1 > redraw.history ) {
+        drawn = screen;
+    } else {
+        for( int i = 0; i + 1 < age; ++i ) {
+            drawn = union_of( drawn, redraw.drawn.at( static_cast<std::size_t>( i ) ) );
+        }
+    }
+    std::rotate( redraw.drawn.rbegin(), redraw.drawn.rbegin() + 1, redraw.drawn.rend() );
+    redraw.drawn.front() = changed;
+    redraw.history = static_cast<std::uint8_t>(
+        std::min<std::size_t>( redraw.history + 1U, redraw.drawn.size() ) );
+    redraw.whole = false;
+    if( nothing_in( drawn ) ) {
+        return; // the buffer already shows this frame
+    }
+    if( !nothing_in( changed ) && !( changed.width == width && changed.height == height ) ) {
+        graphics.set_damage( changed.x, changed.y, changed.width, changed.height );
+    }
+    const bool all = drawn.width == width && drawn.height == height;
+    if( all ) {
+        graphics.clear( slate );
+    } else {
+        graphics.clear_area( slate, drawn.x, drawn.y, drawn.width, drawn.height );
+    }
     exclude_gestures();
     if( !drawing_->batch.begin( drawing_->camera ) ) {
         return;
     }
-    drawing_->ui.paint( drawing_->painter );
+    if( all || width <= 0 || height <= 0 ) {
+        drawing_->ui.paint( drawing_->painter );
+    } else {
+        // Back to logical units: the whole pixels cleared.
+        const float x = logical_width_ / static_cast<float>( width );
+        const float y = logical_height_ / static_cast<float>( height );
+        const gui::Rectangle area{ static_cast<float>( drawn.x ) * x,
+                                   static_cast<float>( drawn.y ) * y,
+                                   static_cast<float>( drawn.width ) * x,
+                                   static_cast<float>( drawn.height ) * y };
+        drawing_->ui.paint( drawing_->painter, area );
+    }
     drawing_->batch.end();
+}
+
+std::chrono::nanoseconds Stage::idle_wait() noexcept
+{
+    using std::chrono::nanoseconds;
+    if( failed_ || broken_ || drawing_ == nullptr ) {
+        return nanoseconds::max(); // nothing moves until an event
+    }
+    // A frame drew: one more, for what it set going (rows asked for, a
+    // layout a paint wanted). Anything still to send or apply: at once.
+    const Drawing::Redraw &redraw = drawing_->redraw;
+    if( layout_due_ || pending_count_ > 0 || redraw.drew || redraw.whole ) {
+        return nanoseconds::zero();
+    }
+    for( const ListBinding &list : drawing_->lists ) {
+        if( list.reset_unsent || list.view_unsent ) {
+            return nanoseconds::zero();
+        }
+    }
+    for( const Binding &binding : drawing_->bindings ) {
+        if( binding.sending ) {
+            return nanoseconds::zero();
+        }
+    }
+    using Clock = std::chrono::steady_clock;
+    const Clock::time_point due = drawing_->ui.frame_due();
+    if( due == Clock::time_point::max() ) {
+        return nanoseconds::max();
+    }
+    const Clock::time_point now = Clock::now();
+    return due <= now ? nanoseconds::zero() : std::chrono::duration_cast<nanoseconds>( due - now );
+}
+
+void Stage::redraw_all() noexcept
+{
+    if( drawing_ != nullptr ) {
+        drawing_->redraw.whole = true;
+    }
 }
 
 // --- the stack -------------------------------------------------------------

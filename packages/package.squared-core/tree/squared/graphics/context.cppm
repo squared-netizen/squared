@@ -75,6 +75,26 @@ class Context final
         void clear( Color color ) noexcept;
 
         /**
+     * @brief Clear one area of the color buffer, the rest left as it is.
+     * @param x, y Its top left, in pixels from the window's top left.
+     */
+        void clear_area( Color color, int x, int y, int width, int height ) noexcept;
+
+        /**
+     * @brief How many frames old the buffer about to be drawn is: 1 for the
+     * last frame's, 2 for the one before, 0 when it is unknown (draw all of
+     * it). Ask before drawing anything this frame.
+     */
+        [[nodiscard]] int buffer_age() const noexcept;
+
+        /**
+     * @brief The area that changed this frame, in pixels from the window's
+     * top left: the next present() tells the compositor only that much, where
+     * the backend can. A width of 0 says the whole window.
+     */
+        void set_damage( int x, int y, int width, int height ) noexcept;
+
+        /**
      * @brief Present the completed frame.
      * @return `false` when the surface was lost and the frame did not reach
      * the display. Stop drawing and wait for the platform layer to resume;

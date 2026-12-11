@@ -108,6 +108,7 @@ void Joystick::act( double delta_seconds )
     Widget::act( delta_seconds );
     if( pointer_ && held_ != nullptr && outside_dead_zone() ) {
         held_( held_context_, knob_x_, knob_y_, delta_seconds );
+        request_frame(); // held over: told each frame
     }
 }
 

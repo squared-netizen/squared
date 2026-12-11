@@ -27,6 +27,9 @@ class ModelHolder
 
         /** @brief A model on the UI thread: one turn. On its own thread: nothing. */
         virtual std::uint32_t turn() noexcept = 0;
+
+        /** @brief Whether it runs on the UI thread: then it needs every turn. */
+        [[nodiscard]] virtual bool on_ui_thread() const noexcept = 0;
 };
 
 template<typename M>
@@ -39,6 +42,7 @@ class ModelOf final : public ModelHolder
         {}
 
         std::uint32_t turn() noexcept override { return runner_.threaded() ? 0 : runner_.turn(); }
+        [[nodiscard]] bool on_ui_thread() const noexcept override { return !runner_.threaded(); }
 
     private:
         messaging::ModelRunner<M> runner_;
@@ -208,6 +212,11 @@ class App final : public app::Application
         [[nodiscard]] std::size_t save_state( std::span<std::byte> out ) noexcept override;
         [[nodiscard]] bool take_background_request() noexcept override;
         [[nodiscard]] bool hides_bars() const noexcept override { return stage.hides_bars(); }
+        [[nodiscard]] std::chrono::nanoseconds idle_wait() noexcept override;
+        [[nodiscard]] int wake_fd() const noexcept override;
+        void woke() noexcept override;
+        [[nodiscard]] bool needs_render() noexcept override { return stage.prepare_frame(); }
+        void redraw_all() noexcept override { stage.redraw_all(); }
 
     private:
         void shut_down() noexcept;

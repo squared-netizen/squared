@@ -76,6 +76,29 @@ void Context::clear( Color color ) noexcept
     static_cast<void>( color );
 }
 
+void Context::clear_area( Color color, int x, int y, int width, int height ) noexcept
+{
+    static_cast<void>( color );
+    static_cast<void>( x );
+    static_cast<void>( y );
+    static_cast<void>( width );
+    static_cast<void>( height );
+}
+
+int Context::buffer_age() const noexcept
+{
+    // Headless: as if the buffer kept the last frame, so the partial path runs in tests.
+    return valid() ? 1 : 0;
+}
+
+void Context::set_damage( int x, int y, int width, int height ) noexcept
+{
+    static_cast<void>( x );
+    static_cast<void>( y );
+    static_cast<void>( width );
+    static_cast<void>( height );
+}
+
 bool Context::present() noexcept
 {
     return valid();
