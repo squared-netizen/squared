@@ -7,6 +7,7 @@
 import sq.app;
 import sq.data;
 import sq.files;
+import sq.graphics;
 import sq.gui;
 import sq.preferences;
 import sq.settings;
@@ -26,6 +27,11 @@ namespace
     } while( false )
 
 sq::App the_app;
+
+[[nodiscard]] bool same( sq::graphics::Color a, sq::graphics::Color b )
+{
+    return a.red == b.red && a.green == b.green && a.blue == b.blue && a.alpha == b.alpha;
+}
 
 int acted = 0;
 void act( void *context ) noexcept
@@ -55,8 +61,9 @@ int main()
         sq::Settings settings( stage, preferences );
         CHECK( sq::Settings::current() == &settings );
 
-        // Nothing kept: squared's limits, pinch on.
+        // Nothing kept: the dark look, squared's limits, pinch on.
         settings.apply();
+        CHECK( settings.look().id == "look.dark" && stage.look().bevel == 0.0F );
         CHECK( stage.zoom_least() == sq::Stage::least_zoom &&
                stage.zoom_most() == sq::Stage::most_zoom );
         CHECK( stage.pinch_zooms() );
@@ -69,6 +76,28 @@ int main()
         CHECK( !preferences.set( sq::Settings::zoom_pinch, sq::data::JsonValue( false ) ) );
         settings.apply();
         CHECK( stage.zoom_least() == 75 && stage.zoom_most() == 200 && !stage.pinch_zooms() );
+
+        // The look, kept by its id; sqIDE's older names still read; one
+        // that names no look is the default, which an app may choose.
+        CHECK(
+            !preferences.set( sq::Settings::look_key, sq::data::JsonValue( "look.motif-dark" ) ) );
+        settings.apply();
+        CHECK( settings.look().title == "Motif dark" && stage.look().bevel > 0.0F &&
+               same( stage.look().background, sq::gui::motif_dark_tokens().background ) );
+        CHECK( !preferences.set( sq::Settings::look_key, sq::data::JsonValue( "Motif" ) ) );
+        CHECK( settings.look().id == "look.motif-light" );
+        CHECK( !preferences.set( sq::Settings::look_key, sq::data::JsonValue( "Dark" ) ) );
+        CHECK( settings.look().id == "look.dark" );
+        CHECK( !preferences.set( sq::Settings::look_key, sq::data::JsonValue( "neon" ) ) );
+        CHECK( settings.look().id == "look.dark" );
+        CHECK( !settings.set_default_look( "look.neon" ) );
+        CHECK( settings.set_default_look( "look.motif-light" ) );
+        CHECK( settings.look().id == "look.motif-light" );
+        settings.apply();
+        CHECK( same( stage.look().background, sq::gui::motif_light_tokens().background ) );
+        CHECK( settings.set_default_look( "look.dark" ) );
+        settings.apply();
+        CHECK( stage.look().bevel == 0.0F );
 
         // An app's sections, to the most.
         static constexpr std::array<std::string_view, 3> bells{ "off", "flash", "vibrate" };
@@ -99,8 +128,10 @@ int main()
         sq::Settings bare( stage, preferences, sq::StandardSettings::none );
         CHECK( sq::Settings::current() == &bare );
         CHECK( bare.make_view() != nullptr );
-        bare.apply(); // no Zoom section: the Stage is left as it is
-        CHECK( stage.zoom_least() == 75 && !stage.pinch_zooms() );
+        CHECK(
+            !preferences.set( sq::Settings::look_key, sq::data::JsonValue( "look.motif-dark" ) ) );
+        bare.apply(); // no Zoom or Look section: the Stage is left as it is
+        CHECK( stage.zoom_least() == 75 && !stage.pinch_zooms() && stage.look().bevel == 0.0F );
 
         // Export and import: the preferences' own until the app sets its
         // own (null hides them); Export's name is the day's, the first not

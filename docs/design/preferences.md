@@ -72,7 +72,7 @@ Save button.
 
 | Section | Entries |
 |---|---|
-| Appearance | Skin: the app's bundled skins and the ones in `tree/skins/` (a skin added brings the bitmap fonts it names) |
+| Look (1.69.0) | Look: one of the built-in looks (Dark, Motif light, Motif dark), kept in `ui.look` by its cartridge id and applied at once; `Settings::set_default_look` sets an app's own default. Looks read from cartridges come later (design/default-settings.md) |
 | Zoom | Zoom: the UI's size, a slider from the least to the most, in the Stage's steps (5%), applied live · Pinch to zoom: on or off · Least and Most: the range a pinch and the slider keep to, within squared's 50% to 300% |
 | Text | Font: the skin's bitmap fonts, or a TTF/OTF file (the bundled ones and `tree/fonts/`, or Add font..., which copies one in) · Size |
 | Colours | the theme's palette, when the app declares one (16 + 4 for a terminal) |
@@ -186,7 +186,9 @@ reached and its fingers reach nothing until lifted).
    `import squared;`): `Settings` and `SettingsScreen` (`push settings`), the
    app's sections declared in code (`SettingEntry::toggle`, `number`,
    `choice`, `text`, `action`) and squared's Zoom, Input and Preferences
-   (Reset all). Still to come: Appearance, Text and Colours (the Stage
+   (Reset all). Since 1.69.0 a Look section (`ui.look`), and a choice entry
+   is a box that opens its list (`gui::Choice`) where it stepped through
+   the choices on each tap. Still to come: Appearance, Text and Colours (the Stage
    switching skins and fonts live first), Export and Import (phase 1b),
    the colour and file entries. Sections declared as JSON:
    `sq::SettingsFile` (1.51.0).

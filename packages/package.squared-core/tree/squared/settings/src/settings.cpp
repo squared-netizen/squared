@@ -50,6 +50,29 @@ void text_committed( void *context, gui::TextField &field )
     }
 }
 
+/// A choice entry's box, its item chosen: its entry's key written.
+void choice_changed( void *context, gui::Choice & /*choice*/, std::size_t index )
+{
+    Settings *settings = Settings::current();
+    const auto *entry = static_cast<const SettingEntry *>( context );
+    if( settings != nullptr && entry != nullptr && index < entry->choices.size() ) {
+        static_cast<void>(
+            settings->preferences().set( entry->key, data::JsonValue( entry->choices[index] ) ) );
+    }
+}
+
+/// The Look section's box, a look chosen: kept by its id, and applied.
+void look_changed( void *context, gui::Choice & /*choice*/, std::size_t index )
+{
+    auto *settings = static_cast<Settings *>( context );
+    const std::span<const gui::BuiltInLook> looks = gui::built_in_looks();
+    if( settings != nullptr && index < looks.size() ) {
+        static_cast<void>(
+            settings->preferences().set( Settings::look_key, data::JsonValue( looks[index].id ) ) );
+        settings->apply();
+    }
+}
+
 /// The view's table, a row at a time: a label and its control, or one across both.
 class Rows final
 {
@@ -118,6 +141,7 @@ Settings::Settings( Stage &stage, preferences::Preferences &preferences,
     , standard_( standard )
     , export_to_( &export_preferences )
     , import_from_( &import_preferences )
+    , default_look_( gui::built_in_looks().data() )
 {
     the_settings = this;
     static_cast<void>( stage_.custom( "settings_view", &make_settings_view ) );
@@ -129,6 +153,7 @@ Settings::Settings( Preview, Stage &stage, preferences::Preferences &preferences
     , standard_( StandardSettings::none )
     , export_to_( nullptr )
     , import_from_( nullptr )
+    , default_look_( gui::built_in_looks().data() )
 {}
 
 Settings::~Settings()
@@ -152,8 +177,39 @@ bool Settings::add( SettingSection section ) noexcept
     return true;
 }
 
+bool Settings::set_default_look( std::string_view id ) noexcept
+{
+    const gui::BuiltInLook *found = gui::find_built_in_look( id );
+    if( found == nullptr ) {
+        return false;
+    }
+    default_look_ = found;
+    return true;
+}
+
+const gui::BuiltInLook &Settings::look() const noexcept
+{
+    const std::string kept = preferences_.get_text( look_key, {} );
+    // sqIDE's names before 1.69.0.
+    std::string_view id = kept;
+    if( id == "Motif" ) {
+        id = "look.motif-light";
+    } else if( id == "Dark" ) {
+        id = "look.dark";
+    }
+    const gui::BuiltInLook *found = gui::find_built_in_look( id );
+    return found != nullptr ? *found : *default_look_;
+}
+
 void Settings::apply() noexcept
 {
+    if( has( standard_, StandardSettings::look ) ) {
+        const gui::BuiltInLook &chosen = look();
+        if( &chosen != applied_look_ ) {
+            applied_look_ = &chosen;
+            stage_.set_look( chosen.tokens() );
+        }
+    }
     if( !has( standard_, StandardSettings::zoom ) ) {
         return;
     }
@@ -174,6 +230,20 @@ std::unique_ptr<gui::Widget> Settings::make_view()
     // Back to the screen it was opened over, as the system's back does.
     auto &back = rows.across( std::make_unique<gui::Button>( "Back" ) );
     back.set_on_click( [this] { static_cast<void>( stage_.back() ); } );
+
+    if( has( standard_, StandardSettings::look ) ) {
+        rows.heading( "Look" );
+        const std::span<const gui::BuiltInLook> looks = gui::built_in_looks();
+        std::vector<std::string> titles;
+        titles.reserve( looks.size() );
+        for( const gui::BuiltInLook &one : looks ) {
+            titles.emplace_back( one.title );
+        }
+        const auto at = static_cast<std::size_t>( &look() - looks.data() );
+        auto &box = rows.pair( std::make_unique<gui::Label>( "Look" ),
+                               std::make_unique<gui::Choice>( std::move( titles ), at ) );
+        box.set_on_change( &look_changed, this );
+    }
 
     if( has( standard_, StandardSettings::zoom ) ) {
         rows.heading( "Zoom" );
@@ -284,27 +354,21 @@ std::unique_ptr<gui::Widget> Settings::make_view()
                 }
                 case SettingType::choice: {
                     const std::string now = preferences_.get_text( entry.key, entry.text_fallback );
-                    auto &button =
+                    std::vector<std::string> items( entry.choices.begin(), entry.choices.end() );
+                    const auto at = std::ranges::find( entry.choices, std::string_view( now ) );
+                    const std::size_t index =
+                        at == entry.choices.end()
+                            ? gui::Choice::none
+                            : static_cast<std::size_t>( at - entry.choices.begin() );
+                    auto &box =
                         rows.pair( std::make_unique<gui::Label>( std::string( entry.label ) ),
-                                   std::make_unique<gui::Button>( now ) );
-                    gui::Button *shown = &button;
-                    button.set_on_click( [this, &entry, shown] {
-                        if( entry.choices.empty() ) {
-                            return;
-                        }
-                        // The next choice after the one kept, round to the first.
-                        const std::string kept =
-                            preferences_.get_text( entry.key, entry.text_fallback );
-                        const auto at =
-                            std::ranges::find( entry.choices, std::string_view( kept ) );
-                        const auto next =
-                            ( at == entry.choices.end() || at + 1 == entry.choices.end() )
-                                ? entry.choices.begin()
-                                : at + 1;
-                        static_cast<void>(
-                            preferences_.set( entry.key, data::JsonValue( *next ) ) );
-                        shown->set_text( std::string( *next ) );
-                    } );
+                                   std::make_unique<gui::Choice>( std::move( items ), index ) );
+                    if( index == gui::Choice::none ) {
+                        box.set_placeholder( now ); // kept, though no longer one of them
+                    }
+                    // The callback's context is void *; choice_changed only reads the entry.
+                    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+                    box.set_on_change( &choice_changed, const_cast<SettingEntry *>( &entry ) );
                     break;
                 }
                 case SettingType::text: {
