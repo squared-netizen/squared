@@ -39,11 +39,13 @@ namespace
 
 } // namespace
 
-Tokens motif_tokens() noexcept
+Tokens motif_light_tokens() noexcept
 {
     // Motif's greys, as its toolkits drew them: a mid grey ground, panels
     // and fields a step lighter, controls lighter again, dark text, a steel
-    // blue for what is chosen; square corners, firm two-unit lines.
+    // blue for what is chosen; square corners, and a two-unit bevel that
+    // raises controls and sinks fields (lit top and left, shaded bottom and
+    // right, the other way when sunk).
     Tokens t;
     t.background = graphics::Color::from_rgba8( 0x8E, 0x92, 0x97 );
     t.surface = graphics::Color::from_rgba8( 0xB4, 0xB8, 0xBC );
@@ -56,6 +58,8 @@ Tokens motif_tokens() noexcept
     t.border = graphics::Color::from_rgba8( 0x5C, 0x61, 0x67 );
     t.danger = graphics::Color::from_rgba8( 0x9E, 0x1F, 0x1F );
     t.shade = graphics::Color::from_rgba8( 0x20, 0x22, 0x26, 0x80 );
+    t.top_shadow = graphics::Color::from_rgba8( 0xEC, 0xEE, 0xF0 );
+    t.bottom_shadow = graphics::Color::from_rgba8( 0x4A, 0x4E, 0x54 );
     // Code on the light field: deep, quiet colours, each readable on it.
     t.code_keyword = graphics::Color::from_rgba8( 0x1D, 0x35, 0x8C );
     t.code_type = graphics::Color::from_rgba8( 0x5B, 0x2A, 0x86 );
@@ -68,7 +72,65 @@ Tokens motif_tokens() noexcept
     t.stroke = 2.0F;
     t.padding = 10.0F;
     t.spacing = 6.0F;
+    t.bevel = 2.0F;
     return t;
+}
+
+Tokens motif_dark_tokens() noexcept
+{
+    // Motif's shapes in charcoal: the same steps from ground to control,
+    // light text, a paler steel blue, the bevel's lit edge a soft grey and
+    // its shade near black, so a raised control still stands up.
+    Tokens t = motif_light_tokens();
+    t.background = graphics::Color::from_rgba8( 0x2A, 0x2D, 0x32 );
+    t.surface = graphics::Color::from_rgba8( 0x3A, 0x3E, 0x44 );
+    t.raised = graphics::Color::from_rgba8( 0x4A, 0x4F, 0x56 );
+    t.pressed = graphics::Color::from_rgba8( 0x30, 0x34, 0x3A );
+    t.accent = graphics::Color::from_rgba8( 0x7F, 0xA3, 0xCC );
+    t.accent_text = graphics::Color::from_rgba8( 0x10, 0x13, 0x17 );
+    t.text = graphics::Color::from_rgba8( 0xE6, 0xE8, 0xEB );
+    t.muted_text = graphics::Color::from_rgba8( 0xAA, 0xB0, 0xB8 );
+    t.border = graphics::Color::from_rgba8( 0x1A, 0x1C, 0x1F );
+    t.danger = graphics::Color::from_rgba8( 0xFF, 0x8A, 0x8A );
+    t.shade = graphics::Color::from_rgba8( 0x00, 0x00, 0x00, 0xA0 );
+    t.top_shadow = graphics::Color::from_rgba8( 0x6C, 0x72, 0x7B );
+    t.bottom_shadow = graphics::Color::from_rgba8( 0x14, 0x16, 0x19 );
+    // Code on the charcoal field: pale, each readable on it.
+    t.code_keyword = graphics::Color::from_rgba8( 0x9C, 0xC0, 0xF0 );
+    t.code_type = graphics::Color::from_rgba8( 0xD0, 0xB4, 0xF0 );
+    t.code_string = graphics::Color::from_rgba8( 0xA8, 0xD8, 0x9A );
+    t.code_number = graphics::Color::from_rgba8( 0xF0, 0xBC, 0x86 );
+    t.code_comment = graphics::Color::from_rgba8( 0xA6, 0xAC, 0xB4 );
+    t.code_preprocessor = graphics::Color::from_rgba8( 0xF0, 0x9A, 0x9A );
+    t.code_function = graphics::Color::from_rgba8( 0x86, 0xD0, 0xE0 );
+    return t;
+}
+
+Tokens motif_tokens() noexcept
+{
+    return motif_light_tokens();
+}
+
+namespace
+{
+
+constexpr std::array<BuiltInLook, 3> built_in{ {
+    { "look.dark", "Dark", &dark_tokens },
+    { "look.motif-light", "Motif light", &motif_light_tokens },
+    { "look.motif-dark", "Motif dark", &motif_dark_tokens },
+} };
+
+} // namespace
+
+std::span<const BuiltInLook> built_in_looks() noexcept
+{
+    return built_in;
+}
+
+const BuiltInLook *find_built_in_look( std::string_view id ) noexcept
+{
+    const auto at = std::ranges::find( built_in, id, &BuiltInLook::id );
+    return at != built_in.end() ? &*at : nullptr;
 }
 
 std::optional<Tokens> parse_look( std::string_view json, std::string &why, const Tokens &base )
@@ -79,7 +141,7 @@ std::optional<Tokens> parse_look( std::string_view json, std::string &why, const
         return std::nullopt;
     }
     Tokens t = base;
-    const std::array<std::pair<std::string_view, graphics::Color *>, 11> colors{ {
+    const std::array<std::pair<std::string_view, graphics::Color *>, 13> colors{ {
         { "background", &t.background },
         { "surface", &t.surface },
         { "raised", &t.raised },
@@ -91,6 +153,8 @@ std::optional<Tokens> parse_look( std::string_view json, std::string &why, const
         { "border", &t.border },
         { "danger", &t.danger },
         { "shade", &t.shade },
+        { "top_shadow", &t.top_shadow },
+        { "bottom_shadow", &t.bottom_shadow },
     } };
     const std::array<std::pair<std::string_view, graphics::Color *>, 7> code{ {
         { "keyword", &t.code_keyword },
@@ -134,12 +198,13 @@ std::optional<Tokens> parse_look( std::string_view json, std::string &why, const
         }
     }
     // Each measure, and the most it may be.
-    const std::array<std::tuple<std::string_view, float *, float>, 5> measures{ {
+    const std::array<std::tuple<std::string_view, float *, float>, 6> measures{ {
         { "radius", &t.radius, 64.0F },
         { "stroke", &t.stroke, 16.0F },
         { "padding", &t.padding, 64.0F },
         { "spacing", &t.spacing, 64.0F },
         { "touch", &t.touch, 128.0F },
+        { "bevel", &t.bevel, 8.0F },
     } };
     if( const data::JsonValue *found = parsed.value.find( "measures" ) ) {
         for( const auto &[name, measure, most] : measures ) {

@@ -358,8 +358,8 @@ class Stage final
 
         /**
          * @brief The look the interface is drawn in: a look's tokens
-         * (gui::parse_look reads a look.json; gui::motif_tokens, the Motif
-         * look). Applied now when a window is up, its every style made again;
+         * (gui::parse_look reads a look.json; gui::built_in_looks lists
+         * the compiled ones: dark, Motif light and Motif dark). Applied now when a window is up, its every style made again;
          * else when one comes. gui::dark_tokens() until set (1.59.0).
          */
         void set_look( const gui::Tokens &tokens );

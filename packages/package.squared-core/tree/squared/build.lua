@@ -134,7 +134,7 @@ local tests = {
   {"gui", "pane_frame_test", {"gui"}},
   {"gui", "screen_layout_test", {"gui"}},
   {"gui", "layout_view_test", {"gui"}},
-  {"gui", "tokens_test", {"gui"}},
+  {"gui", "tokens_test", {"gui"}, flags = {"-DLOOKS=" .. quoted("../../../../assets")}},
   {"gui", "choice_test", {"gui"}},
   {"gui", "number_field_test", {"gui"}},
   {"gui", "help_marker_test", {"gui"}},

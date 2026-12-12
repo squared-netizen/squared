@@ -61,6 +61,33 @@ void art_is_white_shapes()
     }
     // Pieces do not touch: a pixel apart.
     CHECK( art.round_line.x >= art.round_fill.x + art.round_fill.width + 1 );
+    CHECK( art.bevel_top.x >= art.circle_line.x + art.circle_line.width + 1 );
+    CHECK( art.bevel_bottom.x >= art.bevel_top.x + art.bevel_top.width + 1 );
+
+    // A bevel's two sides (1.68.0): the top's top and left edges, the
+    // bottom's bottom and right, meeting on the diagonal; their middles empty.
+    const TokenArt motif = make_token_art( motif_light_tokens() );
+    CHECK( motif.bevel == 2 && motif.bevel_top.width == 6 && motif.bevel_top.height == 6 );
+    const TokenArt::Piece &top = motif.bevel_top;
+    const TokenArt::Piece &bottom = motif.bevel_bottom;
+    CHECK( alpha( motif, top.x, top.y ) == 255 );               // top left: lit
+    CHECK( alpha( motif, top.x + 1, top.y + 3 ) == 255 );       // the left edge
+    CHECK( alpha( motif, top.x + 3, top.y + 1 ) == 255 );       // the top edge
+    CHECK( alpha( motif, top.x + 5, top.y + 5 ) == 0 );         // bottom right: the other side's
+    CHECK( alpha( motif, top.x + 2, top.y + 2 ) == 0 );         // the middle: empty
+    CHECK( alpha( motif, bottom.x + 5, bottom.y + 5 ) == 255 ); // bottom right: lit
+    CHECK( alpha( motif, bottom.x + 4, bottom.y + 2 ) == 255 ); // the right edge
+    CHECK( alpha( motif, bottom.x, bottom.y ) == 0 );           // top left: the other side's
+    CHECK( alpha( motif, bottom.x + 3, bottom.y + 3 ) == 0 );   // the middle: empty
+    // Each edge pixel is one side's or the other's, never both.
+    for( int y = 0; y < top.height; ++y ) {
+        for( int x = 0; x < top.width; ++x ) {
+            const int lit = ( alpha( motif, top.x + x, top.y + y ) == 255 ? 1 : 0 ) +
+                            ( alpha( motif, bottom.x + x, bottom.y + y ) == 255 ? 1 : 0 );
+            const bool edge = x < 2 || y < 2 || x >= 4 || y >= 4;
+            CHECK( lit == ( edge ? 1 : 0 ) );
+        }
+    }
 }
 
 /// The colours a drawable was drawn with.
@@ -92,9 +119,11 @@ void skin_from_tokens()
     const auto region = [&]( const TokenArt::Piece &p ) {
         return sq::graphics::TextureRegion( p.width, p.height );
     };
-    const TokenRegions regions{ region( art.white ),       region( art.round_fill ),
-                                region( art.round_line ),  region( art.circle_fill ),
-                                region( art.circle_line ), art.corner };
+    const TokenRegions regions{
+        region( art.white ),       region( art.round_fill ),   region( art.round_line ),
+        region( art.circle_fill ), region( art.circle_line ),  art.corner,
+        region( art.bevel_top ),   region( art.bevel_bottom ), art.bevel
+    };
     Skin skin;
     apply_tokens( skin, t, regions );
     CHECK( same( skin.accent, t.accent ) && skin.minimum_touch_size == 50.0F );
@@ -127,6 +156,54 @@ void skin_from_tokens()
     painter.colours.clear();
     skin.drawer_style( "default" ).tag_pressed->draw( painter, { 0.0F, 0.0F, 21.0F, 60.0F } );
     CHECK( !painter.colours.empty() && painter.colours.back().alpha == 1.0F );
+    // Flat (no bevel): a button's face is one colour, as before 1.68.0.
+    painter.colours.clear();
+    skin.button_style( "default" ).normal->draw( painter, { 0.0F, 0.0F, 100.0F, 50.0F } );
+    for( const sq::graphics::Color &c : painter.colours ) {
+        CHECK( same( c, t.raised ) );
+    }
+
+    // Bevelled (Motif): a control raised, its face then its lit top and left
+    // then its shaded bottom and right; held, and a field, sunken, the other way.
+    const Tokens m = motif_light_tokens();
+    const TokenArt motif_art = make_token_art( m );
+    const TokenRegions motif_regions{ region( motif_art.white ),
+                                      region( motif_art.round_fill ),
+                                      region( motif_art.round_line ),
+                                      region( motif_art.circle_fill ),
+                                      region( motif_art.circle_line ),
+                                      motif_art.corner,
+                                      region( motif_art.bevel_top ),
+                                      region( motif_art.bevel_bottom ),
+                                      motif_art.bevel };
+    Skin motif;
+    apply_tokens( motif, m, motif_regions );
+    const auto has = [&]( sq::graphics::Color wanted ) {
+        return std::ranges::any_of( painter.colours,
+                                    [&]( sq::graphics::Color c ) { return same( c, wanted ); } );
+    };
+    painter.colours.clear();
+    motif.button_style( "default" ).normal->draw( painter, { 0.0F, 0.0F, 100.0F, 50.0F } );
+    CHECK( same( painter.colours.front(), m.raised ) && has( m.top_shadow ) &&
+           same( painter.colours.back(), m.bottom_shadow ) );
+    painter.colours.clear();
+    motif.button_style( "default" ).pressed->draw( painter, { 0.0F, 0.0F, 100.0F, 50.0F } );
+    CHECK( same( painter.colours.front(), m.pressed ) && has( m.bottom_shadow ) &&
+           same( painter.colours.back(), m.top_shadow ) );
+    painter.colours.clear();
+    motif.text_field_style( "default" ).normal->draw( painter, { 0.0F, 0.0F, 100.0F, 50.0F } );
+    CHECK( same( painter.colours.front(), m.background ) &&
+           same( painter.colours.back(), m.top_shadow ) && !has( m.border ) );
+    // A field with the focus: sunken, and ringed in the accent.
+    painter.colours.clear();
+    motif.text_field_style( "default" ).focused->draw( painter, { 0.0F, 0.0F, 100.0F, 50.0F } );
+    CHECK( same( painter.colours.front(), m.background ) &&
+           same( painter.colours.back(), m.accent ) );
+    // A menu: raised, not outlined.
+    painter.colours.clear();
+    motif.menu_style( "default" ).background->draw( painter, { 0.0F, 0.0F, 100.0F, 50.0F } );
+    CHECK( same( painter.colours.back(), m.bottom_shadow ) && !has( m.border ) );
+
     // A tint given when drawn multiplies the drawable's own.
     painter.colours.clear();
     const TintedDrawable half(
@@ -159,16 +236,34 @@ void looks()
     CHECK( !parse_look( R"({"measures": {"touch": -1}})", why ) &&
            why.starts_with( "measures.touch" ) );
 
-    // Motif: square, grey, its text readable on every ground it is on.
-    const Tokens motif = motif_tokens();
-    CHECK( motif.radius == 0.0F );
-    CHECK( contrast_ratio( motif.text, motif.surface ) >= minimum_contrast );
-    CHECK( contrast_ratio( motif.text, motif.raised ) >= minimum_contrast );
-    CHECK( contrast_ratio( motif.text, motif.background ) >= minimum_contrast );
-    CHECK( contrast_ratio( motif.accent_text, motif.accent ) >= minimum_contrast );
-    CHECK( contrast_ratio( motif.muted_text, motif.surface ) >= 3.0F );
-    // Code's colours readable where code is drawn (the surface), in both looks.
-    for( const Tokens &look : { motif, dark_tokens() } ) {
+    // A bevel and its shadows, read; a bevel past reason refused.
+    const auto bevelled = parse_look(
+        R"({"colors": {"top_shadow": "#ffffff", "bottom_shadow": "#000000"}, "measures": {"bevel": 3}})",
+        why );
+    CHECK( bevelled && bevelled->bevel == 3.0F && bevelled->top_shadow.red == 1.0F &&
+           bevelled->bottom_shadow.red == 0.0F );
+    CHECK( !parse_look( R"({"measures": {"bevel": 9}})", why ) &&
+           why.starts_with( "measures.bevel" ) );
+
+    // Motif, light and dark: square, bevelled, the text readable on every
+    // ground it is on. motif_tokens is Motif light's older name.
+    const Tokens light = motif_light_tokens();
+    const Tokens dark = motif_dark_tokens();
+    CHECK( same( motif_tokens().background, light.background ) );
+    for( const Tokens &motif : { light, dark } ) {
+        CHECK( motif.radius == 0.0F && motif.bevel == 2.0F );
+        CHECK( contrast_ratio( motif.text, motif.surface ) >= minimum_contrast );
+        CHECK( contrast_ratio( motif.text, motif.raised ) >= minimum_contrast );
+        CHECK( contrast_ratio( motif.text, motif.pressed ) >= minimum_contrast );
+        CHECK( contrast_ratio( motif.text, motif.background ) >= minimum_contrast );
+        CHECK( contrast_ratio( motif.accent_text, motif.accent ) >= minimum_contrast );
+        CHECK( contrast_ratio( motif.muted_text, motif.surface ) >= 3.0F );
+        // The bevel's lit edge lighter than a control, its shade darker.
+        CHECK( contrast_ratio( motif.top_shadow, motif.bottom_shadow ) >= 3.0F );
+    }
+    CHECK( dark_tokens().bevel == 0.0F ); // the default look stays flat
+    // Code's colours readable where code is drawn (the surface), in every look.
+    for( const Tokens &look : { light, dark, dark_tokens() } ) {
         for( const sq::graphics::Color c :
              { look.code_keyword, look.code_type, look.code_string, look.code_number,
                look.code_comment, look.code_preprocessor, look.code_function } ) {
@@ -181,11 +276,68 @@ void looks()
     CHECK( !parse_look( R"({"code": {"string": 3}})", why ) && why.starts_with( "code.string" ) );
 }
 
+[[nodiscard]] std::string read_text( const std::string &path )
+{
+    std::ifstream in( path, std::ios::binary );
+    return { std::istreambuf_iterator<char>( in ), std::istreambuf_iterator<char>() };
+}
+
+void built_in_looks_and_their_cartridges()
+{
+    // Squared's built-in looks, the default first, each found by its id.
+    const std::span<const BuiltInLook> looks = built_in_looks();
+    CHECK( looks.size() == 3 && looks[0].id == "look.dark" );
+    CHECK( find_built_in_look( "look.motif-light" ) != nullptr &&
+           find_built_in_look( "look.motif-dark" )->title == "Motif dark" );
+    CHECK( find_built_in_look( "Motif" ) == nullptr );
+
+    // Each is a cartridge in the SDK's assets too, its look.json the same
+    // tokens, read over the default's (as a look cartridge is read).
+    for( const BuiltInLook &look : looks ) {
+        const std::string folder = std::string( LOOKS ) + "/" + std::string( look.id );
+        const std::string manifest = read_text( folder + "/SQ-INF/manifest.json" );
+        CHECK( manifest.find( "\"kind\": \"look\"" ) != std::string::npos );
+        CHECK( manifest.find( "\"id\": \"" + std::string( look.id ) + "\"" ) != std::string::npos );
+        std::string why;
+        const auto read = parse_look( read_text( folder + "/tree/look.json" ), why );
+        CHECK( read.has_value() );
+        const Tokens built = look.tokens();
+        for( const auto &[a, b] :
+             std::initializer_list<std::pair<sq::graphics::Color, sq::graphics::Color>>{
+                 { read->background, built.background },
+                 { read->surface, built.surface },
+                 { read->raised, built.raised },
+                 { read->pressed, built.pressed },
+                 { read->accent, built.accent },
+                 { read->accent_text, built.accent_text },
+                 { read->text, built.text },
+                 { read->muted_text, built.muted_text },
+                 { read->border, built.border },
+                 { read->danger, built.danger },
+                 { read->shade, built.shade },
+                 { read->top_shadow, built.top_shadow },
+                 { read->bottom_shadow, built.bottom_shadow },
+                 { read->code_keyword, built.code_keyword },
+                 { read->code_type, built.code_type },
+                 { read->code_string, built.code_string },
+                 { read->code_number, built.code_number },
+                 { read->code_comment, built.code_comment },
+                 { read->code_preprocessor, built.code_preprocessor },
+                 { read->code_function, built.code_function } } ) {
+            CHECK( same( a, b ) );
+        }
+        CHECK( read->radius == built.radius && read->stroke == built.stroke &&
+               read->padding == built.padding && read->spacing == built.spacing &&
+               read->touch == built.touch && read->bevel == built.bevel );
+    }
+}
+
 int main()
 {
     art_is_white_shapes();
     skin_from_tokens();
     looks();
+    built_in_looks_and_their_cartridges();
     std::puts( "tokens: all assertions passed" );
     return 0;
 }

@@ -1,0 +1,35 @@
+{
+  "note": "A look's tokens (squared's gui::Tokens): colours as #rrggbb or #rrggbbaa, measures in logical units. A bevel above 0 draws controls raised and fields sunken with top_shadow and bottom_shadow. Its fonts and icons are squared's built-in ones (look.dark's icon font).",
+  "colors": {
+    "background": "#8e9297",
+    "surface": "#b4b8bc",
+    "raised": "#c9ccd0",
+    "pressed": "#9a9ea4",
+    "accent": "#3d5e84",
+    "accent_text": "#ffffff",
+    "text": "#121417",
+    "muted_text": "#3e4349",
+    "border": "#5c6167",
+    "danger": "#9e1f1f",
+    "shade": "#20222680",
+    "top_shadow": "#eceef0",
+    "bottom_shadow": "#4a4e54"
+  },
+  "code": {
+    "keyword": "#1d358c",
+    "type": "#5b2a86",
+    "string": "#174d1b",
+    "number": "#663000",
+    "comment": "#3a3f46",
+    "preprocessor": "#801a1a",
+    "function": "#083f57"
+  },
+  "measures": {
+    "radius": 0,
+    "stroke": 2,
+    "padding": 10,
+    "spacing": 6,
+    "touch": 48,
+    "bevel": 2
+  }
+}
