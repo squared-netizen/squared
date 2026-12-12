@@ -42,15 +42,35 @@ bool ActorRoot::dispatch_input( InputEvent &event, Actor *target )
         return false;
     }
 
-    std::vector<Actor *> path;
+    // The path from the target up to the root, kept on the stack: a key
+    // press or a pointer move allocates nothing. A deeper tree than the
+    // inline room, which no screen has, falls back to the heap.
+    std::size_t depth = 0;
+    bool rooted = false;
     for( Actor *current = target; current; current = current->parent() ) {
-        path.push_back( current );
+        ++depth;
         if( current == &root_ ) {
+            rooted = true;
             break;
         }
     }
-    if( path.empty() || path.back() != &root_ ) {
+    if( !rooted ) {
         return false;
+    }
+    constexpr std::size_t inline_depth = 32;
+    std::array<Actor *, inline_depth> inline_path{};
+    std::vector<Actor *> deep_path;
+    if( depth > inline_depth ) {
+        deep_path.resize( depth );
+    }
+    const std::span<Actor *> path = depth > inline_depth
+                                        ? std::span<Actor *>{ deep_path }
+                                        : std::span<Actor *>{ inline_path.data(), depth };
+    {
+        std::size_t index = 0;
+        for( Actor *current = target; index < depth; current = current->parent() ) {
+            path[index++] = current;
+        }
     }
 
     event.current_target_ = nullptr;
