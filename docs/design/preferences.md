@@ -1,6 +1,7 @@
 # Preferences and the Settings screen
 
-Status: decided (2026-11-25).
+Status: decided (2026-11-25). What every app's Settings has, and the
+order for the rest: [default-settings.md](default-settings.md) (2026-12-12).
 
 Every squared app has settings, and most of them are the same few: the
 skin, the font (one of the skin's bitmap fonts, or a TTF/OTF file), its
