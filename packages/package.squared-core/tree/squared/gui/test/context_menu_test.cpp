@@ -489,9 +489,11 @@ void styles()
     const auto region = [&]( const TokenArt::Piece &p ) {
         return sq::graphics::TextureRegion( p.width, p.height );
     };
-    const TokenRegions regions{ region( art.white ),       region( art.round_fill ),
-                                region( art.round_line ),  region( art.circle_fill ),
-                                region( art.circle_line ), art.corner };
+    const TokenRegions regions{
+        region( art.white ),       region( art.round_fill ),   region( art.round_line ),
+        region( art.circle_fill ), region( art.circle_line ),  art.corner,
+        region( art.bevel_top ),   region( art.bevel_bottom ), art.bevel
+    };
     Skin skin;
     apply_tokens( skin, t, regions );
     const MenuStyle &menu = skin.menu_style( "default" );

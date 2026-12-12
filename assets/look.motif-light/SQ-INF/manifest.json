@@ -1,0 +1,16 @@
+{
+  "format": "squared-cartridge",
+  "format_version": 3,
+  "kind": "look",
+  "id": "look.motif-light",
+  "version": "0.1.0",
+  "tree": "tree/",
+  "title": "Motif light",
+  "description": "Motif's look for touch: industrial greys, square corners, controls raised and fields sunken by a two-unit bevel (lit top and left, shaded bottom and right), a steel blue for what is chosen, dark text on light fields. squared's first look cartridge beside its default; its tokens are the ones squared has compiled in (gui::motif_light_tokens), so an app can choose it with no file read, and a person can copy it as the pattern for a look of their own.",
+  "license": "MIT",
+  "consumers": {
+    "squared": {
+      "look": "look.json"
+    }
+  }
+}

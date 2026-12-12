@@ -51,6 +51,27 @@ void draw_shape( TokenArt &art, const TokenArt::Piece &at, float radius, float s
     }
 }
 
+/// A bevel's side into the image at `at` (a square, `width` pixels deep at
+/// each edge): `top` its top and left edges, else its bottom and right, the
+/// two meeting on the diagonal from its top right to its bottom left, as
+/// Motif mitres them (the diagonal's pixels the top's). White, solid.
+void draw_bevel( TokenArt &art, const TokenArt::Piece &at, int width, bool top )
+{
+    const int s = at.width;
+    for( int y = 0; y < at.height; ++y ) {
+        for( int x = 0; x < at.width; ++x ) {
+            const bool edge = x < width || y < width || x >= s - width || y >= s - width;
+            const bool upper = x + y <= s - 1;
+            const bool lit = edge && ( top == upper );
+            const auto i = static_cast<std::size_t>( ( ( at.y + y ) * art.width ) + at.x + x ) * 4U;
+            art.pixels[i + 0] = 255;
+            art.pixels[i + 1] = 255;
+            art.pixels[i + 2] = 255;
+            art.pixels[i + 3] = lit ? 255 : 0;
+        }
+    }
+}
+
 } // namespace
 
 Tokens dark_tokens() noexcept
@@ -72,8 +93,14 @@ TokenArt make_token_art( const Tokens &tokens )
     art.round_line = { 6 + size + 1, 1, size, size };
     art.circle_fill = { 6 + ( ( size + 1 ) * 2 ), 1, size, size };
     art.circle_line = { 6 + ( ( size + 1 ) * 3 ), 1, size, size };
-    art.width = art.circle_line.x + size + 1;
-    art.height = size + 2;
+    // The bevel's sides: its width at each corner, two pixels between.
+    const int bevel = std::max( 1, static_cast<int>( std::ceil( tokens.bevel ) ) );
+    const int bevel_size = ( bevel * 2 ) + 2;
+    art.bevel = bevel;
+    art.bevel_top = { art.circle_line.x + size + 1, 1, bevel_size, bevel_size };
+    art.bevel_bottom = { art.bevel_top.x + bevel_size + 1, 1, bevel_size, bevel_size };
+    art.width = art.bevel_bottom.x + bevel_size + 1;
+    art.height = std::max( size, bevel_size ) + 2;
     art.pixels.assign( static_cast<std::size_t>( art.width * art.height ) * 4U, 0 );
     for( int y = art.white.y; y < art.white.y + art.white.height; ++y ) {
         for( int x = art.white.x; x < art.white.x + art.white.width; ++x ) {
@@ -87,6 +114,8 @@ TokenArt make_token_art( const Tokens &tokens )
     draw_shape( art, art.round_line, r, stroke, true );
     draw_shape( art, art.circle_fill, static_cast<float>( size ) * 0.5F, stroke, false );
     draw_shape( art, art.circle_line, static_cast<float>( size ) * 0.5F, stroke, true );
+    draw_bevel( art, art.bevel_top, bevel, true );
+    draw_bevel( art, art.bevel_bottom, bevel, false );
     return art;
 }
 
@@ -183,10 +212,53 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
             std::vector<DrawablePtr>{ fill( inside_color ), line( edge ) } );
     };
 
+    // A bevel (Motif's): a face with its four edges lit on two sides and
+    // shaded on the other two. Raised, the top and left are lit; sunken, the
+    // bottom and right. Without one (0), every helper below is the flat
+    // drawable it was before 1.68.0, so a flat look is drawn as it was.
+    const bool bevelled = t.bevel > 0.0F;
+    const int bevel_px = regions.bevel;
+    const NinePatchSplits bevel_splits{ bevel_px, bevel_px, bevel_px, bevel_px };
+    const DrawablePtr bevel_top =
+        std::make_shared<NinePatchDrawable>( regions.bevel_top, bevel_splits );
+    const DrawablePtr bevel_bottom =
+        std::make_shared<NinePatchDrawable>( regions.bevel_bottom, bevel_splits );
+    const auto bevel = [&]( graphics::Color face, bool raised ) -> DrawablePtr {
+        return std::make_shared<LayeredDrawable>( std::vector<DrawablePtr>{
+            fill( face ), tinted( bevel_top, raised ? t.top_shadow : t.bottom_shadow ),
+            tinted( bevel_bottom, raised ? t.bottom_shadow : t.top_shadow ) } );
+    };
+    // A control at rest: raised, or flat.
+    const auto control = [&]( graphics::Color face ) -> DrawablePtr {
+        return bevelled ? bevel( face, true ) : fill( face );
+    };
+    // A control held down: sunken, or flat.
+    const auto held = [&]( graphics::Color face ) -> DrawablePtr {
+        return bevelled ? bevel( face, false ) : fill( face );
+    };
+    // A field (text, a number, a check box): sunken, ringed in `ring` when
+    // it has the focus; flat, its inside edged in `edge`.
+    const auto field_box = [&]( graphics::Color inside_color, graphics::Color edge,
+                                bool focused ) -> DrawablePtr {
+        if( !bevelled ) {
+            return boxed( inside_color, edge );
+        }
+        if( !focused ) {
+            return bevel( inside_color, false );
+        }
+        return std::make_shared<LayeredDrawable>(
+            std::vector<DrawablePtr>{ bevel( inside_color, false ), line( edge ) } );
+    };
+    // A box over others (a card, a menu, a help card): raised, or edged.
+    const auto framed = [&]( graphics::Color inside_color, graphics::Color edge ) -> DrawablePtr {
+        return bevelled ? bevel( inside_color, true ) : boxed( inside_color, edge );
+    };
+
     // The drawables by name, for layouts and skins that name them.
     skin.add_drawable( "white", std::make_shared<RegionDrawable>( regions.white ) );
     skin.add_drawable( "surface", fill( t.surface ) );
-    skin.add_drawable( "raised", fill( t.raised ) );
+    skin.add_drawable( "raised", control( t.raised ) );
+    skin.add_drawable( "sunken", field_box( t.surface, t.border, false ) );
     skin.add_drawable( "accent", fill( t.accent ) );
     skin.add_drawable( "outline", line( t.border ) );
 
@@ -194,7 +266,7 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     panel.background = fill( t.surface );
     skin.add_panel_style( "default", panel );
     PanelStyle raised_panel = panel;
-    raised_panel.background = fill( t.raised );
+    raised_panel.background = control( t.raised );
     skin.add_panel_style( "raised", raised_panel );
 
     LabelStyle label = skin.label_style( "default" );
@@ -205,9 +277,9 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     const ButtonStyle given_button = skin.button_style( "default" );
     const auto button = [&]( graphics::Color normal, graphics::Color down, graphics::Color text ) {
         ButtonStyle b = given_button;
-        b.normal = fill( normal );
-        b.hovered = fill( down );
-        b.pressed = fill( down );
+        b.normal = control( normal );
+        b.hovered = held( down );
+        b.pressed = held( down );
         b.disabled = fill( t.surface );
         b.text = text;
         b.disabled_text = t.muted_text;
@@ -223,8 +295,8 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     skin.add_button_style( "plain", plain );
 
     TextFieldStyle field = skin.text_field_style( "default" );
-    field.normal = boxed( t.background, t.border );
-    field.focused = boxed( t.background, t.accent );
+    field.normal = field_box( t.background, t.border, false );
+    field.focused = field_box( t.background, t.accent, true );
     field.text = t.text;
     field.cursor = t.accent;
     field.minimum_height = t.touch;
@@ -232,8 +304,8 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     skin.add_text_field_style( "default", field );
 
     CheckBoxStyle check = skin.check_box_style( "default" );
-    check.unchecked = boxed( t.background, t.border );
-    check.checked = boxed( t.accent, t.accent );
+    check.unchecked = field_box( t.background, t.border, false );
+    check.checked = bevelled ? bevel( t.accent, false ) : boxed( t.accent, t.accent );
     check.disabled = line( t.muted_text );
     check.text = t.text;
     check.spacing = t.spacing;
@@ -241,15 +313,16 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     skin.add_check_box_style( "default", check );
 
     SliderStyle slider = skin.slider_style( "default" );
-    slider.track = tinted( pill_fill, t.raised );
-    slider.filled_track = tinted( pill_fill, t.accent );
-    slider.knob = tinted( circle_fill, t.text );
+    // Bevelled: a sunken trough, the filled part flat in it, a raised knob.
+    slider.track = bevelled ? bevel( t.pressed, false ) : tinted( pill_fill, t.raised );
+    slider.filled_track = bevelled ? fill( t.accent ) : tinted( pill_fill, t.accent );
+    slider.knob = bevelled ? bevel( t.raised, true ) : tinted( circle_fill, t.text );
     slider.minimum_touch_size = t.touch;
     skin.add_slider_style( "default", slider );
 
     ProgressBarStyle bar = skin.progress_bar_style( "default" );
-    bar.track = tinted( pill_fill, t.raised );
-    bar.fill = tinted( pill_fill, t.accent );
+    bar.track = bevelled ? bevel( t.pressed, false ) : tinted( pill_fill, t.raised );
+    bar.fill = bevelled ? fill( t.accent ) : tinted( pill_fill, t.accent );
     skin.add_progress_bar_style( "default", bar );
 
     TouchpadStyle pad = skin.touchpad_style( "default" );
@@ -258,10 +331,11 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     skin.add_touchpad_style( "default", pad );
 
     ChoiceStyle choice = skin.choice_style( "default" );
-    choice.normal = boxed( t.background, t.border );
-    choice.open = boxed( t.background, t.accent );
+    // Bevelled, a choice is Motif's option menu: a raised button.
+    choice.normal = bevelled ? bevel( t.raised, true ) : boxed( t.background, t.border );
+    choice.open = bevelled ? bevel( t.pressed, false ) : boxed( t.background, t.accent );
     choice.disabled = line( t.muted_text );
-    choice.list = boxed( t.surface, t.border );
+    choice.list = framed( t.surface, t.border );
     choice.selected = fill( t.accent );
     choice.highlighted = fill( t.raised );
     choice.text = t.text;
@@ -274,11 +348,11 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     skin.add_choice_style( "default", choice );
 
     NumberFieldStyle number = skin.number_field_style( "default" );
-    number.normal = boxed( t.background, t.border );
-    number.active = boxed( t.background, t.accent );
+    number.normal = field_box( t.background, t.border, false );
+    number.active = field_box( t.background, t.accent, true );
     number.disabled = line( t.muted_text );
-    number.step = fill( t.raised );
-    number.step_pressed = fill( t.pressed );
+    number.step = control( t.raised );
+    number.step_pressed = held( t.pressed );
     number.text = t.text;
     number.muted_text = t.muted_text;
     number.step_text = t.text;
@@ -291,16 +365,16 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     help.marker = tinted( circle_fill, t.raised );
     help.marker_open = tinted( circle_fill, t.accent );
     help.marker_text = t.text;
-    help.card = boxed( t.surface, t.border );
+    help.card = framed( t.surface, t.border );
     help.card_text = t.text;
     help.padding = t.padding;
     skin.add_help_marker_style( "default", help );
 
     TabbedPaneStyle tabs = skin.tabbed_pane_style( "default" );
     tabs.strip = fill( t.surface );
-    tabs.tab = fill( t.raised );
-    tabs.tab_selected = fill( t.accent );
-    tabs.tab_pressed = fill( t.pressed );
+    tabs.tab = control( t.raised );
+    tabs.tab_selected = control( t.accent );
+    tabs.tab_pressed = held( t.pressed );
     tabs.text = t.text;
     tabs.selected_text = t.accent_text;
     tabs.tab_height = t.touch;
@@ -323,7 +397,7 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     skin.add_tabbed_pane_style( "quiet", quiet );
 
     DrawerStyle drawer = skin.drawer_style( "default" );
-    drawer.panel = fill( t.surface );
+    drawer.panel = control( t.surface );
     // The tag closed, see-through: over an editor's text, the text shows
     // through it. Held, solid.
     drawer.tag =
@@ -333,8 +407,8 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     skin.add_drawer_style( "default", drawer );
 
     CardStyle card = skin.card_style( "default" );
-    card.normal = boxed( t.raised, t.border );
-    card.pressed = boxed( t.pressed, t.border );
+    card.normal = framed( t.raised, t.border );
+    card.pressed = bevelled ? bevel( t.pressed, false ) : boxed( t.pressed, t.border );
     card.title = t.text;
     card.text = t.muted_text;
     card.padding = t.padding;
@@ -393,7 +467,7 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     // Context menus: a raised card, edged, its lit item pressed; the danger
     // colour for what destroys; "dense" in a keyboard's smaller items.
     MenuStyle menu = skin.menu_style( "default" );
-    menu.background = boxed( t.raised, t.border );
+    menu.background = framed( t.raised, t.border );
     menu.highlighted = fill( t.pressed );
     menu.text = t.text;
     menu.muted_text = t.muted_text;
@@ -415,11 +489,11 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     skin.add_menu_style( "dense", dense_menu );
 
     WindowStyle window = skin.window_style( "default" );
-    window.background = fill( t.surface );
-    window.title_background = fill( t.raised );
-    window.close_normal = fill( t.raised );
-    window.close_hovered = fill( t.pressed );
-    window.close_pressed = fill( t.danger );
+    window.background = control( t.surface );
+    window.title_background = control( t.raised );
+    window.close_normal = control( t.raised );
+    window.close_hovered = held( t.pressed );
+    window.close_pressed = held( t.danger );
     window.title_text = t.text;
     window.close_text = t.text;
     window.modal_overlay = t.shade;
@@ -434,8 +508,9 @@ TokenRegions token_regions( const graphics::Texture &texture, const TokenArt &ar
     const auto cut = [&]( const TokenArt::Piece &p ) {
         return graphics::TextureRegion( texture, p.x, p.y, p.width, p.height );
     };
-    return { cut( art.white ),       cut( art.round_fill ),  cut( art.round_line ),
-             cut( art.circle_fill ), cut( art.circle_line ), art.corner };
+    return { cut( art.white ),       cut( art.round_fill ),   cut( art.round_line ),
+             cut( art.circle_fill ), cut( art.circle_line ),  art.corner,
+             cut( art.bevel_top ),   cut( art.bevel_bottom ), art.bevel };
 }
 
 } // namespace sq::gui

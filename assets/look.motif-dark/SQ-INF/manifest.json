@@ -1,0 +1,16 @@
+{
+  "format": "squared-cartridge",
+  "format_version": 3,
+  "kind": "look",
+  "id": "look.motif-dark",
+  "version": "0.1.0",
+  "tree": "tree/",
+  "title": "Motif dark",
+  "description": "Motif's shapes in charcoal: square corners, controls raised and fields sunken by a two-unit bevel, light text, a paler steel blue for what is chosen. The dark half of squared's first look cartridge pair; its tokens are the ones squared has compiled in (gui::motif_dark_tokens).",
+  "license": "MIT",
+  "consumers": {
+    "squared": {
+      "look": "look.json"
+    }
+  }
+}

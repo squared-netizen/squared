@@ -39,6 +39,11 @@ struct Tokens final
         graphics::Color danger{ graphics::Color::from_rgba8( 0xFF, 0x2A, 0x6D ) };
         /// Over what is beneath a modal pane.
         graphics::Color shade{ graphics::Color::from_rgba8( 0x00, 0x00, 0x00, 0x73 ) };
+        /// A bevel's lit edges: the top and left of what is raised, the
+        /// bottom and right of what is sunken (Motif's top shadow, 1.68.0).
+        graphics::Color top_shadow{ graphics::Color::from_rgba8( 0x5B, 0x4A, 0x8A ) };
+        /// A bevel's dark edges: the other two (Motif's bottom shadow).
+        graphics::Color bottom_shadow{ graphics::Color::from_rgba8( 0x0B, 0x07, 0x19 ) };
 
         /// A corner's radius, in logical units.
         float radius{ 10.0F };
@@ -50,6 +55,10 @@ struct Tokens final
         float spacing{ 8.0F };
         /// The least a finger is given: anything tapped is at least this tall.
         float touch{ 48.0F };
+        /// A bevel's width, in logical units: above 0, controls are drawn
+        /// raised and fields sunken, with `top_shadow` and `bottom_shadow`
+        /// (Motif); 0, flat, edged with `border` (the default, 1.68.0).
+        float bevel{ 0.0F };
         /// Code's syntax colours (a look.json's "code"), on the surface:
         /// a language's words, types, strings, numbers, comments, preprocessor
         /// lines, names called (1.61.0).
@@ -66,15 +75,45 @@ struct Tokens final
 [[nodiscard]] Tokens dark_tokens() noexcept;
 
 /**
- * @brief The Motif look's tokens: industrial greys, square corners, a steel
- * blue for what is chosen, dark text on light fields (1.59.0).
+ * @brief Motif light's tokens (look.motif-light): industrial greys, square
+ * corners, controls raised and fields sunken by a two-unit bevel, a steel
+ * blue for what is chosen, dark text (1.59.0; the bevel since 1.68.0).
  */
+[[nodiscard]] Tokens motif_light_tokens() noexcept;
+
+/**
+ * @brief Motif dark's tokens (look.motif-dark): Motif's shapes and bevels in
+ * charcoal, light text, a paler steel blue (1.68.0).
+ */
+[[nodiscard]] Tokens motif_dark_tokens() noexcept;
+
+/** @brief Motif light's tokens: what it was called before 1.68.0. */
 [[nodiscard]] Tokens motif_tokens() noexcept;
+
+/** @brief A look squared has built in: its cartridge's id, its title, its tokens. */
+struct BuiltInLook final
+{
+        std::string_view id;
+        std::string_view title;
+        Tokens ( *tokens )() noexcept;
+};
+
+/**
+ * @brief The looks squared has built in, the default first: Dark
+ * (`look.dark`), Motif light (`look.motif-light`), Motif dark
+ * (`look.motif-dark`). Each is a cartridge in the SDK's `assets/` too, with
+ * the same tokens (1.68.0).
+ */
+[[nodiscard]] std::span<const BuiltInLook> built_in_looks() noexcept;
+
+/** @brief The built-in look with cartridge id `id`; null when there is none. */
+[[nodiscard]] const BuiltInLook *find_built_in_look( std::string_view id ) noexcept;
 
 /**
  * @brief A look.json's tokens (a look cartridge's): "colors" by token name,
  * "#rrggbb" or "#rrggbbaa", "code" (keyword, type, string, number, comment,
- * preprocessor, function) the same way, and "measures" in logical units. A token it does
+ * preprocessor, function) the same way, and "measures" in logical units
+ * (radius, stroke, padding, spacing, touch, bevel). A token it does
  * not name keeps `base`'s. Nothing, with `why`, when it is not such a file:
  * not JSON, a colour that is not one, a measure out of reason.
  */
@@ -105,10 +144,13 @@ struct TokenArt final
         Piece round_line;                 ///< its outline, `stroke` wide
         Piece circle_fill;                ///< a circle: knobs, pills (nine-patched at its middle)
         Piece circle_line;                ///< its outline
-        int corner = 0;                   ///< each nine-patch's corner, in pixels (the radius)
+        Piece bevel_top;    ///< a square's top and left edges, mitred: a bevel's one side
+        Piece bevel_bottom; ///< its bottom and right edges: the other side
+        int corner = 0;     ///< each nine-patch's corner, in pixels (the radius)
+        int bevel = 0;      ///< the bevel pieces' corner, in pixels (the bevel's width)
 };
 
-/** @brief Draw the art for `tokens`' radius and stroke. */
+/** @brief Draw the art for `tokens`' radius, stroke and bevel. */
 [[nodiscard]] TokenArt make_token_art( const Tokens &tokens );
 
 /** @brief The art's pieces, as regions of the texture made from it. */
@@ -120,6 +162,9 @@ struct TokenRegions final
         graphics::TextureRegion circle_fill;
         graphics::TextureRegion circle_line;
         int corner = 0;
+        graphics::TextureRegion bevel_top{};
+        graphics::TextureRegion bevel_bottom{};
+        int bevel = 0;
 };
 
 /** @brief The art's pieces, in `texture` (made from `art`'s pixels). */
@@ -164,7 +209,9 @@ class LayeredDrawable final : public Drawable
  * @brief Fill `skin` from `tokens`, drawn with `regions`: its colours and
  * measures, and every style's `default` (panel, label, button, text field,
  * check box, slider, progress bar, touchpad, window, choice, number field, help marker, tabbed pane, drawer), and `accent` and
- * `danger` buttons. Each is the skin's own, changed: its colours, drawables
+ * `danger` buttons. With a `bevel`, controls are raised (their top and left
+ * edges `top_shadow`, the others `bottom_shadow`), held ones and fields
+ * sunken (the other way), and boxes framed by the bevel, not `border`. Each is the skin's own, changed: its colours, drawables
  * and measures from the tokens; what tokens do not say (its font) is kept,
  * and styles it does not name are left as they are.
  */
