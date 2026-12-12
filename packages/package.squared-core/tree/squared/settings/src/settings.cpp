@@ -22,13 +22,33 @@ Settings *the_settings = nullptr;
 constexpr float padding = 16.0F;
 constexpr float spacing = 10.0F;
 constexpr std::array<std::string_view, 27> portable_keys{
-    "ui.skin",       "ui.font.file", "ui.font.size", "ui.zoom.pinch", "ui.zoom.least",
+    "ui.skin",
+    "ui.font.file",
+    "ui.font.size",
+    "ui.zoom.pinch",
+    "ui.zoom.least",
     "ui.zoom.most",
     "input.keyboard_on_start",
-    "ui.theme.0",    "ui.theme.1",    "ui.theme.2",  "ui.theme.3",   "ui.theme.4",
-    "ui.theme.5",    "ui.theme.6",    "ui.theme.7",  "ui.theme.8",   "ui.theme.9",
-    "ui.theme.10",   "ui.theme.11",   "ui.theme.12", "ui.theme.13",  "ui.theme.14",
-    "ui.theme.15",   "ui.theme.16",   "ui.theme.17", "ui.theme.18",  "ui.theme.19",
+    "ui.theme.0",
+    "ui.theme.1",
+    "ui.theme.2",
+    "ui.theme.3",
+    "ui.theme.4",
+    "ui.theme.5",
+    "ui.theme.6",
+    "ui.theme.7",
+    "ui.theme.8",
+    "ui.theme.9",
+    "ui.theme.10",
+    "ui.theme.11",
+    "ui.theme.12",
+    "ui.theme.13",
+    "ui.theme.14",
+    "ui.theme.15",
+    "ui.theme.16",
+    "ui.theme.17",
+    "ui.theme.18",
+    "ui.theme.19",
 };
 constexpr std::array<std::string_view, 0> portable_assets{};
 constexpr preferences::PortableProfile default_profile{ portable_keys, portable_assets };
@@ -207,8 +227,9 @@ std::unique_ptr<gui::Widget> Settings::make_view()
                     zoom_label->set_text( number_text( "Zoom", stage_.zoom(), 1.0, "%" ) );
                 } );
 
-                auto &pinch = rows.across( std::make_unique<gui::CheckBox>(
-                    "Pinch to zoom", stage_.pinch_zooms() ) );
+                auto &pinch =
+                    rows.across( std::make_unique<gui::CheckBox>(
+                                     "Pinch to zoom", stage_.pinch_zooms() ) );
                 pinch.set_on_change( [this]( bool on ) {
                     static_cast<void>( preferences_.set( zoom_pinch, data::JsonValue( on ) ) );
                     apply();
@@ -232,14 +253,12 @@ std::unique_ptr<gui::Widget> Settings::make_view()
                     gui::Slider *shown = &zoom;
                     slider.set_on_change(
                         [this, label, key, least, text, shown, zoom_label]( float value ) {
-                            // Never past the other end: least at most the most,
-                            // and the other way.
+                            // Never past the other end: least at most the most, and the other way.
                             int percent = static_cast<int>( std::lround( value ) );
                             percent = least ? std::min( percent, stage_.zoom_most() )
                                             : std::max( percent, stage_.zoom_least() );
-                            static_cast<void>(
-                                preferences_.set( key, data::JsonValue(
-                                                         static_cast<std::int64_t>( percent ) ) ) );
+                            static_cast<void>( preferences_.set(
+                                key, data::JsonValue( static_cast<std::int64_t>( percent ) ) ) );
                             apply();
                             text->set_text( number_text( label, percent, 1.0, "%" ) );
                             shown->set_range( static_cast<float>( stage_.zoom_least() ),

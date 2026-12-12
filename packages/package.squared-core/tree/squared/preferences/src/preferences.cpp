@@ -696,8 +696,8 @@ PreferencesError Preferences::import_profile( const std::filesystem::path &cartr
     if( ec ) {
         return fs_error( "staging preferences in", next, ec );
     }
-    if( const files::FileError error = files_->make_directories( FileType::Local,
-                                                                  next_name + "/tree" ) ) {
+    if( const files::FileError error =
+            files_->make_directories( FileType::Local, next_name + "/tree" ) ) {
         return io_error( error );
     }
     if( const files::FileError error = files_->write_atomically(

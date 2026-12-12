@@ -224,9 +224,7 @@ int main()
         assert( !target->set( "ui.skin", sq::data::JsonValue( "local" ) ) );
         assert( !target->set( "terminal.private", sq::data::JsonValue( "keep local" ) ) );
         assert( !target->set( "app.local", sq::data::JsonValue( true ) ) );
-        const std::array<std::string_view, 2> supported_keys{
-            "ui.skin", "ui.theme.background"
-        };
+        const std::array<std::string_view, 2> supported_keys{ "ui.skin", "ui.theme.background" };
         const std::array<std::string_view, 1> supported_assets{ "fonts/mine.ttf" };
         const sq::preferences::PortableProfile supported{ supported_keys, supported_assets };
         assert( !target->import_profile( profile, supported ) );
