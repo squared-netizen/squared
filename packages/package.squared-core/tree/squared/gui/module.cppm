@@ -92,6 +92,7 @@ export import :src.slider_style;
 export import :src.text_field_style;
 export import :src.tooltip_config;
 export import :src.touchpad_style;
+export import :src.tree_style;
 export import :src.window_style;
 export import :stack;
 export import :table;
@@ -99,6 +100,7 @@ export import :text_area;
 export import :text_field;
 export import :text_model;
 export import :toggle_button;
+export import :tree;
 export import :track_pad;
 export import :widget;
 

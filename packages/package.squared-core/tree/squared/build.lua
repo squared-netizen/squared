@@ -141,6 +141,7 @@ local tests = {
   {"gui", "tabbed_pane_test", {"gui"}},
   {"gui", "redraw_test", {"gui"}},
   {"gui", "card_test", {"gui"}},
+  {"gui", "tree_test", {"gui"}},
   {"gui", "layout_class_test", {"gui"}},
   {"gui", "drawer_test", {"gui"}},
   {"gui", "text_area_test", {"gui"}},

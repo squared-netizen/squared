@@ -1,6 +1,7 @@
 export module sq.gui:widget;
 
 export import :group;
+export import :src.rectangle;
 export import :src.size;
 export import :src.size_hints;
 import sq.app;
@@ -363,6 +364,18 @@ class Widget : public Group
      * texture it draws, changed in place). Allocates nothing.
      */
         void repaint() noexcept { repaint_ = true; }
+
+        /**
+     * @brief When what it draws changed but it neither moved nor resized:
+     * the part of it that changed, in its own coordinates, so only that is
+     * drawn again (1.66.0). Nothing (the default): all of it. A widget that
+     * draws many parts (a tree's rows) keeps its own record of them.
+     *
+     * Asked each frame its drawing differs from the last's, moved or not, so
+     * its record is of the last frame drawn; answered only for what its
+     * paint() draws differently. Allocates nothing, by default.
+     */
+        [[nodiscard]] virtual std::optional<Rectangle> changed_part() { return std::nullopt; }
 
     private:
         friend class Ui;

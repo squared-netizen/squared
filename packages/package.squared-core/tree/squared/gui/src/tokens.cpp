@@ -367,6 +367,29 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     code.note = t.accent;
     skin.add_code_style( "default", code );
 
+    // Trees: the chosen row lit as a choice's item is, a held one pressed;
+    // "dense" as "default", in a keyboard's smaller rows, with guides.
+    TreeStyle tree = skin.tree_style( "default" );
+    tree.background = nullptr;
+    tree.selected = fill( t.accent );
+    tree.pressed = fill( t.pressed );
+    tree.text = t.text;
+    tree.selected_text = t.accent_text;
+    tree.mark = t.muted_text;
+    tree.guide = graphics::Color::from_rgba8( 0, 0, 0, 0 );
+    tree.row_height = t.touch;
+    tree.padding = t.padding;
+    tree.spacing = t.spacing;
+    skin.add_tree_style( "default", tree );
+
+    TreeStyle dense = tree;
+    dense.row_height = std::max( 24.0F, t.touch * 0.5F );
+    dense.indent = 12.0F;
+    dense.padding = t.spacing;
+    dense.spacing = std::max( 2.0F, t.spacing * 0.5F );
+    dense.guide = times( t.text, { .red = 1.0F, .green = 1.0F, .blue = 1.0F, .alpha = 0.10F } );
+    skin.add_tree_style( "dense", dense );
+
     WindowStyle window = skin.window_style( "default" );
     window.background = fill( t.surface );
     window.title_background = fill( t.raised );
