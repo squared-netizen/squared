@@ -248,13 +248,27 @@ class Settings final
         void set_transfer( Transfer export_to, Transfer import_from,
                            void *context = nullptr ) noexcept;
 
+        /**
+         * @brief What the squared SDK card exports in a portable profile,
+         * and which values/assets it accepts on import. The spans' storage
+         * must outlive this Settings.
+         */
+        void set_portable_profile( preferences::PortableProfile selected,
+                                   preferences::PortableProfile supported ) noexcept;
+
         /** @brief The name Export... starts with in `folder`: the day's, the first not there. */
         [[nodiscard]] std::string export_name( std::string_view folder ) const;
 
     private:
         static void exported( void *context, std::string_view path ) noexcept;
         static void imported( void *context, std::string_view path ) noexcept;
+        static bool export_profile( void *context, preferences::Preferences &preferences,
+                                    std::string_view path ) noexcept;
+        static bool import_profile( void *context, preferences::Preferences &preferences,
+                                    std::string_view path ) noexcept;
         void transfer_dialog( bool exporting );
+        enum class Card : std::uint8_t { sdk, app };
+        void toggle_card( Card card );
 
         Stage &stage_;
         preferences::Preferences &preferences_;
@@ -264,6 +278,9 @@ class Settings final
         Transfer export_to_ = nullptr;
         Transfer import_from_ = nullptr;
         void *transfer_context_ = nullptr;
+        preferences::PortableProfile profile_export_{};
+        preferences::PortableProfile profile_import_{};
+        std::optional<Card> expanded_card_;
 };
 
 /**

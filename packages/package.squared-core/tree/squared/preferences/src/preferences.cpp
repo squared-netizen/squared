@@ -69,6 +69,50 @@ bool clear( const std::filesystem::path &folder )
     return !std::filesystem::exists( folder, ec );
 }
 
+struct RemoveOnExit final
+{
+        explicit RemoveOnExit( std::filesystem::path target )
+            : path( std::move( target ) )
+        {}
+
+        RemoveOnExit( const RemoveOnExit & ) = delete;
+        RemoveOnExit &operator=( const RemoveOnExit & ) = delete;
+        RemoveOnExit( RemoveOnExit && ) = delete;
+        RemoveOnExit &operator=( RemoveOnExit && ) = delete;
+
+        std::filesystem::path path;
+        ~RemoveOnExit()
+        {
+            std::error_code ec;
+            std::filesystem::remove_all( path, ec );
+        }
+};
+
+/** @brief Only these relative tree paths can carry a portable look asset. */
+std::string look_asset_relative( std::string_view name )
+{
+    std::string relative = tree_relative( name );
+    if( relative.empty() || relative == Preferences::settings_file
+        || !( relative.starts_with( "fonts/" ) || relative.starts_with( "skins/" ) ) ) {
+        return {};
+    }
+    return relative;
+}
+
+bool integer_is( const data::JsonValue *value, std::int64_t expected ) noexcept
+{
+    if( value == nullptr ) {
+        return false;
+    }
+    if( const std::int64_t *number = value->signed_integer_if() ) {
+        return *number == expected;
+    }
+    if( const std::uint64_t *number = value->unsigned_integer_if() ) {
+        return expected >= 0 && *number == static_cast<std::uint64_t>( expected );
+    }
+    return false;
+}
+
 /** @brief A manifest's text field, or empty. */
 std::string field( const data::JsonValue &manifest, std::string_view key )
 {
@@ -459,6 +503,255 @@ PreferencesError Preferences::import_from( const std::filesystem::path &cartridg
     }
     settings_ = data::JsonValue( std::move( merged ) );
     return save();
+}
+
+PreferencesError Preferences::export_profile( const std::filesystem::path &cartridge,
+                                               PortableProfile selected ) const
+{
+    const std::string staging_name = folder_ + ".profile-export";
+    const std::filesystem::path staging =
+        files_->resolve_platform_path( FileType::Local, staging_name );
+    const std::string root_name = files_->resolve_platform_path( FileType::Local, folder_ );
+    if( staging.empty() || root_name.empty() ) {
+        return { PreferencesErrorCode::io, folder_ + " has no path on this platform" };
+    }
+    if( !clear( staging ) ) {
+        return { PreferencesErrorCode::io, "cannot clear " + staging.string() };
+    }
+    const RemoveOnExit cleanup{ staging };
+    for( const std::string &directory :
+         { staging_name + "/SQ-INF", staging_name + "/tree" } ) {
+        if( const files::FileError error =
+                files_->make_directories( FileType::Local, directory ) ) {
+            return io_error( error );
+        }
+    }
+
+    data::JsonValue::Object values;
+    for( const std::string_view key : selected.keys ) {
+        if( key.empty() ) {
+            return { PreferencesErrorCode::invalid_key, "a portable setting key is empty" };
+        }
+        if( const data::JsonValue *value = find( key ); value != nullptr ) {
+            values.insert_or_assign( std::string( key ), *value );
+        }
+    }
+    const data::JsonWriteResult settings_text =
+        data::write_json( data::JsonValue( std::move( values ) ),
+                          { .pretty = true, .newline_at_end = true } );
+    if( settings_text.error ) {
+        return { PreferencesErrorCode::invalid_settings, settings_text.error.message };
+    }
+    if( const files::FileError error = files_->write_atomically(
+            FileType::Local, staging_name + "/tree/" + std::string( settings_file ),
+            bytes_of( settings_text.text ) ) ) {
+        return io_error( error );
+    }
+
+    const std::filesystem::path source_tree = std::filesystem::path( root_name ) / "tree";
+    const std::filesystem::path profile_tree = staging / "tree";
+    for( const std::string_view asset : selected.assets ) {
+        const std::string relative = look_asset_relative( asset );
+        if( relative.empty() ) {
+            return { PreferencesErrorCode::invalid_name,
+                     std::string( asset ) + ": not a supported look asset" };
+        }
+        const std::filesystem::path source = source_tree / relative;
+        std::error_code ec;
+        const std::filesystem::file_status status = std::filesystem::symlink_status( source, ec );
+        if( ec || !std::filesystem::is_regular_file( status ) ) {
+            return { PreferencesErrorCode::io,
+                     std::format( "portable look asset {} is not a regular file",
+                                  source.string() ) };
+        }
+        const std::filesystem::path destination = profile_tree / relative;
+        std::filesystem::create_directories( destination.parent_path(), ec );
+        if( ec ) {
+            return fs_error( "making", destination.parent_path(), ec );
+        }
+        std::filesystem::copy_file( source, destination,
+                                    std::filesystem::copy_options::overwrite_existing, ec );
+        if( ec ) {
+            return fs_error( "copying", source, ec );
+        }
+    }
+
+    data::JsonValue::Object manifest;
+    manifest.emplace( "format", data::JsonValue( "squared-cartridge" ) );
+    manifest.emplace( "format_version", data::JsonValue( std::int64_t{ 3 } ) );
+    manifest.emplace( "kind", data::JsonValue( kind ) );
+    manifest.emplace( "id", data::JsonValue( portable_id ) );
+    manifest.emplace( "profile", data::JsonValue( portable_profile ) );
+    manifest.emplace( "version", data::JsonValue( portable_schema ) );
+    manifest.emplace( "tree", data::JsonValue( "tree/" ) );
+    manifest.emplace( "title", data::JsonValue( "Squared preferences" ) );
+    const data::JsonWriteResult manifest_text =
+        data::write_json( data::JsonValue( std::move( manifest ) ),
+                          { .pretty = true, .newline_at_end = true } );
+    if( manifest_text.error ) {
+        return { PreferencesErrorCode::invalid_settings, manifest_text.error.message };
+    }
+    if( const files::FileError error = files_->write_atomically(
+            FileType::Local, staging_name + "/SQ-INF/manifest.json",
+            bytes_of( manifest_text.text ) ) ) {
+        return io_error( error );
+    }
+
+    std::filesystem::path part = cartridge;
+    part += ".part";
+    std::error_code ec;
+    std::filesystem::remove( part, ec );
+    if( const auto packed = drive::pack( staging, part ); !packed ) {
+        std::filesystem::remove( part, ec );
+        return cart_error( "packing " + cartridge.string(), packed.error() );
+    }
+    std::filesystem::rename( part, cartridge, ec );
+    if( ec ) {
+        const PreferencesError error = fs_error( "renaming over", cartridge, ec );
+        std::filesystem::remove( part, ec );
+        return error;
+    }
+    return {};
+}
+
+PreferencesError Preferences::import_profile( const std::filesystem::path &cartridge,
+                                               PortableProfile supported )
+{
+    for( const std::string_view key : supported.keys ) {
+        if( key.empty() ) {
+            return { PreferencesErrorCode::invalid_key, "a supported setting key is empty" };
+        }
+    }
+    for( const std::string_view asset : supported.assets ) {
+        if( look_asset_relative( asset ).empty() ) {
+            return { PreferencesErrorCode::invalid_name,
+                     std::string( asset ) + ": not a supported look asset" };
+        }
+    }
+
+    const std::string staging_name = folder_ + ".profile-import";
+    const std::filesystem::path staging =
+        files_->resolve_platform_path( FileType::Local, staging_name );
+    const std::filesystem::path root =
+        files_->resolve_platform_path( FileType::Local, folder_ );
+    const std::string next_name = folder_ + ".profile-next";
+    const std::filesystem::path next =
+        files_->resolve_platform_path( FileType::Local, next_name );
+    if( staging.empty() || root.empty() || next.empty() ) {
+        return { PreferencesErrorCode::io, folder_ + " has no path on this platform" };
+    }
+    if( !clear( staging ) || !clear( next ) ) {
+        return { PreferencesErrorCode::io, "cannot clear profile import staging folders" };
+    }
+    const RemoveOnExit cleanup_staging{ staging };
+    const RemoveOnExit cleanup_next{ next };
+    if( const auto exploded = drive::explode( cartridge, staging ); !exploded ) {
+        return cart_error( "reading " + cartridge.string(), exploded.error() );
+    }
+
+    const files::FileReadResult read =
+        files_->read( FileType::Local, staging_name + "/SQ-INF/manifest.json" );
+    const data::JsonParseResult manifest =
+        read ? data::parse_json( text_of( read.bytes ) ) : data::JsonParseResult{};
+    if( !manifest || field( manifest.value, "format" ) != "squared-cartridge"
+        || !integer_is( manifest.value.find( "format_version" ), 3 )
+        || field( manifest.value, "kind" ) != kind
+        || field( manifest.value, "id" ) != portable_id
+        || field( manifest.value, "profile" ) != portable_profile
+        || field( manifest.value, "tree" ) != "tree/" ) {
+        return { PreferencesErrorCode::not_preferences,
+                 cartridge.string() + " is not a portable squared preferences profile" };
+    }
+    if( field( manifest.value, "version" ) != portable_schema ) {
+        return { PreferencesErrorCode::unsupported_schema,
+                 cartridge.string() + " has an unsupported preferences profile schema" };
+    }
+
+    auto incoming = read_settings( *files_, staging_name );
+    if( !incoming ) {
+        return incoming.error();
+    }
+    data::JsonValue::Object merged;
+    if( const data::JsonValue::Object *mine = settings_.object_if(); mine != nullptr ) {
+        merged = *mine;
+    }
+    const data::JsonValue::Object *values = incoming->object_if();
+    for( const std::string_view key : supported.keys ) {
+        if( const auto found = values->find( key ); found != values->end() ) {
+            merged.insert_or_assign( std::string( key ), found->second );
+        }
+    }
+    const data::JsonWriteResult settings_text =
+        data::write_json( data::JsonValue( merged ),
+                          { .pretty = true, .newline_at_end = true } );
+    if( settings_text.error ) {
+        return { PreferencesErrorCode::invalid_settings, settings_text.error.message };
+    }
+
+    std::error_code ec;
+    std::filesystem::copy( root, next,
+                           std::filesystem::copy_options::recursive |
+                               std::filesystem::copy_options::overwrite_existing,
+                           ec );
+    if( ec ) {
+        return fs_error( "staging preferences in", next, ec );
+    }
+    if( const files::FileError error =
+            files_->make_directories( FileType::Local, next_name + "/tree" ) ) {
+        return io_error( error );
+    }
+    if( const files::FileError error = files_->write_atomically(
+            FileType::Local, next_name + "/tree/" + std::string( settings_file ),
+            bytes_of( settings_text.text ) ) ) {
+        return io_error( error );
+    }
+
+    const std::filesystem::path profile_tree = staging / "tree";
+    const std::filesystem::path next_tree = next / "tree";
+    for( const std::string_view asset : supported.assets ) {
+        const std::string relative = look_asset_relative( asset );
+        const std::filesystem::path source = profile_tree / relative;
+        const std::filesystem::file_status status = std::filesystem::symlink_status( source, ec );
+        if( ec == std::errc::no_such_file_or_directory
+            || ( !ec && status.type() == std::filesystem::file_type::not_found ) ) {
+            ec.clear();
+            continue;
+        }
+        if( ec || !std::filesystem::is_regular_file( status ) ) {
+            return { PreferencesErrorCode::invalid_name,
+                     source.string() + " is not a regular profile asset" };
+        }
+        const std::filesystem::path destination = next_tree / relative;
+        std::filesystem::create_directories( destination.parent_path(), ec );
+        if( ec ) {
+            return fs_error( "making", destination.parent_path(), ec );
+        }
+        std::filesystem::copy_file( source, destination,
+                                    std::filesystem::copy_options::overwrite_existing, ec );
+        if( ec ) {
+            return fs_error( "copying", source, ec );
+        }
+    }
+
+    std::filesystem::path old = root;
+    old += ".profile-old";
+    if( !clear( old ) ) {
+        return { PreferencesErrorCode::io, "cannot clear " + old.string() };
+    }
+    std::filesystem::rename( root, old, ec );
+    if( ec ) {
+        return fs_error( "moving aside", root, ec );
+    }
+    std::filesystem::rename( next, root, ec );
+    if( ec ) {
+        std::error_code back;
+        std::filesystem::rename( old, root, back );
+        return fs_error( "moving in", root, ec );
+    }
+    static_cast<void>( clear( old ) );
+    settings_ = data::JsonValue( std::move( merged ) );
+    ++generation_;
+    return {};
 }
 
 } // namespace sq::preferences

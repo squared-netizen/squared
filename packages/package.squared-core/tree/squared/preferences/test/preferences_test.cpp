@@ -198,6 +198,46 @@ int main()
         assert( !std::filesystem::exists( base + "/local/preferences.import" ) );
     }
 
+    // Portable profiles cross app boundaries, merge only supported keys, and
+    // restore only look assets the receiving app accepts.
+    {
+        auto source = Preferences::open( fs, "dev.squared.test" );
+        auto target = Preferences::open( fs, "dev.squared.destination", "destination" );
+        assert( source && target );
+        assert( !source->set( "ui.skin", sq::data::JsonValue( "portable" ) ) );
+        assert( !source->set( "ui.theme.background", sq::data::JsonValue( "#120b20" ) ) );
+        assert( !source->set( "terminal.private", sq::data::JsonValue( "from source" ) ) );
+        assert( !source->write( "fonts/mine.ttf", bytes( "font-data" ) ) );
+        assert( !source->write( "skins/mine/skin.json", bytes( "{}" ) ) );
+
+        const std::array<std::string_view, 3> selected_keys{
+            "ui.skin", "ui.theme.background", "terminal.private"
+        };
+        const std::array<std::string_view, 2> selected_assets{
+            "fonts/mine.ttf", "skins/mine/skin.json"
+        };
+        const sq::preferences::PortableProfile selected{ selected_keys, selected_assets };
+        const std::filesystem::path profile = base + "/shared/look.sq";
+        assert( !source->export_profile( profile, selected ) );
+        assert( std::filesystem::is_regular_file( profile ) );
+
+        assert( !target->set( "ui.skin", sq::data::JsonValue( "local" ) ) );
+        assert( !target->set( "terminal.private", sq::data::JsonValue( "keep local" ) ) );
+        assert( !target->set( "app.local", sq::data::JsonValue( true ) ) );
+        const std::array<std::string_view, 2> supported_keys{ "ui.skin", "ui.theme.background" };
+        const std::array<std::string_view, 1> supported_assets{ "fonts/mine.ttf" };
+        const sq::preferences::PortableProfile supported{ supported_keys, supported_assets };
+        assert( !target->import_profile( profile, supported ) );
+        assert( target->get_text( "ui.skin", "" ) == "portable" );
+        assert( target->get_text( "ui.theme.background", "" ) == "#120b20" );
+        assert( target->get_text( "terminal.private", "" ) == "keep local" );
+        assert( target->get_bool( "app.local", false ) );
+        assert( text( target->read( "fonts/mine.ttf" ).bytes ) == "font-data" );
+        assert( !target->read( "skins/mine/skin.json" ) );
+        assert( !std::filesystem::exists( base + "/local/destination.profile-import" ) );
+        assert( !std::filesystem::exists( base + "/local/destination.profile-next" ) );
+    }
+
     std::filesystem::remove_all( base );
     std::printf( "preferences: all assertions passed\n" );
     return 0;
