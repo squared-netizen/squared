@@ -35,7 +35,7 @@ squared lacks, what to take, what to leave, and what it asks of skins.
 | (none) | **`Tree`** (nodes, expand, select) | **`TreeNode`**, **`CollapsingHeader`** |
 | (none) | **`Tooltip`**, `TooltipManager` | **`SetTooltip`**, the "(?)" help marker |
 | (none) | (none) | **`TabBar`**, `TabItem` |
-| (none) | (none) | **`BeginPopupContextItem`** (a context menu), `MenuBar`, `MenuItem` |
+| `ContextMenu` (1.67.0) | (none) | **`BeginPopupContextItem`** (a context menu), `MenuBar`, `MenuItem` |
 | (none) | **`SplitPane`** | (docking) |
 | (none) | (none) | **`ColorEdit`**, **`ColorPicker`**, `ColorButton` |
 | (none) | (none) | `PlotLines`, `PlotHistogram` |
@@ -90,8 +90,9 @@ In the order the GUI editor's toolbar needs them (task D), then the rest.
 9b. **`Drawer`** (done, 1.18.0): a panel behind a small tag at an edge,
    opened by a tap or a pull on the tag, never by an edge swipe; pinned
    beside the content when there is room. The rebuild's "quiet by default".
-10. **Context menus**: a long press opens a small menu at the finger
-    (ImGui's `BeginPopupContextItem`). sqterm made one for its sessions;
+10. **Context menus** (done, 1.67.0: `ContextMenu`): a long press opens a
+    small menu at the finger (ImGui's `BeginPopupContextItem`), a popup
+    that has the keys while it is open. sqterm made one for its sessions;
     it belongs in squared.
 11. **`TextArea`**: more than one line (scene2d's `TextArea`, ImGui's
     multiline input).
@@ -255,7 +256,7 @@ A layout uses either kind the same way:
    titled panes.
 4. `ContextStrip`; then the GUI editor's toolbar (D) from these.
 5. Table's `space`, `uniform`, sizes and `defaults()`.
-6. `Tree`, `CollapsingHeader`, `Tabs` (done, 1.16.0: `TabbedPane`), context menus, `TextArea`, drag and
+6. `Tree`, `CollapsingHeader`, `Tabs` (done, 1.16.0: `TabbedPane`), context menus (done, 1.67.0), `TextArea`, drag and
    drop, as the editors need them.
 7. Hand-made widgets: descriptors, custom nodes' keys, components, the
    palette from them (above); then binding them.

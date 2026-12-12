@@ -145,6 +145,25 @@ Skin::Skin()
     dense.spacing = 4.0F;
     dense.guide = border;
     add_tree_style( "dense", dense );
+    // Context menus: on a panel, the item held or reached with keys lit as a
+    // button is under a finger; "dense" in a keyboard's smaller items.
+    MenuStyle menu;
+    menu.background = panel;
+    menu.highlighted = hover;
+    menu.text = text;
+    menu.muted_text = muted_text;
+    menu.hint_text = muted_text;
+    menu.highlighted_text = text;
+    menu.separator = border;
+    menu.item_height = minimum_touch_size;
+    add_menu_style( "default", menu );
+    MenuStyle dense_menu = menu;
+    dense_menu.item_height = 28.0F;
+    dense_menu.title_height = 24.0F;
+    dense_menu.separator_height = 5.0F;
+    dense_menu.padding = 8.0F;
+    dense_menu.minimum_width = 120.0F;
+    add_menu_style( "dense", dense_menu );
 }
 
 void Skin::add_drawable( std::string name, DrawablePtr drawable )
@@ -298,6 +317,16 @@ void Skin::add_tree_style( std::string name, TreeStyle style )
 const TreeStyle &Skin::tree_style( std::string_view name ) const
 {
     return style_or_default( tree_styles_, name );
+}
+
+void Skin::add_menu_style( std::string name, MenuStyle style )
+{
+    menu_styles_[std::move( name )] = std::move( style );
+}
+
+const MenuStyle &Skin::menu_style( std::string_view name ) const
+{
+    return style_or_default( menu_styles_, name );
 }
 
 void Skin::add_text_field_style( std::string name, TextFieldStyle style )

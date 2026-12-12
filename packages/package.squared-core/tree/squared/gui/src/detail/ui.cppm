@@ -443,6 +443,10 @@ class Ui final : public Popups, public TextInputHost
         /// The popup `actor` is in, by index, or none.
         [[nodiscard]] std::optional<std::size_t> popup_holding( const Actor *actor ) const noexcept;
         void place_popup( Popup &popup, Painter &painter );
+        /// The popup on top when it takes keys itself (focusable: a context
+        /// menu), or null: while it is open the keys are its, whatever has
+        /// the focus, which keeps it (and the soft keyboard stays as it was).
+        [[nodiscard]] Widget *key_popup() noexcept;
         /// While input is dispatched a popup is not freed (its widgets may be
         /// the ones handling it): a close asked for then waits for the end.
         int dispatching_ = 0;

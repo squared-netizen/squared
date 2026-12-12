@@ -339,6 +339,8 @@ own type.
 | `CardStyle` | `squared/gui/src/card_style.cppm` | Style data for a Card: its panel and its pressed panel, the title's and the lines' colours, the padding, the spacing (1.30.0) |
 | `Tree`, `TreeModel`, `TreeItem` | `squared/gui/tree.cppm` | Rows that open and close: files, an outline, a scene. One widget draws every row; a branch's children are asked of the model when it opens and dropped when it shuts. Tap, hold, drag and keys (j, k, h, l, g, G too); `reload( id )` when the model's data changes, keeping what was open and chosen (1.66.0). See [A tree](#a-tree) |
 | `TreeStyle` | `squared/gui/src/tree_style.cppm` | Style data for a Tree: the chosen and pressed rows, the expander marks or drawables, the colours, the row height, the indent; `default` touch-high, `dense` for a keyboard (1.66.0) |
+| `ContextMenu`, `MenuFlags` | `squared/gui/context_menu.cppm` | What a long press offers: a short list that opens at the finger (or under a row) as a popup and closes when an item is chosen, on a tap outside, or on Escape or Back. One widget draws every item; it exists only while open. Items with a hint (a key, an ex command), disabled or danger, separators, a title; taps, a drag in a long one, keys (j, k, g, G, an item's own letter) wherever the focus is (1.67.0). See [A context menu](#a-context-menu) |
+| `MenuStyle` | `squared/gui/src/menu_style.cppm` | Style data for a ContextMenu: its background, the lit item, the colours of items, disabled, danger and hints, the line between groups, the item height; `default` touch-high, `dense` for a keyboard (1.67.0) |
 | `Drawer` | `squared/gui/drawer.cppm` | A panel waiting at the left or right edge behind a small tag (an arrow button, drawn small, touched at the touch size). Closed, every other touch passes through; a tap or a pull on the tag opens it and the tag is gone; a tap beside it or a swipe toward its edge closes it. Never opened by an edge swipe, so the system's back gesture is left alone. `set_pinned( true )`: open beside the content (a tablet); `set_pin_from( WidthClass::expanded )`: pinned whenever the window is that wide, behind its tag below it (1.24.0). Put it over the content in a `Stack` (1.18.0) |
 | `DrawerStyle` | `squared/gui/src/drawer_style.cppm` | Style data for a Drawer: the panel, the shade, the tag and its arrow, the tag's drawn size (21 by 60 since 1.31.0), the panel's largest share, the slide's speed (1.18.0) |
 | `Flow` | `squared/gui/flow.cppm` | Widgets in a row that wraps to the next line (or a column that wraps to the next), each at its preferred size: tool buttons that fit any width with no code measuring the screen. Prefers one line; a row's height at a width (`height_for_width`) is the lines it wraps to there, and a widget longer than a line takes the line's width (1.20.0, 1.27.0, 1.47.0) |
@@ -453,6 +455,51 @@ A mode's commands use the same calls the keys do: `expand`, `collapse`,
 `move_selection`, `scroll_to_row`. At the first or last row, or on a shut
 top-level row, the arrow keys are not used, so the focus moves on.
 
+### A context menu
+
+`ContextMenu` is what a long press offers: New file, Rename, Copy path,
+Delete. Make one, fill it and open it at the finger; the Ui owns it from
+then on and frees it when it closes, so a closed menu costs nothing.
+Items are the caller's ids; the one chosen is told to a function with a
+context (no `std::function`), after the menu has been asked to close.
+
+```cpp
+enum : std::uint32_t { rename_file = 1, copy_path, delete_file };
+
+void held( sq::gui::Tree &tree, std::uint64_t id, float x, float y ) override
+{
+    auto menu = std::make_unique<sq::gui::ContextMenu>();
+    menu->set_title( name_of( id ) );                   // muted, over the items
+    menu->add( rename_file, "Rename", ":rename", {}, 'r' ); // a hint at the right; r chooses it
+    menu->add( copy_path, "Copy path" );
+    menu->add_separator();
+    menu->add( delete_file, "Delete", {}, { .danger = true }, 'd' );
+    menu->set_on_choose( &Files::chosen, this );        // chosen( this, id )
+    held_ = id;
+    sq::gui::ContextMenu::open( std::move( menu ), tree, x, y );
+}
+
+static void chosen( void *self, std::uint32_t item ) // the telegraph's commands, say
+{
+    static_cast<Files *>( self )->act( item );
+}
+```
+
+`open( menu, owner, x, y )` puts its top left at (`x`, `y`) in the owner's
+units: under the finger, over it when there is no room beneath, a sheet at
+the screen's foot when there is room neither side (a long menu scrolls
+there). `open( menu, owner, anchor, place )` places it by a rectangle (a
+row, a "…" button) as any popup. Opened after keys moved the focus, its
+first item is lit, so Enter chooses it.
+
+While it is open the keys are the menu's, wherever the focus is: Up and
+Down (j, k) move through the items, Home and End (g, G) to the ends, Enter,
+Space or Right (l) choose, Escape, Left (h) or q close, and an item's own
+letter chooses it. The focused widget keeps the focus (and the soft keyboard
+stays as it was); what is typed while the menu is open goes to the menu, not
+to the editor under it. `set_enabled( id, false )` greys an item (Paste with
+nothing to paste); `set_style( "dense" )` gives it a keyboard's smaller items.
+
 ## Accessibility: `audit`
 
 `squared/gui/audit.cppm` (1.46.0) checks what a person cannot see in a
@@ -507,11 +554,11 @@ tapped button ([stage.md](stage.md#custom-nodes)).
 
 ## Popups
 
-What a widget opens over everything (1.10.0): a `Choice`'s list, and later a
-help marker's card or a context menu. Not a pane: a popup has no frame of its
-own, belongs to the widget that opened it, and goes when a tap lands outside
-it (that tap does nothing else), on Escape (Android's Back), with the pane or
-content its owner is in, or when its owner closes it.
+What a widget opens over everything (1.10.0): a `Choice`'s list, a help
+marker's card, a `ContextMenu` (1.67.0). Not a pane: a popup has no frame of
+its own, belongs to the widget that opened it, and goes when a tap lands
+outside it (that tap does nothing else), on Escape (Android's Back), with the
+pane or content its owner is in, or when its owner closes it.
 
 ```cpp
 if (gui::Popups* popups = gui::popups_of(*this)) {          // the Ui this widget is in
@@ -527,7 +574,9 @@ if (gui::Popups* popups = gui::popups_of(*this)) {          // the Ui this widge
 there is no room beneath; and when there is room neither side, a **sheet**:
 the screen's width, at its bottom (a phone's way). `PopupPlace::sheet` is
 always a sheet. A close asked for while input is being delivered (a list's
-item tapped, which chooses and closes) waits until the input has been.
+item tapped, which chooses and closes) waits until the input has been. A
+popup that is itself `focusable()` (a context menu) has the keys while it
+is on top, whatever has the focus (1.67.0).
 
 | Type | Header | Purpose |
 |---|---|---|
