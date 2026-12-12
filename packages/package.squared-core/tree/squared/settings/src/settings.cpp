@@ -22,16 +22,13 @@ Settings *the_settings = nullptr;
 constexpr float padding = 16.0F;
 constexpr float spacing = 10.0F;
 constexpr std::array<std::string_view, 27> portable_keys{
-    "ui.skin",          "ui.font.file",          "ui.font.size",
-    "ui.zoom.pinch",    "ui.zoom.least",         "ui.zoom.most",
+    "ui.skin",       "ui.font.file", "ui.font.size", "ui.zoom.pinch", "ui.zoom.least",
+    "ui.zoom.most",
     "input.keyboard_on_start",
-    "ui.theme.0",       "ui.theme.1",             "ui.theme.2",
-    "ui.theme.3",       "ui.theme.4",             "ui.theme.5",
-    "ui.theme.6",       "ui.theme.7",             "ui.theme.8",
-    "ui.theme.9",       "ui.theme.10",            "ui.theme.11",
-    "ui.theme.12",      "ui.theme.13",            "ui.theme.14",
-    "ui.theme.15",      "ui.theme.16",            "ui.theme.17",
-    "ui.theme.18",      "ui.theme.19",
+    "ui.theme.0",    "ui.theme.1",    "ui.theme.2",  "ui.theme.3",   "ui.theme.4",
+    "ui.theme.5",    "ui.theme.6",    "ui.theme.7",  "ui.theme.8",   "ui.theme.9",
+    "ui.theme.10",   "ui.theme.11",   "ui.theme.12", "ui.theme.13",  "ui.theme.14",
+    "ui.theme.15",   "ui.theme.16",   "ui.theme.17", "ui.theme.18",  "ui.theme.19",
 };
 constexpr std::array<std::string_view, 0> portable_assets{};
 constexpr preferences::PortableProfile default_profile{ portable_keys, portable_assets };
@@ -193,60 +190,67 @@ std::unique_ptr<gui::Widget> Settings::make_view()
 
             if( has( standard_, StandardSettings::zoom ) ) {
                 rows.heading( "Zoom" );
-        // The zoom is the Stage's (kept as a pinch keeps it); the rest are
-        // the preferences', applied as they change.
-        auto zoom_text =
-            std::make_unique<gui::Label>( number_text( "Zoom", stage_.zoom(), 1.0, "%" ) );
-        gui::Label *zoom_label = zoom_text.get();
-        auto &zoom =
-            rows.pair( std::move( zoom_text ),
-                       std::make_unique<gui::Slider>( static_cast<float>( stage_.zoom_least() ),
-                                                      static_cast<float>( stage_.zoom_most() ),
-                                                      static_cast<float>( stage_.zoom() ) ) );
-        zoom.set_step( static_cast<float>( Stage::zoom_step ) );
-        zoom.set_on_change( [this, zoom_label]( float value ) {
-            stage_.set_zoom( static_cast<int>( std::lround( value ) ) );
-            zoom_label->set_text( number_text( "Zoom", stage_.zoom(), 1.0, "%" ) );
-        } );
-
-        auto &pinch =
-            rows.across( std::make_unique<gui::CheckBox>( "Pinch to zoom", stage_.pinch_zooms() ) );
-        pinch.set_on_change( [this]( bool on ) {
-            static_cast<void>( preferences_.set( zoom_pinch, data::JsonValue( on ) ) );
-            apply();
-        } );
-
-        // Least and Most: the range; the zoom's slider keeps to it.
-        const auto range_row = [this, &rows, &zoom, zoom_label](
-                                   std::string_view label, std::string_view key, bool least ) {
-            const int now = least ? stage_.zoom_least() : stage_.zoom_most();
-            auto shows = std::make_unique<gui::Label>( number_text( label, now, 1.0, "%" ) );
-            gui::Label *text = shows.get();
-            auto &slider =
-                rows.pair( std::move( shows ),
-                           std::make_unique<gui::Slider>( static_cast<float>( Stage::least_zoom ),
-                                                          static_cast<float>( Stage::most_zoom ),
-                                                          static_cast<float>( now ) ) );
-            slider.set_step( static_cast<float>( Stage::zoom_step ) );
-            gui::Slider *shown = &zoom;
-            slider.set_on_change(
-                [this, label, key, least, text, shown, zoom_label]( float value ) {
-                    // Never past the other end: least at most the most, and the other way.
-                    int percent = static_cast<int>( std::lround( value ) );
-                    percent = least ? std::min( percent, stage_.zoom_most() )
-                                    : std::max( percent, stage_.zoom_least() );
-                    static_cast<void>( preferences_.set(
-                        key, data::JsonValue( static_cast<std::int64_t>( percent ) ) ) );
-                    apply();
-                    text->set_text( number_text( label, percent, 1.0, "%" ) );
-                    shown->set_range( static_cast<float>( stage_.zoom_least() ),
-                                      static_cast<float>( stage_.zoom_most() ) );
-                    shown->set_value( static_cast<float>( stage_.zoom() ) );
+                // The zoom is the Stage's (kept as a pinch keeps it); the rest
+                // are the preferences', applied as they change.
+                auto zoom_text =
+                    std::make_unique<gui::Label>( number_text( "Zoom", stage_.zoom(), 1.0, "%" ) );
+                gui::Label *zoom_label = zoom_text.get();
+                auto &zoom =
+                    rows.pair( std::move( zoom_text ),
+                               std::make_unique<gui::Slider>(
+                                   static_cast<float>( stage_.zoom_least() ),
+                                   static_cast<float>( stage_.zoom_most() ),
+                                   static_cast<float>( stage_.zoom() ) ) );
+                zoom.set_step( static_cast<float>( Stage::zoom_step ) );
+                zoom.set_on_change( [this, zoom_label]( float value ) {
+                    stage_.set_zoom( static_cast<int>( std::lround( value ) ) );
                     zoom_label->set_text( number_text( "Zoom", stage_.zoom(), 1.0, "%" ) );
                 } );
-        };
-        range_row( "Least", zoom_least, true );
-        range_row( "Most", zoom_most, false );
+
+                auto &pinch = rows.across( std::make_unique<gui::CheckBox>(
+                    "Pinch to zoom", stage_.pinch_zooms() ) );
+                pinch.set_on_change( [this]( bool on ) {
+                    static_cast<void>( preferences_.set( zoom_pinch, data::JsonValue( on ) ) );
+                    apply();
+                } );
+
+                // Least and Most: the range; the zoom's slider keeps to it.
+                const auto range_row = [this, &rows, &zoom, zoom_label](
+                                           std::string_view label, std::string_view key,
+                                           bool least ) {
+                    const int now = least ? stage_.zoom_least() : stage_.zoom_most();
+                    auto shows =
+                        std::make_unique<gui::Label>( number_text( label, now, 1.0, "%" ) );
+                    gui::Label *text = shows.get();
+                    auto &slider =
+                        rows.pair( std::move( shows ),
+                                   std::make_unique<gui::Slider>(
+                                       static_cast<float>( Stage::least_zoom ),
+                                       static_cast<float>( Stage::most_zoom ),
+                                       static_cast<float>( now ) ) );
+                    slider.set_step( static_cast<float>( Stage::zoom_step ) );
+                    gui::Slider *shown = &zoom;
+                    slider.set_on_change(
+                        [this, label, key, least, text, shown, zoom_label]( float value ) {
+                            // Never past the other end: least at most the most,
+                            // and the other way.
+                            int percent = static_cast<int>( std::lround( value ) );
+                            percent = least ? std::min( percent, stage_.zoom_most() )
+                                            : std::max( percent, stage_.zoom_least() );
+                            static_cast<void>(
+                                preferences_.set( key, data::JsonValue(
+                                                         static_cast<std::int64_t>( percent ) ) ) );
+                            apply();
+                            text->set_text( number_text( label, percent, 1.0, "%" ) );
+                            shown->set_range( static_cast<float>( stage_.zoom_least() ),
+                                              static_cast<float>( stage_.zoom_most() ) );
+                            shown->set_value( static_cast<float>( stage_.zoom() ) );
+                            zoom_label->set_text(
+                                number_text( "Zoom", stage_.zoom(), 1.0, "%" ) );
+                        } );
+                };
+                range_row( "Least", zoom_least, true );
+                range_row( "Most", zoom_most, false );
             }
 
             if( has( standard_, StandardSettings::input ) ) {

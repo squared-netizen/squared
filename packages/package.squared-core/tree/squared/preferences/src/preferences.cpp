@@ -71,6 +71,15 @@ bool clear( const std::filesystem::path &folder )
 
 struct RemoveOnExit final
 {
+        explicit RemoveOnExit( std::filesystem::path target )
+            : path( std::move( target ) )
+        {}
+
+        RemoveOnExit( const RemoveOnExit & ) = delete;
+        RemoveOnExit &operator=( const RemoveOnExit & ) = delete;
+        RemoveOnExit( RemoveOnExit && ) = delete;
+        RemoveOnExit &operator=( RemoveOnExit && ) = delete;
+
         std::filesystem::path path;
         ~RemoveOnExit()
         {
@@ -82,7 +91,7 @@ struct RemoveOnExit final
 /** @brief Only these relative tree paths can carry a portable look asset. */
 std::string look_asset_relative( std::string_view name )
 {
-    const std::string relative = tree_relative( name );
+    std::string relative = tree_relative( name );
     if( relative.empty() || relative == Preferences::settings_file ||
         !( relative.starts_with( "fonts/" ) || relative.starts_with( "skins/" ) ) ) {
         return {};
@@ -512,7 +521,8 @@ PreferencesError Preferences::export_profile( const std::filesystem::path &cartr
     const RemoveOnExit cleanup{ staging };
     for( const std::string &directory :
          { staging_name + "/SQ-INF", staging_name + "/tree" } ) {
-        if( const files::FileError error = files_->make_directories( FileType::Local, directory ) ) {
+        if( const files::FileError error =
+                files_->make_directories( FileType::Local, directory ) ) {
             return io_error( error );
         }
     }
