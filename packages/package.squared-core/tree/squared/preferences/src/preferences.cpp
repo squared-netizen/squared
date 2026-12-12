@@ -92,8 +92,8 @@ struct RemoveOnExit final
 std::string look_asset_relative( std::string_view name )
 {
     std::string relative = tree_relative( name );
-    if( relative.empty() || relative == Preferences::settings_file ||
-        !( relative.starts_with( "fonts/" ) || relative.starts_with( "skins/" ) ) ) {
+    if( relative.empty() || relative == Preferences::settings_file
+        || !( relative.starts_with( "fonts/" ) || relative.starts_with( "skins/" ) ) ) {
         return {};
     }
     return relative;
@@ -653,12 +653,12 @@ PreferencesError Preferences::import_profile( const std::filesystem::path &cartr
         files_->read( FileType::Local, staging_name + "/SQ-INF/manifest.json" );
     const data::JsonParseResult manifest =
         read ? data::parse_json( text_of( read.bytes ) ) : data::JsonParseResult{};
-    if( !manifest || field( manifest.value, "format" ) != "squared-cartridge" ||
-        !integer_is( manifest.value.find( "format_version" ), 3 ) ||
-        field( manifest.value, "kind" ) != kind ||
-        field( manifest.value, "id" ) != portable_id ||
-        field( manifest.value, "profile" ) != portable_profile ||
-        field( manifest.value, "tree" ) != "tree/" ) {
+    if( !manifest || field( manifest.value, "format" ) != "squared-cartridge"
+        || !integer_is( manifest.value.find( "format_version" ), 3 )
+        || field( manifest.value, "kind" ) != kind
+        || field( manifest.value, "id" ) != portable_id
+        || field( manifest.value, "profile" ) != portable_profile
+        || field( manifest.value, "tree" ) != "tree/" ) {
         return { PreferencesErrorCode::not_preferences,
                  cartridge.string() + " is not a portable squared preferences profile" };
     }
@@ -712,8 +712,8 @@ PreferencesError Preferences::import_profile( const std::filesystem::path &cartr
         const std::string relative = look_asset_relative( asset );
         const std::filesystem::path source = profile_tree / relative;
         const std::filesystem::file_status status = std::filesystem::symlink_status( source, ec );
-        if( ec == std::errc::no_such_file_or_directory ||
-            ( !ec && status.type() == std::filesystem::file_type::not_found ) ) {
+        if( ec == std::errc::no_such_file_or_directory
+            || ( !ec && status.type() == std::filesystem::file_type::not_found ) ) {
             ec.clear();
             continue;
         }

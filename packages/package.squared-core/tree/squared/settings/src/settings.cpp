@@ -172,8 +172,8 @@ std::unique_ptr<gui::Widget> Settings::make_view()
     back.set_on_click( [this] { static_cast<void>( stage_.back() ); } );
 
     const bool has_sdk_card =
-        has( standard_, StandardSettings::zoom ) || has( standard_, StandardSettings::input ) ||
-        has( standard_, StandardSettings::preferences );
+        has( standard_, StandardSettings::zoom ) || has( standard_, StandardSettings::input )
+        || has( standard_, StandardSettings::preferences );
     if( has_sdk_card ) {
         auto sdk_card = std::make_unique<gui::Card>( "Squared SDK preferences" );
         sdk_card->set_lines( { "Zoom, input, and portable preferences" } );
@@ -206,9 +206,8 @@ std::unique_ptr<gui::Widget> Settings::make_view()
                     zoom_label->set_text( number_text( "Zoom", stage_.zoom(), 1.0, "%" ) );
                 } );
 
-                auto &pinch =
-                    rows.across( std::make_unique<gui::CheckBox>(
-                                     "Pinch to zoom", stage_.pinch_zooms() ) );
+                auto &pinch = rows.across( std::make_unique<gui::CheckBox>(
+                    "Pinch to zoom", stage_.pinch_zooms() ) );
                 pinch.set_on_change( [this]( bool on ) {
                     static_cast<void>( preferences_.set( zoom_pinch, data::JsonValue( on ) ) );
                     apply();
@@ -355,8 +354,8 @@ std::unique_ptr<gui::Widget> Settings::make_view()
                                 const auto at = std::ranges::find(
                                     entry.choices, std::string_view( kept ) );
                                 const auto next =
-                                    ( at == entry.choices.end() ||
-                                      at + 1 == entry.choices.end() )
+                                    ( at == entry.choices.end()
+                                      || at + 1 == entry.choices.end() )
                                         ? entry.choices.begin()
                                         : at + 1;
                                 static_cast<void>( preferences_.set(
@@ -370,7 +369,8 @@ std::unique_ptr<gui::Widget> Settings::make_view()
                                 std::make_unique<gui::Label>( std::string( entry.label ) ),
                                 std::make_unique<gui::TextField>( preferences_.get_text(
                                     entry.key, entry.text_fallback ) ) );
-                            // The callback's context is void *; text_committed only reads the entry.
+                            // The callback's context is void *; text_committed only reads the
+                            // entry.
                             // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
                             field.set_on_commit( &text_committed,
                                                  const_cast<SettingEntry *>( &entry ) );
@@ -416,16 +416,18 @@ bool Settings::export_profile( void *context, preferences::Preferences &preferen
                                std::string_view path ) noexcept
 {
     const auto *settings = static_cast<const Settings *>( context );
-    return settings != nullptr &&
-           !preferences.export_profile( std::filesystem::path( path ), settings->profile_export_ );
+    return settings != nullptr
+           && !preferences.export_profile( std::filesystem::path( path ),
+                                          settings->profile_export_ );
 }
 
 bool Settings::import_profile( void *context, preferences::Preferences &preferences,
                                std::string_view path ) noexcept
 {
     auto *settings = static_cast<Settings *>( context );
-    return settings != nullptr &&
-           !preferences.import_profile( std::filesystem::path( path ), settings->profile_import_ );
+    return settings != nullptr
+           && !preferences.import_profile( std::filesystem::path( path ),
+                                          settings->profile_import_ );
 }
 
 void Settings::toggle_card( Card card )
@@ -447,8 +449,8 @@ std::string Settings::export_name( std::string_view folder ) const
     for( int n = 1;; ++n ) {
         std::string name = n == 1 ? stem + ".sq" : std::format( "{}-{}.sq", stem, n );
         std::error_code ec;
-        if( folder.empty() ||
-            !std::filesystem::exists( std::filesystem::path( folder ) / name, ec ) ) {
+        if( folder.empty()
+            || !std::filesystem::exists( std::filesystem::path( folder ) / name, ec ) ) {
             return name;
         }
     }
