@@ -12,7 +12,7 @@ export namespace sq
 enum class SettingType : std::uint8_t {
     toggle, ///< on or off: a check box; true or false
     number, ///< a value in a range: a slider; a number
-    choice, ///< one of `choices`: a button that steps through them; the choice's text
+    choice, ///< one of `choices`: a box that opens their list (gui::Choice); the choice's text
     text,   ///< a line of text: a field, written when the edit is finished; text
     action, ///< a button that calls the app (`act`); no key
 };
@@ -121,6 +121,9 @@ struct SettingSection final
  * @brief The sections squared gives every app; an app keeps the ones it
  * wants (a game's canvas, which never zooms, leaves Zoom out).
  *
+ * - **Look** (1.69.0): the look the interface is drawn in, one of the
+ *   built-in looks (`ui.look`, kept by its cartridge id: `look.dark`,
+ *   `look.motif-light`, `look.motif-dark`), applied at once.
  * - **Zoom**: the UI's zoom (the Stage's, kept as a pinch keeps it), Pinch
  *   to zoom (`ui.zoom.pinch`), and the range a pinch and the slider keep to,
  *   Least and Most (`ui.zoom.least`, `ui.zoom.most`).
@@ -133,7 +136,8 @@ enum class StandardSettings : std::uint8_t {
     zoom = 1U << 0U,
     input = 1U << 1U,
     preferences = 1U << 2U,
-    all = 0x07,
+    look = 1U << 3U,
+    all = 0x0F,
 };
 
 [[nodiscard]] constexpr StandardSettings operator|( StandardSettings a,
@@ -175,6 +179,7 @@ class Settings final
         static constexpr std::string_view zoom_least = "ui.zoom.least";
         static constexpr std::string_view zoom_most = "ui.zoom.most";
         static constexpr std::string_view keyboard_on_start = "input.keyboard_on_start";
+        static constexpr std::string_view look_key = "ui.look";
 
         /**
          * @brief The settings of `stage`'s app, kept in `preferences`, with
@@ -208,10 +213,27 @@ class Settings final
 
         /**
          * @brief Apply the preferences squared's sections keep to the Stage:
-         * the zoom's range, pinch to zoom. At each start, and after an
-         * import (the Settings does it after its own changes).
+         * the look, the zoom's range, pinch to zoom, each for its section
+         * the app keeps. At each start, and after an import (the Settings
+         * does it after its own changes). The look is set only when it
+         * changed since the last apply, since setting one restyles every
+         * widget.
          */
         void apply() noexcept;
+
+        /**
+         * @brief The look an app has before the person chooses one (sqIDE's
+         * is Motif light): a built-in look's id; false, and unchanged
+         * (`look.dark`), when there is none by that id. Before `apply`.
+         */
+        bool set_default_look( std::string_view id ) noexcept;
+
+        /**
+         * @brief The look kept in `ui.look`: a built-in look's id, or the
+         * default's when it names none. The names sqIDE kept before 1.69.0
+         * still count: "Motif" is Motif light, "Dark" the dark look.
+         */
+        [[nodiscard]] const gui::BuiltInLook &look() const noexcept;
 
         [[nodiscard]] StandardSettings standard() const noexcept { return standard_; }
         [[nodiscard]] std::span<const SettingSection> sections() const noexcept
@@ -264,6 +286,9 @@ class Settings final
         Transfer export_to_ = nullptr;
         Transfer import_from_ = nullptr;
         void *transfer_context_ = nullptr;
+        const gui::BuiltInLook *default_look_ = nullptr;
+        /// The look the last apply set; null before one.
+        const gui::BuiltInLook *applied_look_ = nullptr;
 };
 
 /**
