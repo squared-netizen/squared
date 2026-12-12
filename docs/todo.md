@@ -20,7 +20,8 @@ rather than a tree of branches.
     the GUI editor (1.53.0).
   - sqterm uses the screen, with its own Terminal section (the font's
     size).
-- **Still to do**
+- **Still to do** (planned in
+  [design/default-settings.md](design/default-settings.md), 2026-12-12)
   - Appearance and Text: load fonts (TTF, and bitmap `.fnt`) and skins,
     and choose among those loaded. The Stage switching skins and fonts
     live comes first.

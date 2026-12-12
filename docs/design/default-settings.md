@@ -1,0 +1,120 @@
+# squared's default settings: a plan
+
+Status: plan (2026-12-12). Follows [preferences.md](preferences.md), which
+designed the preferences cartridge and the Settings screen and is mostly
+built. This plan settles what every squared app gets in Settings out of the
+box, the keys they are kept under, and the order to build the rest.
+
+## Where things stand (main, 1.67.0)
+
+- **Built and sound:** `sq.preferences` (the cartridge, typed settings,
+  files, Export and Import of the whole cartridge, Replace or Merge);
+  `sq.settings` with squared's Zoom, Input and Preferences sections, an
+  app's own sections in code or JSON, `start_settings`, the GUI editor's
+  preview.
+- **Missing:** a way to choose the look. squared has looks (`Tokens`,
+  `Stage::set_look`, a `look.dark` cartridge) but Settings cannot pick one,
+  so sqIDE added its own Look section (`ui.look`, "Motif" or "Dark") and
+  checks it on every layout. Text size, colours and installed looks are not
+  there yet either.
+- **Rough edges:** a choice entry steps to the next choice on each tap, so
+  a list of five takes up to four taps and shows none of the others.
+- **PR 136** (open, another agent's, unchanged since 2026-12-12 02:45 UTC,
+  its lint failing): a "portable profile" export between squared apps and
+  Settings split into two cards. Its default Export would stop backing up
+  an app's own settings (sqIDE's code and terminal fonts, its look, its
+  pinned commands), 23 of the 27 keys it shares are read by nothing, and a
+  card opening rebuilds the whole screen. What is worth keeping is the idea:
+  sharing a look and a font between squared apps. Section 6 plans that as
+  an addition, so the whole-cartridge Export stays the default.
+
+## 1. What every app gets
+
+`sq::start_settings( stage, app_id )` gives these, in this order; an app
+turns any off with `StandardSettings`, and adds its own after them.
+
+| Section | Entries | Key | Default | Applied by |
+|---|---|---|---|---|
+| Look | Look: the looks squared has, then the ones installed | `ui.look` | `look.dark` | `Settings::apply` → `Stage::set_look` |
+| Text | Size | `ui.font.size` | the look's | later: the Stage bakes the font again |
+| Zoom | Zoom, Pinch to zoom, Least, Most | the Stage's own, `ui.zoom.pinch`, `ui.zoom.least`, `ui.zoom.most` | 100%, on, 50%, 300% | `Settings::apply` (built) |
+| Motion | Reduce motion | `ui.motion.reduce` | off | later: widgets read `Stage::reduce_motion()` |
+| Input | Keyboard on start | `input.keyboard_on_start` | off | the app, at its start (built) |
+| Preferences | Export..., Import..., Reset all | none | | built |
+
+Rules for the keys:
+
+- **A key is written only when it differs from the default**, as now.
+- **A look is kept by its cartridge's id** (`look.motif-light`), not its
+  title, so a title can be translated or renamed. sqIDE's old values
+  ("Motif", "Dark") are read as `look.motif-light` and `look.dark`, so
+  nobody's choice is lost when sqIDE moves to squared's section.
+- **Nothing is read that nothing applies.** A key goes in this table only
+  with the code that applies it. `ui.skin` and `ui.theme.N` in
+  preferences.md are dropped: a look is what a skin was meant to be, and a
+  palette of a terminal's own stays the app's key (sqterm's `terminal.*`).
+
+## 2. Looks: built in, then from cartridges
+
+- **Built in** (compiled, no file read, an app always has them): Dark,
+  Motif light, Motif dark. Each is also a cartridge in `assets/`
+  (`look.dark`, `look.motif-light`, `look.motif-dark`) with the same values,
+  which a test keeps equal, so a cartridge is the pattern for a look of
+  someone's own.
+- **From cartridges** (later): `gui::read_look( files, folder )` reads a
+  look cartridge's manifest (kind `look`) and `look.json`. Settings lists
+  the looks in the preferences' `tree/looks/` after the built-in ones, and
+  Import a look... copies one in from shared storage. Only the chosen look
+  is read, at the start and when it changes: a list of installed looks is
+  names, not tokens.
+- **Cost:** a look's tokens are about 150 bytes; the Stage keeps the one in
+  use (as now). A built-in look costs its constants and nothing at run time.
+
+## 3. Choosing from a list
+
+A choice entry opens a `ContextMenu` of its choices, under the entry, the
+current one marked; a tap, Enter or the item's letter chooses, Back closes
+with nothing changed. The same for the Look entry. This keeps to the
+guidelines' explicit controls and one component, one behaviour
+([../guidelines/gui.md](../guidelines/gui.md)).
+
+## 4. Applying settings
+
+`Settings::apply()` applies every standard key it owns, whichever sections
+are on (today it returns early when Zoom is off, so nothing after Zoom
+would apply). It is called at the start, after each change made on the
+screen, and after an import. It does nothing when the preferences'
+`generation()` has not moved since it last ran, so an app may call it from
+a frame without cost.
+
+## 5. sqIDE and sqterm
+
+- **sqIDE** drops its own Look section and `apply_look` (its check on
+  every layout) and passes `StandardSettings::all`; its default look stays
+  Motif light by setting the default before the first start
+  (`Settings::set_default_look`).
+- **sqterm** gets the Look section with nothing to change but its squared.
+
+## 6. Sharing a look between squared apps (after the above)
+
+An Export choice beside the whole cartridge: **Export look and text...**,
+a small preferences cartridge with only the keys of the Look and Text
+sections and the look cartridge in use, if it is an installed one. Import
+recognises it (its own id, `preferences.squared.shared`) and lays those
+keys over the app's, keeping everything else. This is what PR 136 aimed
+at; it is an addition, and the full Export stays the default.
+
+## Order
+
+1. **Motif light and dark as look cartridges** (1.68.0): the bevel tokens
+   Motif needs (`bevel`, `top_shadow`, `bottom_shadow`), raised controls
+   and sunken fields, both cartridges, a test that keeps them equal to the
+   compiled tokens.
+2. **The Look section, choices from a menu, apply that always applies**
+   (1.69.0).
+3. **sqIDE and sqterm** move to it (their repositories, after squared's
+   release reaches them).
+4. **Text size live**: the Stage bakes its font again at a new size.
+5. **Looks from cartridges**: `read_look`, `tree/looks/`, Import a look.
+6. **Reduce motion**.
+7. **Sharing a look between apps** (section 6).

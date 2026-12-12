@@ -18,7 +18,10 @@ sqterm's `pkg` installs programs into its own prefix; those are
 *sqterm packages*, a different thing that shares the word.
 
 Design documents are in `docs/design/`:
-[squared-tui](docs/design/squared-tui.md), character-cell programs.
+[squared-tui](docs/design/squared-tui.md), character-cell programs;
+[default settings](docs/design/default-settings.md), what every app's
+Settings has. Guidelines for squared's GUI and the apps on it are in
+[docs/guidelines/](docs/guidelines/README.md).
 
 ```text
 packages/package.squared-core   the framework (squared/: build.lua, its modules, their tests)
