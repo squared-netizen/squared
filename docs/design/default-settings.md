@@ -1,6 +1,6 @@
 # squared's default settings: a plan
 
-Status: plan (2026-12-12). Follows [preferences.md](preferences.md), which
+Status: plan (2026-12-12); steps 1 and 2 built (1.68.0, 1.69.0). Follows [preferences.md](preferences.md), which
 designed the preferences cartridge and the Settings screen and is mostly
 built. This plan settles what every squared app gets in Settings out of the
 box, the keys they are kept under, and the order to build the rest.
@@ -72,10 +72,13 @@ Rules for the keys:
 
 ## 3. Choosing from a list
 
-A choice entry opens a `ContextMenu` of its choices, under the entry, the
-current one marked; a tap, Enter or the item's letter chooses, Back closes
-with nothing changed. The same for the Look entry. This keeps to the
-guidelines' explicit controls and one component, one behaviour
+A choice entry is a `gui::Choice` (built 1.69.0): a box showing the
+current choice that opens its list, under the entry; a tap or the keys
+choose, Back closes with nothing changed. The same for the Look entry.
+`gui::Choice` was already squared's one-value-from-a-list control, so the
+screen uses it rather than a second way to choose (a `ContextMenu` is for
+actions on a thing, not a value). This keeps to the guidelines' explicit
+controls and one component, one behaviour
 ([../guidelines/gui.md](../guidelines/gui.md)).
 
 ## 4. Applying settings
@@ -106,12 +109,12 @@ at; it is an addition, and the full Export stays the default.
 
 ## Order
 
-1. **Motif light and dark as look cartridges** (1.68.0): the bevel tokens
+1. **Motif light and dark as look cartridges** (1.68.0, built): the bevel tokens
    Motif needs (`bevel`, `top_shadow`, `bottom_shadow`), raised controls
    and sunken fields, both cartridges, a test that keeps them equal to the
    compiled tokens.
-2. **The Look section, choices from a menu, apply that always applies**
-   (1.69.0).
+2. **The Look section, choices from a list, apply that always applies**
+   (1.69.0, built).
 3. **sqIDE and sqterm** move to it (their repositories, after squared's
    release reaches them).
 4. **Text size live**: the Stage bakes its font again at a new size.
