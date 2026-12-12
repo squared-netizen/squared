@@ -129,6 +129,22 @@ Skin::Skin()
     code.selection = accent;
     code.selection.alpha = 0.35F;
     add_code_style( "default", code );
+    // Trees: a phone's rows are touch-high; "dense", a keyboard's, are not.
+    TreeStyle tree;
+    tree.selected = active;
+    tree.pressed = hover;
+    tree.text = text;
+    tree.selected_text = text;
+    tree.mark = muted_text;
+    tree.row_height = minimum_touch_size;
+    add_tree_style( "default", tree );
+    TreeStyle dense = tree;
+    dense.row_height = 24.0F;
+    dense.indent = 12.0F;
+    dense.padding = 4.0F;
+    dense.spacing = 4.0F;
+    dense.guide = border;
+    add_tree_style( "dense", dense );
 }
 
 void Skin::add_drawable( std::string name, DrawablePtr drawable )
@@ -272,6 +288,16 @@ void Skin::add_code_style( std::string name, CodeStyle style )
 const CodeStyle &Skin::code_style( std::string_view name ) const
 {
     return style_or_default( code_styles_, name );
+}
+
+void Skin::add_tree_style( std::string name, TreeStyle style )
+{
+    tree_styles_[std::move( name )] = std::move( style );
+}
+
+const TreeStyle &Skin::tree_style( std::string_view name ) const
+{
+    return style_or_default( tree_styles_, name );
 }
 
 void Skin::add_text_field_style( std::string name, TextFieldStyle style )

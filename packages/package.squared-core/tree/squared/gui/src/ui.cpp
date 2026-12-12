@@ -699,10 +699,19 @@ void Ui::sign_tree( Actor &actor, Signer &signer, const Skin &skin, float parent
         widget->paint( signer, skin, x, y );
         const std::uint64_t signature = signer.value();
         if( !widget->painted_ || widget->repaint_ || signature != widget->signature_ ) {
-            if( widget->painted_ ) {
-                changed = union_of( changed, rectangle_of( widget->shown_ ) );
+            // Asked whether or not it is used, so its record is of this frame.
+            const std::optional<Rectangle> part = widget->changed_part();
+            if( part && widget->painted_ && !widget->repaint_ && shown == widget->shown_ ) {
+                // Where it was and is: only what changed in it.
+                const Rectangle at{ x + part->x, y + part->y, part->width, part->height };
+                changed = union_of( changed, overlap_of( rectangle_of( whole_units( at ) ),
+                                                         rectangle_of( shown ) ) );
+            } else {
+                if( widget->painted_ ) {
+                    changed = union_of( changed, rectangle_of( widget->shown_ ) );
+                }
+                changed = union_of( changed, rectangle_of( shown ) );
             }
-            changed = union_of( changed, rectangle_of( shown ) );
         }
         widget->painted_ = true;
         widget->repaint_ = false;

@@ -585,3 +585,21 @@ widget. Measured in `gui/test/redraw_test.cpp` and `stage/test/stage_test.cpp`:
 an idle second draws 0 of 60 frames (was 60), a half-second blink 2, and an
 idle frame allocates nothing.
 
+### A part of a widget (1.66.0)
+
+A widget that draws many rows of its own is one widget to the hash, so a
+change in one row would draw all of it. `Widget::changed_part()` lets it
+say which part changed: the Ui asks it whenever its hash changed, and if it
+returns a rectangle (its own units) and the widget has neither moved nor
+been asked to `repaint()`, only that part, inside where it is shown, is
+damaged. `nullopt`, the default, keeps the whole widget. It is asked each
+frame its hash changes, used or not, so a widget's record is of the frame
+just drawn; a record that falls behind only damages more, never less.
+
+`Tree` keeps one 8-byte key for each row on the screen (its id, words,
+depth, icons, open, chosen, pressed) and one for what is around them (its
+style, size, scroll, the measures and the focus ring). When only rows'
+keys differ it returns their band: moving the choice draws two rows,
+opening a branch draws it and the rows below. The keys are reserved at
+layout, so neither the comparison nor an idle frame allocates. Measured in
+`gui/test/tree_test.cpp`.
