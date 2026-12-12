@@ -390,6 +390,30 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     dense.guide = times( t.text, { .red = 1.0F, .green = 1.0F, .blue = 1.0F, .alpha = 0.10F } );
     skin.add_tree_style( "dense", dense );
 
+    // Context menus: a raised card, edged, its lit item pressed; the danger
+    // colour for what destroys; "dense" in a keyboard's smaller items.
+    MenuStyle menu = skin.menu_style( "default" );
+    menu.background = boxed( t.raised, t.border );
+    menu.highlighted = fill( t.pressed );
+    menu.text = t.text;
+    menu.muted_text = t.muted_text;
+    menu.danger_text = t.danger;
+    menu.hint_text = t.muted_text;
+    menu.highlighted_text = t.text;
+    menu.separator = times( t.text, { .red = 1.0F, .green = 1.0F, .blue = 1.0F, .alpha = 0.10F } );
+    menu.item_height = t.touch;
+    menu.padding = t.padding;
+    menu.spacing = std::max( 24.0F, t.padding * 2.0F );
+    skin.add_menu_style( "default", menu );
+
+    MenuStyle dense_menu = menu;
+    dense_menu.item_height = std::max( 24.0F, ( t.touch * 0.5F ) + 4.0F );
+    dense_menu.title_height = std::max( 20.0F, t.touch * 0.5F );
+    dense_menu.separator_height = 5.0F;
+    dense_menu.padding = t.spacing;
+    dense_menu.minimum_width = 120.0F;
+    skin.add_menu_style( "dense", dense_menu );
+
     WindowStyle window = skin.window_style( "default" );
     window.background = fill( t.surface );
     window.title_background = fill( t.raised );

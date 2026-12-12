@@ -264,6 +264,15 @@ std::optional<std::size_t> Ui::popup_holding( const Actor *actor ) const noexcep
     return std::nullopt;
 }
 
+Widget *Ui::key_popup() noexcept
+{
+    if( popups_.empty() ) {
+        return nullptr;
+    }
+    Widget *top = popups_.back().widget;
+    return top->enabled() && top->focusable() ? top : nullptr;
+}
+
 void Ui::place_popup( Popup &popup, Painter &painter )
 {
     Widget &widget = *popup.widget;
@@ -1030,6 +1039,14 @@ bool Ui::key_down( app::Key key, app::KeyModifiers modifiers )
     routed.type = InputType::key_down;
     routed.key = key;
     routed.modifiers = modifiers;
+    if( Widget *popup = key_popup() ) {
+        // A popup that takes keys has them all while it is open: none
+        // reaches the focused widget under it, or moves the focus.
+        if( !dispatch( routed, popup ) && key == app::Key::escape && !popups_.empty() ) {
+            close_popups_from( popups_.size() - 1 );
+        }
+        return true;
+    }
     bool handled = focused_ && dispatch( routed, focused_ );
     if( !handled && key == app::Key::escape && !popups_.empty() ) {
         close_popups_from( popups_.size() - 1 ); // Escape, Back: the top one
@@ -1070,6 +1087,30 @@ bool Ui::navigation( app::Navigation navigation_value, std::int32_t input_device
         return false;
     }
     routed.navigation = navigation_value;
+    if( key_popup() != nullptr ) {
+        // A popup that takes keys: a d-pad's or a remote's moves are its keys.
+        switch( navigation_value ) {
+            case Navigation::left:
+                return key_down( app::Key::left );
+            case Navigation::right:
+                return key_down( app::Key::right );
+            case Navigation::up:
+                return key_down( app::Key::up );
+            case Navigation::down:
+                return key_down( app::Key::down );
+            case Navigation::next:
+                return key_down( app::Key::tab );
+            case Navigation::previous:
+                return key_down( app::Key::tab, app::KeyModifiers{ .shift = true } );
+            case Navigation::activate:
+                return key_down( app::Key::enter );
+            case Navigation::cancel:
+                return key_down( app::Key::escape );
+            case Navigation::unknown:
+            default:
+                return true;
+        }
+    }
     if( focused_ && root_.dispatch_input( routed, focused_ ) ) {
         return true;
     }
@@ -1102,6 +1143,19 @@ bool Ui::text_input( std::string_view text, app::KeyModifiers modifiers )
     hide_tooltip();
     focus_tooltip_owner_ = nullptr;
     focus_tooltip_elapsed_ = 0.0;
+    if( Widget *popup = key_popup() ) {
+        // Typed letters are its too (j, k, an item's own key); a close it
+        // asks for waits until it has answered, as a tap's does.
+        ++dispatching_;
+        if( modifiers.control || modifiers.alt || modifiers.meta ) {
+            static_cast<void>( popup->key_text( text, modifiers ) );
+        } else {
+            static_cast<void>( popup->text_input( text ) );
+        }
+        --dispatching_;
+        close_waiting();
+        return true;
+    }
     if( focused_ == nullptr ) {
         return false;
     }

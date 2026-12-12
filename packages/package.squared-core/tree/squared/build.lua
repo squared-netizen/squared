@@ -142,6 +142,7 @@ local tests = {
   {"gui", "redraw_test", {"gui"}},
   {"gui", "card_test", {"gui"}},
   {"gui", "tree_test", {"gui"}},
+  {"gui", "context_menu_test", {"gui"}},
   {"gui", "layout_class_test", {"gui"}},
   {"gui", "drawer_test", {"gui"}},
   {"gui", "text_area_test", {"gui"}},
