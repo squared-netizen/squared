@@ -21,6 +21,20 @@ Settings *the_settings = nullptr;
 
 constexpr float padding = 16.0F;
 constexpr float spacing = 10.0F;
+constexpr std::array<std::string_view, 27> portable_keys{
+    "ui.skin",          "ui.font.file",          "ui.font.size",
+    "ui.zoom.pinch",    "ui.zoom.least",         "ui.zoom.most",
+    "input.keyboard_on_start",
+    "ui.theme.0",       "ui.theme.1",             "ui.theme.2",
+    "ui.theme.3",       "ui.theme.4",             "ui.theme.5",
+    "ui.theme.6",       "ui.theme.7",             "ui.theme.8",
+    "ui.theme.9",       "ui.theme.10",            "ui.theme.11",
+    "ui.theme.12",      "ui.theme.13",            "ui.theme.14",
+    "ui.theme.15",      "ui.theme.16",            "ui.theme.17",
+    "ui.theme.18",      "ui.theme.19",
+};
+constexpr std::array<std::string_view, 0> portable_assets{};
+constexpr preferences::PortableProfile default_profile{ portable_keys, portable_assets };
 
 /// What the screen's custom node makes: the current Settings' view.
 std::unique_ptr<gui::Widget> make_settings_view( Stage & /*stage*/ )
@@ -92,32 +106,16 @@ class Rows final
 
 } // namespace
 
-namespace
-{
-
-// The preferences' own export and import (sq.preferences): what Settings
-// does until the app sets its own. An import replaces them whole.
-bool export_preferences( void * /*context*/, preferences::Preferences &preferences,
-                         std::string_view path ) noexcept
-{
-    return !preferences.export_to( std::filesystem::path( path ) );
-}
-
-bool import_preferences( void * /*context*/, preferences::Preferences &preferences,
-                         std::string_view path ) noexcept
-{
-    return !preferences.import_from( std::filesystem::path( path ) );
-}
-
-} // namespace
-
 Settings::Settings( Stage &stage, preferences::Preferences &preferences,
                     StandardSettings standard ) noexcept
     : stage_( stage )
     , preferences_( preferences )
     , standard_( standard )
-    , export_to_( &export_preferences )
-    , import_from_( &import_preferences )
+    , export_to_( &Settings::export_profile )
+    , import_from_( &Settings::import_profile )
+    , transfer_context_( this )
+    , profile_export_( default_profile )
+    , profile_import_( default_profile )
 {
     the_settings = this;
     static_cast<void>( stage_.custom( "settings_view", &make_settings_view ) );
@@ -129,6 +127,8 @@ Settings::Settings( Preview, Stage &stage, preferences::Preferences &preferences
     , standard_( StandardSettings::none )
     , export_to_( nullptr )
     , import_from_( nullptr )
+    , profile_export_( default_profile )
+    , profile_import_( default_profile )
 {}
 
 Settings::~Settings()
@@ -169,14 +169,30 @@ std::unique_ptr<gui::Widget> Settings::make_view()
     auto table = std::make_unique<gui::Table>();
     table->set_padding( padding );
     table->set_spacing( spacing );
-    Rows rows( *table );
+    Rows cards( *table );
 
     // Back to the screen it was opened over, as the system's back does.
-    auto &back = rows.across( std::make_unique<gui::Button>( "Back" ) );
+    auto &back = cards.across( std::make_unique<gui::Button>( "Back" ) );
     back.set_on_click( [this] { static_cast<void>( stage_.back() ); } );
 
-    if( has( standard_, StandardSettings::zoom ) ) {
-        rows.heading( "Zoom" );
+    const bool has_sdk_card =
+        has( standard_, StandardSettings::zoom ) || has( standard_, StandardSettings::input ) ||
+        has( standard_, StandardSettings::preferences );
+    if( has_sdk_card ) {
+        auto sdk_card = std::make_unique<gui::Card>( "Squared SDK preferences" );
+        sdk_card->set_lines( { "Zoom, input, and portable preferences" } );
+        sdk_card->set_on_click( [this] { toggle_card( Card::sdk ); } );
+        static_cast<void>( cards.across( std::move( sdk_card ) ) );
+
+        if( expanded_card_ == Card::sdk ) {
+            auto pane = std::make_unique<gui::PaneFrame>();
+            gui::Table &controls = pane->content_table();
+            controls.set_padding( padding );
+            controls.set_spacing( spacing );
+            Rows rows( controls );
+
+            if( has( standard_, StandardSettings::zoom ) ) {
+                rows.heading( "Zoom" );
         // The zoom is the Stage's (kept as a pinch keeps it); the rest are
         // the preferences', applied as they change.
         auto zoom_text =
@@ -231,123 +247,148 @@ std::unique_ptr<gui::Widget> Settings::make_view()
         };
         range_row( "Least", zoom_least, true );
         range_row( "Most", zoom_most, false );
+            }
+
+            if( has( standard_, StandardSettings::input ) ) {
+                rows.heading( "Input" );
+                auto &keyboard = rows.across( std::make_unique<gui::CheckBox>(
+                    "Keyboard on start", preferences_.get_bool( keyboard_on_start, false ) ) );
+                keyboard.set_on_change( [this]( bool on ) {
+                    static_cast<void>(
+                        preferences_.set( keyboard_on_start, data::JsonValue( on ) ) );
+                } );
+            }
+
+            if( has( standard_, StandardSettings::preferences ) ) {
+                rows.heading( "Preferences" );
+                if( export_to_ != nullptr ) {
+                    auto &out = rows.across( std::make_unique<gui::Button>( "Export..." ) );
+                    out.set_on_click( [this] { transfer_dialog( true ); } );
+                }
+                if( import_from_ != nullptr ) {
+                    auto &in = rows.across( std::make_unique<gui::Button>( "Import..." ) );
+                    in.set_on_click( [this] { transfer_dialog( false ); } );
+                }
+                auto &reset = rows.across( std::make_unique<gui::Button>( "Reset all" ) );
+                reset.set_on_click( [this] {
+                    static_cast<void>( preferences_.reset_all() );
+                    apply();
+                    static_cast<void>( stage_.replace<SettingsScreen>() );
+                } );
+            }
+            static_cast<void>( cards.across( std::move( pane ) ) );
+        }
     }
 
-    if( has( standard_, StandardSettings::input ) ) {
-        rows.heading( "Input" );
-        auto &keyboard = rows.across( std::make_unique<gui::CheckBox>(
-            "Keyboard on start", preferences_.get_bool( keyboard_on_start, false ) ) );
-        keyboard.set_on_change( [this]( bool on ) {
-            static_cast<void>( preferences_.set( keyboard_on_start, data::JsonValue( on ) ) );
-        } );
-    }
+    if( !sections().empty() ) {
+        auto app_card = std::make_unique<gui::Card>( "Application settings" );
+        app_card->set_lines( { std::format( "{} section(s)", sections().size() ) } );
+        app_card->set_on_click( [this] { toggle_card( Card::app ); } );
+        static_cast<void>( cards.across( std::move( app_card ) ) );
 
-    for( const SettingSection &section : sections() ) {
-        rows.heading( section.title );
-        for( const SettingEntry &entry : section.entries ) {
-            switch( entry.type ) {
-                case SettingType::toggle: {
-                    auto &box = rows.across( std::make_unique<gui::CheckBox>(
-                        std::string( entry.label ),
-                        preferences_.get_bool( entry.key, entry.fallback != 0.0 ) ) );
-                    box.set_on_change( [this, key = entry.key]( bool on ) {
-                        static_cast<void>( preferences_.set( key, data::JsonValue( on ) ) );
-                    } );
-                    break;
-                }
-                case SettingType::number: {
-                    const double value =
-                        std::clamp( preferences_.get_number( entry.key, entry.fallback ),
-                                    entry.least, entry.most );
-                    auto shows = std::make_unique<gui::Label>(
-                        number_text( entry.label, value, entry.step ) );
-                    gui::Label *text = shows.get();
-                    auto &slider =
-                        rows.pair( std::move( shows ),
-                                   std::make_unique<gui::Slider>( static_cast<float>( entry.least ),
-                                                                  static_cast<float>( entry.most ),
-                                                                  static_cast<float>( value ) ) );
-                    slider.set_step( static_cast<float>( entry.step ) );
-                    slider.set_on_change( [this, &entry, text]( float now ) {
-                        const double kept =
-                            entry.step >= 1.0 ? std::round( now ) : static_cast<double>( now );
-                        if( entry.step >= 1.0 ) {
-                            static_cast<void>( preferences_.set(
-                                entry.key, data::JsonValue( static_cast<std::int64_t>( kept ) ) ) );
-                        } else {
-                            static_cast<void>(
-                                preferences_.set( entry.key, data::JsonValue( kept ) ) );
+        if( expanded_card_ == Card::app ) {
+            auto pane = std::make_unique<gui::PaneFrame>();
+            gui::Table &controls = pane->content_table();
+            controls.set_padding( padding );
+            controls.set_spacing( spacing );
+            Rows rows( controls );
+            for( const SettingSection &section : sections() ) {
+                rows.heading( section.title );
+                for( const SettingEntry &entry : section.entries ) {
+                    switch( entry.type ) {
+                        case SettingType::toggle: {
+                            auto &box = rows.across( std::make_unique<gui::CheckBox>(
+                                std::string( entry.label ),
+                                preferences_.get_bool( entry.key, entry.fallback != 0.0 ) ) );
+                            box.set_on_change( [this, key = entry.key]( bool on ) {
+                                static_cast<void>(
+                                    preferences_.set( key, data::JsonValue( on ) ) );
+                            } );
+                            break;
                         }
-                        text->set_text( number_text( entry.label, kept, entry.step ) );
-                    } );
-                    break;
-                }
-                case SettingType::choice: {
-                    const std::string now = preferences_.get_text( entry.key, entry.text_fallback );
-                    auto &button =
-                        rows.pair( std::make_unique<gui::Label>( std::string( entry.label ) ),
-                                   std::make_unique<gui::Button>( now ) );
-                    gui::Button *shown = &button;
-                    button.set_on_click( [this, &entry, shown] {
-                        if( entry.choices.empty() ) {
-                            return;
+                        case SettingType::number: {
+                            const double value =
+                                std::clamp( preferences_.get_number( entry.key, entry.fallback ),
+                                            entry.least, entry.most );
+                            auto shows = std::make_unique<gui::Label>(
+                                number_text( entry.label, value, entry.step ) );
+                            gui::Label *text = shows.get();
+                            auto &slider = rows.pair(
+                                std::move( shows ),
+                                std::make_unique<gui::Slider>(
+                                    static_cast<float>( entry.least ),
+                                    static_cast<float>( entry.most ),
+                                    static_cast<float>( value ) ) );
+                            slider.set_step( static_cast<float>( entry.step ) );
+                            slider.set_on_change( [this, &entry, text]( float now ) {
+                                const double kept = entry.step >= 1.0
+                                                        ? std::round( now )
+                                                        : static_cast<double>( now );
+                                if( entry.step >= 1.0 ) {
+                                    static_cast<void>( preferences_.set(
+                                        entry.key,
+                                        data::JsonValue( static_cast<std::int64_t>( kept ) ) ) );
+                                } else {
+                                    static_cast<void>(
+                                        preferences_.set( entry.key, data::JsonValue( kept ) ) );
+                                }
+                                text->set_text( number_text( entry.label, kept, entry.step ) );
+                            } );
+                            break;
                         }
-                        // The next choice after the one kept, round to the first.
-                        const std::string kept =
-                            preferences_.get_text( entry.key, entry.text_fallback );
-                        const auto at =
-                            std::ranges::find( entry.choices, std::string_view( kept ) );
-                        const auto next =
-                            ( at == entry.choices.end() || at + 1 == entry.choices.end() )
-                                ? entry.choices.begin()
-                                : at + 1;
-                        static_cast<void>(
-                            preferences_.set( entry.key, data::JsonValue( *next ) ) );
-                        shown->set_text( std::string( *next ) );
-                    } );
-                    break;
-                }
-                case SettingType::text: {
-                    auto &field =
-                        rows.pair( std::make_unique<gui::Label>( std::string( entry.label ) ),
-                                   std::make_unique<gui::TextField>(
-                                       preferences_.get_text( entry.key, entry.text_fallback ) ) );
-                    // The callback's context is void *; text_committed only reads the entry.
-                    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-                    field.set_on_commit( &text_committed, const_cast<SettingEntry *>( &entry ) );
-                    break;
-                }
-                case SettingType::action: {
-                    auto &button =
-                        rows.across( std::make_unique<gui::Button>( std::string( entry.label ) ) );
-                    button.set_on_click( [act = entry.act, context = entry.context] {
-                        if( act != nullptr ) {
-                            act( context );
+                        case SettingType::choice: {
+                            const std::string now =
+                                preferences_.get_text( entry.key, entry.text_fallback );
+                            auto &button =
+                                rows.pair( std::make_unique<gui::Label>(
+                                               std::string( entry.label ) ),
+                                           std::make_unique<gui::Button>( now ) );
+                            gui::Button *shown = &button;
+                            button.set_on_click( [this, &entry, shown] {
+                                if( entry.choices.empty() ) {
+                                    return;
+                                }
+                                const std::string kept = preferences_.get_text(
+                                    entry.key, entry.text_fallback );
+                                const auto at = std::ranges::find(
+                                    entry.choices, std::string_view( kept ) );
+                                const auto next =
+                                    ( at == entry.choices.end() ||
+                                      at + 1 == entry.choices.end() )
+                                        ? entry.choices.begin()
+                                        : at + 1;
+                                static_cast<void>( preferences_.set(
+                                    entry.key, data::JsonValue( *next ) ) );
+                                shown->set_text( std::string( *next ) );
+                            } );
+                            break;
                         }
-                    } );
-                    break;
+                        case SettingType::text: {
+                            auto &field = rows.pair(
+                                std::make_unique<gui::Label>( std::string( entry.label ) ),
+                                std::make_unique<gui::TextField>( preferences_.get_text(
+                                    entry.key, entry.text_fallback ) ) );
+                            // The callback's context is void *; text_committed only reads the entry.
+                            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+                            field.set_on_commit( &text_committed,
+                                                 const_cast<SettingEntry *>( &entry ) );
+                            break;
+                        }
+                        case SettingType::action: {
+                            auto &button = rows.across(
+                                std::make_unique<gui::Button>( std::string( entry.label ) ) );
+                            button.set_on_click( [act = entry.act, context = entry.context] {
+                                if( act != nullptr ) {
+                                    act( context );
+                                }
+                            } );
+                            break;
+                        }
+                    }
                 }
             }
+            static_cast<void>( cards.across( std::move( pane ) ) );
         }
-    }
-
-    if( has( standard_, StandardSettings::preferences ) ) {
-        rows.heading( "Preferences" );
-        if( export_to_ != nullptr ) {
-            auto &out = rows.across( std::make_unique<gui::Button>( "Export..." ) );
-            out.set_on_click( [this] { transfer_dialog( true ); } );
-        }
-        if( import_from_ != nullptr ) {
-            auto &in = rows.across( std::make_unique<gui::Button>( "Import..." ) );
-            in.set_on_click( [this] { transfer_dialog( false ); } );
-        }
-        auto &reset = rows.across( std::make_unique<gui::Button>( "Reset all" ) );
-        reset.set_on_click( [this] {
-            static_cast<void>( preferences_.reset_all() );
-            apply();
-            // Shown again from the defaults.
-            static_cast<void>( stage_.replace<SettingsScreen>() );
-        } );
     }
 
     auto pane = std::make_unique<gui::ScrollPane>();
@@ -360,6 +401,35 @@ void Settings::set_transfer( Transfer export_to, Transfer import_from, void *con
     export_to_ = export_to;
     import_from_ = import_from;
     transfer_context_ = context;
+}
+
+void Settings::set_portable_profile( preferences::PortableProfile selected,
+                                     preferences::PortableProfile supported ) noexcept
+{
+    profile_export_ = selected;
+    profile_import_ = supported;
+}
+
+bool Settings::export_profile( void *context, preferences::Preferences &preferences,
+                               std::string_view path ) noexcept
+{
+    const auto *settings = static_cast<const Settings *>( context );
+    return settings != nullptr &&
+           !preferences.export_profile( std::filesystem::path( path ), settings->profile_export_ );
+}
+
+bool Settings::import_profile( void *context, preferences::Preferences &preferences,
+                               std::string_view path ) noexcept
+{
+    auto *settings = static_cast<Settings *>( context );
+    return settings != nullptr &&
+           !preferences.import_profile( std::filesystem::path( path ), settings->profile_import_ );
+}
+
+void Settings::toggle_card( Card card )
+{
+    expanded_card_ = expanded_card_ == card ? std::nullopt : std::optional<Card>( card );
+    static_cast<void>( stage_.replace<SettingsScreen>() );
 }
 
 std::string Settings::export_name( std::string_view folder ) const

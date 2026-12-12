@@ -17,6 +17,17 @@ enum class ImportMode : std::uint8_t {
 };
 
 /**
+ * @brief What one app elects to export, or supports when importing, in a
+ * portable preferences profile. Keys are exact settings keys; assets are
+ * exact paths under `tree/` and are limited to supported look files.
+ */
+struct PortableProfile final
+{
+        std::span<const std::string_view> keys;
+        std::span<const std::string_view> assets;
+};
+
+/**
  * @brief An app's preferences: one squared cartridge (sqcart 3.0) of kind
  * `preferences`, exploded in the app's private storage, as every workspace
  * is while it is used.
@@ -43,6 +54,11 @@ class Preferences final
         static constexpr std::string_view schema = "1.0.0";
         /** @brief Where the settings are, under the tree. */
         static constexpr std::string_view settings_file = "settings.json";
+        /** @brief The portable cross-app profile marker and stable cartridge ID. */
+        static constexpr std::string_view portable_profile = "squared.shared";
+        static constexpr std::string_view portable_id = "preferences.squared.shared";
+        /** @brief The portable profile schema version. */
+        static constexpr std::string_view portable_schema = "1.0.0";
 
         /**
          * @brief The app's preferences in `folder` (Local): made, empty,
@@ -115,6 +131,22 @@ class Preferences final
          */
         PreferencesError import_from( const std::filesystem::path &cartridge,
                                       ImportMode mode = ImportMode::replace );
+
+        /**
+         * @brief Pack the selected settings and supported look assets as a
+         * cross-app profile. Missing settings are omitted; a selected asset
+         * that is not present is an error.
+         */
+        PreferencesError export_profile( const std::filesystem::path &cartridge,
+                                         PortableProfile selected ) const;
+
+        /**
+         * @brief Merge a portable profile's supported settings and assets.
+         * Unknown/unlisted keys and unsupported assets are ignored;
+         * unspecified app preferences remain unchanged.
+         */
+        PreferencesError import_profile( const std::filesystem::path &cartridge,
+                                         PortableProfile supported );
 
     private:
         Preferences( files::FileSystem &files, std::string id, std::string folder,

@@ -22,6 +22,8 @@ enum class PreferencesErrorCode : std::uint8_t {
     cartridge,
     /** @brief The cartridge imported is another app's preferences. */
     another_app,
+    /** @brief A portable preferences profile has an unsupported schema. */
+    unsupported_schema,
 };
 
 /** @brief What went wrong, said: false (no error) when it did not. */
