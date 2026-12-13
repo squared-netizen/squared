@@ -161,6 +161,56 @@ void edited()
     fs::remove( path );
 }
 
+void mirrored()
+{
+    // Lines another editor sends: those as they were are left alone, so a
+    // whole buffer sent again changes nothing, and only what changed is told.
+    const std::string text = "one\ntwo\nthree\n"; // held: it outlives the mapping
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    CHECK( edit.ready() && edit.line_count() == 4 );
+    struct Told
+    {
+            int edits = 0;
+            gui::TextPosition from;
+            gui::TextPosition to;
+            std::string text;
+    } told;
+    edit.set_on_edit(
+        []( void *context, gui::TextPosition from, gui::TextPosition to,
+            std::string_view text ) noexcept {
+            auto &t = *static_cast<Told *>( context );
+            ++t.edits;
+            t.from = from;
+            t.to = to;
+            t.text = text;
+        },
+        &told );
+    edit.replace_lines( 0, 4, { "one", "two", "three", "" } );
+    CHECK( told.edits == 0 && !edit.modified() && edit.line_count() == 4 );
+    // One line changed in the middle of all of them: told as that line.
+    edit.replace_lines( 0, 4, { "one", "TWO", "three", "" } );
+    CHECK( told.edits == 1 && edit.modified() && edit.line( 1 ) == "TWO" );
+    CHECK( ( told.from == gui::TextPosition{ 1, 0 } ) && ( told.to == gui::TextPosition{ 1, 3 } ) &&
+           told.text == "TWO" );
+    // A line put in among the same: told as a line put in.
+    edit.replace_lines( 0, 4, { "one", "TWO", "new", "three", "" } );
+    CHECK( told.edits == 2 && edit.line_count() == 5 && edit.line( 2 ) == "new" &&
+           edit.line( 3 ) == "three" );
+    CHECK( ( told.from == gui::TextPosition{ 2, 0 } ) && told.from == told.to &&
+           told.text == "new\n" );
+    // A line taken out from among the same.
+    edit.replace_lines( 0, 5, { "one", "TWO", "three", "" } );
+    CHECK( told.edits == 3 && edit.line_count() == 4 && edit.line( 2 ) == "three" );
+    CHECK( ( told.from == gui::TextPosition{ 2, 0 } ) && ( told.to == gui::TextPosition{ 3, 0 } ) &&
+           told.text.empty() );
+    // Back as it was saved: an edit like any other, still modified.
+    edit.replace_lines( 1, 1, { "two" } );
+    CHECK( told.edits == 4 && edit.line( 1 ) == "two" && edit.modified() );
+    edit.set_on_edit( nullptr, nullptr );
+}
+
 /// The kinds `line` lexes into, one letter a byte: k keyword, t type, s
 /// string, n number, c comment, p preprocessor, f function, '.' text.
 [[nodiscard]] std::string kinds( code::Language language, std::string_view line, bool &in_comment )
@@ -560,6 +610,7 @@ int main()
 {
     mapped();
     edited();
+    mirrored();
     lexed();
     language_server();
     view();

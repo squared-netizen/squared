@@ -74,6 +74,8 @@ class EditText final : public gui::TextModel
          * another editor that owns the text changed them (Vim mode: nvim's
          * buffer, mirrored). No undo step (the other editor keeps its own);
          * told to `set_on_edit` as an edit is. A first past the end adds.
+         * Lines at either end that are as they were are left alone: lines
+         * all as they were change nothing (not even `modified`).
          */
         void replace_lines( std::size_t first, std::size_t count, std::vector<std::string> lines );
         /** @brief The text is as its file now (the other editor wrote it). */
