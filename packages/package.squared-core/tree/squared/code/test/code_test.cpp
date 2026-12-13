@@ -721,6 +721,43 @@ void wrapped()
     CHECK( !view.wrap() && view.scroll_y() == 2.0F * 8.0F );
 }
 
+void wide_characters()
+{
+    // A wide character (CJK, most emoji) two cells, as the terminal draws it;
+    // a combining mark none, and not drawn: the caret's point, a tap's
+    // character and the glyphs drawn by those widths.
+    const std::string text = "a\xE4\xB8\xAD"
+                             "b\ne\xCC\x81"
+                             "x";
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    Glyphs glyphs;
+    Recording painter;
+    gui::Ui ui( 400.0F, 320.0F );
+    auto made = std::make_unique<code::CodeView>();
+    code::CodeView &view = *made;
+    view.set_glyphs( &glyphs, 2.0F );
+    view.set_font_size( 10.0F );
+    view.set_text( &edit );
+    ui.set_content( std::move( made ) );
+    ui.layout( painter );
+    // Cells 4 by 8; a gutter of 3 digits and a cell either side (20).
+    CHECK( view.cell_width() == 4.0F && view.gutter_width() == 20.0F );
+    view.set_caret( { 0, 5 } );
+    CHECK( view.caret_point().first == 20.0F + ( 4.0F * 4.0F ) );
+    view.set_caret( { 1, 3 } );
+    const auto [mx, my] = view.caret_point();
+    CHECK( mx == 20.0F + 4.0F && my == 2.0F * 8.0F ); // the bottom of its line
+    // A tap at column 2, the wide character's second half: after it.
+    static_cast<void>( ui.pointer( gui::PointerAction::down, 28.0F, 4.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, 28.0F, 4.0F ) );
+    CHECK( ( view.caret() == gui::TextPosition{ 0, 4 } ) );
+    // a, the wide one, b, e, x; and the numbers 1 and 2.
+    ui.paint( painter );
+    CHECK( painter.glyphs == 5 + 2 );
+}
+
 void view()
 {
     std::string text;
@@ -1118,6 +1155,7 @@ int main()
     auto_close();
     indent_tabs();
     wrapped();
+    wide_characters();
     view();
     sink_selection();
     revealed();

@@ -224,9 +224,12 @@ paint.
 - **Drawing.** Only the lines in view are looked at. Each line is walked
   only as far as the view's right edge. A line that goes on past it counts
   as wide as its bytes for scrolling, rather than being walked to its end.
-  Tabs go to the next multiple of `tab_width` (4). A bad UTF-8 byte is
-  drawn as U+FFFD. A glyph wider than its cell is drawn smaller, about the
-  same middle, as the terminal does.
+  Tabs go to the next multiple of `tab_width` (4). A wide character (CJK,
+  most emoji) takes two cells and a combining mark none, by the terminal's
+  own table (`sq::term::detail::char_width`), so the caret, a tap and the
+  wrap agree with what sqterm shows. A combining mark is not drawn, as in
+  the terminal. A bad UTF-8 byte is drawn as U+FFFD. A glyph wider than its
+  cells is drawn smaller, about the same middle, as the terminal does.
 - **The gutter** is as wide as the line count's digits (three at least) plus
   a cell either side. It stays put when the view scrolls across. The current
   line's number is drawn in `current_number`, the rest in `line_number`.
@@ -296,6 +299,8 @@ interface isn't zoomed under it.
   - the size asked for;
   - the gutter's width;
   - exactly the glyphs of the 42 lines in view drawn;
+  - wide characters: two cells for one in CJK, none for a combining mark,
+    for the caret's point, a tap and the glyphs drawn;
   - a drag's scroll;
   - a fling that slows and stops;
   - a tap's current line;
