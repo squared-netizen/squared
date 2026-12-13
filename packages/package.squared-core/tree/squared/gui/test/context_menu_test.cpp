@@ -300,6 +300,57 @@ void touch()
     std::printf( "touch: a tap chooses, a tap outside closes\n" );
 }
 
+/// A choice that opens the next step: another menu, owned by `owner`.
+struct NextStep
+{
+        Widget *owner = nullptr;
+        Told told;
+};
+
+void open_next( void *context, std::uint32_t id )
+{
+    auto &step = *static_cast<NextStep *>( context );
+    step.told.chosen.push_back( id );
+    static_cast<void>( ContextMenu::open( file_menu( step.told ), *step.owner, 10.0F, 10.0F,
+                                          &closed, &step.told ) );
+}
+
+void next_step()
+{
+    Recording painter;
+    Ui ui( 400.0F, 480.0F );
+    Widget &owner = ui.set_content( std::make_unique<Space>() );
+    ui.layout( painter );
+
+    // Chosen with a tap, the menu opens another (Delete asking once more):
+    // the first closes after the tap, the second, opened during it, stays.
+    NextStep step;
+    step.owner = &owner;
+    auto first = file_menu( step.told );
+    first->set_on_choose( &open_next, &step );
+    static_cast<void>(
+        ContextMenu::open( std::move( first ), owner, 100.0F, 50.0F, &closed, &step.told ) );
+    ui.layout( painter );
+    static_cast<void>( ui.pointer( PointerAction::down, 120.0F, 96.0F ) );
+    static_cast<void>( ui.pointer( PointerAction::up, 122.0F, 98.0F ) );
+    CHECK( step.told.chosen == std::vector<std::uint32_t>{ rename_id } );
+    CHECK( ui.count() == 1 && step.told.closed == 1 );
+    CHECK( ui.key_down( Key::escape ) && ui.count() == 0 && step.told.closed == 2 );
+
+    // Opened for a widget in the menu that closes: it goes with it.
+    NextStep inner;
+    auto second = file_menu( inner.told );
+    second->set_on_choose( &open_next, &inner );
+    inner.owner =
+        ContextMenu::open( std::move( second ), owner, 100.0F, 50.0F, &closed, &inner.told );
+    ui.layout( painter );
+    static_cast<void>( ui.pointer( PointerAction::down, 120.0F, 96.0F ) );
+    static_cast<void>( ui.pointer( PointerAction::up, 122.0F, 98.0F ) );
+    CHECK( inner.told.chosen == std::vector<std::uint32_t>{ rename_id } );
+    CHECK( ui.count() == 0 && inner.told.closed == 2 );
+    std::printf( "next step: a popup opened as one closes stays, unless it is that one's\n" );
+}
+
 void keys()
 {
     Recording painter;
@@ -527,6 +578,7 @@ int main()
     items();
     placement();
     touch();
+    next_step();
     keys();
     redraw();
     memory();
