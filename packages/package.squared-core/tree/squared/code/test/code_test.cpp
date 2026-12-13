@@ -161,6 +161,49 @@ void edited()
     fs::remove( path );
 }
 
+void typing_steps()
+{
+    // Typing on is one undo step a word at a time; Backspace on, one step;
+    // a save ends the step it was in; past the most kept, the oldest go.
+    const std::string text = "x\n"; // held: it outlives the mapping
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    gui::TextPosition at{ 0, 1 };
+    for( const char *typed : { "a", "b", "c", " ", "d", "e" } ) {
+        at = edit.insert( at, typed );
+    }
+    CHECK( edit.line( 0 ) == "xabc de" );
+    CHECK( edit.undo() && edit.line( 0 ) == "xabc" );
+    CHECK( edit.undo() && edit.line( 0 ) == "x" && !edit.modified() && !edit.can_undo() );
+    CHECK( edit.redo() && edit.redo() && edit.line( 0 ) == "xabc de" );
+    // Backspace three times: one step, the caret where it began.
+    edit.erase( { 0, 6 }, { 0, 7 } );
+    edit.erase( { 0, 5 }, { 0, 6 } );
+    edit.erase( { 0, 4 }, { 0, 5 } );
+    CHECK( edit.line( 0 ) == "xabc" );
+    CHECK( ( edit.undo() == gui::TextPosition{ 0, 7 } ) && edit.line( 0 ) == "xabc de" );
+    CHECK( edit.redo() && edit.line( 0 ) == "xabc" );
+    // Saved: what is typed after it is a step of its own.
+    const std::string path = "code_test_steps.txt";
+    std::string why;
+    CHECK( edit.save( path, why ) && !edit.modified() );
+    std::filesystem::remove( path );
+    static_cast<void>( edit.insert( { 0, 4 }, "!" ) );
+    CHECK( edit.modified() && edit.undo() && edit.line( 0 ) == "xabc" && !edit.modified() );
+    // Many lines typed, each a step: the oldest let go of, still modified
+    // with every kept step undone.
+    gui::TextPosition end{ 0, 4 };
+    for( int i = 0; i < 5000; ++i ) {
+        end = edit.insert( end, "\n" );
+    }
+    CHECK( edit.line_count() == 5002 );
+    while( edit.can_undo() ) {
+        static_cast<void>( edit.undo() );
+    }
+    CHECK( edit.line_count() > 2 && edit.modified() );
+}
+
 void mirrored()
 {
     // Lines another editor sends: those as they were are left alone, so a
@@ -611,6 +654,7 @@ int main()
     mapped();
     edited();
     mirrored();
+    typing_steps();
     lexed();
     language_server();
     view();
