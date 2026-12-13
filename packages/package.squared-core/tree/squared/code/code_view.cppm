@@ -120,6 +120,10 @@ class CodeView final : public gui::Widget
         void set_font_size( float units ) noexcept;
         [[nodiscard]] float font_size() const noexcept { return font_size_; }
         void set_tab_width( std::uint8_t columns ) noexcept;
+        /** @brief Tab and new indents put in tabs (off by default: spaces, a tab width). */
+        void set_indent_tabs( bool on ) noexcept { indent_tabs_ = on; }
+        [[nodiscard]] bool indent_tabs() const noexcept { return indent_tabs_; }
+        [[nodiscard]] std::uint8_t tab_width() const noexcept { return tab_width_; }
         /** @brief Typing an opening bracket or quote puts its closer after it (on by default). */
         void set_auto_close( bool on ) noexcept { auto_close_ = on; }
         [[nodiscard]] bool auto_close() const noexcept { return auto_close_; }
@@ -265,6 +269,7 @@ class CodeView final : public gui::Widget
         std::uint16_t prepared_ = 0;
         std::uint8_t tab_width_ = 4;
         bool auto_close_ = true;
+        bool indent_tabs_ = false;
         /// A closer this view put in after an opener: typing it there steps
         /// over it, Backspace between the two takes both. Innermost last;
         /// all on the caret's line, gone when the caret moves any other way.

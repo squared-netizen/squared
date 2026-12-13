@@ -331,6 +331,7 @@ void CodeView::set_font_size( float units ) noexcept
 void CodeView::set_tab_width( std::uint8_t columns ) noexcept
 {
     tab_width_ = std::max<std::uint8_t>( 1, columns );
+    invalidate_layout();
 }
 
 void CodeView::set_style( std::string style )
@@ -583,14 +584,14 @@ void CodeView::new_line()
     std::string_view indent = line.substr( 0, line.find_first_not_of( " \t" ) );
     indent = indent.substr( 0, std::min( indent.size(), from.column ) );
     // One level more after an opening bracket (or a colon, as Python's
-    // blocks); a tab when the line is indented with tabs, else spaces.
+    // blocks); a tab when the line is indented with tabs (an unindented
+    // one: as set_indent_tabs has it), else spaces.
     const std::string_view before = line.substr( 0, from.column );
     const std::size_t last = before.find_last_not_of( " \t" );
     const char opener = last == std::string_view::npos ? '\0' : before[last];
     const bool deeper = opener == '{' || opener == '[' || opener == '(' || opener == ':';
-    const std::string unit = !indent.empty() && indent.front() == '\t'
-                                 ? std::string( "\t" )
-                                 : std::string( tab_width_, ' ' );
+    const bool tabbed = indent.empty() ? indent_tabs_ : indent.front() == '\t';
+    const std::string unit = tabbed ? std::string( "\t" ) : std::string( tab_width_, ' ' );
     std::string typed = "\n" + std::string( indent ) + ( deeper ? unit : std::string() );
     const gui::TextPosition inside{ from.line + 1, typed.size() - 1 };
     // Between a pair ({|}): the closer on a line of its own, at the old indent.
@@ -1353,8 +1354,11 @@ bool CodeView::key_down( app::Key key, app::KeyModifiers modifiers )
                 indent_lines( modifiers.shift );
                 return true;
             }
-            insert( std::string(
-                tab_width_ - ( column_of( line, caret_.column, tab_width_ ) % tab_width_ ), ' ' ) );
+            insert( indent_tabs_
+                        ? std::string( 1, '\t' )
+                        : std::string( tab_width_ - ( column_of( line, caret_.column, tab_width_ ) %
+                                                      tab_width_ ),
+                                       ' ' ) );
             return true;
         case app::Key::backspace:
             if( erase_selection() ) {
@@ -1409,7 +1413,9 @@ void CodeView::indent_lines( bool out )
     for( std::size_t at = first; at <= last; ++at ) {
         std::string_view line = text_->line( at );
         if( !out ) {
-            if( !line.empty() ) {
+            if( !line.empty() && indent_tabs_ ) {
+                lines.push_back( '\t' );
+            } else if( !line.empty() ) {
                 lines.append( tab_width_, ' ' );
             }
         } else if( !line.empty() && line.front() == '\t' ) {
