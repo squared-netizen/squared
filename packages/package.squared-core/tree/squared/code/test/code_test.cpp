@@ -143,7 +143,8 @@ void mirrored()
 {
     // Lines another editor sends: those as they were are left alone, so a
     // whole buffer sent again changes nothing, and only what changed is told.
-    auto file = std::make_unique<code::MappedText>( held( "one\ntwo\nthree\n" ) );
+    const std::string text = "one\ntwo\nthree\n"; // held: it outlives the mapping
+    auto file = std::make_unique<code::MappedText>( held( text ) );
     file->wait();
     code::EditText edit( std::move( file ) );
     CHECK( edit.ready() && edit.line_count() == 4 );
