@@ -206,6 +206,66 @@ std::size_t each_glyph( std::string_view line, std::size_t from, std::size_t to,
     return out;
 }
 
+/// What a word move stops at: blanks (0), a word's characters (1: letters,
+/// digits, '_', and every byte of a character past ASCII), the rest (2).
+[[nodiscard]] int word_kind( char c ) noexcept
+{
+    const auto byte = static_cast<unsigned char>( c );
+    if( c == ' ' || c == '\t' ) {
+        return 0;
+    }
+    if( byte >= 0x80U || c == '_' || ( c >= '0' && c <= '9' ) || ( c >= 'a' && c <= 'z' ) ||
+        ( c >= 'A' && c <= 'Z' ) ) {
+        return 1;
+    }
+    return 2;
+}
+
+/// Ctrl+Right's stop from `at`: past blanks, then past the word (or run of
+/// other characters) there; at a line's end, the next line's start.
+[[nodiscard]] gui::TextPosition word_after( const gui::TextModel &model,
+                                            gui::TextPosition at ) noexcept
+{
+    const std::string_view line = model.line( at.line );
+    if( at.column >= line.size() ) {
+        return at.line + 1 < model.line_count() ? gui::TextPosition{ at.line + 1, 0 } : at;
+    }
+    std::size_t i = at.column;
+    while( i < line.size() && word_kind( line[i] ) == 0 ) {
+        ++i;
+    }
+    if( i < line.size() ) {
+        const int kind = word_kind( line[i] );
+        while( i < line.size() && word_kind( line[i] ) == kind ) {
+            ++i;
+        }
+    }
+    return { at.line, i };
+}
+
+/// Ctrl+Left's stop from `at`: back past blanks, then to the start of the
+/// word (or run) there; at a line's start, the line before's end.
+[[nodiscard]] gui::TextPosition word_before( const gui::TextModel &model,
+                                             gui::TextPosition at ) noexcept
+{
+    if( at.column == 0 ) {
+        return at.line > 0 ? gui::TextPosition{ at.line - 1, model.line( at.line - 1 ).size() }
+                           : at;
+    }
+    const std::string_view line = model.line( at.line );
+    std::size_t i = std::min( at.column, line.size() );
+    while( i > 0 && word_kind( line[i - 1] ) == 0 ) {
+        --i;
+    }
+    if( i > 0 ) {
+        const int kind = word_kind( line[i - 1] );
+        while( i > 0 && word_kind( line[i - 1] ) == kind ) {
+            --i;
+        }
+    }
+    return { at.line, i };
+}
+
 } // namespace
 
 void CodeView::set_text( EditText *text ) noexcept
@@ -1182,6 +1242,44 @@ bool CodeView::key_down( app::Key key, app::KeyModifiers modifiers )
     }
     const bool extend = modifiers.shift;
     const std::string_view line = text_->line( caret_.line );
+    if( modifiers.control ) {
+        switch( key ) {
+            case app::Key::left:
+                move_to( word_before( *model_, caret_ ), extend );
+                goal_.reset();
+                return true;
+            case app::Key::right:
+                move_to( word_after( *model_, caret_ ), extend );
+                goal_.reset();
+                return true;
+            case app::Key::home:
+                move_to( {}, extend );
+                goal_.reset();
+                return true;
+            case app::Key::end:
+                move_to( { last, text_->line( last ).size() }, extend );
+                goal_.reset();
+                return true;
+            case app::Key::backspace:
+            case app::Key::delete_key: {
+                if( erase_selection() ) {
+                    changed( caret_ );
+                    return true;
+                }
+                const gui::TextPosition to = key == app::Key::backspace
+                                                 ? word_before( *model_, caret_ )
+                                                 : word_after( *model_, caret_ );
+                if( to != caret_ ) {
+                    const gui::TextPosition from = std::min( to, caret_ );
+                    text_->erase( from, std::max( to, caret_ ) );
+                    changed( from );
+                }
+                return true;
+            }
+            default:
+                break;
+        }
+    }
     switch( key ) {
         case app::Key::left:
             if( has_selection() && !extend ) {
@@ -1230,6 +1328,10 @@ bool CodeView::key_down( app::Key key, app::KeyModifiers modifiers )
             new_line();
             return true;
         case app::Key::tab:
+            if( modifiers.shift || ( has_selection() && anchor_.line != caret_.line ) ) {
+                indent_lines( modifiers.shift );
+                return true;
+            }
             insert( std::string(
                 tab_width_ - ( column_of( line, caret_.column, tab_width_ ) % tab_width_ ), ' ' ) );
             return true;
@@ -1261,6 +1363,52 @@ bool CodeView::key_down( app::Key key, app::KeyModifiers modifiers )
             return true;
         default:
             return false;
+    }
+}
+
+void CodeView::indent_lines( bool out )
+{
+    // The lines the selection is on (one ending at a line's start leaves
+    // that line out), or the caret's: each a tab width in, or out by a tab
+    // or up to a tab width of spaces; one undo step.
+    const gui::TextPosition start = std::min( anchor_, caret_ );
+    const gui::TextPosition end = std::max( anchor_, caret_ );
+    const std::size_t first = start.line;
+    const std::size_t last = end.line > first && end.column == 0 ? end.line - 1 : end.line;
+    std::string lines;
+    std::size_t caret_cut = 0;
+    for( std::size_t at = first; at <= last; ++at ) {
+        std::string_view line = text_->line( at );
+        if( !out ) {
+            if( !line.empty() ) {
+                lines.append( tab_width_, ' ' );
+            }
+        } else if( !line.empty() && line.front() == '\t' ) {
+            line.remove_prefix( 1 );
+            caret_cut = at == caret_.line ? 1 : caret_cut;
+        } else {
+            const std::size_t spaces = std::min<std::size_t>(
+                tab_width_, std::min( line.size(), line.find_first_not_of( ' ' ) ) );
+            line.remove_prefix( spaces );
+            caret_cut = at == caret_.line ? spaces : caret_cut;
+        }
+        lines.append( line );
+        if( at < last ) {
+            lines.push_back( '\n' );
+        }
+    }
+    if( lines == text_->range( { first, 0 }, { last, text_->line( last ).size() } ) ) {
+        return; // nothing to take out: no undo step for it
+    }
+    const bool selected = has_selection();
+    const gui::TextPosition until =
+        text_->replace_range( { first, 0 }, { last, text_->line( last ).size() }, lines );
+    if( selected ) {
+        changed( until );
+        select( { first, 0 }, until );
+    } else {
+        // Only Shift+Tab comes here with nothing selected: the caret back by what went.
+        changed( { caret_.line, caret_.column - std::min( caret_.column, caret_cut ) } );
     }
 }
 

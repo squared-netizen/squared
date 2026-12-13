@@ -463,6 +463,56 @@ void typed_line_ends()
     CHECK( view.text_input( "\r\n" ) && edit.line_count() == 6 );
 }
 
+void words_and_indent()
+{
+    // Ctrl+Left/Right stop at words' ends; Ctrl+Backspace takes a word back;
+    // Tab and Shift+Tab move the selected lines in and out, one undo step each.
+    const std::string text = "int  main(void) {\n\treturn 0;\n}\n";
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    code::CodeView view;
+    view.set_text( &edit );
+    const app::KeyModifiers control{ .control = true };
+    const app::KeyModifiers shift{ .shift = true };
+    view.set_caret( { 0, 0 } );
+    CHECK( view.key_down( app::Key::right, control ) &&
+           ( view.caret() == gui::TextPosition{ 0, 3 } ) );
+    CHECK( view.key_down( app::Key::right, control ) &&
+           ( view.caret() == gui::TextPosition{ 0, 9 } ) );
+    CHECK( view.key_down( app::Key::right, control ) &&
+           ( view.caret() == gui::TextPosition{ 0, 10 } ) );
+    CHECK( view.key_down( app::Key::left, control ) &&
+           ( view.caret() == gui::TextPosition{ 0, 9 } ) );
+    CHECK( view.key_down( app::Key::left, control ) &&
+           ( view.caret() == gui::TextPosition{ 0, 5 } ) );
+    view.set_caret( { 1, 0 } );
+    CHECK( view.key_down( app::Key::left, control ) &&
+           ( view.caret() == gui::TextPosition{ 0, 17 } ) );
+    CHECK( view.key_down( app::Key::backspace, control ) && edit.line( 0 ) == "int  main(void) " );
+    CHECK( view.key_down( app::Key::end, control ) &&
+           ( view.caret() == gui::TextPosition{ 3, 0 } ) );
+
+    // Lines 0 to 2 selected (to line 3's start: line 3 left out).
+    view.select( { 0, 2 }, { 3, 0 } );
+    CHECK( view.key_down( app::Key::tab ) );
+    CHECK( edit.line( 0 ) == "    int  main(void) " && edit.line( 1 ) == "    \treturn 0;" &&
+           edit.line( 2 ) == "    }" && edit.line( 3 ).empty() );
+    CHECK( view.has_selection() );
+    CHECK( view.key_down( app::Key::tab, shift ) );
+    CHECK( edit.line( 0 ) == "int  main(void) " && edit.line( 1 ) == "\treturn 0;" &&
+           edit.line( 2 ) == "}" );
+    // One undo puts the indent back, the next takes it out again.
+    CHECK( view.undo() && edit.line( 1 ) == "    \treturn 0;" );
+    CHECK( view.undo() && edit.line( 1 ) == "\treturn 0;" );
+    // Shift+Tab with nothing selected: the caret's line, a tab out.
+    view.set_caret( { 1, 3 } );
+    CHECK( view.key_down( app::Key::tab, shift ) && edit.line( 1 ) == "return 0;" &&
+           ( view.caret() == gui::TextPosition{ 1, 2 } ) );
+    // Nothing left to take out: nothing changes.
+    CHECK( view.key_down( app::Key::tab, shift ) && edit.line( 1 ) == "return 0;" );
+}
+
 void view()
 {
     std::string text;
@@ -855,6 +905,7 @@ int main()
     lexed();
     language_server();
     typed_line_ends();
+    words_and_indent();
     view();
     sink_selection();
     revealed();
