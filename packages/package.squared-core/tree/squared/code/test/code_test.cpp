@@ -656,6 +656,48 @@ void indent_tabs()
     CHECK( view.key_down( app::Key::tab ) && edit.line( 3 ) == "  " );
 }
 
+void wrapped()
+{
+    // Wrap: a long line taken over rows the view's width; a tap, the caret's
+    // point and Up and Down by rows; no scrolling across; off: as it was.
+    const std::string text = "short\n" + std::string( 250, 'a' ) + "\nend";
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    Glyphs glyphs;
+    Recording painter;
+    gui::Ui ui( 400.0F, 320.0F );
+    auto made = std::make_unique<code::CodeView>();
+    code::CodeView &view = *made;
+    view.set_glyphs( &glyphs, 2.0F );
+    view.set_font_size( 10.0F );
+    view.set_text( &edit );
+    view.set_wrap( true );
+    ui.set_content( std::move( made ) );
+    ui.layout( painter );
+    // Cells 4 by 8; a gutter of 3 digits and a cell either side (20); 95
+    // cells across, a row 94 of them (one left for the caret): the long
+    // line is 3 rows, 5 in all.
+    CHECK( view.wrap() && view.cell_width() == 4.0F && view.gutter_width() == 20.0F );
+    view.set_caret( { 1, 100 } );
+    const auto [cx, cy] = view.caret_point();
+    CHECK( cx == 20.0F + ( 6.0F * 4.0F ) && cy == 3.0F * 8.0F );
+    CHECK( view.key_down( app::Key::down ) &&
+           ( view.caret() == gui::TextPosition{ 1, 94 + 94 + 6 } ) );
+    CHECK( view.key_down( app::Key::down ) && ( view.caret() == gui::TextPosition{ 2, 3 } ) );
+    CHECK( view.key_down( app::Key::up ) && ( view.caret() == gui::TextPosition{ 1, 194 } ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::down, 60.0F, 28.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, 60.0F, 28.0F ) );
+    CHECK( ( view.caret() == gui::TextPosition{ 1, 188 + 10 } ) );
+    ui.paint( painter );
+    view.set_scroll( 100.0F, 1.0e9F );
+    CHECK( view.scroll_x() == 0.0F && view.scroll_y() == 4.0F * 8.0F );
+    view.set_wrap( false );
+    ui.layout( painter );
+    view.set_scroll( 0.0F, 1.0e9F );
+    CHECK( !view.wrap() && view.scroll_y() == 2.0F * 8.0F );
+}
+
 void view()
 {
     std::string text;
@@ -1052,6 +1094,7 @@ int main()
     words_and_indent();
     auto_close();
     indent_tabs();
+    wrapped();
     view();
     sink_selection();
     revealed();
