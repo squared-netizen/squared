@@ -1,5 +1,6 @@
 export module sq.code:lsp_client;
 
+import :edit_text;
 import sq.data;
 import sq.gui;
 import sq.term;
@@ -30,6 +31,13 @@ struct LspLocation
 {
         std::string path;
         gui::TextPosition at;
+};
+
+/** @brief An edit a server asks for (a format's, a rename's): in which file. */
+struct LspEdit
+{
+        std::string path;
+        TextEdit edit;
 };
 
 /**
@@ -85,6 +93,14 @@ class LspClient final
         std::int64_t complete( std::string_view path, gui::TextPosition at );
         /** @brief Where what is at `at` is defined, asked for: the request's id. */
         std::int64_t define( std::string_view path, gui::TextPosition at );
+        /** @brief The whole file formatted, asked for (`edited_id`, `edits`). */
+        std::int64_t format( std::string_view path, std::uint8_t tab_width, bool tabs );
+        /** @brief What is at `at` renamed `name` wherever it is used (`edited_id`, `edits`). */
+        std::int64_t rename( std::string_view path, gui::TextPosition at, std::string_view name );
+        /** @brief What is at `at`, described (`hovered_id`, `hover`). */
+        std::int64_t hover( std::string_view path, gui::TextPosition at );
+        /** @brief Where what is at `at` is used, its declaration too (`referenced_id`, `references`). */
+        std::int64_t references( std::string_view path, gui::TextPosition at );
 
         /** @brief What came since, handled: diagnostics kept, answers noted. UI thread. */
         void poll();
@@ -107,6 +123,19 @@ class LspClient final
         {
             return definition_;
         }
+        /** @brief The last format's or rename's edits, each file's in the server's order. */
+        [[nodiscard]] std::int64_t edited_id() const noexcept { return edited_id_; }
+        [[nodiscard]] const std::vector<LspEdit> &edits() const noexcept { return edits_; }
+        /** @brief The last hover's text (plain, or the server's Markdown); empty: nothing there. */
+        [[nodiscard]] std::int64_t hovered_id() const noexcept { return hovered_id_; }
+        [[nodiscard]] const std::string &hover() const noexcept { return hover_; }
+        [[nodiscard]] std::int64_t referenced_id() const noexcept { return referenced_id_; }
+        [[nodiscard]] const std::vector<LspLocation> &references() const noexcept
+        {
+            return references_;
+        }
+        /** @brief Why the last format, rename, hover or references answer was an error; empty: it was not. */
+        [[nodiscard]] const std::string &refused() const noexcept { return refused_; }
         /** @brief What went wrong last (a message the server's output broke on). */
         [[nodiscard]] const std::string &broken() const noexcept { return broken_; }
 
@@ -148,6 +177,15 @@ class LspClient final
         std::vector<LspCompletion> completions_;
         std::int64_t defined_id_ = 0;
         std::optional<LspLocation> definition_;
+        /// A format's file, by its request (the answer's edits name none).
+        std::map<std::int64_t, std::string> formatting_;
+        std::int64_t edited_id_ = 0;
+        std::vector<LspEdit> edits_;
+        std::int64_t hovered_id_ = 0;
+        std::string hover_;
+        std::int64_t referenced_id_ = 0;
+        std::vector<LspLocation> references_;
+        std::string refused_;
         std::string broken_;
 };
 

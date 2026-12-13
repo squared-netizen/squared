@@ -7,6 +7,14 @@ import std;
 export namespace sq::code
 {
 
+/** @brief Text from `from` up to `to` replaced by `text`, the positions as before any edit. */
+struct TextEdit
+{
+        gui::TextPosition from;
+        gui::TextPosition to;
+        std::string text;
+};
+
 /**
  * @brief A file's lines, edited: the file mapped (MappedText) and the lines
  * edited laid over it, so a file of any size opens at once and an edit
@@ -65,6 +73,12 @@ class EditText final : public gui::TextModel
          */
         gui::TextPosition replace_range( gui::TextPosition from, gui::TextPosition to,
                                          std::string_view text );
+        /**
+         * @brief Edits that do not overlap (a formatter's, a rename's), all
+         * made as one undo step; where the last ends. None when there are
+         * none or two overlap: nothing is changed then.
+         */
+        std::optional<gui::TextPosition> replace_all( std::span<const TextEdit> edits );
         /** @brief From `from` up to `to` (either order), lines joined by '\n'. */
         [[nodiscard]] std::string range( gui::TextPosition from, gui::TextPosition to ) const;
         [[nodiscard]] gui::TextPosition clamp( gui::TextPosition at ) const noexcept;
