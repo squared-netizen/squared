@@ -19,6 +19,11 @@ struct Tokens final
 {
         /// Behind everything: the screen.
         graphics::Color background{ graphics::Color::from_rgba8( 0x0B, 0x07, 0x19 ) };
+        /// Where a screen draws nothing: what the Stage clears to, behind
+        /// every screen (a screen of rows, Settings', shows it all through).
+        /// The default keeps the slate squared always cleared to; Motif's is
+        /// its surface, the ground its text and boxes are chosen for (1.70.0).
+        graphics::Color screen{ .red = 0.25F, .green = 0.25F, .blue = 0.28F, .alpha = 1.0F };
         /// Panels, panes, fields: a step above the background.
         graphics::Color surface{ graphics::Color::from_rgba8( 0x1B, 0x10, 0x35 ) };
         /// Controls: buttons, tracks, the strips' items.
@@ -111,11 +116,12 @@ struct BuiltInLook final
 
 /**
  * @brief A look.json's tokens (a look cartridge's): "colors" by token name,
- * "#rrggbb" or "#rrggbbaa", "code" (keyword, type, string, number, comment,
- * preprocessor, function) the same way, and "measures" in logical units
- * (radius, stroke, padding, spacing, touch, bevel). A token it does
- * not name keeps `base`'s. Nothing, with `why`, when it is not such a file:
- * not JSON, a colour that is not one, a measure out of reason.
+ * "#rrggbb" or "#rrggbbaa" (`screen` among them since 1.70.0), "code"
+ * (keyword, type, string, number, comment, preprocessor, function) the
+ * same way, and "measures" in logical units (radius, stroke, padding,
+ * spacing, touch, bevel). A token it does not name keeps `base`'s.
+ * Nothing, with `why`, when it is not such a file: not JSON, a colour that
+ * is not one, a measure out of reason.
  */
 [[nodiscard]] std::optional<Tokens> parse_look( std::string_view json, std::string &why,
                                                 const Tokens &base = Tokens{} );

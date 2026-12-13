@@ -2,6 +2,7 @@
   "note": "A look's tokens (squared's gui::Tokens): colours as #rrggbb or #rrggbbaa, measures in logical units. A bevel above 0 draws controls raised and fields sunken with top_shadow and bottom_shadow. Its fonts and icons are squared's built-in ones (look.dark's icon font).",
   "colors": {
     "background": "#2a2d32",
+    "screen": "#3a3e44",
     "surface": "#3a3e44",
     "raised": "#4a4f56",
     "pressed": "#30343a",
