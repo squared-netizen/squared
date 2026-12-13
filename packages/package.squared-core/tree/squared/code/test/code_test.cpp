@@ -661,6 +661,44 @@ void view()
 
 } // namespace
 
+void sink_selection()
+{
+    // With a key sink (Vim keys) the selection is the editor's: a finger on
+    // where a handle would be does not move it (no handles are drawn).
+    const std::string text = "abcdefgh\nijkl\n";
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    struct Sink final : code::KeySink
+    {
+            int taps = 0;
+            bool key( app::Key, app::KeyModifiers ) override { return true; }
+            bool text( std::string_view, app::KeyModifiers ) override { return true; }
+            void tapped( gui::TextPosition ) override { ++taps; }
+    } sink;
+
+    Glyphs glyphs;
+    gui::Ui ui( 400.0F, 320.0F );
+    auto made = std::make_unique<code::CodeView>();
+    code::CodeView &view = *made;
+    view.set_glyphs( &glyphs, 2.0F );
+    view.set_font_size( 10.0F );
+    view.set_text( &edit );
+    view.set_key_sink( &sink );
+    ui.set_content( std::move( made ) );
+    Recording painter;
+    ui.layout( painter );
+    view.show_cursor( { 0, 4 }, gui::TextPosition{ 0, 0 } );
+    ui.layout( painter );
+    const float x = view.gutter_width() + ( 4.0F * 4.0F );
+    const float y = 8.0F + 4.0F; // under the line, where the caret's handle would be
+    static_cast<void>( ui.pointer( gui::PointerAction::down, x, y ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::move, x + 30.0F, y + 20.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, x + 30.0F, y + 20.0F ) );
+    CHECK( ( view.caret() == gui::TextPosition{ 0, 4 } ) &&
+           ( view.anchor() == gui::TextPosition{ 0, 0 } ) && sink.taps == 0 );
+}
+
 void revealed()
 {
     // The caret brought into view across as well as down: on a long line,
@@ -798,6 +836,7 @@ int main()
     lexed();
     language_server();
     view();
+    sink_selection();
     revealed();
     lexed_view();
     std::puts( "code_test: ok" );
