@@ -133,6 +133,26 @@ void EditText::replace_lines( std::size_t first, std::size_t count, std::vector<
     const std::size_t total = line_count();
     first = std::min( first, total );
     count = std::min( count, total - first );
+    // The lines that are as they were, at either end, are left as they are:
+    // a reload nvim sends whole, or a line rewritten to itself, changes only
+    // what changed (nothing kept twice, and the text not marked modified).
+    std::size_t same_front = 0;
+    while( same_front < count && same_front < lines.size() &&
+           line( first + same_front ) == lines[same_front] ) {
+        ++same_front;
+    }
+    std::size_t same_back = 0;
+    while( same_back < count - same_front && same_back < lines.size() - same_front &&
+           line( first + count - 1 - same_back ) == lines[lines.size() - 1 - same_back] ) {
+        ++same_back;
+    }
+    if( same_front == count && same_front == lines.size() ) {
+        return; // every line as it was
+    }
+    lines.erase( lines.end() - static_cast<std::ptrdiff_t>( same_back ), lines.end() );
+    lines.erase( lines.begin(), lines.begin() + static_cast<std::ptrdiff_t>( same_front ) );
+    first += same_front;
+    count -= same_front + same_back;
     // As an edit is told: the range as it was, and the text that took its
     // place, line breaks and all.
     const auto end_of = [this]( std::size_t l ) { return TextPosition{ l, line( l ).size() }; };
