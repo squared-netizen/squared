@@ -687,6 +687,49 @@ void sink_selection()
            ( view.anchor() == gui::TextPosition{ 0, 0 } ) && sink.taps == 0 );
 }
 
+void revealed()
+{
+    // The caret brought into view across as well as down: on a long line,
+    // with a few cells beside it; back at the line's start, scrolled back.
+    const std::string text = std::string( 300, 'a' ) + "\nb\n";
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+
+    Glyphs glyphs;
+    gui::Ui ui( 400.0F, 320.0F );
+    auto made = std::make_unique<code::CodeView>();
+    code::CodeView &view = *made;
+    view.set_glyphs( &glyphs, 2.0F );
+    view.set_font_size( 10.0F );
+    view.set_text( &edit );
+    ui.set_content( std::move( made ) );
+    Recording painter;
+    ui.layout( painter );
+    const float text_width = view.width() - view.gutter_width();
+    const auto in_view = [&]( std::size_t column ) {
+        const float at = ( static_cast<float>( column ) * 4.0F ) - view.scroll_x();
+        return at >= 0.0F && at + 4.0F <= text_width;
+    };
+    CHECK( view.scroll_x() == 0.0F && !in_view( 250 ) );
+
+    view.set_caret( { 0, 250 } );
+    ui.layout( painter );
+    CHECK( view.scroll_x() > 0.0F && in_view( 250 ) && in_view( 254 ) );
+    CHECK( view.key_down( app::Key::end ) );
+    ui.layout( painter );
+    CHECK( ( view.caret() == gui::TextPosition{ 0, 300 } ) && in_view( 300 ) );
+    CHECK( view.key_down( app::Key::home ) );
+    ui.layout( painter );
+    CHECK( view.scroll_x() == 0.0F );
+    // Down onto a short line: back to its start.
+    view.set_caret( { 0, 280 } );
+    ui.layout( painter );
+    view.set_caret( { 1, 1 } );
+    ui.layout( painter );
+    CHECK( view.scroll_x() == 0.0F && in_view( 1 ) );
+}
+
 int main()
 {
     mapped();
@@ -697,6 +740,7 @@ int main()
     language_server();
     view();
     sink_selection();
+    revealed();
     std::puts( "code_test: ok" );
     return 0;
 }
