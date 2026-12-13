@@ -187,6 +187,25 @@ std::size_t each_glyph( std::string_view line, std::size_t from, std::size_t to,
     return std::string_view::npos; // a blank line: its neighbours' guides go through it
 }
 
+/// `text` with its line endings as the text keeps them: "\r\n", and a '\r'
+/// alone (an old Mac's), each one '\n'.
+[[nodiscard]] std::string lines_ended( std::string_view text )
+{
+    std::string out;
+    out.reserve( text.size() );
+    std::size_t i = 0;
+    while( i < text.size() ) {
+        if( text[i] != '\r' ) {
+            out.push_back( text[i] );
+            ++i;
+            continue;
+        }
+        out.push_back( '\n' );
+        i += i + 1 < text.size() && text[i + 1] == '\n' ? 2 : 1;
+    }
+    return out;
+}
+
 } // namespace
 
 void CodeView::set_text( EditText *text ) noexcept
@@ -363,8 +382,7 @@ bool CodeView::paste()
     }
     std::string text( clipboard_->text( {} ), '\0' );
     text.resize( clipboard_->text( text ) );
-    // Its line endings as the text keeps them.
-    std::erase( text, '\r' );
+    text = lines_ended( text );
     bar_wanted_ = false;
     if( text.empty() ) {
         return false;
@@ -1213,8 +1231,12 @@ bool CodeView::text_input( std::string_view text )
         return false;
     }
     composition_.clear();
-    if( text == "\n" || text == "\r" ) {
+    if( text == "\n" || text == "\r" || text == "\r\n" ) {
         new_line();
+    } else if( text.find( '\r' ) != std::string_view::npos ) {
+        // A paste a keyboard typed (Android's Ctrl+V, a clipboard strip):
+        // its "\r\n"s one line break each, as the view's own Paste has them.
+        insert( lines_ended( text ) );
     } else {
         insert( text );
     }
