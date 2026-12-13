@@ -43,9 +43,9 @@ constexpr int unzoomed_steps = 100 / Stage::zoom_step;
 /// the drawable's shorter side: two fingers that land and lift do nothing.
 constexpr float pinch_slop = 0.025F;
 
-/// A failure (the skin did not load, a layout did not build), and the background.
+/// A failure (the skin did not load, a layout did not build). The background
+/// is the look's (gui::Tokens::screen).
 constexpr graphics::Color dark_red{ .red = 0.55F, .green = 0.05F, .blue = 0.05F, .alpha = 1.0F };
-constexpr graphics::Color slate{ .red = 0.25F, .green = 0.25F, .blue = 0.28F, .alpha = 1.0F };
 
 [[nodiscard]] bool is_pointer( app::Event::Type type ) noexcept
 {
@@ -767,10 +767,12 @@ void Stage::set_look( const gui::Tokens &tokens )
         say( "stage: the look did not change: %s", why.c_str() );
         return;
     }
-    // Measured again in the new look's sizes (its padding, its touch).
+    // Measured again in the new look's sizes (its padding, its touch), and
+    // drawn again whole: the ground behind the screen is the look's too.
     if( gui::Widget *content = drawing_->ui.content() ) {
         content->invalidate_tree();
     }
+    drawing_->redraw.whole = true;
 }
 
 void Stage::detach() noexcept
@@ -1294,10 +1296,12 @@ void Stage::render( graphics::Context &graphics ) noexcept
         graphics.set_damage( changed.x, changed.y, changed.width, changed.height );
     }
     const bool all = drawn.width == width && drawn.height == height;
+    // Behind every screen, the look's: what shows where a screen draws nothing.
+    const graphics::Color ground = look_ != nullptr ? look_->screen : gui::Tokens{}.screen;
     if( all ) {
-        graphics.clear( slate );
+        graphics.clear( ground );
     } else {
-        graphics.clear_area( slate, drawn.x, drawn.y, drawn.width, drawn.height );
+        graphics.clear_area( ground, drawn.x, drawn.y, drawn.width, drawn.height );
     }
     exclude_gestures();
     if( !drawing_->batch.begin( drawing_->camera ) ) {

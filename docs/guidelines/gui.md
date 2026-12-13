@@ -31,6 +31,7 @@ clear before anything is read.
   | Role | Token | Means |
   |---|---|---|
   | Ground | `background` | the screen, behind everything |
+  | Behind a screen | `screen` | what the Stage clears to, where a screen draws nothing (the default look's slate; Motif's surface) |
   | Content | `surface` | a panel, a pane, a list's ground |
   | Control | `raised` | something to press: a button, a tab, a step |
   | Held | `pressed` | a control under a finger, or a sunken field |

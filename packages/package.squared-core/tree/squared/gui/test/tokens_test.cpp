@@ -258,10 +258,20 @@ void looks()
         CHECK( contrast_ratio( motif.text, motif.background ) >= minimum_contrast );
         CHECK( contrast_ratio( motif.accent_text, motif.accent ) >= minimum_contrast );
         CHECK( contrast_ratio( motif.muted_text, motif.surface ) >= 3.0F );
+        // Behind a screen of rows (Settings'): the surface, not the slate,
+        // so its text and its unchecked boxes read as on a panel.
+        CHECK( same( motif.screen, motif.surface ) );
+        CHECK( contrast_ratio( motif.text, motif.screen ) >= minimum_contrast );
+        CHECK( contrast_ratio( motif.muted_text, motif.screen ) >= 3.0F );
         // The bevel's lit edge lighter than a control, its shade darker.
         CHECK( contrast_ratio( motif.top_shadow, motif.bottom_shadow ) >= 3.0F );
     }
     CHECK( dark_tokens().bevel == 0.0F ); // the default look stays flat
+    // The default look's screen is the slate squared always cleared to.
+    CHECK( dark_tokens().screen.red == 0.25F && dark_tokens().screen.green == 0.25F &&
+           dark_tokens().screen.blue == 0.28F && dark_tokens().screen.alpha == 1.0F );
+    const auto screened = parse_look( R"({"colors": {"screen": "#ffffff"}})", why );
+    CHECK( screened && same( screened->screen, sq::graphics::Color::white() ) );
     // Code's colours readable where code is drawn (the surface), in every look.
     for( const Tokens &look : { light, dark, dark_tokens() } ) {
         for( const sq::graphics::Color c :
@@ -305,6 +315,7 @@ void built_in_looks_and_their_cartridges()
         for( const auto &[a, b] :
              std::initializer_list<std::pair<sq::graphics::Color, sq::graphics::Color>>{
                  { read->background, built.background },
+                 { read->screen, built.screen },
                  { read->surface, built.surface },
                  { read->raised, built.raised },
                  { read->pressed, built.pressed },

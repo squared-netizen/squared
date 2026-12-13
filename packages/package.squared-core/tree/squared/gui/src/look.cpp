@@ -49,6 +49,10 @@ Tokens motif_light_tokens() noexcept
     Tokens t;
     t.background = graphics::Color::from_rgba8( 0x8E, 0x92, 0x97 );
     t.surface = graphics::Color::from_rgba8( 0xB4, 0xB8, 0xBC );
+    // Behind a screen that draws nothing of its own (Settings' rows): the
+    // surface, so its dark text and its sunken boxes read as they do on a
+    // panel, not on the default look's slate.
+    t.screen = t.surface;
     t.raised = graphics::Color::from_rgba8( 0xC9, 0xCC, 0xD0 );
     t.pressed = graphics::Color::from_rgba8( 0x9A, 0x9E, 0xA4 );
     t.accent = graphics::Color::from_rgba8( 0x3D, 0x5E, 0x84 );
@@ -84,6 +88,7 @@ Tokens motif_dark_tokens() noexcept
     Tokens t = motif_light_tokens();
     t.background = graphics::Color::from_rgba8( 0x2A, 0x2D, 0x32 );
     t.surface = graphics::Color::from_rgba8( 0x3A, 0x3E, 0x44 );
+    t.screen = t.surface;
     t.raised = graphics::Color::from_rgba8( 0x4A, 0x4F, 0x56 );
     t.pressed = graphics::Color::from_rgba8( 0x30, 0x34, 0x3A );
     t.accent = graphics::Color::from_rgba8( 0x7F, 0xA3, 0xCC );
@@ -141,8 +146,9 @@ std::optional<Tokens> parse_look( std::string_view json, std::string &why, const
         return std::nullopt;
     }
     Tokens t = base;
-    const std::array<std::pair<std::string_view, graphics::Color *>, 13> colors{ {
+    const std::array<std::pair<std::string_view, graphics::Color *>, 14> colors{ {
         { "background", &t.background },
+        { "screen", &t.screen },
         { "surface", &t.surface },
         { "raised", &t.raised },
         { "pressed", &t.pressed },
