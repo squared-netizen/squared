@@ -396,8 +396,7 @@ bool EditText::save( const std::string &path, std::string &why )
     }
     // The file's permissions kept (a script stays executable); a new file's
     // are the umask's.
-    struct ::stat was
-    {};
+    struct stat was{};
     const bool existed = ::stat( target.c_str(), &was ) == 0;
     const ::mode_t mode = existed ? ( was.st_mode & 07777U ) : 0666U;
 
