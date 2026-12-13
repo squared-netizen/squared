@@ -284,6 +284,28 @@ class CodeView final : public gui::Widget
         float scroll_y_ = 0.0F;
         /// The widest line drawn yet, in columns: how far across it scrolls.
         mutable std::size_t widest_ = 0;
+        /// The lines in view lexed, kept until the text, its language or the
+        /// lines in view change: a paint with nothing new (the caret's blink,
+        /// a frame of a progress bar) lexes nothing, and a line a long way
+        /// across is lexed once, not once a paint.
+        struct Lexed
+        {
+                const gui::TextModel *model = nullptr;
+                std::uint64_t version = 0;
+                Language language = Language::plain;
+                std::size_t first = 0;
+                std::size_t last = 0;
+                /// Line `first + k`'s spans: `spans[starts[k]]` up to `spans[starts[k + 1]]`.
+                std::vector<std::uint32_t> starts;
+                std::vector<TokenSpan> spans;
+                /// Whether line `first + k` starts in a block comment; one more,
+                /// for after the last.
+                std::vector<bool> in_comment;
+        };
+        mutable Lexed lexed_;
+        /// Lines [`first`, `last`) in `lexed_`: what of them was lexed kept,
+        /// so a view scrolled down lexes only the lines come into it.
+        void lex_view( std::size_t first, std::size_t last ) const;
         /// A finger down: which, where, the scroll then, and where it was
         /// lately (for the fling), on the view's clock.
         std::optional<std::int64_t> finger_;

@@ -704,6 +704,91 @@ void revealed()
     CHECK( view.scroll_x() == 0.0F && in_view( 1 ) );
 }
 
+/// A paint's glyph colours, to compare.
+std::vector<std::array<float, 4>> colours_of( const Recording &painter )
+{
+    std::vector<std::array<float, 4>> out;
+    for( const graphics::Color &c : painter.colours ) {
+        out.push_back( { c.red, c.green, c.blue, c.alpha } );
+    }
+    return out;
+}
+
+/// What a new view of `text`, scrolled to `y`, paints: lexed from nothing.
+std::vector<std::array<float, 4>> fresh_colours( const code::EditText &text, float y )
+{
+    Glyphs glyphs;
+    gui::Ui ui( 400.0F, 320.0F );
+    auto made = std::make_unique<code::CodeView>();
+    code::CodeView &view = *made;
+    view.set_glyphs( &glyphs, 2.0F );
+    view.set_font_size( 10.0F );
+    view.set_model( &text );
+    view.set_language( code::Language::cpp );
+    ui.set_content( std::move( made ) );
+    Recording painter;
+    ui.layout( painter );
+    view.set_scroll( 0.0F, y );
+    ui.paint( painter );
+    return colours_of( painter );
+}
+
+void lexed_view()
+{
+    // The lines in view lexed once and kept: their colours as a new view's
+    // after an edit above them, after a scroll down (only the new lines
+    // lexed), and after the edit is undone.
+    std::string text;
+    for( int i = 0; i < 300; ++i ) {
+        text += "x = 1;\n";
+    }
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+
+    Glyphs glyphs;
+    gui::Ui ui( 400.0F, 320.0F );
+    auto made = std::make_unique<code::CodeView>();
+    code::CodeView &view = *made;
+    view.set_glyphs( &glyphs, 2.0F );
+    view.set_font_size( 10.0F );
+    view.set_model( &edit );
+    view.set_language( code::Language::cpp );
+    ui.set_content( std::move( made ) );
+    Recording sizing;
+    ui.layout( sizing );
+    const auto painted = [&] {
+        Recording painter;
+        ui.paint( painter );
+        return colours_of( painter );
+    };
+
+    const auto plain = painted();
+    CHECK( !plain.empty() && plain == fresh_colours( edit, 0.0F ) );
+    CHECK( painted() == plain );
+
+    // A comment opened at the top: what follows it changes colour.
+    static_cast<void>( edit.insert( { 0, 0 }, "/*" ) );
+    const auto opened = painted();
+    CHECK( opened != plain && opened == fresh_colours( edit, 0.0F ) );
+    for( const float y : { 80.0F, 88.0F, 600.0F, 300.0F } ) {
+        view.set_scroll( 0.0F, y );
+        CHECK( painted() == fresh_colours( edit, y ) );
+    }
+    // Closed again further down: the lines after it back to code.
+    static_cast<void>( edit.insert( { 60, 0 }, "*/" ) );
+    view.set_scroll( 0.0F, 400.0F );
+    CHECK( painted() == fresh_colours( edit, 400.0F ) );
+    view.set_scroll( 0.0F, 440.0F );
+    CHECK( painted() == fresh_colours( edit, 440.0F ) );
+
+    // Undone: the text's colours back.
+    static_cast<void>( edit.undo() );
+    static_cast<void>( edit.undo() );
+    view.set_scroll( 0.0F, 0.0F );
+    CHECK( painted() == plain );
+}
+
 int main()
 {
     mapped();
@@ -714,6 +799,7 @@ int main()
     language_server();
     view();
     revealed();
+    lexed_view();
     std::puts( "code_test: ok" );
     return 0;
 }
