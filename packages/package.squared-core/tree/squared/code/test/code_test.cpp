@@ -288,10 +288,11 @@ void mirrored()
 
 /// The kinds `line` lexes into, one letter a byte: k keyword, t type, s
 /// string, n number, c comment, p preprocessor, f function, '.' text.
-[[nodiscard]] std::string kinds( code::Language language, std::string_view line, bool &in_comment )
+[[nodiscard]] std::string kinds( code::Language language, std::string_view line,
+                                 code::LexState &state )
 {
     std::vector<code::TokenSpan> spans;
-    code::lex_line( language, line, in_comment, spans );
+    code::lex_line( language, line, state, spans );
     std::string out( line.size(), '.' );
     for( const code::TokenSpan &span : spans ) {
         const char letter = "ktsncpf"[static_cast<int>( span.kind ) - 1];
@@ -314,18 +315,18 @@ void mirrored()
 void lexed()
 {
     using code::Language;
-    bool open = false;
+    code::LexState open{};
     CHECK( same( kinds( Language::cpp, "int f(x) { return \"a\\\"b\" + 12; } // done", open ),
                  "ttt.f......kkkkkk.ssssss...nn....ccccccc" ) );
-    CHECK( !open );
+    CHECK( !open.carried() );
     CHECK( same( kinds( Language::cpp, "#include <a> // x", open ), "pppppppppppppcccc" ) );
     // A block comment carried from line to line.
-    CHECK( same( kinds( Language::cpp, "a /* b", open ), "..cccc" ) && open );
-    CHECK( same( kinds( Language::cpp, "still", open ), "ccccc" ) && open );
-    CHECK( same( kinds( Language::cpp, "x */ y", open ), "cccc.." ) && !open );
+    CHECK( same( kinds( Language::cpp, "a /* b", open ), "..cccc" ) && open.carried() );
+    CHECK( same( kinds( Language::cpp, "still", open ), "ccccc" ) && open.carried() );
+    CHECK( same( kinds( Language::cpp, "x */ y", open ), "cccc.." ) && !open.carried() );
     CHECK( same( kinds( Language::lua, "local x = nil -- why", open ), "kkkkk.....kkk.cccccc" ) );
-    CHECK( same( kinds( Language::lua, "--[[ a", open ), "cccccc" ) && open );
-    CHECK( same( kinds( Language::lua, "]] end", open ), "cc.kkk" ) && !open );
+    CHECK( same( kinds( Language::lua, "--[[ a", open ), "cccccc" ) && open.carried() );
+    CHECK( same( kinds( Language::lua, "]] end", open ), "cc.kkk" ) && !open.carried() );
     CHECK( same( kinds( Language::json, R"({"a": true, "b": 1.5})", open ),
                  ".sss..kkkk..sss..nnn." ) );
     // A shell's # is a comment at a word's start only.
@@ -336,6 +337,28 @@ void lexed()
     CHECK( code::language_for( "build.lua" ) == Language::lua );
     CHECK( code::language_for( "x.json" ) == Language::json );
     CHECK( code::language_for( "notes.txt" ) == Language::plain );
+    // Comments and strings that run on: C++ raw strings, Lua's long brackets
+    // at any level, Python's triple quotes, a shell's quotes.
+    CHECK( same( kinds( Language::cpp, "auto s = R\"x(a)\" b", open ), "kkkk.....sssssssss" ) &&
+           open.carried() );
+    CHECK( same( kinds( Language::cpp, "c)y\" )\"", open ), "sssssss" ) && open.carried() );
+    CHECK( same( kinds( Language::cpp, ")x\"; int", open ), "sss..ttt" ) && !open.carried() );
+    CHECK( same( kinds( Language::cpp, "f(R\"(one)\");", open ), "f.ssssssss.." ) &&
+           !open.carried() );
+    CHECK( same( kinds( Language::lua, "x = [==[ a", open ), "....ssssss" ) && open.carried() );
+    CHECK( same( kinds( Language::lua, "]] still ]=]", open ), "ssssssssssss" ) && open.carried() );
+    CHECK( same( kinds( Language::lua, "]==] end", open ), "ssss.kkk" ) && !open.carried() );
+    CHECK( same( kinds( Language::lua, "--[=[ a ]] b", open ), "cccccccccccc" ) && open.carried() );
+    CHECK( same( kinds( Language::lua, "]=] nil", open ), "ccc.kkk" ) && !open.carried() );
+    CHECK( same( kinds( Language::python, "s = \"\"\"doc", open ), "....ssssss" ) &&
+           open.carried() );
+    CHECK( same( kinds( Language::python, "a \" b", open ), "sssss" ) && open.carried() );
+    CHECK( same( kinds( Language::python, "end\"\"\" if", open ), "ssssss.kk" ) &&
+           !open.carried() );
+    CHECK( same( kinds( Language::shell, "echo \"one", open ), ".....ssss" ) && open.carried() );
+    CHECK( same( kinds( Language::shell, "two\\\" three\" fi", open ), "ssssssssssss.kk" ) &&
+           !open.carried() );
+    CHECK( same( kinds( Language::shell, "x='a'", open ), "..sss" ) && !open.carried() );
 }
 
 void language_server()
