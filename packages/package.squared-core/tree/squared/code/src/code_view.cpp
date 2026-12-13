@@ -4,6 +4,7 @@ import sq.app;
 import sq.font;
 import sq.graphics;
 import sq.gui;
+import sq.term;
 import std;
 
 namespace sq::code
@@ -97,9 +98,21 @@ constexpr float gutter_pad = 1.0F;
     return { code, length };
 }
 
+/// The column after `code`, drawn at `column`: a tab, to the next multiple of
+/// `tab`; a wide character (CJK, most emoji), two cells on; a combining mark,
+/// none (not drawn); the rest, one. The terminal's widths, so the two agree.
+[[nodiscard]] std::size_t column_after( char32_t code, std::size_t column,
+                                        std::size_t tab ) noexcept
+{
+    if( code == U'\t' ) {
+        return column + tab - ( column % tab );
+    }
+    return column + static_cast<std::size_t>( term::detail::char_width( code ) );
+}
+
 /// Each character of `line` in columns [`from`, `to`): `visit( code, column, byte )`.
-/// Tabs move to the next multiple of `tab`; spaces and tabs are not visited.
-/// Returns the line's width in columns, as far as it was walked.
+/// Tabs move to the next multiple of `tab`; spaces, tabs and combining marks
+/// are not visited. Returns the line's width in columns, as far as it was walked.
 template<typename Visit>
 std::size_t each_glyph( std::string_view line, std::size_t from, std::size_t to, std::size_t tab,
                         const Visit &visit )
@@ -109,14 +122,11 @@ std::size_t each_glyph( std::string_view line, std::size_t from, std::size_t to,
     while( at < line.size() && column < to ) {
         const auto [code, length] = decode( line, at );
         at += length;
-        if( code == U'\t' ) {
-            column += tab - ( column % tab );
-            continue;
-        }
-        if( code != U' ' && column >= from ) {
+        const std::size_t next = column_after( code, column, tab );
+        if( code != U'\t' && code != U' ' && next > column && column >= from ) {
             visit( code, column, at - length );
         }
-        ++column;
+        column = next;
     }
     return column;
 }
@@ -130,7 +140,7 @@ std::size_t each_glyph( std::string_view line, std::size_t from, std::size_t to,
     while( i < line.size() && i < at ) {
         const auto [code, length] = decode( line, i );
         i += length;
-        column = code == U'\t' ? column + tab - ( column % tab ) : column + 1;
+        column = column_after( code, column, tab );
     }
     return column;
 }
@@ -143,7 +153,7 @@ std::size_t each_glyph( std::string_view line, std::size_t from, std::size_t to,
     std::size_t i = 0;
     while( i < line.size() ) {
         const auto [code, length] = decode( line, i );
-        const std::size_t next = code == U'\t' ? column + tab - ( column % tab ) : column + 1;
+        const std::size_t next = column_after( code, column, tab );
         if( wanted < next ) {
             // Nearer this character's end: after it.
             return ( wanted - column ) * 2 >= ( next - column ) ? i + length : i;
@@ -996,12 +1006,13 @@ void CodeView::paint_glyph( gui::Painter &painter, char32_t code, float left, fl
     const font::FontMetrics metrics = glyphs_->metrics();
     // The glyphs' pixels to logical units: a pinch draws them bigger.
     const float scale = pixels_per_unit_ / zoom_;
-    // A glyph wider than its cell (an icon a whole em wide) is drawn smaller
-    // to fit, about the same middle; the rest as they are.
-    const float fit =
-        glyph->advance > static_cast<std::int16_t>( metrics.cell_width )
-            ? static_cast<float>( metrics.cell_width ) / static_cast<float>( glyph->advance )
-            : 1.0F;
+    // A glyph wider than its cells (one, or two for a wide character; an
+    // icon a whole em wide) is drawn smaller to fit, about the same middle;
+    // the rest as they are.
+    const int room = std::max( 1, term::detail::char_width( code ) ) * metrics.cell_width;
+    const float fit = glyph->advance > room
+                          ? static_cast<float>( room ) / static_cast<float>( glyph->advance )
+                          : 1.0F;
     const float tall = static_cast<float>( glyph->height ) * fit;
     const float middle = static_cast<float>( metrics.ascender - glyph->top ) +
                          ( static_cast<float>( glyph->height ) * 0.5F );
@@ -1264,7 +1275,7 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
             for( std::size_t k = 0; k < composition_.size(); ) {
                 const auto [code, length] = decode( composition_, k );
                 paint_glyph( painter, code, at, top, style.caret );
-                at += cell_w_;
+                at += static_cast<float>( term::detail::char_width( code ) ) * cell_w_;
                 k += length;
             }
             painter.fill_rectangle( { start, top + line_h_ - rule, at - start, rule },
