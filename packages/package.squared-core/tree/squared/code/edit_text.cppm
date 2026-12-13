@@ -19,9 +19,12 @@ export namespace sq::code
  * TextBuffer's do. Edits wait for the file's lines all to be found
  * (`ready`): a file a second's walk long.
  *
- * `save` writes the text beside the file and renames it over it, so the
- * mapping (the old file, now unlinked) stays good, and a crash leaves the
- * old file or the new, never half of one. Lines are written with the
+ * `save` writes the text beside the file, flushes it to the disk, and
+ * renames it over it, so the mapping (the old file, now unlinked) stays
+ * good, and a crash or a power cut leaves the old file or the new, never
+ * half of one. The file keeps its permissions (a script stays executable),
+ * and a symbolic link stays a link: its target is written. A file with more
+ * than one hard link gets a name of its own. Lines are written with the
  * ending the file's first line had ("\r\n" or "\n").
  *
  * UI thread only (the MappedText's own thread aside).
@@ -85,7 +88,11 @@ class EditText final : public gui::TextModel
         {
             return saved_ != state() || saved_outside_ != outside_;
         }
-        /** @brief Written to `path` (beside it, then renamed over it); false, with `why`, when not. */
+        /**
+         * @brief Written to `path` (beside it, flushed, then renamed over
+         * it; a link's target, with its permissions); false, with `why`,
+         * when not.
+         */
         bool save( const std::string &path, std::string &why );
 
     private:

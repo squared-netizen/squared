@@ -136,7 +136,29 @@ void edited()
                                std::istreambuf_iterator<char>() );
     CHECK( written.starts_with( "a\r\na\r\n" ) &&
            written.find( "lX\r\nY1\r\n" ) != std::string::npos );
-    std::filesystem::remove( path );
+
+    // An executable file stays executable; a link stays a link, its target written.
+    namespace fs = std::filesystem;
+    std::error_code error;
+    fs::permissions( path, fs::perms::owner_all | fs::perms::group_read, error );
+    CHECK( !error );
+    static_cast<void>( edit.insert( { 0, 0 }, "P" ) );
+    CHECK( edit.save( path, why ) );
+    CHECK( fs::status( path ).permissions() == ( fs::perms::owner_all | fs::perms::group_read ) );
+    const std::string link = "code_test_saved_link.txt";
+    fs::remove( link, error );
+    fs::create_symlink( path, link, error );
+    CHECK( !error );
+    static_cast<void>( edit.insert( { 0, 0 }, "L" ) );
+    CHECK( edit.save( link, why ) && !edit.modified() );
+    CHECK( fs::is_symlink( link ) );
+    std::ifstream through( path, std::ios::binary );
+    CHECK( through.get() == 'L' );
+    CHECK( !fs::exists( path + ".sqsave" ) );
+    // A folder that is not there: false, and why.
+    CHECK( !edit.save( "code_test_no_such_folder/x.txt", why ) && !why.empty() );
+    fs::remove( link, error );
+    fs::remove( path );
 }
 
 /// The kinds `line` lexes into, one letter a byte: k keyword, t type, s
