@@ -203,6 +203,8 @@ class CodeView final : public gui::Widget
         gui::TextPosition type_over( std::string_view text );
         /// The caret moved by a key: with Shift the selection grows, else it goes.
         void move_to( gui::TextPosition at, bool extend ) noexcept;
+        /// Tab over lines (Shift: back out): the selection's lines, else the caret's.
+        void indent_lines( bool out );
         /// The selection's ends' handles, the view's own: where each is drawn.
         [[nodiscard]] std::pair<float, float> handle_at( gui::TextPosition at ) const noexcept;
         void make_bar();
