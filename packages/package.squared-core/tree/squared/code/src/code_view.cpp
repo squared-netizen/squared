@@ -494,11 +494,23 @@ gui::TextPosition CodeView::position_at( float x, float y ) const noexcept
         return {};
     }
     const float row = ( y + scroll_y_ ) / line_h_;
-    const auto line = std::min( static_cast<std::size_t>( std::max( 0.0F, row ) ), lines() - 1 );
     const float column = ( x - gutter_ + scroll_x_ ) / cell_w_;
-    return { line, byte_at( model_->line( line ),
-                            static_cast<std::size_t>( std::max( 0.0F, std::round( column ) ) ),
-                            tab_width_ ) };
+    const auto cell = static_cast<std::size_t>( std::max( 0.0F, std::round( column ) ) );
+    if( !wrapping() ) {
+        const auto line =
+            std::min( static_cast<std::size_t>( std::max( 0.0F, row ) ), lines() - 1 );
+        return { line, byte_at( model_->line( line ), cell, tab_width_ ) };
+    }
+    // The row's line, and the column that row starts at; a row that goes on
+    // in the next one ends a cell short (its end is the next one's start).
+    const std::size_t at =
+        std::min( static_cast<std::size_t>( std::max( 0.0F, row ) ), rows() - 1 );
+    const std::size_t line = line_of_row( at );
+    const std::size_t columns = wrap_columns();
+    const std::size_t k = at - row_of( line );
+    const bool last = at + 1 == row_of( line + 1 );
+    const std::size_t in_row = std::min( cell, last ? columns : columns - 1 );
+    return { line, byte_at( model_->line( line ), ( k * columns ) + in_row, tab_width_ ) };
 }
 
 void CodeView::select_word( gui::TextPosition at ) noexcept
@@ -528,10 +540,9 @@ void CodeView::select_word( gui::TextPosition at ) noexcept
 
 std::pair<float, float> CodeView::handle_at( gui::TextPosition at ) const noexcept
 {
-    const std::string_view line = model_ != nullptr ? model_->line( at.line ) : std::string_view();
-    const float x = gutter_ - scroll_x_ +
-                    ( static_cast<float>( column_of( line, at.column, tab_width_ ) ) * cell_w_ );
-    const float y = ( static_cast<float>( at.line + 1 ) * line_h_ ) - scroll_y_;
+    const auto [row, column] = place( at );
+    const float x = gutter_ - scroll_x_ + ( static_cast<float>( column ) * cell_w_ );
+    const float y = ( static_cast<float>( row + 1 ) * line_h_ ) - scroll_y_;
     return { x, y };
 }
 
@@ -608,6 +619,25 @@ void CodeView::new_line()
 void CodeView::move_lines( std::ptrdiff_t lines, bool extend )
 {
     const std::size_t tab = tab_width_;
+    if( wrapping() ) {
+        // By rows: to the column in the row it was moved from.
+        const auto [row, column] = place( caret_ );
+        if( !goal_ ) {
+            goal_ = column;
+        }
+        const auto target = static_cast<std::size_t>(
+            std::clamp<std::ptrdiff_t>( static_cast<std::ptrdiff_t>( row ) + lines, 0,
+                                        static_cast<std::ptrdiff_t>( rows() ) - 1 ) );
+        const std::size_t line = line_of_row( target );
+        const std::size_t columns = wrap_columns();
+        const std::size_t k = target - row_of( line );
+        const bool last = target + 1 == row_of( line + 1 );
+        const std::size_t in_row = std::min( *goal_, last ? columns : columns - 1 );
+        const std::optional<std::size_t> goal = goal_;
+        move_to( { line, byte_at( text_->line( line ), ( k * columns ) + in_row, tab ) }, extend );
+        goal_ = goal;
+        return;
+    }
     if( !goal_ ) {
         goal_ = column_of( text_->line( caret_.line ), caret_.column, tab );
     }
@@ -645,21 +675,137 @@ std::size_t CodeView::lines() const noexcept
     return model_ == nullptr ? 1 : std::max<std::size_t>( 1, model_->line_count() );
 }
 
+std::pair<std::size_t, std::size_t> CodeView::rows_in_view() const noexcept
+{
+    const std::size_t all = rows();
+    const auto first =
+        std::min( static_cast<std::size_t>( std::max( 0.0F, scroll_y_ / line_h_ ) ), all );
+    const auto shown = static_cast<std::size_t>( height() / line_h_ ) + 2;
+    return { first, std::min( all, first + shown ) };
+}
+
 std::pair<std::size_t, std::size_t> CodeView::in_view() const noexcept
 {
-    const auto first = static_cast<std::size_t>( std::max( 0.0F, scroll_y_ / line_h_ ) );
-    const auto rows = static_cast<std::size_t>( height() / line_h_ ) + 2;
-    return { first, std::min( lines(), first + rows ) };
+    const auto [first, last] = rows_in_view();
+    if( first >= last ) {
+        return { 0, 0 };
+    }
+    return { line_of_row( first ), line_of_row( last - 1 ) + 1 };
+}
+
+void CodeView::set_wrap( bool on ) noexcept
+{
+    if( wrap_ == on ) {
+        return;
+    }
+    wrap_ = on;
+    scroll_x_ = 0.0F;
+    goal_.reset();
+    reveal_ = true;
+    invalidate_layout();
+}
+
+bool CodeView::wrapping() const noexcept
+{
+    return wrap_ && model_ != nullptr && model_->line_count() <= most_wrapped_lines;
+}
+
+std::size_t CodeView::wrap_columns() const noexcept
+{
+    const float across = std::max( 0.0F, width() - gutter_ ) / cell_w_;
+    return std::max<std::size_t>( 4, static_cast<std::size_t>( across ) ) - 1;
+}
+
+void CodeView::count_rows() const
+{
+    const std::size_t columns = wrap_columns();
+    const std::size_t count = lines();
+    const std::size_t tab = tab_width_;
+    if( counted_.model == model_ && counted_.version == model_->version() &&
+        counted_.lines == count && counted_.columns == columns && counted_.tab == tab &&
+        row_starts_.size() == count + 1 ) {
+        return;
+    }
+    counted_ = { .model = model_,
+                 .version = model_->version(),
+                 .lines = count,
+                 .columns = columns,
+                 .tab = tab };
+    row_starts_.resize( count + 1 );
+    std::uint32_t row = 0;
+    for( std::size_t i = 0; i < count; ++i ) {
+        row_starts_[i] = row;
+        const std::string_view line = model_->line( i );
+        // Most lines fit, tabs and all, without walking them.
+        std::size_t wide = 0;
+        if( line.size() * tab > columns ) {
+            wide = column_of( line, line.size(), tab );
+        }
+        const std::size_t taken = wide <= columns ? 1 : ( wide + columns - 1 ) / columns;
+        row += static_cast<std::uint32_t>(
+            std::min<std::size_t>( taken, std::numeric_limits<std::uint32_t>::max() - row ) );
+    }
+    row_starts_[count] = row;
+}
+
+std::size_t CodeView::rows() const noexcept
+{
+    if( !wrapping() ) {
+        return lines();
+    }
+    count_rows();
+    return std::max<std::size_t>( 1, row_starts_.back() );
+}
+
+std::size_t CodeView::row_of( std::size_t line ) const noexcept
+{
+    if( !wrapping() ) {
+        return line;
+    }
+    count_rows();
+    return row_starts_[std::min( line, row_starts_.size() - 1 )];
+}
+
+std::size_t CodeView::line_of_row( std::size_t row ) const noexcept
+{
+    if( !wrapping() ) {
+        return std::min( row, lines() - 1 );
+    }
+    count_rows();
+    // The last line that starts at or before `row`.
+    const auto after = std::ranges::upper_bound( row_starts_.begin(), row_starts_.end() - 1,
+                                                 static_cast<std::uint32_t>( row ) );
+    return after == row_starts_.begin()
+               ? 0
+               : static_cast<std::size_t>( after - row_starts_.begin() ) - 1;
+}
+
+std::pair<std::size_t, std::size_t> CodeView::place( gui::TextPosition at ) const noexcept
+{
+    if( model_ == nullptr ) {
+        return { 0, 0 };
+    }
+    const std::size_t line = std::min( at.line, lines() - 1 );
+    const std::size_t column = column_of( model_->line( line ), at.column, tab_width_ );
+    if( !wrapping() ) {
+        return { line, column };
+    }
+    // At a row's end (the line's own): kept on that row, not the next.
+    const std::size_t columns = wrap_columns();
+    const std::size_t first = row_of( line );
+    const std::size_t taken = row_of( line + 1 ) - first;
+    const std::size_t k = std::min( column / columns, taken - 1 );
+    return { first + k, column - ( k * columns ) };
 }
 
 void CodeView::clamp_scroll() noexcept
 {
-    const float tall = static_cast<float>( lines() ) * line_h_;
+    const float tall = static_cast<float>( rows() ) * line_h_;
     // The last line may come up to the top: room to read the end.
     const float most_y = std::max( 0.0F, tall - line_h_ );
     const float text_width = std::max( 0.0F, width() - gutter_ );
     const float wide = static_cast<float>( widest_ + 1 ) * cell_w_;
-    const float most_x = std::max( 0.0F, wide - text_width );
+    const float most_x = wrapping() ? 0.0F : std::max( 0.0F, wide - text_width );
     const float y = std::clamp( scroll_y_, 0.0F, most_y );
     const float x = std::clamp( scroll_x_, 0.0F, most_x );
     if( y != scroll_y_ ) {
@@ -674,7 +820,10 @@ void CodeView::clamp_scroll() noexcept
 
 void CodeView::reveal() noexcept
 {
-    const float top = static_cast<float>( current_ ) * line_h_;
+    // The caret's row when it is on the current line, else the line's first.
+    const std::size_t row =
+        model_ != nullptr && caret_.line == current_ ? place( caret_ ).first : row_of( current_ );
+    const float top = static_cast<float>( row ) * line_h_;
     if( top < scroll_y_ ) {
         scroll_y_ = top;
     } else if( top + line_h_ > scroll_y_ + height() ) {
@@ -683,7 +832,7 @@ void CodeView::reveal() noexcept
     // The caret, on that line, brought into view across too, with a few
     // cells beside it to read (room made to scroll to them before the line
     // is drawn).
-    if( model_ == nullptr || caret_.line != current_ ) {
+    if( model_ == nullptr || caret_.line != current_ || wrapping() ) {
         return;
     }
     const std::size_t column = column_of( model_->line( caret_.line ), caret_.column, tab_width_ );
@@ -929,33 +1078,72 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
     }
 
     const auto [first, last] = in_view();
+    const auto [first_row, last_row] = rows_in_view();
     const float text_left = x + gutter_;
     const float left = text_left - scroll_x_;
     const auto first_column = static_cast<std::size_t>( std::max( 0.0F, scroll_x_ / cell_w_ ) );
     const std::size_t columns = static_cast<std::size_t>( ( width() - gutter_ ) / cell_w_ ) + 2;
     const std::size_t tab = tab_width_;
-    const auto top_of = [&]( std::size_t i ) {
-        return y + ( static_cast<float>( i ) * line_h_ ) - scroll_y_;
+    const bool wrapped = wrapping();
+    const std::size_t wrap = wrapped ? wrap_columns() : 0;
+    // A row's top; a line's top is its first row's.
+    const auto top_of_row = [&]( std::size_t row ) {
+        return y + ( static_cast<float>( row ) * line_h_ ) - scroll_y_;
+    };
+    const auto top_of = [&]( std::size_t i ) { return top_of_row( row_of( i ) ); };
+    // Each row in view: `visit( row, line, from, to )`, its line's columns
+    // [`from`, `to`) on it (without wrap: the columns in view), drawn
+    // `from` cells left of where they would be unwrapped.
+    const auto each_row = [&]( const auto &visit ) {
+        if( first_row >= last_row ) {
+            return;
+        }
+        std::size_t line = line_of_row( first_row );
+        std::size_t start = row_of( line );
+        std::size_t next = row_of( line + 1 );
+        for( std::size_t row = first_row; row < last_row; ++row ) {
+            while( row >= next && line + 1 < lines() ) {
+                ++line;
+                start = next;
+                next = row_of( line + 1 );
+            }
+            if( wrapped ) {
+                const std::size_t k = row - start;
+                visit( row, line, k * wrap,
+                       row + 1 == next ? std::numeric_limits<std::size_t>::max()
+                                       : ( k + 1 ) * wrap );
+            } else {
+                visit( row, line, first_column, first_column + columns );
+            }
+        }
+    };
+    // Where a column of a row is drawn: unwrapped, as scrolled; wrapped, from the row's start.
+    const auto column_x = [&]( std::size_t column, std::size_t from ) {
+        return wrapped ? text_left + ( static_cast<float>( column - from ) * cell_w_ )
+                       : left + ( static_cast<float>( column ) * cell_w_ );
     };
 
     // Every glyph in view rendered first (again, if the atlas started again
     // part way), then sent up once, then drawn.
     for( int pass = 0; pass < 2; ++pass ) {
         const std::uint32_t generation = glyphs_->generation();
-        for( std::size_t i = first; i < last; ++i ) {
+        each_row( [&]( std::size_t row, std::size_t i, std::size_t from, std::size_t to ) {
             const std::string_view line = model_->line( i );
             const std::size_t wide =
-                each_glyph( line, first_column, first_column + columns, tab,
-                            [&]( char32_t code, std::size_t, std::size_t ) {
-                                static_cast<void>( glyphs_->glyph( code, {} ) );
-                            } );
+                each_glyph( line, from, to, tab, [&]( char32_t code, std::size_t, std::size_t ) {
+                    static_cast<void>( glyphs_->glyph( code, {} ) );
+                } );
             // Walked only as far as the view: a line going on past it is
             // taken as wide as its bytes (about its columns), not walked.
-            widest_ = std::max( widest_, wide < first_column + columns ? wide : line.size() );
-            for( const char digit : std::to_string( i + 1 ) ) {
-                static_cast<void>( glyphs_->glyph( static_cast<char32_t>( digit ), {} ) );
+            if( !wrapped ) {
+                widest_ = std::max( widest_, wide < to ? wide : line.size() );
             }
-        }
+            if( row == row_of( i ) ) {
+                for( const char digit : std::to_string( i + 1 ) ) {
+                    static_cast<void>( glyphs_->glyph( static_cast<char32_t>( digit ), {} ) );
+                }
+            }
+        } );
         for( std::size_t at = 0; at < composition_.size(); ) {
             const auto [code, length] = decode( composition_, at );
             static_cast<void>( glyphs_->glyph( code, {} ) );
@@ -969,7 +1157,9 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
 
     // The current line's band, across the text and the gutter.
     if( current_ >= first && current_ < last ) {
-        painter.fill_rectangle( { x, top_of( current_ ), width(), line_h_ }, style.current_line );
+        const auto taken = static_cast<float>( row_of( current_ + 1 ) - row_of( current_ ) );
+        painter.fill_rectangle( { x, top_of( current_ ), width(), taken * line_h_ },
+                                style.current_line );
     }
 
     // The text, clipped clear of the gutter: the selection, the guides, then the glyphs.
@@ -977,32 +1167,47 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
     if( has_selection() ) {
         const gui::TextPosition from = std::min( anchor_, caret_ );
         const gui::TextPosition to = std::max( anchor_, caret_ );
-        for( std::size_t i = std::max( first, from.line ); i < last && i <= to.line; ++i ) {
-            const std::string_view line = model_->line( i );
-            const std::size_t start = i == from.line ? column_of( line, from.column, tab ) : 0;
-            // A line selected through its end: its break too, a cell of it.
-            const std::size_t stop = i == to.line ? column_of( line, to.column, tab )
-                                                  : column_of( line, line.size(), tab ) + 1;
-            painter.fill_rectangle(
-                { left + ( static_cast<float>( start ) * cell_w_ ), top_of( i ),
-                  static_cast<float>( stop - std::min( start, stop ) ) * cell_w_, line_h_ },
-                style.selection );
-        }
+        each_row(
+            [&]( std::size_t row, std::size_t i, std::size_t from_column, std::size_t to_column ) {
+                if( i < from.line || i > to.line ) {
+                    return;
+                }
+                const std::string_view line = model_->line( i );
+                std::size_t start = i == from.line ? column_of( line, from.column, tab ) : 0;
+                // A line selected through its end: its break too, a cell of it.
+                std::size_t stop = i == to.line ? column_of( line, to.column, tab )
+                                                : column_of( line, line.size(), tab ) + 1;
+                if( wrapped ) {
+                    start = std::max( start, from_column );
+                    stop = std::min( stop, to_column );
+                    if( stop <= start ) {
+                        return;
+                    }
+                }
+                painter.fill_rectangle(
+                    { column_x( start, from_column ), top_of_row( row ),
+                      static_cast<float>( stop - std::min( start, stop ) ) * cell_w_, line_h_ },
+                    style.selection );
+            } );
     }
     const float rule = std::max( 1.0F / pixels_per_unit_, 1.0F );
     std::size_t carried = 0; // a blank line's guides: the line above's
     lex_view( first, last );
-    for( std::size_t i = first; i < last; ++i ) {
+    each_row( [&]( std::size_t row, std::size_t i, std::size_t from, std::size_t to ) {
         const std::string_view line = model_->line( i );
-        std::size_t indent = indent_of( line, tab );
-        if( indent == std::string_view::npos ) {
-            indent = carried;
-        } else {
-            carried = indent;
-        }
-        for( std::size_t level = 0; level < indent; level += tab ) {
-            const float at = left + ( static_cast<float>( level ) * cell_w_ );
-            painter.fill_rectangle( { at, top_of( i ), rule, line_h_ }, style.indent_guide );
+        const float top = top_of_row( row );
+        // The indent's guides, on a line's first row.
+        if( row == row_of( i ) ) {
+            std::size_t indent = indent_of( line, tab );
+            if( indent == std::string_view::npos ) {
+                indent = carried;
+            } else {
+                carried = indent;
+            }
+            for( std::size_t level = 0; level < indent && level < to; level += tab ) {
+                painter.fill_rectangle( { column_x( level, from ), top, rule, line_h_ },
+                                        style.indent_guide );
+            }
         }
         // Its colours: the lexer's spans, in order, walked with the glyphs.
         const std::size_t k = i - first;
@@ -1010,39 +1215,50 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
             std::span<const TokenSpan>( lexed_.spans )
                 .subspan( lexed_.starts[k], lexed_.starts[k + 1] - lexed_.starts[k] );
         std::size_t next = 0;
-        each_glyph( line, first_column, first_column + columns, tab,
+        each_glyph( line, from, to, tab,
                     [&]( char32_t code, std::size_t column, std::size_t byte ) {
                         while( next < spans.size() && spans[next].end <= byte ) {
                             ++next;
                         }
                         const bool in = next < spans.size() && spans[next].begin <= byte;
-                        paint_glyph( painter, code,
-                                     left + ( static_cast<float>( column ) * cell_w_ ), top_of( i ),
+                        paint_glyph( painter, code, column_x( column, from ), top,
                                      in ? color_of( style, spans[next].kind ) : style.text );
                     } );
-    }
+    } );
     // The problems, underlined: from their start to their end (a cell at least).
     const auto severity_color = [&]( std::uint8_t severity ) {
         return severity == 1 ? style.error : severity == 2 ? style.warning : style.note;
     };
-    for( const LspDiagnostic &d : diagnostics_ ) {
-        for( std::size_t i = std::max( first, d.from.line ); i < last && i <= d.to.line; ++i ) {
-            const std::string_view line = model_->line( i );
-            const std::size_t start = i == d.from.line ? column_of( line, d.from.column, tab ) : 0;
-            std::size_t stop = i == d.to.line ? column_of( line, d.to.column, tab )
-                                              : column_of( line, line.size(), tab );
-            stop = std::max( stop, start + 1 );
-            painter.fill_rectangle( { left + ( static_cast<float>( start ) * cell_w_ ),
-                                      top_of( i ) + line_h_ - ( 2.0F * rule ),
-                                      static_cast<float>( stop - start ) * cell_w_, 2.0F * rule },
-                                    severity_color( d.severity ) );
-        }
+    if( !diagnostics_.empty() ) {
+        each_row( [&]( std::size_t row, std::size_t i, std::size_t from, std::size_t to ) {
+            for( const LspDiagnostic &d : diagnostics_ ) {
+                if( i < d.from.line || i > d.to.line ) {
+                    continue;
+                }
+                const std::string_view line = model_->line( i );
+                std::size_t start = i == d.from.line ? column_of( line, d.from.column, tab ) : 0;
+                std::size_t stop = i == d.to.line ? column_of( line, d.to.column, tab )
+                                                  : column_of( line, line.size(), tab );
+                stop = std::max( stop, start + 1 );
+                if( wrapped ) {
+                    start = std::max( start, from );
+                    stop = std::min( stop, to );
+                    if( stop <= start ) {
+                        continue;
+                    }
+                }
+                painter.fill_rectangle(
+                    { column_x( start, from ), top_of_row( row ) + line_h_ - ( 2.0F * rule ),
+                      static_cast<float>( stop - start ) * cell_w_, 2.0F * rule },
+                    severity_color( d.severity ) );
+            }
+        } );
     }
     // The caret (what is being composed at it, underlined, then the bar).
-    if( focused_ && editable() && caret_.line >= first && caret_.line < last ) {
-        const std::string_view line = model_->line( caret_.line );
-        float at = left + ( static_cast<float>( column_of( line, caret_.column, tab ) ) * cell_w_ );
-        const float top = top_of( caret_.line );
+    const auto [caret_row, caret_column] = place( caret_ );
+    if( focused_ && editable() && caret_row >= first_row && caret_row < last_row ) {
+        float at = column_x( caret_column, 0 );
+        const float top = top_of_row( caret_row );
         if( !composition_.empty() ) {
             const float start = at;
             for( std::size_t k = 0; k < composition_.size(); ) {
@@ -1071,7 +1287,8 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
     if( has_selection() && editable() && sink_ == nullptr ) {
         const float size = std::max( 10.0F, line_h_ * 0.6F );
         for( const gui::TextPosition end : { anchor_, caret_ } ) {
-            if( end.line < first || end.line >= last ) {
+            const std::size_t row = place( end ).first;
+            if( row < first_row || row >= last_row ) {
                 continue;
             }
             const auto [hx, hy] = handle_at( end );
@@ -1083,7 +1300,8 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
     // A problem's line: a mark at the gutter's left edge, the worst's colour.
     std::size_t marked = std::numeric_limits<std::size_t>::max();
     for( const LspDiagnostic &d : diagnostics_ ) {
-        if( d.from.line == marked || d.from.line < first || d.from.line >= last ) {
+        if( d.from.line == marked || d.from.line < first || d.from.line >= last ||
+            row_of( d.from.line ) < first_row ) {
             continue;
         }
         marked = d.from.line;
@@ -1094,6 +1312,9 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
     // The line numbers, right-aligned in the gutter: they do not scroll across.
     const float numbers_right = x + gutter_ - ( gutter_pad * cell_w_ );
     for( std::size_t i = first; i < last; ++i ) {
+        if( row_of( i ) < first_row ) {
+            continue; // its first row above the view
+        }
         const std::string number = std::to_string( i + 1 );
         float at = numbers_right - ( static_cast<float>( number.size() ) * cell_w_ );
         for( const char digit : number ) {
