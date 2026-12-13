@@ -554,6 +554,32 @@ void auto_close()
     CHECK( wrap.undo() && other.line( 0 ) == "ab cd" );
 }
 
+void indent_tabs()
+{
+    // With tabs on: Tab, an indent and a new line's level are tabs; a set
+    // tab width is the view's.
+    const std::string text = "a {\nb\n";
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    code::CodeView view;
+    view.set_text( &edit );
+    view.set_tab_width( 2 );
+    view.set_indent_tabs( true );
+    CHECK( view.tab_width() == 2 && view.indent_tabs() );
+    view.set_caret( { 1, 0 } );
+    CHECK( view.key_down( app::Key::tab ) && edit.line( 1 ) == "\tb" );
+    view.set_caret( { 0, 3 } );
+    CHECK( view.text_input( "\n" ) && edit.line( 1 ) == "\t" &&
+           ( view.caret() == gui::TextPosition{ 1, 1 } ) );
+    view.select( { 0, 0 }, { 2, 2 } );
+    CHECK( view.key_down( app::Key::tab ) && edit.line( 0 ) == "\ta {" &&
+           edit.line( 2 ) == "\t\tb" );
+    view.set_indent_tabs( false );
+    view.set_caret( { 3, 0 } );
+    CHECK( view.key_down( app::Key::tab ) && edit.line( 3 ) == "  " );
+}
+
 void view()
 {
     std::string text;
@@ -948,6 +974,7 @@ int main()
     typed_line_ends();
     words_and_indent();
     auto_close();
+    indent_tabs();
     view();
     sink_selection();
     revealed();
