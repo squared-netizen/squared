@@ -266,6 +266,25 @@ std::size_t each_glyph( std::string_view line, std::size_t from, std::size_t to,
     return { at.line, i };
 }
 
+/// The closer `opener` pairs with, auto closed: brackets and quotes; else '\0'.
+[[nodiscard]] char closing_of( char opener ) noexcept
+{
+    switch( opener ) {
+        case '(':
+            return ')';
+        case '[':
+            return ']';
+        case '{':
+            return '}';
+        case '"':
+        case '\'':
+        case '`':
+            return opener;
+        default:
+            return '\0';
+    }
+}
+
 } // namespace
 
 void CodeView::set_text( EditText *text ) noexcept
@@ -330,6 +349,7 @@ void CodeView::set_caret( gui::TextPosition at ) noexcept
 {
     caret_ = text_ != nullptr ? text_->clamp( at ) : gui::TextPosition{};
     anchor_ = caret_;
+    closers_.clear();
     bar_wanted_ = false;
     current_ = caret_.line;
     reveal_ = true;
@@ -365,6 +385,7 @@ void CodeView::show_cursor( gui::TextPosition caret,
     }
     caret_ = text_->clamp( caret );
     anchor_ = anchor ? text_->clamp( *anchor ) : caret_;
+    closers_.clear();
     current_ = caret_.line;
     bar_wanted_ = false;
     reveal_ = true;
@@ -1338,6 +1359,14 @@ bool CodeView::key_down( app::Key key, app::KeyModifiers modifiers )
         case app::Key::backspace:
             if( erase_selection() ) {
                 changed( caret_ );
+            } else if( !closers_.empty() && closers_.back().at == caret_ && caret_.column > 0 &&
+                       caret_.column < line.size() &&
+                       line[caret_.column] == closers_.back().closer &&
+                       closing_of( line[caret_.column - 1] ) == closers_.back().closer ) {
+                // Between a pair just typed: both go.
+                const gui::TextPosition from{ caret_.line, caret_.column - 1 };
+                text_->erase( from, { caret_.line, caret_.column + 1 } );
+                changed( from );
             } else if( caret_.column > 0 ) {
                 const gui::TextPosition from{ caret_.line, previous_char( line, caret_.column ) };
                 text_->erase( from, caret_ );
@@ -1412,6 +1441,68 @@ void CodeView::indent_lines( bool out )
     }
 }
 
+void CodeView::typed( std::string_view text )
+{
+    // The closers ahead of the caret, kept past the caret's move below.
+    std::vector<Closer> closers = std::move( closers_ );
+    closers_.clear();
+    const gui::TextPosition at = caret_;
+    const char c = text.size() == 1 ? text.front() : '\0';
+    const char close = auto_close_ ? closing_of( c ) : '\0';
+    const std::string_view line = text_->line( at.line );
+    if( !has_selection() && !closers.empty() && closers.back().at == at &&
+        closers.back().closer == c && at.column < line.size() && line[at.column] == c ) {
+        closers.pop_back();
+        changed( { at.line, at.column + 1 } );
+        closers_ = std::move( closers );
+        return;
+    }
+    if( close != '\0' && has_selection() &&
+        ( close != c || anchor_.line == caret_.line ) ) { // quotes round one line only
+        // Wrapped: the selection kept, inside the pair; one undo step.
+        const gui::TextPosition from = std::min( anchor_, caret_ );
+        std::string wrapped( 1, c );
+        wrapped += text_->range( from, std::max( anchor_, caret_ ) );
+        wrapped.push_back( close );
+        const gui::TextPosition end =
+            text_->replace_range( from, std::max( anchor_, caret_ ), wrapped );
+        const gui::TextPosition inside{ end.line, end.column - 1 };
+        changed( inside );
+        select( { from.line, from.column + 1 }, inside );
+        return;
+    }
+    if( has_selection() ) {
+        insert( text );
+        return;
+    }
+    // A pair where nothing follows but a blank, a closer or a separator,
+    // and a quote not right after a word (don't), a backslash or another.
+    const char next = at.column < line.size() ? line[at.column] : '\0';
+    const char before = at.column > 0 ? line[at.column - 1] : '\0';
+    const bool open_after = next == '\0' || next == ' ' || next == '\t' || next == ')' ||
+                            next == ']' || next == '}' || next == ',' || next == ';';
+    const bool quote_ok =
+        close != c || ( word_kind( before ) != 1 && before != '\\' && before != c );
+    const bool paired = close != '\0' && open_after && quote_ok;
+    if( paired ) {
+        const std::array<char, 2> pair{ c, close };
+        static_cast<void>( text_->insert( at, std::string_view( pair.data(), pair.size() ) ) );
+        changed( { at.line, at.column + 1 } );
+    } else {
+        insert( text );
+        if( text.find( '\n' ) != std::string_view::npos ) {
+            return; // the closers' line split: they go
+        }
+    }
+    for( Closer &closer : closers ) {
+        closer.at.column += paired ? 2 : text.size();
+    }
+    if( paired ) {
+        closers.push_back( { .at = caret_, .closer = close } );
+    }
+    closers_ = std::move( closers );
+}
+
 bool CodeView::key_text( std::string_view text, app::KeyModifiers modifiers )
 {
     if( sink_ != nullptr && enabled() ) {
@@ -1465,7 +1556,7 @@ bool CodeView::text_input( std::string_view text )
         // its "\r\n"s one line break each, as the view's own Paste has them.
         insert( lines_ended( text ) );
     } else {
-        insert( text );
+        typed( text );
     }
     return true;
 }
