@@ -532,6 +532,10 @@ void view()
     CHECK( editing.line( 0 ) == "int main() {" && editing.line( 1 ) == "    " &&
            editing.line( 2 ) == "}" );
     CHECK( ( view.caret() == gui::TextPosition{ 1, 4 } ) );
+    // Enter between the braces is one undo step, the '}''s line too.
+    CHECK( view.undo() && editing.line( 0 ) == "int main() {}" &&
+           editing.line( 1 ) == "\treturn;" );
+    CHECK( view.redo() && editing.line( 1 ) == "    " && editing.line( 2 ) == "}" );
     // On a tab-indented line, Enter indents with a tab.
     view.set_caret( { 3, 8 } );
     CHECK( view.key_down( app::Key::enter ) && editing.line( 4 ) == "\t" );
@@ -568,6 +572,11 @@ void view()
            ( view.caret() == gui::TextPosition{ 0, 4 } ) );
     view.select( { 0, 4 }, { 0, 8 } );
     CHECK( view.text_input( "f" ) && editing.line( 0 ) == "int f() {" );
+    // Typed over, and typed on: one undo step puts the word back.
+    CHECK( view.text_input( "g" ) && editing.line( 0 ) == "int fg() {" );
+    CHECK( view.undo() && editing.line( 0 ) == "int main() {" );
+    CHECK( view.redo() && editing.line( 0 ) == "int fg() {" );
+    CHECK( view.key_down( app::Key::backspace ) && editing.line( 0 ) == "int f() {" );
     view.select( { 0, 0 }, { 0, 4 } );
     CHECK( view.cut() && clipboard.held == "int " && editing.line( 0 ) == "f() {" );
     view.set_caret( { 0, 1 } );

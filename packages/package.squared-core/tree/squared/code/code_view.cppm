@@ -199,6 +199,8 @@ class CodeView final : public gui::Widget
         void select_word( gui::TextPosition at ) noexcept;
         /// What is selected, taken out; the caret where it began. False when nothing is.
         bool erase_selection();
+        /// `text` put in over the selection (one undo step), else at the caret; where it ends.
+        gui::TextPosition type_over( std::string_view text );
         /// The caret moved by a key: with Shift the selection grows, else it goes.
         void move_to( gui::TextPosition at, bool extend ) noexcept;
         /// The selection's ends' handles, the view's own: where each is drawn.

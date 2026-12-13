@@ -295,14 +295,14 @@ TextPosition EditText::insert( TextPosition at, std::string_view text )
         settle();
     }
     const TextPosition end = put( at, text );
-    // Typed on from where the last insert ended, on its line: one step, a
-    // word (and the space before it) at a time.
+    // Typed on from where the last insert (or typing over) ended, on its
+    // line: one step, a word (and the space before it) at a time.
     Edit *last = last_open();
     const bool one_line = text.find( '\n' ) == std::string_view::npos;
     const bool new_word = ( text.front() == ' ' || text.front() == '\t' ) && last != nullptr &&
                           !last->inserted.empty() && last->inserted.back() != ' ' &&
                           last->inserted.back() != '\t';
-    if( last != nullptr && last->removed.empty() && one_line && !new_word &&
+    if( last != nullptr && !last->inserted.empty() && one_line && !new_word &&
         last->inserted.find( '\n' ) == std::string::npos &&
         after( last->at, last->inserted ) == at ) {
         last->inserted.append( text );
@@ -339,6 +339,37 @@ void EditText::erase( TextPosition from, TextPosition to )
         keep( { .at = from, .removed = std::move( removed ), .inserted = {}, .id = ++next_id_ } );
     }
     redo_.clear();
+}
+
+TextPosition EditText::replace_range( TextPosition from, TextPosition to, std::string_view text )
+{
+    from = clamp( from );
+    to = clamp( to );
+    if( to < from ) {
+        std::swap( from, to );
+    }
+    if( from == to ) {
+        return insert( from, text );
+    }
+    if( text.empty() ) {
+        erase( from, to );
+        return from;
+    }
+    if( !ready() ) {
+        return from;
+    }
+    if( !settled_ ) {
+        settle();
+    }
+    std::string removed = range( from, to );
+    take( from, to );
+    const TextPosition end = put( from, text );
+    keep( { .at = from,
+            .removed = std::move( removed ),
+            .inserted = std::string( text ),
+            .id = ++next_id_ } );
+    redo_.clear();
+    return end;
 }
 
 EditText::Edit *EditText::last_open() noexcept
