@@ -584,6 +584,23 @@ void CodeView::reveal() noexcept
     } else if( top + line_h_ > scroll_y_ + height() ) {
         scroll_y_ = top + line_h_ - height();
     }
+    // The caret, on that line, brought into view across too, with a few
+    // cells beside it to read (room made to scroll to them before the line
+    // is drawn).
+    if( model_ == nullptr || caret_.line != current_ ) {
+        return;
+    }
+    const std::size_t column = column_of( model_->line( caret_.line ), caret_.column, tab_width_ );
+    widest_ = std::max( widest_, column + 5 );
+    const float text_width = std::max( 0.0F, width() - gutter_ );
+    const float margin = std::min( 4.0F * cell_w_, text_width / 4.0F );
+    const float left = static_cast<float>( column ) * cell_w_;
+    // Only when it is out of view, so a tap near an edge does not scroll.
+    if( left < scroll_x_ ) {
+        scroll_x_ = std::max( 0.0F, left - margin );
+    } else if( left + cell_w_ > scroll_x_ + text_width ) {
+        scroll_x_ = left + cell_w_ + margin - text_width;
+    }
 }
 
 void CodeView::size_cells() noexcept

@@ -46,9 +46,17 @@ class EditText final : public gui::TextModel
         /** @brief The file under it (its size, how far it is found). */
         [[nodiscard]] const MappedText &file() const noexcept { return *file_; }
 
-        /** @brief `text` put in at `at` (kept inside the text); where it ends. One undo step. */
+        /**
+         * @brief `text` put in at `at` (kept inside the text); where it ends.
+         * One undo step, but typing on from where the last insert ended
+         * (one line, a word at a time: a space starts the next) adds to it.
+         */
         gui::TextPosition insert( gui::TextPosition at, std::string_view text );
-        /** @brief From `from` up to `to` (either order) taken out. One undo step. */
+        /**
+         * @brief From `from` up to `to` (either order) taken out. One undo
+         * step, but erasing on back from where the last erase began (one
+         * line, as Backspace does) adds to it.
+         */
         void erase( gui::TextPosition from, gui::TextPosition to );
         /** @brief From `from` up to `to` (either order), lines joined by '\n'. */
         [[nodiscard]] std::string range( gui::TextPosition from, gui::TextPosition to ) const;
@@ -113,11 +121,17 @@ class EditText final : public gui::TextModel
                 /// Which state of the text it leads to (0: as opened).
                 std::uint64_t id = 0;
         };
-        /// The state the text is in: the last edit's, 0 as opened.
+        /// The state the text is in: the last edit's, 0 as opened (or the
+        /// last edit let go of, past the most undo keeps).
         [[nodiscard]] std::uint64_t state() const noexcept
         {
-            return undo_.empty() ? 0 : undo_.back().id;
+            return undo_.empty() ? floor_ : undo_.back().id;
         }
+        /// The last undo step, when a new edit may add to it: no redo kept,
+        /// and it is not the saved state (which must stay as it was saved).
+        [[nodiscard]] Edit *last_open() noexcept;
+        /// A new undo step kept; the oldest let go of past the most kept.
+        void keep( Edit edit );
 
         /// Lines [`first`, `first + count`) replaced by `lines`.
         void replace( std::size_t first, std::size_t count, std::vector<std::string> lines );
@@ -147,6 +161,8 @@ class EditText final : public gui::TextModel
         void *edited_context_ = nullptr;
         std::uint64_t next_id_ = 0;
         std::uint64_t saved_ = 0;
+        /// The state the text is in with every kept edit undone.
+        std::uint64_t floor_ = 0;
         std::vector<Edit> undo_;
         std::vector<Edit> redo_;
         /// How many edits have been made, undone ones too: the version's part.

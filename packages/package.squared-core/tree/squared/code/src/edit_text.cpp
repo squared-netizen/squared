@@ -85,6 +85,16 @@ void EditText::sum( std::size_t from ) noexcept
 
 void EditText::replace( std::size_t first, std::size_t count, std::vector<std::string> lines )
 {
+    // One typed line for another (a key typed, nvim's line sent back): in
+    // place, so typing in a line keeps one copy of it, not one a key.
+    if( count == 1 && lines.size() == 1 && first < line_count() ) {
+        const auto [segment, offset] = find( first );
+        if( const Segment &s = segments_[segment]; s.typed ) {
+            typed_[s.start + offset] = std::move( lines.front() );
+            ++changes_;
+            return;
+        }
+    }
     // The segments cut at `first` and at `first + count`; those between go,
     // the typed lines go in between.
     const auto cut = [this]( std::size_t at ) -> std::size_t {
@@ -285,8 +295,20 @@ TextPosition EditText::insert( TextPosition at, std::string_view text )
         settle();
     }
     const TextPosition end = put( at, text );
-    undo_.push_back(
-        { .at = at, .removed = {}, .inserted = std::string( text ), .id = ++next_id_ } );
+    // Typed on from where the last insert ended, on its line: one step, a
+    // word (and the space before it) at a time.
+    Edit *last = last_open();
+    const bool one_line = text.find( '\n' ) == std::string_view::npos;
+    const bool new_word = ( text.front() == ' ' || text.front() == '\t' ) && last != nullptr &&
+                          !last->inserted.empty() && last->inserted.back() != ' ' &&
+                          last->inserted.back() != '\t';
+    if( last != nullptr && last->removed.empty() && one_line && !new_word &&
+        last->inserted.find( '\n' ) == std::string::npos &&
+        after( last->at, last->inserted ) == at ) {
+        last->inserted.append( text );
+    } else {
+        keep( { .at = at, .removed = {}, .inserted = std::string( text ), .id = ++next_id_ } );
+    }
     redo_.clear();
     return end;
 }
@@ -306,9 +328,37 @@ void EditText::erase( TextPosition from, TextPosition to )
     }
     std::string removed = range( from, to );
     take( from, to );
-    undo_.push_back(
-        { .at = from, .removed = std::move( removed ), .inserted = {}, .id = ++next_id_ } );
+    // Erased on back from where the last erase began, on its line (Backspace
+    // held, or pressed again): one step.
+    Edit *last = last_open();
+    if( last != nullptr && last->inserted.empty() && from.line == to.line && last->at == to &&
+        last->removed.find( '\n' ) == std::string::npos ) {
+        last->removed.insert( 0, removed );
+        last->at = from;
+    } else {
+        keep( { .at = from, .removed = std::move( removed ), .inserted = {}, .id = ++next_id_ } );
+    }
     redo_.clear();
+}
+
+EditText::Edit *EditText::last_open() noexcept
+{
+    if( undo_.empty() || !redo_.empty() || undo_.back().id == saved_ ) {
+        return nullptr;
+    }
+    return &undo_.back();
+}
+
+void EditText::keep( Edit edit )
+{
+    // Past this many steps the oldest is let go of: what it changed stays,
+    // it can no longer be undone.
+    constexpr std::size_t most_steps = 4096;
+    if( undo_.size() >= most_steps ) {
+        floor_ = undo_.front().id;
+        undo_.erase( undo_.begin() );
+    }
+    undo_.push_back( std::move( edit ) );
 }
 
 std::optional<TextPosition> EditText::undo()

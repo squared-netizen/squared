@@ -161,6 +161,49 @@ void edited()
     fs::remove( path );
 }
 
+void typing_steps()
+{
+    // Typing on is one undo step a word at a time; Backspace on, one step;
+    // a save ends the step it was in; past the most kept, the oldest go.
+    const std::string text = "x\n"; // held: it outlives the mapping
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    gui::TextPosition at{ 0, 1 };
+    for( const char *typed : { "a", "b", "c", " ", "d", "e" } ) {
+        at = edit.insert( at, typed );
+    }
+    CHECK( edit.line( 0 ) == "xabc de" );
+    CHECK( edit.undo() && edit.line( 0 ) == "xabc" );
+    CHECK( edit.undo() && edit.line( 0 ) == "x" && !edit.modified() && !edit.can_undo() );
+    CHECK( edit.redo() && edit.redo() && edit.line( 0 ) == "xabc de" );
+    // Backspace three times: one step, the caret where it began.
+    edit.erase( { 0, 6 }, { 0, 7 } );
+    edit.erase( { 0, 5 }, { 0, 6 } );
+    edit.erase( { 0, 4 }, { 0, 5 } );
+    CHECK( edit.line( 0 ) == "xabc" );
+    CHECK( ( edit.undo() == gui::TextPosition{ 0, 7 } ) && edit.line( 0 ) == "xabc de" );
+    CHECK( edit.redo() && edit.line( 0 ) == "xabc" );
+    // Saved: what is typed after it is a step of its own.
+    const std::string path = "code_test_steps.txt";
+    std::string why;
+    CHECK( edit.save( path, why ) && !edit.modified() );
+    std::filesystem::remove( path );
+    static_cast<void>( edit.insert( { 0, 4 }, "!" ) );
+    CHECK( edit.modified() && edit.undo() && edit.line( 0 ) == "xabc" && !edit.modified() );
+    // Many lines typed, each a step: the oldest let go of, still modified
+    // with every kept step undone.
+    gui::TextPosition end{ 0, 4 };
+    for( int i = 0; i < 5000; ++i ) {
+        end = edit.insert( end, "\n" );
+    }
+    CHECK( edit.line_count() == 5002 );
+    while( edit.can_undo() ) {
+        static_cast<void>( edit.undo() );
+    }
+    CHECK( edit.line_count() > 2 && edit.modified() );
+}
+
 void mirrored()
 {
     // Lines another editor sends: those as they were are left alone, so a
@@ -398,6 +441,25 @@ class Recording final : public gui::Painter
         void pop_clip() override {}
 };
 
+void typed_line_ends()
+{
+    // Text typed with "\r\n" (or a '\r' alone) in it, as a keyboard's paste
+    // comes: one line break each, no '\r' kept.
+    const std::string text = "one\n";
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    code::CodeView view;
+    view.set_text( &edit );
+    view.set_caret( { 0, 3 } );
+    CHECK( view.text_input( " a\r\nb\rc\r\n" ) );
+    CHECK( edit.line_count() == 5 && edit.line( 0 ) == "one a" && edit.line( 1 ) == "b" &&
+           edit.line( 2 ) == "c" && edit.line( 3 ).empty() && edit.line( 4 ).empty() );
+    CHECK( ( view.caret() == gui::TextPosition{ 3, 0 } ) );
+    // Enter as a keyboard may send it: a new line, as "\n" is.
+    CHECK( view.text_input( "\r\n" ) && edit.line_count() == 6 );
+}
+
 void view()
 {
     std::string text;
@@ -606,23 +668,47 @@ void view()
 
 } // namespace
 
-void typed_line_ends()
+void revealed()
 {
-    // Text typed with "\r\n" (or a '\r' alone) in it, as a keyboard's paste
-    // comes: one line break each, no '\r' kept.
-    const std::string text = "one\n";
+    // The caret brought into view across as well as down: on a long line,
+    // with a few cells beside it; back at the line's start, scrolled back.
+    const std::string text = std::string( 300, 'a' ) + "\nb\n";
     auto file = std::make_unique<code::MappedText>( held( text ) );
     file->wait();
     code::EditText edit( std::move( file ) );
-    code::CodeView view;
+
+    Glyphs glyphs;
+    gui::Ui ui( 400.0F, 320.0F );
+    auto made = std::make_unique<code::CodeView>();
+    code::CodeView &view = *made;
+    view.set_glyphs( &glyphs, 2.0F );
+    view.set_font_size( 10.0F );
     view.set_text( &edit );
-    view.set_caret( { 0, 3 } );
-    CHECK( view.text_input( " a\r\nb\rc\r\n" ) );
-    CHECK( edit.line_count() == 5 && edit.line( 0 ) == "one a" && edit.line( 1 ) == "b" &&
-           edit.line( 2 ) == "c" && edit.line( 3 ).empty() && edit.line( 4 ).empty() );
-    CHECK( ( view.caret() == gui::TextPosition{ 3, 0 } ) );
-    // Enter as a keyboard may send it: a new line, as "\n" is.
-    CHECK( view.text_input( "\r\n" ) && edit.line_count() == 6 );
+    ui.set_content( std::move( made ) );
+    Recording painter;
+    ui.layout( painter );
+    const float text_width = view.width() - view.gutter_width();
+    const auto in_view = [&]( std::size_t column ) {
+        const float at = ( static_cast<float>( column ) * 4.0F ) - view.scroll_x();
+        return at >= 0.0F && at + 4.0F <= text_width;
+    };
+    CHECK( view.scroll_x() == 0.0F && !in_view( 250 ) );
+
+    view.set_caret( { 0, 250 } );
+    ui.layout( painter );
+    CHECK( view.scroll_x() > 0.0F && in_view( 250 ) && in_view( 254 ) );
+    CHECK( view.key_down( app::Key::end ) );
+    ui.layout( painter );
+    CHECK( ( view.caret() == gui::TextPosition{ 0, 300 } ) && in_view( 300 ) );
+    CHECK( view.key_down( app::Key::home ) );
+    ui.layout( painter );
+    CHECK( view.scroll_x() == 0.0F );
+    // Down onto a short line: back to its start.
+    view.set_caret( { 0, 280 } );
+    ui.layout( painter );
+    view.set_caret( { 1, 1 } );
+    ui.layout( painter );
+    CHECK( view.scroll_x() == 0.0F && in_view( 1 ) );
 }
 
 int main()
@@ -630,10 +716,12 @@ int main()
     mapped();
     edited();
     mirrored();
+    typing_steps();
     lexed();
     language_server();
-    view();
     typed_line_ends();
+    view();
+    revealed();
     std::puts( "code_test: ok" );
     return 0;
 }
