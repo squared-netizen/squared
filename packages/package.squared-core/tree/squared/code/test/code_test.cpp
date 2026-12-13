@@ -444,6 +444,25 @@ class Recording final : public gui::Painter
         void pop_clip() override {}
 };
 
+void typed_line_ends()
+{
+    // Text typed with "\r\n" (or a '\r' alone) in it, as a keyboard's paste
+    // comes: one line break each, no '\r' kept.
+    const std::string text = "one\n";
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    code::CodeView view;
+    view.set_text( &edit );
+    view.set_caret( { 0, 3 } );
+    CHECK( view.text_input( " a\r\nb\rc\r\n" ) );
+    CHECK( edit.line_count() == 5 && edit.line( 0 ) == "one a" && edit.line( 1 ) == "b" &&
+           edit.line( 2 ) == "c" && edit.line( 3 ).empty() && edit.line( 4 ).empty() );
+    CHECK( ( view.caret() == gui::TextPosition{ 3, 0 } ) );
+    // Enter as a keyboard may send it: a new line, as "\n" is.
+    CHECK( view.text_input( "\r\n" ) && edit.line_count() == 6 );
+}
+
 void view()
 {
     std::string text;
@@ -835,6 +854,7 @@ int main()
     typing_steps();
     lexed();
     language_server();
+    typed_line_ends();
     view();
     sink_selection();
     revealed();
