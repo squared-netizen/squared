@@ -748,7 +748,7 @@ void wide_characters()
     CHECK( view.caret_point().first == 20.0F + ( 4.0F * 4.0F ) );
     view.set_caret( { 1, 3 } );
     const auto [mx, my] = view.caret_point();
-    CHECK( mx == 20.0F + 4.0F && my == 8.0F );
+    CHECK( mx == 20.0F + 4.0F && my == 2.0F * 8.0F ); // the bottom of its line
     // A tap at column 2, the wide character's second half: after it.
     static_cast<void>( ui.pointer( gui::PointerAction::down, 28.0F, 4.0F ) );
     static_cast<void>( ui.pointer( gui::PointerAction::up, 28.0F, 4.0F ) );
