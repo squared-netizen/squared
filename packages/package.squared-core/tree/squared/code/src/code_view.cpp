@@ -954,8 +954,10 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
             velocity_x_ = velocity_y_ = 0.0F; // a finger down stops a fling
             sampled_ = 0;
             sample();
-            // On a selection's handle: that end is dragged.
-            if( has_selection() ) {
+            // On a selection's handle: that end is dragged. Not with a key
+            // sink (Vim keys): its selection is the editor's, no handles are
+            // drawn, and a drag scrolls.
+            if( has_selection() && sink_ == nullptr ) {
                 const float reach = std::max( 24.0F, line_h_ );
                 const auto near = [&]( gui::TextPosition at ) {
                     const auto [hx, hy] = handle_at( at );
