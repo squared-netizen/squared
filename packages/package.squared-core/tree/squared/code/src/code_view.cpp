@@ -1029,10 +1029,10 @@ void CodeView::lex_view( std::size_t first, std::size_t last ) const
                 .last = last,
                 .starts = {},
                 .spans = {},
-                .in_comment = {} };
+                .states = {} };
     next.starts.reserve( last - first + 1 );
-    next.in_comment.reserve( last - first + 1 );
-    bool in_comment = false;
+    next.states.reserve( last - first + 1 );
+    LexState state{};
     std::size_t i = first;
     if( same_text && !lexed_.starts.empty() && first >= lexed_.first && first < lexed_.last ) {
         // Scrolled down (or the bottom moved): the lines still in view kept.
@@ -1043,25 +1043,25 @@ void CodeView::lex_view( std::size_t first, std::size_t last ) const
         for( ; i < kept; ++i ) {
             const std::size_t k = i - lexed_.first;
             next.starts.push_back( lexed_.starts[k] - static_cast<std::uint32_t>( from ) );
-            next.in_comment.push_back( lexed_.in_comment[k] );
+            next.states.push_back( lexed_.states[k] );
         }
-        in_comment = lexed_.in_comment[kept - lexed_.first];
+        state = lexed_.states[kept - lexed_.first];
     } else {
-        // Whether the first line in view starts in a block comment: the lines
+        // What the first line in view starts inside (a comment, a string): the lines
         // above it lexed (as far back as `lex_back`), their spans not kept.
         std::vector<TokenSpan> above;
         for( std::size_t j = first - std::min( first, lex_back ); j < first; ++j ) {
             above.clear();
-            lex_line( language_, model_->line( j ), in_comment, above );
+            lex_line( language_, model_->line( j ), state, above );
         }
     }
     for( ; i < last; ++i ) {
         next.starts.push_back( static_cast<std::uint32_t>( next.spans.size() ) );
-        next.in_comment.push_back( in_comment );
-        lex_line( language_, model_->line( i ), in_comment, next.spans );
+        next.states.push_back( state );
+        lex_line( language_, model_->line( i ), state, next.spans );
     }
     next.starts.push_back( static_cast<std::uint32_t>( next.spans.size() ) );
-    next.in_comment.push_back( in_comment );
+    next.states.push_back( state );
     lexed_ = std::move( next );
 }
 

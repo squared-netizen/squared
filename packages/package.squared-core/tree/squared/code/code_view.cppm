@@ -356,9 +356,9 @@ class CodeView final : public gui::Widget
                 /// Line `first + k`'s spans: `spans[starts[k]]` up to `spans[starts[k + 1]]`.
                 std::vector<std::uint32_t> starts;
                 std::vector<TokenSpan> spans;
-                /// Whether line `first + k` starts in a block comment; one more,
-                /// for after the last.
-                std::vector<bool> in_comment;
+                /// What line `first + k` starts inside (a comment, a string
+                /// run on); one more, for after the last.
+                std::vector<LexState> states;
         };
         mutable Lexed lexed_;
         /// Lines [`first`, `last`) in `lexed_`: what of them was lexed kept,

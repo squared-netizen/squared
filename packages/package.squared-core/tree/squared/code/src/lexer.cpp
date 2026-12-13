@@ -106,29 +106,119 @@ template<std::size_t N>
     return TokenKind::text;
 }
 
-/// What a line comment starts with, and a block comment's ends; empty for none.
-struct Comments
-{
-        std::string_view line;
-        std::string_view open;
-        std::string_view close;
-};
-
-[[nodiscard]] Comments comments_of( Language language ) noexcept
+/// What a line comment starts with; empty for none.
+[[nodiscard]] std::string_view line_comment( Language language ) noexcept
 {
     switch( language ) {
         case Language::cpp:
-            return { "//", "/*", "*/" };
+            return "//";
         case Language::lua:
-            return { "--", "--[[", "]]" };
+            return "--";
         case Language::python:
         case Language::shell:
-            return { "#", {}, {} };
+            return "#";
         case Language::json:
         case Language::plain:
             break;
     }
     return {};
+}
+
+/// A raw string's delimiter, as LexState keeps it (FNV-1a).
+[[nodiscard]] std::uint32_t delimiter_hash( std::string_view delimiter ) noexcept
+{
+    std::uint32_t hash = 2166136261U;
+    for( const char c : delimiter ) {
+        hash ^= static_cast<unsigned char>( c );
+        hash *= 16777619U;
+    }
+    return hash;
+}
+
+/// Lua's long bracket at `at` (`[[`, `[=[`, ...): its level, and how long it is.
+struct LongBracket
+{
+        std::uint8_t level = 0;
+        std::size_t length = 0;
+};
+
+[[nodiscard]] std::optional<LongBracket> long_bracket( std::string_view line,
+                                                       std::size_t at ) noexcept
+{
+    if( at >= line.size() || line[at] != '[' ) {
+        return std::nullopt;
+    }
+    std::size_t j = at + 1;
+    while( j < line.size() && line[j] == '=' ) {
+        ++j;
+    }
+    const std::size_t level = j - at - 1;
+    if( j >= line.size() || line[j] != '[' || level > 255 ) {
+        return std::nullopt;
+    }
+    return LongBracket{ static_cast<std::uint8_t>( level ), level + 2 };
+}
+
+/// Just past where what `state` is inside closes on `line`, looking from
+/// `from`; npos when it stays open past the line.
+[[nodiscard]] std::size_t close_of( Language language, const LexState &state, std::string_view line,
+                                    std::size_t from ) noexcept
+{
+    constexpr std::size_t none = std::string_view::npos;
+    switch( language ) {
+        case Language::cpp:
+            if( state.inside == LexState::Inside::comment ) {
+                const std::size_t close = line.find( "*/", from );
+                return close == none ? none : close + 2;
+            }
+            // A raw string: `)`, its delimiter, `"`; no escapes.
+            for( std::size_t j = line.find( ')', from ); j != none; j = line.find( ')', j + 1 ) ) {
+                const std::size_t length = state.length;
+                const std::size_t quote = j + 1 + length;
+                if( quote < line.size() && line[quote] == '"' &&
+                    delimiter_hash( line.substr( j + 1, length ) ) == state.delimiter ) {
+                    return quote + 1;
+                }
+            }
+            return none;
+        case Language::lua:
+            // `]`, as many `=` as it opened with, `]`.
+            for( std::size_t j = line.find( ']', from ); j != none; j = line.find( ']', j + 1 ) ) {
+                std::size_t k = j + 1;
+                while( k < line.size() && line[k] == '=' ) {
+                    ++k;
+                }
+                if( k < line.size() && line[k] == ']' && k - j - 1 == std::size_t{ state.level } ) {
+                    return k + 1;
+                }
+            }
+            return none;
+        case Language::python:
+        case Language::shell: {
+            const auto quote = static_cast<char>( state.level );
+            const bool triple = language == Language::python;
+            for( std::size_t j = from; j < line.size(); ++j ) {
+                if( line[j] == '\\' && ( triple || quote == '"' ) ) {
+                    ++j; // the next escaped
+                } else if( line[j] == quote &&
+                           ( !triple || ( j + 2 < line.size() && line[j + 1] == quote &&
+                                          line[j + 2] == quote ) ) ) {
+                    return j + ( triple ? 3 : 1 );
+                }
+            }
+            return none;
+        }
+        case Language::json:
+        case Language::plain:
+            break;
+    }
+    return none;
+}
+
+/// The words before `"` that make a C++ raw string.
+[[nodiscard]] bool raw_prefix( std::string_view word ) noexcept
+{
+    return word == "R" || word == "u8R" || word == "uR" || word == "UR" || word == "LR";
 }
 
 } // namespace
@@ -160,10 +250,10 @@ Language language_for( std::string_view path ) noexcept
     return Language::plain;
 }
 
-void lex_line( Language language, std::string_view line, bool &in_comment,
+void lex_line( Language language, std::string_view line, LexState &state,
                std::vector<TokenSpan> &out )
 {
-    const Comments comments = comments_of( language );
+    const std::string_view to_end = line_comment( language );
     const auto span = [&]( std::size_t begin, std::size_t end, TokenKind kind ) {
         if( end > begin ) {
             out.push_back(
@@ -171,16 +261,27 @@ void lex_line( Language language, std::string_view line, bool &in_comment,
         }
     };
     std::size_t i = 0;
-    if( in_comment ) {
-        const std::size_t close =
-            comments.close.empty() ? std::string_view::npos : line.find( comments.close );
+    // A comment or string opened at `begin`, its body from `body`: to its
+    // close, or to the line's end and carried on (true: the line is done).
+    const auto opened = [&]( std::size_t begin, std::size_t body, LexState inside ) {
+        const TokenKind kind =
+            inside.inside == LexState::Inside::comment ? TokenKind::comment : TokenKind::string;
+        const std::size_t close = close_of( language, inside, line, body );
         if( close == std::string_view::npos ) {
-            span( 0, line.size(), TokenKind::comment );
+            span( begin, line.size(), kind );
+            state = inside;
+            return true;
+        }
+        span( begin, close, kind );
+        i = close;
+        return false;
+    };
+    if( state.carried() ) {
+        const LexState inside = state;
+        state = {};
+        if( opened( 0, 0, inside ) ) {
             return;
         }
-        i = close + comments.close.size();
-        span( 0, i, TokenKind::comment );
-        in_comment = false;
     }
     if( language == Language::plain ) {
         return;
@@ -201,26 +302,51 @@ void lex_line( Language language, std::string_view line, bool &in_comment,
     while( i < line.size() ) {
         const std::string_view rest = line.substr( i );
         // A block comment, before a line comment (Lua's --[[ starts with --).
-        if( !comments.open.empty() && rest.starts_with( comments.open ) ) {
-            const std::size_t close = line.find( comments.close, i + comments.open.size() );
-            if( close == std::string_view::npos ) {
-                span( i, line.size(), TokenKind::comment );
-                in_comment = true;
+        if( language == Language::cpp && rest.starts_with( "/*" ) ) {
+            if( opened( i, i + 2, { .inside = LexState::Inside::comment } ) ) {
                 return;
             }
-            span( i, close + comments.close.size(), TokenKind::comment );
-            i = close + comments.close.size();
             continue;
+        }
+        if( language == Language::lua && rest.starts_with( "--" ) ) {
+            if( const auto bracket = long_bracket( line, i + 2 ) ) {
+                if( opened( i, i + 2 + bracket->length,
+                            { .inside = LexState::Inside::comment, .level = bracket->level } ) ) {
+                    return;
+                }
+                continue;
+            }
+        }
+        // Lua's long string ([[ ]], [==[ ]==]).
+        if( language == Language::lua ) {
+            if( const auto bracket = long_bracket( line, i ) ) {
+                if( opened( i, i + bracket->length,
+                            { .inside = LexState::Inside::string, .level = bracket->level } ) ) {
+                    return;
+                }
+                continue;
+            }
         }
         // A shell's # starts a comment only at a word's start: $#, ${#x} and
         // a#b are not one.
         const bool word_begins = i == 0 || std::string_view( " \t;&|(" ).contains( line[i - 1] );
-        if( !comments.line.empty() && rest.starts_with( comments.line ) &&
+        if( !to_end.empty() && rest.starts_with( to_end ) &&
             ( language != Language::shell || word_begins ) ) {
             span( i, line.size(), TokenKind::comment );
             return;
         }
         const char c = line[i];
+        // Strings that may run on: Python's triple-quoted, a shell's quoted.
+        const bool triple = language == Language::python && ( c == '"' || c == '\'' ) &&
+                            rest.size() >= 3 && rest[1] == c && rest[2] == c;
+        if( triple || ( language == Language::shell && ( c == '"' || c == '\'' ) ) ) {
+            const LexState inside{ .inside = LexState::Inside::string,
+                                   .level = static_cast<std::uint8_t>( c ) };
+            if( opened( i, i + ( triple ? 3 : 1 ), inside ) ) {
+                return;
+            }
+            continue;
+        }
         if( c == '"' || c == '\'' || ( c == '`' && language == Language::shell ) ) {
             // To the same quote, past escaped ones; a string left open ends with the line.
             std::size_t end = i + 1;
@@ -249,7 +375,26 @@ void lex_line( Language language, std::string_view line, bool &in_comment,
             while( end < line.size() && word_byte( line[end] ) ) {
                 ++end;
             }
-            TokenKind kind = word_kind( language, line.substr( i, end - i ) );
+            const std::string_view word = line.substr( i, end - i );
+            // A C++ raw string: R"end( ... )end", over as many lines as it takes.
+            if( language == Language::cpp && end < line.size() && line[end] == '"' &&
+                raw_prefix( word ) ) {
+                const std::size_t paren = line.find( '(', end + 1 );
+                const std::size_t length = paren == std::string_view::npos ? 0 : paren - end - 1;
+                if( paren != std::string_view::npos && length <= 16 &&
+                    line.substr( end + 1, length ).find_first_of( " \\)\t\"" ) ==
+                        std::string_view::npos ) {
+                    const std::string_view delimiter = line.substr( end + 1, length );
+                    const LexState inside{ .inside = LexState::Inside::string,
+                                           .length = static_cast<std::uint8_t>( length ),
+                                           .delimiter = delimiter_hash( delimiter ) };
+                    if( opened( i, paren + 1, inside ) ) {
+                        return;
+                    }
+                    continue;
+                }
+            }
+            TokenKind kind = word_kind( language, word );
             if( kind == TokenKind::text && language != Language::json ) {
                 // A name called: followed by '(' (spaces between).
                 const std::size_t next = line.find_first_not_of( ' ', end );

@@ -116,7 +116,7 @@ and the edits are laid over it:
 
 ## Syntax colours
 
-`lex_line(language, line, in_comment, spans)` gives one line's colours
+`lex_line(language, line, state, spans)` gives one line's colours
 before a language server has said, and for files it doesn't know.
 
 - **What it finds:** keywords, types, strings (to the same quote, past
@@ -125,11 +125,14 @@ before a language server has said, and for files it doesn't know.
 - **Languages:** C-like (C++, C, Java, Kotlin, JavaScript, TypeScript, Rust,
   Go: near enough for colours), Lua, JSON, Python and shell.
   `language_for(path)` picks one by the extension; anything else is plain.
-- **One line at a time.** `in_comment` carries a block comment (`/* */`,
-  Lua's `--[[ ]]`) from one line to the next. A view lexes only what it
-  shows, starting 200 lines above the first line in view to learn whether
-  that line begins inside a comment. A comment opened further up than that
-  is missed; clangd's colours (step 6) have no such edge.
+- **One line at a time.** `state` (a `LexState`, 8 bytes) carries what a
+  line leaves open to the next: a block comment (`/* */`, Lua's `--[[ ]]`
+  at any level), a C++ raw string (`R"end( )end"`, its delimiter kept as a
+  length and a hash), a Lua long string (`[==[ ]==]`), Python's
+  triple-quoted strings and a shell's quoted ones. A view lexes only what
+  it shows, starting 200 lines above the first line in view to learn what
+  that line begins inside. One opened further up than that is missed;
+  clangd's colours (step 6) have no such edge.
 - **Colours** are the skin's code style: keyword, type, string, number,
   comment, preprocessor, function. They come from the look's tokens, which
   a look.json sets under `"code"`. Each look's are readable (WCAG AA) on
@@ -280,8 +283,10 @@ interface isn't zoomed under it.
   back to unmodified, redo, typing that keeps one segment, a save that keeps
   CRLF.
 - **lex_line:** a C++ line of every kind, a preprocessor line, a block
-  comment across three lines, Lua's comments, JSON, plain text, and
-  `language_for`.
+  comment across three lines, Lua's comments, JSON, plain text,
+  `language_for`, and what runs on across lines: raw strings with and
+  without a delimiter, Lua's long strings and comments at two levels,
+  Python's triple quotes, a shell's quotes with an escaped one.
 - **LspClient:** frames whole and partial, URIs both ways, diagnostics,
   completions and a definition handled, and a server on pipes (`sh`
   printing an `initialize` answer and diagnostics) read and made ready.
