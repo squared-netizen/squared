@@ -207,6 +207,7 @@ void CodeView::set_model( const gui::TextModel *model ) noexcept
     scroll_x_ = scroll_y_ = 0.0F;
     velocity_x_ = velocity_y_ = 0.0F;
     widest_ = 0;
+    lexed_ = {};
     invalidate_layout();
 }
 
@@ -734,6 +735,57 @@ void CodeView::paint_glyph( gui::Painter &painter, char32_t code, float left, fl
                          color );
 }
 
+void CodeView::lex_view( std::size_t first, std::size_t last ) const
+{
+    const std::uint64_t version = model_->version();
+    const bool same_text =
+        lexed_.model == model_ && lexed_.version == version && lexed_.language == language_;
+    if( same_text && lexed_.first == first && lexed_.last == last && !lexed_.starts.empty() ) {
+        return;
+    }
+    Lexed next{ .model = model_,
+                .version = version,
+                .language = language_,
+                .first = first,
+                .last = last,
+                .starts = {},
+                .spans = {},
+                .in_comment = {} };
+    next.starts.reserve( last - first + 1 );
+    next.in_comment.reserve( last - first + 1 );
+    bool in_comment = false;
+    std::size_t i = first;
+    if( same_text && !lexed_.starts.empty() && first >= lexed_.first && first < lexed_.last ) {
+        // Scrolled down (or the bottom moved): the lines still in view kept.
+        const std::size_t kept = std::min( last, lexed_.last );
+        const auto from = static_cast<std::ptrdiff_t>( lexed_.starts[first - lexed_.first] );
+        const auto to = static_cast<std::ptrdiff_t>( lexed_.starts[kept - lexed_.first] );
+        next.spans.assign( lexed_.spans.begin() + from, lexed_.spans.begin() + to );
+        for( ; i < kept; ++i ) {
+            const std::size_t k = i - lexed_.first;
+            next.starts.push_back( lexed_.starts[k] - static_cast<std::uint32_t>( from ) );
+            next.in_comment.push_back( lexed_.in_comment[k] );
+        }
+        in_comment = lexed_.in_comment[kept - lexed_.first];
+    } else {
+        // Whether the first line in view starts in a block comment: the lines
+        // above it lexed (as far back as `lex_back`), their spans not kept.
+        std::vector<TokenSpan> above;
+        for( std::size_t j = first - std::min( first, lex_back ); j < first; ++j ) {
+            above.clear();
+            lex_line( language_, model_->line( j ), in_comment, above );
+        }
+    }
+    for( ; i < last; ++i ) {
+        next.starts.push_back( static_cast<std::uint32_t>( next.spans.size() ) );
+        next.in_comment.push_back( in_comment );
+        lex_line( language_, model_->line( i ), in_comment, next.spans );
+    }
+    next.starts.push_back( static_cast<std::uint32_t>( next.spans.size() ) );
+    next.in_comment.push_back( in_comment );
+    lexed_ = std::move( next );
+}
+
 void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, float y ) const
 {
     const gui::CodeStyle &style = skin.code_style( style_ );
@@ -809,14 +861,7 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
     }
     const float rule = std::max( 1.0F / pixels_per_unit_, 1.0F );
     std::size_t carried = 0; // a blank line's guides: the line above's
-    // Whether the first line in view starts in a block comment: the lines
-    // above it lexed (as far back as `lex_back`), their colours not kept.
-    std::vector<TokenSpan> spans;
-    bool in_comment = false;
-    for( std::size_t i = first - std::min( first, lex_back ); i < first; ++i ) {
-        spans.clear();
-        lex_line( language_, model_->line( i ), in_comment, spans );
-    }
+    lex_view( first, last );
     for( std::size_t i = first; i < last; ++i ) {
         const std::string_view line = model_->line( i );
         std::size_t indent = indent_of( line, tab );
@@ -830,8 +875,10 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
             painter.fill_rectangle( { at, top_of( i ), rule, line_h_ }, style.indent_guide );
         }
         // Its colours: the lexer's spans, in order, walked with the glyphs.
-        spans.clear();
-        lex_line( language_, line, in_comment, spans );
+        const std::size_t k = i - first;
+        const std::span<const TokenSpan> spans =
+            std::span<const TokenSpan>( lexed_.spans )
+                .subspan( lexed_.starts[k], lexed_.starts[k + 1] - lexed_.starts[k] );
         std::size_t next = 0;
         each_glyph( line, first_column, first_column + columns, tab,
                     [&]( char32_t code, std::size_t column, std::size_t byte ) {
