@@ -265,6 +265,55 @@ void EditText::take( TextPosition from, TextPosition to )
     }
 }
 
+std::optional<TextPosition> EditText::replace_all( std::span<const TextEdit> edits )
+{
+    if( edits.empty() || !ready() ) {
+        return std::nullopt;
+    }
+    std::vector<TextEdit> sorted( edits.begin(), edits.end() );
+    for( TextEdit &edit : sorted ) {
+        edit.from = clamp( edit.from );
+        edit.to = clamp( edit.to );
+        if( edit.to < edit.from ) {
+            std::swap( edit.from, edit.to );
+        }
+    }
+    std::ranges::stable_sort(
+        sorted, []( const TextEdit &a, const TextEdit &b ) { return a.from < b.from; } );
+    for( std::size_t i = 1; i < sorted.size(); ++i ) {
+        if( sorted[i].from < sorted[i - 1].to ) {
+            return std::nullopt;
+        }
+    }
+    // The span they cover, rebuilt with each edit in it: one replace.
+    const TextPosition low = sorted.front().from;
+    const TextPosition high = sorted.back().to;
+    const std::string old = range( low, high );
+    std::vector<std::size_t> starts{ 0 };
+    for( std::size_t i = 0; i < old.size(); ++i ) {
+        if( old[i] == '\n' ) {
+            starts.push_back( i + 1 );
+        }
+    }
+    const auto offset = [&]( TextPosition at ) {
+        const std::size_t row = at.line - low.line;
+        return starts[row] + ( row == 0 ? at.column - low.column : at.column );
+    };
+    std::string made;
+    std::size_t done = 0;
+    for( const TextEdit &edit : sorted ) {
+        const std::size_t at = offset( edit.from );
+        made.append( old, done, at - done );
+        made += edit.text;
+        done = offset( edit.to );
+    }
+    made.append( old, done );
+    if( made == old ) {
+        return high;
+    }
+    return replace_range( low, high, made );
+}
+
 std::string EditText::range( TextPosition from, TextPosition to ) const
 {
     from = clamp( from );

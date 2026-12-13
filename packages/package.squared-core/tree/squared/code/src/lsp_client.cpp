@@ -59,6 +59,46 @@ namespace
     return JsonValue( JsonValue::Object{ { "uri", JsonValue( LspClient::uri_of( path ) ) } } );
 }
 
+/// A list of TextEdits (`[{range, newText}]`), each into `out` as `path`'s.
+void edits_of( const JsonValue *list, const std::string &path, std::vector<LspEdit> &out )
+{
+    const JsonValue::Array *items = list != nullptr ? list->array_if() : nullptr;
+    if( items == nullptr ) {
+        return;
+    }
+    for( const JsonValue &item : *items ) {
+        const JsonValue *range = item.find( "range" );
+        out.push_back(
+            { .path = path,
+              .edit = { .from = position_of( range != nullptr ? range->find( "start" ) : nullptr ),
+                        .to = position_of( range != nullptr ? range->find( "end" ) : nullptr ),
+                        .text = text_of( item.find( "newText" ) ) } } );
+    }
+}
+
+/// A hover's contents: MarkupContent, a MarkedString (a string or
+/// {language, value}), or a list of MarkedStrings (one after another).
+[[nodiscard]] std::string hover_of( const JsonValue *contents )
+{
+    if( contents == nullptr ) {
+        return {};
+    }
+    if( const std::string *text = contents->string_if() ) {
+        return *text;
+    }
+    if( const JsonValue::Array *parts = contents->array_if() ) {
+        std::string out;
+        for( const JsonValue &part : *parts ) {
+            const std::string one = hover_of( &part );
+            if( !one.empty() ) {
+                out += out.empty() ? one : "\n\n" + one;
+            }
+        }
+        return out;
+    }
+    return text_of( contents->find( "value" ) );
+}
+
 } // namespace
 
 LspClient::~LspClient()
@@ -183,6 +223,13 @@ std::optional<std::string> LspClient::start( const Options &options )
                     { "completionItem", JsonValue( JsonValue::Object{
                                             { "snippetSupport", JsonValue( false ) } } ) } } ) },
               { "definition", JsonValue( JsonValue::Object{} ) },
+              { "formatting", JsonValue( JsonValue::Object{} ) },
+              { "rename", JsonValue( JsonValue::Object{} ) },
+              { "references", JsonValue( JsonValue::Object{} ) },
+              { "hover", JsonValue( JsonValue::Object{
+                             { "contentFormat",
+                               JsonValue( JsonValue::Array{ JsonValue( "plaintext" ),
+                                                            JsonValue( "markdown" ) } ) } } ) },
               { "synchronization",
                 JsonValue( JsonValue::Object{ { "didSave", JsonValue( true ) } } ) } } ) }
     };
@@ -318,6 +365,44 @@ std::int64_t LspClient::define( std::string_view path, gui::TextPosition at )
                                                   { "position", position( at ) } } ) );
 }
 
+std::int64_t LspClient::format( std::string_view path, std::uint8_t tab_width, bool tabs )
+{
+    const std::int64_t id = request(
+        "textDocument/formatting",
+        JsonValue( JsonValue::Object{
+            { "textDocument", document( path ) },
+            { "options", JsonValue( JsonValue::Object{
+                             { "tabSize", JsonValue( static_cast<std::int64_t>( tab_width ) ) },
+                             { "insertSpaces", JsonValue( !tabs ) } } ) } } ) );
+    formatting_[id] = std::string( path );
+    return id;
+}
+
+std::int64_t LspClient::rename( std::string_view path, gui::TextPosition at, std::string_view name )
+{
+    return request( "textDocument/rename",
+                    JsonValue( JsonValue::Object{ { "textDocument", document( path ) },
+                                                  { "position", position( at ) },
+                                                  { "newName", JsonValue( name ) } } ) );
+}
+
+std::int64_t LspClient::hover( std::string_view path, gui::TextPosition at )
+{
+    return request( "textDocument/hover",
+                    JsonValue( JsonValue::Object{ { "textDocument", document( path ) },
+                                                  { "position", position( at ) } } ) );
+}
+
+std::int64_t LspClient::references( std::string_view path, gui::TextPosition at )
+{
+    return request( "textDocument/references",
+                    JsonValue( JsonValue::Object{
+                        { "textDocument", document( path ) },
+                        { "position", position( at ) },
+                        { "context", JsonValue( JsonValue::Object{
+                                         { "includeDeclaration", JsonValue( true ) } } ) } } ) );
+}
+
 void LspClient::poll()
 {
     std::vector<JsonValue> messages;
@@ -380,6 +465,9 @@ void LspClient::handle( const JsonValue &message )
     const std::string what = std::move( asked->second );
     asked_.erase( asked );
     const JsonValue *result = message.find( "result" );
+    const JsonValue *error = message.find( "error" );
+    const std::string refused =
+        error != nullptr ? text_of( error->find( "message" ) ) : std::string();
     if( what == "initialize" ) {
         ready_ = true;
         notify( "initialized", JsonValue( JsonValue::Object{} ) );
@@ -446,6 +534,66 @@ void LspClient::handle( const JsonValue &message )
             }
         }
         defined_id_ = answered;
+        return;
+    }
+    if( what == "textDocument/formatting" ) {
+        edits_.clear();
+        const auto file = formatting_.find( answered );
+        if( file != formatting_.end() ) {
+            edits_of( result, file->second, edits_ );
+            formatting_.erase( file );
+        }
+        refused_ = refused;
+        edited_id_ = answered;
+        return;
+    }
+    if( what == "textDocument/rename" ) {
+        // A WorkspaceEdit: { changes: { uri: edits } } or { documentChanges:
+        // [{ textDocument: { uri }, edits }] } (file operations skipped).
+        edits_.clear();
+        if( result != nullptr ) {
+            if( const JsonValue *changes = result->find( "changes" ) ) {
+                if( const JsonValue::Object *files = changes->object_if() ) {
+                    for( const auto &[uri, list] : *files ) {
+                        edits_of( &list, path_of( uri ), edits_ );
+                    }
+                }
+            }
+            if( const JsonValue *changes = result->find( "documentChanges" ) ) {
+                if( const JsonValue::Array *files = changes->array_if() ) {
+                    for( const JsonValue &file : *files ) {
+                        const JsonValue *doc = file.find( "textDocument" );
+                        if( doc != nullptr ) {
+                            edits_of( file.find( "edits" ),
+                                      path_of( text_of( doc->find( "uri" ) ) ), edits_ );
+                        }
+                    }
+                }
+            }
+        }
+        refused_ = refused;
+        edited_id_ = answered;
+        return;
+    }
+    if( what == "textDocument/hover" ) {
+        hover_ = result != nullptr && !result->is_null() ? hover_of( result->find( "contents" ) )
+                                                         : std::string();
+        refused_ = refused;
+        hovered_id_ = answered;
+        return;
+    }
+    if( what == "textDocument/references" ) {
+        references_.clear();
+        if( const JsonValue::Array *list = result != nullptr ? result->array_if() : nullptr ) {
+            for( const JsonValue &place : *list ) {
+                const JsonValue *range = place.find( "range" );
+                references_.push_back(
+                    { .path = path_of( text_of( place.find( "uri" ) ) ),
+                      .at = position_of( range != nullptr ? range->find( "start" ) : nullptr ) } );
+            }
+        }
+        refused_ = refused;
+        referenced_id_ = answered;
     }
 }
 

@@ -161,6 +161,38 @@ void edited()
     fs::remove( path );
 }
 
+void replaced_all()
+{
+    // Several edits made as one undo step, each placed as the text was
+    // before any; edits that overlap are refused, the text left as it was.
+    const std::string text = "int a = a;\nreturn a;\n";
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    const std::vector<code::TextEdit> edits{
+        { .from = { 1, 7 }, .to = { 1, 8 }, .text = "count" },
+        { .from = { 0, 4 }, .to = { 0, 5 }, .text = "count" },
+        { .from = { 0, 8 }, .to = { 0, 9 }, .text = "1" },
+    };
+    const std::optional<gui::TextPosition> end = edit.replace_all( edits );
+    CHECK( end && edit.line( 0 ) == "int count = 1;" && edit.line( 1 ) == "return count;" );
+    CHECK( edit.undo() && edit.line( 0 ) == "int a = a;" && edit.line( 1 ) == "return a;" &&
+           !edit.can_undo() );
+    // Lines put in and taken out, across lines.
+    const std::vector<code::TextEdit> lines{
+        { .from = { 0, 10 }, .to = { 1, 0 }, .text = "\n\n" },
+        { .from = { 1, 9 }, .to = { 1, 9 }, .text = " // a" },
+    };
+    CHECK( edit.replace_all( lines ) && edit.line( 1 ).empty() &&
+           edit.line( 2 ) == "return a; // a" );
+    CHECK( edit.undo() && edit.line( 1 ) == "return a;" );
+    const std::vector<code::TextEdit> overlapping{
+        { .from = { 0, 0 }, .to = { 0, 5 }, .text = "x" },
+        { .from = { 0, 4 }, .to = { 0, 6 }, .text = "y" },
+    };
+    CHECK( !edit.replace_all( overlapping ) && edit.line( 0 ) == "int a = a;" && !edit.can_undo() );
+}
+
 void typing_steps()
 {
     // Typing on is one undo step a word at a time; Backspace on, one step;
@@ -342,6 +374,50 @@ void language_server()
         R"(, "result": [{"uri": "file:///w/b.hpp", "range": {"start": {"line": 9, "character": 1}}}]})" ) );
     CHECK( client.defined_id() == defined && client.definition() &&
            client.definition()->path == "/w/b.hpp" && client.definition()->at.line == 9 );
+    // A format's edits are its file's; a rename's name theirs; a hover's
+    // contents as text; references where they are; an error kept as why.
+    const std::int64_t formatted = client.format( "/w/a.cpp", 4, false );
+    client.handle( parse(
+        std::string( R"({"id": )" ) + std::to_string( formatted ) +
+        R"(, "result": [{"range": {"start": {"line": 1, "character": 0}, "end": {"line": 1, "character": 2}},
+        "newText": "    "}]})" ) );
+    CHECK( client.edited_id() == formatted && client.edits().size() == 1 &&
+           client.edits()[0].path == "/w/a.cpp" && client.edits()[0].edit.text == "    " &&
+           ( client.edits()[0].edit.to == gui::TextPosition{ 1, 2 } ) && client.refused().empty() );
+    const std::int64_t renamed = client.rename( "/w/a.cpp", { 2, 4 }, "count" );
+    client.handle( parse(
+        std::string( R"({"id": )" ) + std::to_string( renamed ) +
+        R"(, "result": {"documentChanges": [{"textDocument": {"uri": "file:///w/b.hpp", "version": 1},
+        "edits": [{"range": {"start": {"line": 3, "character": 4}, "end": {"line": 3, "character": 7}}, "newText": "count"},
+                  {"range": {"start": {"line": 5, "character": 0}, "end": {"line": 5, "character": 3}}, "newText": "count"}]}]}})" ) );
+    CHECK( client.edited_id() == renamed && client.edits().size() == 2 &&
+           client.edits()[1].path == "/w/b.hpp" && client.edits()[1].edit.from.line == 5 );
+    const std::int64_t refused = client.rename( "/w/a.cpp", { 0, 0 }, "x" );
+    client.handle( parse( std::string( R"({"id": )" ) + std::to_string( refused ) +
+                          R"(, "error": {"code": -32602, "message": "nothing to rename"}})" ) );
+    CHECK( client.edited_id() == refused && client.edits().empty() &&
+           client.refused() == "nothing to rename" );
+    const std::int64_t hovered = client.hover( "/w/a.cpp", { 2, 4 } );
+    client.handle(
+        parse( std::string( R"({"id": )" ) + std::to_string( hovered ) +
+               R"(, "result": {"contents": {"kind": "plaintext", "value": "int count"}}})" ) );
+    CHECK( client.hovered_id() == hovered && client.hover() == "int count" );
+    const std::int64_t marked = client.hover( "/w/a.cpp", { 2, 4 } );
+    client.handle(
+        parse( std::string( R"({"id": )" ) + std::to_string( marked ) +
+               R"(, "result": {"contents": ["a", {"language": "cpp", "value": "b"}]}})" ) );
+    CHECK( client.hovered_id() == marked && client.hover() == "a\n\nb" );
+    const std::int64_t nothing = client.hover( "/w/a.cpp", { 0, 0 } );
+    client.handle(
+        parse( std::string( R"({"id": )" ) + std::to_string( nothing ) + R"(, "result": null})" ) );
+    CHECK( client.hovered_id() == nothing && client.hover().empty() );
+    const std::int64_t used = client.references( "/w/a.cpp", { 2, 4 } );
+    client.handle( parse(
+        std::string( R"({"id": )" ) + std::to_string( used ) +
+        R"(, "result": [{"uri": "file:///w/a.cpp", "range": {"start": {"line": 2, "character": 4}}},
+        {"uri": "file:///w/c.cpp", "range": {"start": {"line": 8, "character": 1}}}]})" ) );
+    CHECK( client.referenced_id() == used && client.references().size() == 2 &&
+           client.references()[1].path == "/w/c.cpp" && client.references()[1].at.line == 8 );
 
     // A server on pipes: it answers initialize, then says what it found.
     const std::string said =
@@ -971,6 +1047,7 @@ int main()
     typing_steps();
     lexed();
     language_server();
+    replaced_all();
     typed_line_ends();
     words_and_indent();
     auto_close();
