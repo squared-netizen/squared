@@ -296,6 +296,9 @@ void lexed()
     CHECK( same( kinds( Language::lua, "]] end", open ), "cc.kkk" ) && !open );
     CHECK( same( kinds( Language::json, R"({"a": true, "b": 1.5})", open ),
                  ".sss..kkkk..sss..nnn." ) );
+    // A shell's # is a comment at a word's start only.
+    CHECK( same( kinds( Language::shell, "echo $# ${#a} # c", open ), "..............ccc" ) );
+    CHECK( same( kinds( Language::shell, "#!/bin/sh", open ), "ccccccccc" ) );
     CHECK( same( kinds( Language::plain, "int x", open ), "....." ) );
     CHECK( code::language_for( "a/b/main.cppm" ) == Language::cpp );
     CHECK( code::language_for( "build.lua" ) == Language::lua );

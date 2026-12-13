@@ -212,7 +212,11 @@ void lex_line( Language language, std::string_view line, bool &in_comment,
             i = close + comments.close.size();
             continue;
         }
-        if( !comments.line.empty() && rest.starts_with( comments.line ) ) {
+        // A shell's # starts a comment only at a word's start: $#, ${#x} and
+        // a#b are not one.
+        const bool word_begins = i == 0 || std::string_view( " \t;&|(" ).contains( line[i - 1] );
+        if( !comments.line.empty() && rest.starts_with( comments.line ) &&
+            ( language != Language::shell || word_begins ) ) {
             span( i, line.size(), TokenKind::comment );
             return;
         }
