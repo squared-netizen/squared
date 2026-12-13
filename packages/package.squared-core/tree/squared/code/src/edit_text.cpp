@@ -1,3 +1,11 @@
+module;
+
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 module sq.code;
 
 import sq.gui;
@@ -319,6 +327,52 @@ std::optional<TextPosition> EditText::redo()
     return caret;
 }
 
+namespace
+{
+
+/** @brief A file descriptor, closed on every path out of the scope. */
+struct Descriptor
+{
+        int fd = -1;
+        explicit Descriptor( int value ) noexcept
+            : fd( value )
+        {}
+        Descriptor( const Descriptor & ) = delete;
+        Descriptor &operator=( const Descriptor & ) = delete;
+        Descriptor( Descriptor && ) = delete;
+        Descriptor &operator=( Descriptor && ) = delete;
+        ~Descriptor()
+        {
+            if( fd >= 0 ) {
+                static_cast<void>( ::close( fd ) );
+            }
+        }
+};
+
+/** @brief All of `bytes` written to `fd` (a short write or EINTR goes on). */
+[[nodiscard]] bool write_all( int fd, std::string_view bytes ) noexcept
+{
+    while( !bytes.empty() ) {
+        const ::ssize_t wrote = ::write( fd, bytes.data(), bytes.size() );
+        if( wrote < 0 ) {
+            if( errno == EINTR ) {
+                continue;
+            }
+            return false;
+        }
+        bytes.remove_prefix( static_cast<std::size_t>( wrote ) );
+    }
+    return true;
+}
+
+/** @brief What a failed system call says, for `why`. */
+[[nodiscard]] std::string said( const std::string &what )
+{
+    return what + ": " + std::strerror( errno );
+}
+
+} // namespace
+
 bool EditText::save( const std::string &path, std::string &why )
 {
     // The ending the file had: its first line's.
@@ -326,38 +380,90 @@ bool EditText::save( const std::string &path, std::string &why )
     const std::size_t first_end = raw.find( '\n' );
     const bool crlf =
         first_end != std::string_view::npos && first_end > 0 && raw[first_end - 1] == '\r';
-    const std::string ending = crlf ? "\r\n" : "\n";
-    const std::string beside = path + ".sqsave";
-    {
-        std::ofstream out( beside, std::ios::binary | std::ios::trunc );
-        if( !out ) {
-            why = beside + " cannot be written";
+    const std::string_view ending = crlf ? "\r\n" : "\n";
+
+    // A symbolic link stays one: its target is what is written. A new file
+    // is made as it is named.
+    std::error_code error;
+    std::string target = path;
+    if( std::filesystem::is_symlink( path, error ) ) {
+        const std::filesystem::path real = std::filesystem::canonical( path, error );
+        if( error ) {
+            why = path + ": its link leads nowhere (" + error.message() + ")";
             return false;
         }
+        target = real.string();
+    }
+    // The file's permissions kept (a script stays executable); a new file's
+    // are the umask's.
+    struct stat was{};
+    const bool existed = ::stat( target.c_str(), &was ) == 0;
+    const ::mode_t mode = existed ? ( was.st_mode & 07777U ) : 0666U;
+
+    // Written beside it, flushed to the disk, then renamed over it: the file
+    // is the old one or the new one whatever happens, never half of each.
+    // The rename leaves the mapping this text reads from as it was.
+    const std::string beside = target + ".sqsave";
+    {
+        const Descriptor out(
+            ::open( beside.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode ) );
+        if( out.fd < 0 ) {
+            why = said( beside + " cannot be written" );
+            return false;
+        }
+        const auto fail = [&]( const std::string &what ) {
+            why = said( what );
+            static_cast<void>( ::unlink( beside.c_str() ) );
+            return false;
+        };
+        // The open's mode passed the umask; the file's own bits are wanted.
+        if( existed && ::fchmod( out.fd, mode ) != 0 ) {
+            return fail( beside + ": its permissions cannot be set" );
+        }
+        // In blocks: one write per line would be a system call per line.
+        constexpr std::size_t block = std::size_t{ 64 } << 10U;
+        std::string pending;
+        pending.reserve( block + 256 );
         const std::size_t count = line_count();
         for( std::size_t i = 0; i < count; ++i ) {
             const std::string_view text = line( i );
-            out.write( text.data(), static_cast<std::streamsize>( text.size() ) );
+            if( pending.size() + text.size() > block && !pending.empty() ) {
+                if( !write_all( out.fd, pending ) ) {
+                    return fail( beside + ": the disk would not take it all" );
+                }
+                pending.clear();
+            }
+            if( text.size() > block ) {
+                if( !write_all( out.fd, text ) ) {
+                    return fail( beside + ": the disk would not take it all" );
+                }
+            } else {
+                pending.append( text );
+            }
             if( i + 1 < count ) {
-                out.write( ending.data(), static_cast<std::streamsize>( ending.size() ) );
+                pending.append( ending );
             }
         }
-        out.flush();
-        if( !out ) {
-            why = beside + ": the disk would not take it all";
-            std::error_code ignored;
-            std::filesystem::remove( beside, ignored );
-            return false;
+        if( !write_all( out.fd, pending ) ) {
+            return fail( beside + ": the disk would not take it all" );
+        }
+        if( ::fsync( out.fd ) != 0 ) {
+            return fail( beside + ": the disk would not keep it" );
         }
     }
-    std::error_code error;
-    std::filesystem::rename( beside, path, error );
-    if( error ) {
-        why = path + ": " + error.message();
-        std::filesystem::remove( beside, error );
+    if( ::rename( beside.c_str(), target.c_str() ) != 0 ) {
+        why = said( target );
+        static_cast<void>( ::unlink( beside.c_str() ) );
         return false;
     }
-    saved_ = state();
+    // The rename itself kept: the folder's entry flushed too.
+    const std::string folder = std::filesystem::path( target ).parent_path().string();
+    if( const Descriptor dir(
+            ::open( folder.empty() ? "." : folder.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC ) );
+        dir.fd >= 0 ) {
+        static_cast<void>( ::fsync( dir.fd ) );
+    }
+    mark_saved();
     return true;
 }
 
