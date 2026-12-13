@@ -732,7 +732,9 @@ void Stage::attach( app::Runtime &runtime )
     // left the screen (24), and its root's next frame (8).
     // 1.66.0: 2392, the skin's tree styles (40).
     // 1.67.0: 2432, the skin's context menu styles (40).
-    static_assert( sizeof( Drawing ) == 2432 + tables );
+    // 1.69.0, later: 2416, a close waiting for the input marked on its popup,
+    // where the Ui kept an optional index (16).
+    static_assert( sizeof( Drawing ) == 2416 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
