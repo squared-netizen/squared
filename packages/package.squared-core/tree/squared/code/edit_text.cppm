@@ -58,6 +58,13 @@ class EditText final : public gui::TextModel
          * line, as Backspace does) adds to it.
          */
         void erase( gui::TextPosition from, gui::TextPosition to );
+        /**
+         * @brief From `from` up to `to` (either order) taken out and `text`
+         * put in its place, as one undo step (typing over a selection);
+         * where it ends. Typing on from there adds to the step.
+         */
+        gui::TextPosition replace_range( gui::TextPosition from, gui::TextPosition to,
+                                         std::string_view text );
         /** @brief From `from` up to `to` (either order), lines joined by '\n'. */
         [[nodiscard]] std::string range( gui::TextPosition from, gui::TextPosition to ) const;
         [[nodiscard]] gui::TextPosition clamp( gui::TextPosition at ) const noexcept;

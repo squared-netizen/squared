@@ -274,8 +274,7 @@ void CodeView::insert( std::string_view text )
     if( !editable() || text.empty() ) {
         return;
     }
-    static_cast<void>( erase_selection() );
-    changed( text_->insert( caret_, text ) );
+    changed( type_over( text ) );
 }
 
 void CodeView::show_cursor( gui::TextPosition caret,
@@ -334,6 +333,16 @@ bool CodeView::erase_selection()
     text_->erase( anchor_, caret_ );
     caret_ = anchor_ = from;
     return true;
+}
+
+gui::TextPosition CodeView::type_over( std::string_view text )
+{
+    if( !has_selection() ) {
+        return text_->insert( caret_, text );
+    }
+    const gui::TextPosition end = text_->replace_range( anchor_, caret_, text );
+    caret_ = anchor_ = end;
+    return end;
 }
 
 bool CodeView::copy()
@@ -466,13 +475,16 @@ bool CodeView::redo()
 
 void CodeView::new_line()
 {
-    static_cast<void>( erase_selection() );
-    const std::string_view line = text_->line( caret_.line );
+    // Over the selection, if any: its first line's indent, the bracket
+    // before it and the one after it. One undo step, the closer's line too.
+    const gui::TextPosition from = std::min( anchor_, caret_ );
+    const gui::TextPosition to = std::max( anchor_, caret_ );
+    const std::string_view line = text_->line( from.line );
     std::string_view indent = line.substr( 0, line.find_first_not_of( " \t" ) );
-    indent = indent.substr( 0, std::min( indent.size(), caret_.column ) );
+    indent = indent.substr( 0, std::min( indent.size(), from.column ) );
     // One level more after an opening bracket (or a colon, as Python's
     // blocks); a tab when the line is indented with tabs, else spaces.
-    const std::string_view before = line.substr( 0, caret_.column );
+    const std::string_view before = line.substr( 0, from.column );
     const std::size_t last = before.find_last_not_of( " \t" );
     const char opener = last == std::string_view::npos ? '\0' : before[last];
     const bool deeper = opener == '{' || opener == '[' || opener == '(' || opener == ':';
@@ -480,14 +492,15 @@ void CodeView::new_line()
                                  ? std::string( "\t" )
                                  : std::string( tab_width_, ' ' );
     std::string typed = "\n" + std::string( indent ) + ( deeper ? unit : std::string() );
-    const gui::TextPosition inside = text_->insert( caret_, typed );
+    const gui::TextPosition inside{ from.line + 1, typed.size() - 1 };
     // Between a pair ({|}): the closer on a line of its own, at the old indent.
-    const std::string_view rest = text_->line( inside.line ).substr( inside.column );
-    const char closer = rest.empty() ? '\0' : rest.front();
+    const std::string_view after = text_->line( to.line );
+    const char closer = to.column < after.size() ? after[to.column] : '\0';
     if( deeper && ( ( opener == '{' && closer == '}' ) || ( opener == '[' && closer == ']' ) ||
                     ( opener == '(' && closer == ')' ) ) ) {
-        static_cast<void>( text_->insert( inside, "\n" + std::string( indent ) ) );
+        typed += "\n" + std::string( indent );
     }
+    static_cast<void>( type_over( typed ) );
     changed( inside );
 }
 
