@@ -180,7 +180,7 @@ Widget *Ui::open( Widget &owner, std::unique_ptr<Widget> popup, Rectangle anchor
     reset_tooltip_candidates();
     Widget *reference = popup.get();
     static_cast<void>( root_.add_actor( std::move( popup ) ) );
-    popups_.push_back( { reference, &owner, closed, context, anchor, place } );
+    popups_.push_back( { reference, &owner, closed, context, anchor, place, false } );
     return reference;
 }
 
@@ -189,7 +189,11 @@ void Ui::close( Widget &popup )
     for( std::size_t i = 0; i < popups_.size(); ++i ) {
         if( popups_[i].widget == &popup ) {
             if( dispatching_ > 0 ) {
-                closing_from_ = std::min( closing_from_.value_or( i ), i );
+                // It and those above it, after the input: those open now,
+                // not one opened after this by the same handler.
+                for( std::size_t j = i; j < popups_.size(); ++j ) {
+                    popups_[j].closing = true;
+                }
             } else {
                 close_popups_from( i );
             }
@@ -209,10 +213,28 @@ bool Ui::dispatch( InputEvent &event, Actor *target )
 
 void Ui::close_waiting()
 {
-    if( dispatching_ == 0 && closing_from_ ) {
-        const std::size_t first = *closing_from_;
-        closing_from_.reset();
-        close_popups_from( first ); // forgets their captures too
+    if( dispatching_ != 0 ) {
+        return;
+    }
+    // One whose owner is in one that goes, goes with it (a list opened
+    // from a sheet that closes); one opened beside them stays.
+    bool any = false;
+    for( std::size_t i = 0; i < popups_.size(); ++i ) {
+        Popup &popup = popups_[i];
+        for( std::size_t j = 0; j < i && !popup.closing; ++j ) {
+            popup.closing =
+                popups_[j].closing && is_descendant_of( popup.owner, popups_[j].widget );
+        }
+        any = any || popup.closing;
+    }
+    if( !any ) {
+        return;
+    }
+    for( std::size_t i = popups_.size(); i-- > 0; ) {
+        // A closed callback may have closed others: the size is read again.
+        if( i < popups_.size() && popups_[i].closing ) {
+            remove_popup( i ); // forgets its captures too
+        }
     }
 }
 
@@ -224,23 +246,25 @@ bool Ui::is_open( const Widget &popup ) const noexcept
 
 void Ui::close_popups_from( std::size_t first )
 {
-    if( closing_from_ && *closing_from_ >= first ) {
-        closing_from_.reset();
-    }
     while( popups_.size() > first ) {
-        const Popup popup = popups_.back();
-        popups_.pop_back();
-        for( Overlay &overlay : overlays_ ) {
-            if( is_descendant_of( overlay.previous_focus, popup.widget ) ) {
-                overlay.previous_focus = popup.owner;
-            }
+        remove_popup( popups_.size() - 1 );
+    }
+}
+
+void Ui::remove_popup( std::size_t index )
+{
+    const Popup popup = popups_[index];
+    popups_.erase( popups_.begin() + static_cast<std::ptrdiff_t>( index ) );
+    for( Overlay &overlay : overlays_ ) {
+        if( is_descendant_of( overlay.previous_focus, popup.widget ) ) {
+            overlay.previous_focus = popup.owner;
         }
-        forget( *popup.widget );
-        [[maybe_unused]] auto removed = root_.root().remove_actor( *popup.widget );
-        removed.reset();
-        if( popup.closed != nullptr ) {
-            popup.closed( popup.context );
-        }
+    }
+    forget( *popup.widget );
+    [[maybe_unused]] auto removed = root_.root().remove_actor( *popup.widget );
+    removed.reset();
+    if( popup.closed != nullptr ) {
+        popup.closed( popup.context );
     }
 }
 

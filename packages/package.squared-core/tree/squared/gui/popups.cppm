@@ -55,7 +55,10 @@ class Popups
 
         /**
          * @brief Close `popup` (and those opened above it), freeing them;
-         * each one's `closed` is told. One not open is ignored.
+         * each one's `closed` is told. One not open is ignored. Asked while
+         * a tap or a key is delivered, the close waits until it has been:
+         * a popup the same handler opens after asking stays open (a menu's
+         * choice opening the next step), unless it belongs to one that goes.
          */
         virtual void close( Widget &popup ) = 0;
 

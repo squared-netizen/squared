@@ -430,6 +430,8 @@ class Ui final : public Popups, public TextInputHost
                 void *context;
                 Rectangle anchor;
                 PopupPlace place;
+                /// Asked to close while input was delivered: closed after it.
+                bool closing;
         };
         /// Open popups, the last on top; above every pane.
         std::vector<Popup> popups_;
@@ -438,6 +440,8 @@ class Ui final : public Popups, public TextInputHost
         void forget( const Actor &subtree ) noexcept;
         /// Close the popups from `first` up, the top one first.
         void close_popups_from( std::size_t first );
+        /// Close popup `index` alone (those above it stay), freeing it.
+        void remove_popup( std::size_t index );
         /// Close the popups whose owner is in `subtree`.
         void close_popups_of( const Actor &subtree );
         /// The popup `actor` is in, by index, or none.
@@ -448,9 +452,11 @@ class Ui final : public Popups, public TextInputHost
         /// the focus, which keeps it (and the soft keyboard stays as it was).
         [[nodiscard]] Widget *key_popup() noexcept;
         /// While input is dispatched a popup is not freed (its widgets may be
-        /// the ones handling it): a close asked for then waits for the end.
+        /// the ones handling it): a close asked for then waits for the end
+        /// (`Popup::closing`). A popup the handler opened after asking stays
+        /// (a choice opening the next step), unless its owner is in one that
+        /// goes.
         int dispatching_ = 0;
-        std::optional<std::size_t> closing_from_;
         /// Dispatch `event` to `target`; the closes asked for meanwhile after.
         bool dispatch( InputEvent &event, Actor *target );
         /// The closes asked for while input was delivered, now it has been.
