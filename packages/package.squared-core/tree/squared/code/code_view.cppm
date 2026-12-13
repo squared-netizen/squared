@@ -120,6 +120,9 @@ class CodeView final : public gui::Widget
         void set_font_size( float units ) noexcept;
         [[nodiscard]] float font_size() const noexcept { return font_size_; }
         void set_tab_width( std::uint8_t columns ) noexcept;
+        /** @brief Typing an opening bracket or quote puts its closer after it (on by default). */
+        void set_auto_close( bool on ) noexcept { auto_close_ = on; }
+        [[nodiscard]] bool auto_close() const noexcept { return auto_close_; }
         /** @brief The language its colours are lexed as (language_for a file's path). */
         void set_language( Language language ) noexcept { language_ = language; }
         [[nodiscard]] Language language() const noexcept { return language_; }
@@ -205,6 +208,9 @@ class CodeView final : public gui::Widget
         void move_to( gui::TextPosition at, bool extend ) noexcept;
         /// Tab over lines (Shift: back out): the selection's lines, else the caret's.
         void indent_lines( bool out );
+        /// One piece of typing (not a paste or a line break): an opener's
+        /// closer put in with it, the selection wrapped, a closer stepped over.
+        void typed( std::string_view text );
         /// The selection's ends' handles, the view's own: where each is drawn.
         [[nodiscard]] std::pair<float, float> handle_at( gui::TextPosition at ) const noexcept;
         void make_bar();
@@ -258,6 +264,16 @@ class CodeView final : public gui::Widget
         /// The size the glyphs were prepared at, in pixels; 0 before.
         std::uint16_t prepared_ = 0;
         std::uint8_t tab_width_ = 4;
+        bool auto_close_ = true;
+        /// A closer this view put in after an opener: typing it there steps
+        /// over it, Backspace between the two takes both. Innermost last;
+        /// all on the caret's line, gone when the caret moves any other way.
+        struct Closer
+        {
+                gui::TextPosition at;
+                char closer = '\0';
+        };
+        std::vector<Closer> closers_;
         Language language_ = Language::plain;
         std::vector<LspDiagnostic> diagnostics_;
         DiagnosticTapped diagnostic_tapped_ = nullptr;

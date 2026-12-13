@@ -513,6 +513,47 @@ void words_and_indent()
     CHECK( view.key_down( app::Key::tab, shift ) && edit.line( 1 ) == "return 0;" );
 }
 
+void auto_close()
+{
+    // An opener typed puts its closer after it; typing the closer steps over
+    // it, Backspace between the pair takes both; a selection is wrapped.
+    const std::string text = "\n";
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    code::CodeView view;
+    view.set_text( &edit );
+    view.set_caret( { 0, 0 } );
+    CHECK( view.text_input( "(" ) && view.text_input( "(" ) && edit.line( 0 ) == "(())" );
+    CHECK( ( view.caret() == gui::TextPosition{ 0, 2 } ) );
+    CHECK( view.text_input( "a" ) && edit.line( 0 ) == "((a))" );
+    CHECK( view.text_input( ")" ) && view.text_input( ")" ) && edit.line( 0 ) == "((a))" );
+    CHECK( ( view.caret() == gui::TextPosition{ 0, 5 } ) );
+    CHECK( view.text_input( "[" ) && edit.line( 0 ) == "((a))[]" );
+    CHECK( view.key_down( app::Key::backspace ) && edit.line( 0 ) == "((a))" );
+    // A quote after a word stays one quote (don't); a moved caret forgets.
+    CHECK( view.text_input( "d" ) && view.text_input( "'" ) && edit.line( 0 ) == "((a))d'" );
+    view.set_caret( { 0, 2 } );
+    CHECK( view.text_input( ")" ) && edit.line( 0 ) == "(()a))d'" );
+    // Before a word: no closer.
+    view.set_caret( { 0, 3 } );
+    CHECK( view.text_input( "(" ) && edit.line( 0 ) == "(()(a))d'" );
+    view.set_auto_close( false );
+    view.set_caret( { 0, 9 } );
+    CHECK( view.text_input( "{" ) && edit.line( 0 ) == "(()(a))d'{" );
+
+    const std::string words = "ab cd\n";
+    auto second = std::make_unique<code::MappedText>( held( words ) );
+    second->wait();
+    code::EditText other( std::move( second ) );
+    code::CodeView wrap;
+    wrap.set_text( &other );
+    wrap.select( { 0, 0 }, { 0, 2 } );
+    CHECK( wrap.text_input( "\"" ) && other.line( 0 ) == "\"ab\" cd" );
+    CHECK( wrap.selected_text() == "ab" );
+    CHECK( wrap.undo() && other.line( 0 ) == "ab cd" );
+}
+
 void view()
 {
     std::string text;
@@ -906,6 +947,7 @@ int main()
     language_server();
     typed_line_ends();
     words_and_indent();
+    auto_close();
     view();
     sink_selection();
     revealed();
