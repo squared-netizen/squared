@@ -1,7 +1,8 @@
 // NvimMode against a real `nvim --embed --clean` (skipped when there is no
 // nvim on PATH): a file's lines mirrored as nvim edits them (dd, an insert,
 // undo), the cursor and the caret's shape as the mode changes, visual mode's
-// selection, a tap moving nvim's cursor, a write marking the text saved.
+// selection (a character of more than one byte whole), a tap moving nvim's
+// cursor, a write marking the text saved.
 
 #include <stdio.h>
 
@@ -120,6 +121,13 @@ int main()
     const std::string written( ( std::istreambuf_iterator<char>( in ) ),
                                std::istreambuf_iterator<char>() );
     CHECK( written == "two\nthree\n" );
+    // Visual mode over a character of two bytes: all of it selected.
+    CHECK( view.text_input( "ggI\xC3\xA9" ) );
+    CHECK( until( mode, view, [&] { return text.line( 0 ) == "\xC3\xA9two"; } ) );
+    CHECK( view.key_down( app::Key::escape ) );
+    CHECK( view.text_input( "0v" ) );
+    CHECK( until( mode, view,
+                  [&] { return view.has_selection() && view.selected_text() == "\xC3\xA9"; } ) );
 
     mode.stop();
     std::filesystem::remove_all( dir );

@@ -70,6 +70,20 @@ cursor()
     return text != nullptr ? *text : std::string();
 }
 
+/// Past the character at byte `column` of `line` (one past it, past the line's end).
+[[nodiscard]] std::size_t past_char( std::string_view line, std::size_t column ) noexcept
+{
+    if( column >= line.size() ) {
+        return column + 1;
+    }
+    ++column;
+    while( column < line.size() &&
+           ( static_cast<unsigned char>( line[column] ) & 0xC0U ) == 0x80U ) {
+        ++column;
+    }
+    return column;
+}
+
 [[nodiscard]] gui::TextPosition position( std::int64_t line, std::int64_t column ) noexcept
 {
     return { static_cast<std::size_t>( std::max<std::int64_t>( 0, line ) ),
@@ -132,6 +146,9 @@ void NvimMode::command( std::string_view command )
 
 void NvimMode::poll( CodeView &view )
 {
+    const auto line_of = [&]( gui::TextPosition at ) {
+        return text_ != nullptr ? text_->line( at.line ) : std::string_view();
+    };
     for( const data::RpcMessage &m : nvim_.poll() ) {
         if( m.kind == data::RpcMessage::Kind::response && !attached_ && m.id == channel_asked_ ) {
             const JsonValue::Array *info = m.result.array_if();
@@ -184,9 +201,10 @@ void NvimMode::poll( CodeView &view )
                     other.column = down ? 0 : std::numeric_limits<std::size_t>::max();
                     at.column = down ? std::numeric_limits<std::size_t>::max() : 0;
                 } else if( other <= at ) {
-                    ++at.column; // the character under the cursor is selected too
+                    // The character under the cursor is selected too: all its bytes.
+                    at.column = past_char( line_of( at ), at.column );
                 } else {
-                    ++other.column;
+                    other.column = past_char( line_of( other ), other.column );
                 }
                 anchor = other;
             }
