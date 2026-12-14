@@ -147,53 +147,6 @@ LspClient::~LspClient()
     stop();
 }
 
-std::string LspClient::frame( const JsonValue &message )
-{
-    const data::JsonWriteResult written = data::write_json( message );
-    const std::string_view text =
-        written.has_value() ? std::string_view( *written ) : std::string_view();
-    return "Content-Length: " + std::to_string( text.size() ) + "\r\n\r\n" + std::string( text );
-}
-
-std::vector<JsonValue> LspClient::unframe( std::string &bytes )
-{
-    std::vector<JsonValue> out;
-    std::size_t at = 0;
-    for( ;; ) {
-        const std::size_t end = bytes.find( "\r\n\r\n", at );
-        if( end == std::string::npos ) {
-            break;
-        }
-        // The headers: Content-Length is the one that counts.
-        std::size_t length = 0;
-        bool found = false;
-        const std::string_view headers( bytes.data() + at, end - at );
-        constexpr std::string_view name = "Content-Length:";
-        if( const std::size_t h = headers.find( name ); h != std::string_view::npos ) {
-            std::string_view digits = headers.substr( h + name.size() );
-            digits.remove_prefix( std::min( digits.find_first_not_of( ' ' ), digits.size() ) );
-            found = std::from_chars( digits.data(), digits.data() + digits.size(), length ).ec ==
-                    std::errc{};
-        }
-        const std::size_t body = end + 4;
-        if( !found ) {
-            at = body; // not a frame: skipped
-            continue;
-        }
-        if( bytes.size() - body < length ) {
-            break; // the rest has not come
-        }
-        data::JsonParseResult parsed =
-            data::parse_json( std::string_view( bytes.data() + body, length ) );
-        if( parsed.has_value() ) {
-            out.push_back( std::move( *parsed ) );
-        }
-        at = body + length;
-    }
-    bytes.erase( 0, at );
-    return out;
-}
-
 std::string LspClient::uri_of( std::string_view path )
 {
     std::string out = "file://";
@@ -234,24 +187,14 @@ std::string LspClient::path_of( std::string_view uri )
 
 term::PtyResult LspClient::start( const Options &options )
 {
-    if( reader_.joinable() ) {
-        return std::unexpected( term::PtyError{ .code = term::PtyErrorCode::already_running } );
-    }
-    std::vector<std::string_view> arguments( options.arguments.begin(), options.arguments.end() );
-    std::vector<std::string_view> environment( options.environment.begin(),
-                                               options.environment.end() );
-    term::PtyConfig config;
-    config.program = options.program;
-    config.arguments = arguments;
-    config.environment = environment;
-    config.directory = options.root;
-    if( term::PtyResult started = process_.spawn( config ); !started.has_value() ) {
+    if( term::PtyResult started = stream_.start( { .program = options.program,
+                                                   .arguments = options.arguments,
+                                                   .directory = options.root,
+                                                   .environment = options.environment } );
+        !started.has_value() ) {
         return started;
     }
-    stopping_ = false;
     ready_ = false;
-    reader_ = std::thread( [this] { read_loop(); } );
-    writer_ = std::thread( [this] { write_loop(); } );
     // Positions as bytes (UTF-8), as the views keep them.
     JsonValue::Object capabilities{
         { "general",
@@ -284,7 +227,7 @@ term::PtyResult LspClient::start( const Options &options )
     initialize_id_ = id;
     asked_[id] = "initialize";
     // Straight out: what else is sent waits for its answer.
-    const std::string bytes = frame( JsonValue( JsonValue::Object{
+    stream_.send( JsonValue( JsonValue::Object{
         { "jsonrpc", JsonValue( "2.0" ) },
         { "id", JsonValue( id ) },
         { "method", JsonValue( "initialize" ) },
@@ -294,33 +237,17 @@ term::PtyResult LspClient::start( const Options &options )
                         { "capabilities", JsonValue( std::move( capabilities ) ) },
                         { "offsetEncoding",
                           JsonValue( JsonValue::Array{ JsonValue( "utf-8" ) } ) } } ) } } ) );
-    {
-        const std::lock_guard lock( mutex_ );
-        outbox_ += bytes;
-    }
-    wake_.notify_all();
     return {};
 }
 
 bool LspClient::running() noexcept
 {
-    return reader_.joinable() && !process_.poll_exit();
+    return stream_.running();
 }
 
 void LspClient::stop() noexcept
 {
-    {
-        const std::lock_guard lock( mutex_ );
-        stopping_ = true;
-    }
-    wake_.notify_all();
-    if( writer_.joinable() ) {
-        writer_.join();
-    }
-    if( reader_.joinable() ) {
-        reader_.join();
-    }
-    process_.end();
+    stream_.stop();
     ready_ = false;
 }
 
@@ -329,11 +256,7 @@ void LspClient::stop_later( std::unique_ptr<LspClient> client ) noexcept
     if( client == nullptr ) {
         return;
     }
-    {
-        const std::lock_guard lock( client->mutex_ );
-        client->stopping_ = true;
-    }
-    client->wake_.notify_all();
+    client->stream_.let_go();
     std::thread( [held = std::move( client )]() mutable { held.reset(); } ).detach();
 }
 
@@ -343,12 +266,7 @@ void LspClient::send( JsonValue message )
         waiting_.push_back( std::move( message ) );
         return;
     }
-    const std::string bytes = frame( message );
-    {
-        const std::lock_guard lock( mutex_ );
-        outbox_ += bytes;
-    }
-    wake_.notify_all();
+    stream_.send( message );
 }
 
 std::int64_t LspClient::request( std::string_view method, JsonValue params )
@@ -480,12 +398,7 @@ std::int64_t LspClient::find_symbols( std::string_view query )
 
 void LspClient::poll()
 {
-    std::vector<JsonValue> messages;
-    {
-        const std::lock_guard lock( mutex_ );
-        messages.swap( inbox_ );
-    }
-    for( const JsonValue &message : messages ) {
+    for( const JsonValue &message : stream_.take() ) {
         handle( message );
     }
 }
@@ -719,65 +632,6 @@ std::vector<std::string_view> LspClient::diagnosed() const
         }
     }
     return paths;
-}
-
-void LspClient::read_loop()
-{
-    std::array<std::byte, 16384> buffer{};
-    std::string pending;
-    for( ;; ) {
-        {
-            const std::lock_guard lock( mutex_ );
-            if( stopping_ ) {
-                return;
-            }
-        }
-        static_cast<void>( process_.wait_readable( 50 ) );
-        const std::size_t got = process_.read( buffer );
-        if( got == 0 ) {
-            static_cast<void>( process_.read_errors( buffer ) ); // its log: not kept
-        }
-        if( got > 0 ) {
-            pending.append( reinterpret_cast<const char *>( buffer.data() ), got );
-            // Framed and parsed here, off the UI thread.
-            std::vector<JsonValue> messages = unframe( pending );
-            if( !messages.empty() ) {
-                const std::lock_guard lock( mutex_ );
-                for( JsonValue &m : messages ) {
-                    inbox_.push_back( std::move( m ) );
-                }
-            }
-        }
-        if( process_.closed() ) {
-            return;
-        }
-    }
-}
-
-void LspClient::write_loop()
-{
-    for( ;; ) {
-        std::string bytes;
-        {
-            std::unique_lock lock( mutex_ );
-            wake_.wait( lock, [this] { return stopping_ || !outbox_.empty(); } );
-            if( stopping_ && outbox_.empty() ) {
-                return;
-            }
-            bytes.swap( outbox_ );
-        }
-        std::string_view rest = bytes;
-        while( !rest.empty() ) {
-            const std::size_t wrote = process_.write( rest, 200 );
-            if( wrote == 0 ) {
-                const std::lock_guard lock( mutex_ );
-                if( stopping_ || process_.closed() ) {
-                    return;
-                }
-            }
-            rest.remove_prefix( wrote );
-        }
-    }
 }
 
 } // namespace sq::code

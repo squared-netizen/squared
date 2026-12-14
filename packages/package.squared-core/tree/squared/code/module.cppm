@@ -8,9 +8,13 @@
 //   lex_line    one line's keywords, types, strings, numbers, comments: the
 //               colours before a language server has said
 //   GitStatus   `git status` and `git log`, read from their porcelain
-//   LspClient   a language server (clangd) on pipes: documents opened and
-//               changed, diagnostics, completions, definitions; threads of
-//               its own move and parse the bytes
+//   JsonStream  a program spoken to in Content-Length JSON frames on pipes:
+//               the transport LspClient and DapClient share; threads of its
+//               own move and parse the bytes
+//   LspClient   a language server (clangd): documents opened and changed,
+//               diagnostics, completions, definitions, symbols
+//   DapClient   a debug adapter (lldb-dap): a program launched, breakpoints,
+//               steps, the stopped thread's frames and locals
 //   NvimMode    Vim mode: the view's text edited by neovim over its RPC
 //               channel; its lines, cursor and modes mirrored
 //   CodeGlyphs  the monospace glyphs a view draws with (the app's font)
@@ -22,8 +26,10 @@ export module sq.code;
 export import :build_problems;
 export import :code_glyphs;
 export import :code_view;
+export import :dap_client;
 export import :edit_text;
 export import :git;
+export import :json_stream;
 export import :lexer;
 export import :lsp_client;
 export import :mapped_text;

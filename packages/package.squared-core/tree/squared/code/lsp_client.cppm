@@ -1,6 +1,7 @@
 export module sq.code:lsp_client;
 
 import :edit_text;
+import :json_stream;
 import sq.data;
 import sq.gui;
 import sq.term;
@@ -71,10 +72,9 @@ struct LspEdit
 
 /**
  * @brief A language server (clangd) driven over its stdin and stdout:
- * JSON-RPC in Content-Length frames, through sq.data's JSON.
+ * JSON-RPC in Content-Length frames (a JsonStream), through sq.data's JSON.
  *
- * Two threads of its own move the bytes: one reads the server's output and
- * frames and parses its messages, one writes. Everything else is the UI
+ * The stream's two threads move the bytes and parse them. Everything else is the UI
  * thread's, and nothing on it waits: requests are queued, `poll` (each
  * frame) takes what has come. Positions are bytes in a line (the client asks
  * for UTF-8 positions, as clangd gives them), as the views' are.
@@ -195,10 +195,16 @@ class LspClient final
         /** @brief What went wrong last (a message the server's output broke on). */
         [[nodiscard]] const std::string &broken() const noexcept { return broken_; }
 
-        /** @brief `message` framed: Content-Length, a blank line, the JSON. */
-        [[nodiscard]] static std::string frame( const data::JsonValue &message );
-        /** @brief The whole frames at the front of `bytes`, taken off it and parsed (bad ones skipped). */
-        [[nodiscard]] static std::vector<data::JsonValue> unframe( std::string &bytes );
+        /** @brief `message` framed: Content-Length, a blank line, the JSON (JsonStream's). */
+        [[nodiscard]] static std::string frame( const data::JsonValue &message )
+        {
+            return JsonStream::frame( message );
+        }
+        /** @brief The whole frames at the front of `bytes`, taken off it and parsed (JsonStream's). */
+        [[nodiscard]] static std::vector<data::JsonValue> unframe( std::string &bytes )
+        {
+            return JsonStream::unframe( bytes );
+        }
         /** @brief A path as a file: URI, and back. */
         [[nodiscard]] static std::string uri_of( std::string_view path );
         [[nodiscard]] static std::string path_of( std::string_view uri );
@@ -207,17 +213,8 @@ class LspClient final
         void send( data::JsonValue message );
         std::int64_t request( std::string_view method, data::JsonValue params );
         void notify( std::string_view method, data::JsonValue params );
-        void read_loop();
-        void write_loop();
 
-        term::PipedProcess process_;
-        std::mutex mutex_;
-        std::condition_variable wake_;
-        std::vector<data::JsonValue> inbox_; ///< parsed by the reader, not yet handled
-        std::string outbox_;                 ///< framed, not yet written
-        bool stopping_ = false;
-        std::thread reader_;
-        std::thread writer_;
+        JsonStream stream_;
 
         std::int64_t next_id_ = 1;
         std::int64_t initialize_id_ = 0;
