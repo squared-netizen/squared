@@ -165,9 +165,9 @@ int main()
         assert( atlas.page_count() == 0 );
 
         // a page the atlas names but the filesystem lacks
-        assert( !fs.local( "broken/broken.atlas" )
-                     .write_string( "\nnope.png\nsize: 4,4\nfilter: Linear,Linear\n"
-                                    "repeat: none\nthing\n  xy: 0, 0\n  size: 2, 2\n" ) );
+        assert( fs.local( "broken/broken.atlas" )
+                    .write_string( "\nnope.png\nsize: 4,4\nfilter: Linear,Linear\n"
+                                   "repeat: none\nthing\n  xy: 0, 0\n  size: 2, 2\n" ) );
         assert( !atlas.load( fs.local( "broken/broken.atlas" ) ) );
     }
 
