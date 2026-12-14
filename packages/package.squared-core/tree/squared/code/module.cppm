@@ -18,6 +18,7 @@
 
 export module sq.code;
 
+export import :build_problems;
 export import :code_glyphs;
 export import :code_view;
 export import :edit_text;
