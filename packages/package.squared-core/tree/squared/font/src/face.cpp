@@ -14,6 +14,11 @@ namespace sq::font
 namespace
 {
 
+std::unexpected<FaceError> fail( FaceErrorCode code, int freetype ) noexcept
+{
+    return std::unexpected( FaceError{ .code = code, .system = freetype } );
+}
+
 FT_Library library_of( void *library ) noexcept
 {
     return static_cast<FT_Library>( library );
@@ -81,24 +86,24 @@ void Face::close() noexcept
     sized_ = false;
 }
 
-FaceError Face::opened( int error, int index ) noexcept
+FaceResult Face::opened( int error, int index ) noexcept
 {
     if( error == 0 ) {
         return {};
     }
     close();
     if( index > 0 && error == FT_Err_Invalid_Argument ) {
-        return { FaceErrorCode::no_such_face, error };
+        return fail( FaceErrorCode::no_such_face, error );
     }
-    return { FaceErrorCode::open, error };
+    return fail( FaceErrorCode::open, error );
 }
 
-FaceError Face::open_file( std::string_view path, int index )
+FaceResult Face::open_file( std::string_view path, int index )
 {
     close();
     FT_Library library = nullptr;
     if( const FT_Error error = FT_Init_FreeType( &library ); error != 0 ) {
-        return { FaceErrorCode::library, error };
+        return fail( FaceErrorCode::library, error );
     }
     library_ = library;
     const std::string terminated{ path };
@@ -108,12 +113,12 @@ FaceError Face::open_file( std::string_view path, int index )
     return opened( error, index );
 }
 
-FaceError Face::open_memory( std::span<const std::byte> file, int index )
+FaceResult Face::open_memory( std::span<const std::byte> file, int index )
 {
     close();
     FT_Library library = nullptr;
     if( const FT_Error error = FT_Init_FreeType( &library ); error != 0 ) {
-        return { FaceErrorCode::library, error };
+        return fail( FaceErrorCode::library, error );
     }
     library_ = library;
     FT_Face face = nullptr;
@@ -124,17 +129,17 @@ FaceError Face::open_memory( std::span<const std::byte> file, int index )
     return opened( error, index );
 }
 
-FaceError Face::set_pixel_size( std::uint16_t pixels )
+FaceResult Face::set_pixel_size( std::uint16_t pixels )
 {
     if( face_ == nullptr ) {
-        return { FaceErrorCode::not_open, 0 };
+        return fail( FaceErrorCode::not_open, 0 );
     }
     if( pixels == 0 ) {
-        return { FaceErrorCode::size, 0 };
+        return fail( FaceErrorCode::size, 0 );
     }
     FT_Face face = face_of( face_ );
     if( const FT_Error error = FT_Set_Pixel_Sizes( face, 0, pixels ); error != 0 ) {
-        return { FaceErrorCode::size, error };
+        return fail( FaceErrorCode::size, error );
     }
     const FT_Size_Metrics &size = face->size->metrics;
     FontMetrics metrics;

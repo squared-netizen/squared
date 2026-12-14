@@ -2,7 +2,7 @@ export module sq.icons:icon_font;
 
 export import :names;
 import std;
-export import sq.font; // open() says why in its words: font::FaceError
+export import sq.font; // open() says why in its words: font::FaceResult
 export import sq.gui;  // icons are gui drawables
 import sq.graphics;
 
@@ -39,7 +39,7 @@ class IconFont final
         IconFont &operator=( IconFont && ) = delete;
 
         /** @brief Read the symbols font from its file's bytes (copied, kept). */
-        [[nodiscard]] font::FaceError open( std::span<const std::byte> ttf );
+        [[nodiscard]] font::FaceResult open( std::span<const std::byte> ttf );
 
         /** @brief Whether a font is open. */
         [[nodiscard]] bool ready() const noexcept { return open_; }

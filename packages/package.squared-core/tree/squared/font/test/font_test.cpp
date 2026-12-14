@@ -75,15 +75,15 @@ void opening_and_metrics()
 {
     Face face;
     CHECK( !face.is_open() );
-    CHECK( face.set_pixel_size( 20 ).code == FaceErrorCode::not_open );
-    CHECK( !face.open_file( font_path ) );
+    CHECK( face.set_pixel_size( 20 ).error().code == FaceErrorCode::not_open );
+    CHECK( face.open_file( font_path ) );
     CHECK( face.is_open() );
     CHECK( face.family() == "JetBrains Mono" );
     CHECK( !face.bold() && !face.italic() );
     CHECK( !face.render( U'A' ) ); // no size yet
-    CHECK( face.set_pixel_size( 0 ).code == FaceErrorCode::size );
+    CHECK( face.set_pixel_size( 0 ).error().code == FaceErrorCode::size );
 
-    CHECK( !face.set_pixel_size( 20 ) );
+    CHECK( face.set_pixel_size( 20 ) );
     const FontMetrics small = face.metrics();
     // JetBrains Mono: 600 units wide on a 1000-unit em, ascender 1020,
     // descender -300: at 20 px a 12 px cell, about 27 high.
@@ -94,7 +94,7 @@ void opening_and_metrics()
     CHECK( small.cell_height <= 28 );
     CHECK( small.underline_thickness >= 1 );
 
-    CHECK( !face.set_pixel_size( 40 ) );
+    CHECK( face.set_pixel_size( 40 ) );
     const FontMetrics large = face.metrics();
     CHECK( large.cell_width == 24 );
     CHECK( large.cell_height >= 2 * small.cell_height - 2 &&
@@ -104,8 +104,8 @@ void opening_and_metrics()
 void glyphs()
 {
     Face face;
-    CHECK( !face.open_file( font_path ) );
-    CHECK( !face.set_pixel_size( 32 ) );
+    CHECK( face.open_file( font_path ) );
+    CHECK( face.set_pixel_size( 32 ) );
     const FontMetrics metrics = face.metrics();
 
     const auto a = face.render( U'A' );
@@ -137,8 +137,8 @@ void glyphs()
 void bold_and_italic()
 {
     Face face;
-    CHECK( !face.open_file( font_path ) );
-    CHECK( !face.set_pixel_size( 32 ) );
+    CHECK( face.open_file( font_path ) );
+    CHECK( face.set_pixel_size( 32 ) );
     const auto plain = face.render( U'H' );
     CHECK( plain.has_value() );
     const Ink plain_ink = plain ? ink_of( *plain ) : Ink{};
@@ -167,20 +167,20 @@ void from_memory_and_errors()
     const std::vector<std::byte> file = read_file( font_path );
     CHECK( file.size() > 100000 );
     Face face;
-    CHECK( !face.open_memory( file ) );
-    CHECK( !face.set_pixel_size( 16 ) );
+    CHECK( face.open_memory( file ) );
+    CHECK( face.set_pixel_size( 16 ) );
     CHECK( face.render( U'x' ).has_value() );
 
     // A second face in a one-face file; not a font; not there.
     Face second;
-    CHECK( second.open_memory( file, 1 ).code == FaceErrorCode::no_such_face );
+    CHECK( second.open_memory( file, 1 ).error().code == FaceErrorCode::no_such_face );
     CHECK( !second.is_open() );
     const std::array<std::byte, 64> junk{};
     Face bad;
-    CHECK( bad.open_memory( junk ).code == FaceErrorCode::open );
-    CHECK( bad.open_file( "test/data/no-such-font.ttf" ).code == FaceErrorCode::open );
-    CHECK(
-        ( FaceError{ FaceErrorCode::size, 0 }.what() == "the face cannot be set to that size" ) );
+    CHECK( bad.open_memory( junk ).error().code == FaceErrorCode::open );
+    CHECK( bad.open_file( "test/data/no-such-font.ttf" ).error().code == FaceErrorCode::open );
+    CHECK( ( std::string_view{ FaceError{ .code = FaceErrorCode::size }.what() } ==
+             "the face cannot be set to that size" ) );
 
     // Moved: the new one works, the old one is closed.
     Face moved = std::move( face );
@@ -190,25 +190,25 @@ void from_memory_and_errors()
     assigned = std::move( moved );
     CHECK( assigned.render( U'z' ).has_value() );
     // Reopened: the old face goes first.
-    CHECK( !assigned.open_file( font_path ) );
+    CHECK( assigned.open_file( font_path ) );
     CHECK( assigned.metrics() == FontMetrics{} ); // no size until set
 }
 
 Face open_test_face()
 {
     Face face;
-    CHECK( !face.open_file( font_path ) );
+    CHECK( face.open_file( font_path ) );
     return face;
 }
 
 void font_set()
 {
     FontSet fonts;
-    CHECK( fonts.set_pixel_size( 20 ).code == FaceErrorCode::not_open );
-    CHECK( fonts.add( Face{} ).code == FaceErrorCode::not_open );
-    CHECK( !fonts.add( open_test_face() ) );
+    CHECK( fonts.set_pixel_size( 20 ).error().code == FaceErrorCode::not_open );
+    CHECK( fonts.add( Face{} ).error().code == FaceErrorCode::not_open );
+    CHECK( fonts.add( open_test_face() ) );
     CHECK( fonts.size() == 1 && !fonts.has_bold() );
-    CHECK( !fonts.set_pixel_size( 20 ) );
+    CHECK( fonts.set_pixel_size( 20 ) );
     CHECK( fonts.metrics().cell_width == 12 );
 
     // ASCII from the primary; CJK from nothing yet.
@@ -222,7 +222,7 @@ void font_set()
     CHECK( fonts.render( U'A', { .bold = true }, &chosen ).has_value() && chosen.face == 0 );
 
     // A bold face (the regular one standing in): chosen for bold.
-    CHECK( !fonts.set_bold( open_test_face() ) );
+    CHECK( fonts.set_bold( open_test_face() ) );
     const auto real_bold = fonts.choose( U'A', true );
     CHECK( real_bold && real_bold->bold_face );
 
@@ -254,9 +254,9 @@ void font_set()
     // Full.
     FontSet many;
     for( std::size_t i = 0; i < FontSet::max_faces; ++i ) {
-        CHECK( !many.add( open_test_face() ) );
+        CHECK( many.add( open_test_face() ) );
     }
-    CHECK( many.add( open_test_face() ).code == FaceErrorCode::set_full );
+    CHECK( many.add( open_test_face() ).error().code == FaceErrorCode::set_full );
 }
 
 std::uint64_t sum_of( std::span<const std::uint8_t> pixels, std::uint16_t width,
@@ -274,8 +274,8 @@ std::uint64_t sum_of( std::span<const std::uint8_t> pixels, std::uint16_t width,
 void atlas()
 {
     FontSet fonts;
-    CHECK( !fonts.add( open_test_face() ) );
-    CHECK( !fonts.set_pixel_size( 24 ) );
+    CHECK( fonts.add( open_test_face() ) );
+    CHECK( fonts.set_pixel_size( 24 ) );
 
     GlyphAtlas atlas{ 256, 128, 64 };
     CHECK( atlas.width() == 256 && atlas.height() == 128 );
@@ -288,7 +288,7 @@ void atlas()
     CHECK( a && a->advance == fonts.metrics().cell_width );
     // Its coverage, as the face renders it.
     Face face = open_test_face();
-    CHECK( !face.set_pixel_size( 24 ) );
+    CHECK( face.set_pixel_size( 24 ) );
     const auto rendered = face.render( U'A' );
     CHECK( rendered && a &&
            sum_of( atlas.pixels(), atlas.width(), *a ) == ink_of( *rendered ).total );
@@ -364,8 +364,8 @@ void baked()
 {
     FontSet fonts;
     Face face;
-    CHECK( !face.open_file( font_path ) );
-    CHECK( !fonts.add( std::move( face ) ) );
+    CHECK( face.open_file( font_path ) );
+    CHECK( fonts.add( std::move( face ) ) );
     // ASCII and a code point the face lacks (a CJK one): the second left out.
     const std::array<CodeRange, 2> codes{ { { U' ', U'~' }, { 0x4E2D, 0x4E2D } } };
     const std::optional<BakedFont> font = bake( fonts, codes, 32, "page.png" );

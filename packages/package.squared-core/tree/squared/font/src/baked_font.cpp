@@ -83,7 +83,7 @@ std::optional<BakedFont> bake( FontSet &fonts, std::span<const CodeRange> codes,
                                std::uint16_t pixels, std::string_view page_file,
                                std::uint16_t largest )
 {
-    if( fonts.size() == 0 || pixels == 0 || fonts.set_pixel_size( pixels ) ) {
+    if( fonts.size() == 0 || pixels == 0 || !fonts.set_pixel_size( pixels ) ) {
         return std::nullopt;
     }
     std::vector<Rendered> glyphs;

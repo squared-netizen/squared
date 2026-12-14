@@ -27,7 +27,12 @@ if (auto r = f(); !r) { log(r.error().what()); return; }
 ```
 
 Modules move to this shape one at a time; until a module has, its own
-`XError` stays as it is.
+`XError` stays as it is. Moved so far: files, assets, font.
+
+When a module moves, a call that used to return an error which read as true
+on failure now returns a result which reads as true on success. An old
+`if( face.open_file( path ) ) { fail(); }` still compiles, but reads the
+other way: turn each such test round (`if( !face.open_file( path ) )`).
 
 ## The map guard
 
