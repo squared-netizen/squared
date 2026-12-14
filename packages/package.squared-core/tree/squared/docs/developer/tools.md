@@ -180,6 +180,21 @@ and their source are in [code-style.md](code-style.md).
 It has no workspace wrapper: it formats the framework, and a project's own code
 follows the project's style.
 
+## clean_builds.sh
+
+Removes stale build output: what git ignores under a directory named `build`
+(`build/sqmake/`, `build/release/`, `build/lint/` and the like), in the git
+repository that `squared/` sits in, so in an app that carries a copy (sqIDE,
+sqterm) it cleans that app's build output too. sqmake rebuilds whatever goes.
+
+- Without arguments it lists those paths with their sizes and removes nothing.
+- `--yes` removes them.
+- `--keep-cache` leaves `build/sqmake/`, the object cache, which is most of
+  the size and most of the time saved.
+
+Tracked files are never touched, and neither is anything ignored outside a
+build directory, such as `local.mk` or `dist/`.
+
 ## lint.sh
 
 The engine behind `sqmake lint`; the root `Makefile` calls it in one line and
