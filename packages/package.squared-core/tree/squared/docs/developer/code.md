@@ -130,9 +130,15 @@ before a language server has said, and for files it doesn't know.
   at any level), a C++ raw string (`R"end( )end"`, its delimiter kept as a
   length and a hash), a Lua long string (`[==[ ]==]`), Python's
   triple-quoted strings and a shell's quoted ones. A view lexes only what
-  it shows, starting 200 lines above the first line in view to learn what
-  that line begins inside. One opened further up than that is missed;
-  clangd's colours (step 6) have no such edge.
+  it shows. To learn what the first line in view begins inside, it keeps
+  the state at every 128th line from the top (8 bytes each), lexed once
+  and kept across scrolling. An edit keeps the marks above it:
+  `TextModel::unchanged_lines(since)` says how many lines at the start
+  are as they were (`EditText` knows it for its last 16 edits), so typing in
+  view re-lexes at most 127 lines above it. A file of more than 100,000
+  lines is lexed only from 200 lines above the view instead, so a jump to
+  its end doesn't lex it all; a comment opened further up than that is
+  missed there. clangd's colours (step 6) have no such edge.
 - **Colours** are the skin's code style: keyword, type, string, number,
   comment, preprocessor, function. They come from the look's tokens, which
   a look.json sets under `"code"`. Each look's are readable (WCAG AA) on
@@ -317,4 +323,7 @@ interface isn't zoomed under it.
     Select all;
   - colours: a C++ line drawn in the function and text colours, and not the
     string colour;
+  - a comment opened 870 lines above the view: the lines in view drawn in
+    it, as near the top, after an edit in view too, and back to code once
+    it's closed above the view; `unchanged_lines` after an edit;
   - a diagnostic's gutter mark tapped.

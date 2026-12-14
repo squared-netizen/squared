@@ -31,6 +31,15 @@ class TextModel
         [[nodiscard]] virtual std::string_view line( std::size_t index ) const noexcept = 0;
         /** @brief Changes whenever any line does: what a view keys its caches on. */
         [[nodiscard]] virtual std::uint64_t version() const noexcept = 0;
+        /**
+         * @brief How many lines at the start are as they were at `since` (an
+         * earlier `version()`): all of them at the version now, 0 when that
+         * is not known (the default, for a model that does not keep it).
+         */
+        [[nodiscard]] virtual std::size_t unchanged_lines( std::uint64_t since ) const noexcept
+        {
+            return since == version() ? line_count() : 0;
+        }
 };
 
 /**

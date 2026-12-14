@@ -1085,6 +1085,53 @@ std::vector<std::array<float, 4>> fresh_colours( const code::EditText &text, flo
     return colours_of( painter );
 }
 
+void far_comment()
+{
+    // A comment opened far above the view (past the 200 lines once lexed
+    // for it): the lines in view drawn in it, as they are near the top.
+    std::string text = "/*\n";
+    for( int i = 0; i < 1'000; ++i ) {
+        text += "x = 1;\n";
+    }
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+
+    Glyphs glyphs;
+    gui::Ui ui( 400.0F, 320.0F );
+    auto made = std::make_unique<code::CodeView>();
+    code::CodeView &view = *made;
+    view.set_glyphs( &glyphs, 2.0F );
+    view.set_font_size( 10.0F );
+    view.set_model( &edit );
+    view.set_language( code::Language::cpp );
+    ui.set_content( std::move( made ) );
+    Recording sizing;
+    ui.layout( sizing );
+    // The colours drawn with the view scrolled to `y`, each once.
+    const auto colours_at = [&]( float y ) {
+        view.set_scroll( 0.0F, y );
+        Recording painter;
+        ui.paint( painter );
+        const auto all = colours_of( painter );
+        return std::set<std::array<float, 4>>( all.begin(), all.end() );
+    };
+    const auto near = colours_at( 80.0F );   // lines 10 to 50: the comment and the numbers
+    CHECK( colours_at( 7'000.0F ) == near ); // lines 875 to 915
+
+    // Typed in, in view: still in the comment; the lines above it as they were.
+    const std::uint64_t before = edit.version();
+    static_cast<void>( edit.insert( { 900, 0 }, "y" ) );
+    CHECK( edit.unchanged_lines( before ) == 900 );
+    CHECK( edit.unchanged_lines( edit.version() ) == edit.line_count() );
+    CHECK( colours_at( 7'000.0F ) == near );
+
+    // Closed above the view: code again.
+    static_cast<void>( edit.insert( { 500, 0 }, "*/" ) );
+    CHECK( colours_at( 7'000.0F ) != near );
+    CHECK( colours_at( 80.0F ) == near );
+}
+
 void lexed_view()
 {
     // The lines in view lexed once and kept: their colours as a new view's
@@ -1160,6 +1207,7 @@ int main()
     sink_selection();
     revealed();
     lexed_view();
+    far_comment();
     std::puts( "code_test: ok" );
     return 0;
 }

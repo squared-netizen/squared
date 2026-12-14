@@ -52,6 +52,24 @@ std::uint64_t EditText::version() const noexcept
     return file_->version() + ( changes_ * 2U );
 }
 
+std::size_t EditText::unchanged_lines( std::uint64_t since ) const noexcept
+{
+    // Once ready the file's part stays; each edit adds 2.
+    const std::uint64_t base = file_->version();
+    if( !ready() || since < base || ( since - base ) % 2U != 0 ) {
+        return 0;
+    }
+    const std::uint64_t then = ( since - base ) / 2U;
+    if( then > changes_ || changes_ - then > recent_edits ) {
+        return 0;
+    }
+    std::size_t same = line_count();
+    for( std::uint64_t n = then; n < changes_; ++n ) {
+        same = std::min( same, recent_[static_cast<std::size_t>( n % recent_edits )] );
+    }
+    return same;
+}
+
 std::pair<std::size_t, std::size_t> EditText::find( std::size_t index ) const noexcept
 {
     const auto at = std::upper_bound( ends_.begin(), ends_.end(), index );
@@ -91,7 +109,7 @@ void EditText::replace( std::size_t first, std::size_t count, std::vector<std::s
         const auto [segment, offset] = find( first );
         if( const Segment &s = segments_[segment]; s.typed ) {
             typed_[s.start + offset] = std::move( lines.front() );
-            ++changes_;
+            changed( first );
             return;
         }
     }
@@ -137,7 +155,7 @@ void EditText::replace( std::size_t first, std::size_t count, std::vector<std::s
         segments_.push_back( { .typed = true, .start = typed_.size() - 1, .count = 1 } );
     }
     sum( from == 0 ? 0 : from - 1 );
-    ++changes_;
+    changed( first );
 }
 
 void EditText::replace_lines( std::size_t first, std::size_t count, std::vector<std::string> lines )

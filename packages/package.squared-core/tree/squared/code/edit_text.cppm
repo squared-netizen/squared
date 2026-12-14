@@ -48,6 +48,8 @@ class EditText final : public gui::TextModel
         [[nodiscard]] std::size_t line_count() const noexcept override;
         [[nodiscard]] std::string_view line( std::size_t index ) const noexcept override;
         [[nodiscard]] std::uint64_t version() const noexcept override;
+        /** @brief Known for the last `recent_edits` edits (a view's colours kept above them). */
+        [[nodiscard]] std::size_t unchanged_lines( std::uint64_t since ) const noexcept override;
 
         /** @brief Every line of the file found: it can be edited. */
         [[nodiscard]] bool ready() const noexcept;
@@ -188,6 +190,15 @@ class EditText final : public gui::TextModel
         std::vector<Edit> redo_;
         /// How many edits have been made, undone ones too: the version's part.
         std::uint64_t changes_ = 0;
+        static constexpr std::size_t recent_edits = 16;
+        /// The first line edit `n` changed, at `n % recent_edits`.
+        std::array<std::size_t, recent_edits> recent_{};
+        /// Edit `changes_` made from line `first` on.
+        void changed( std::size_t first ) noexcept
+        {
+            recent_[static_cast<std::size_t>( changes_ % recent_edits )] = first;
+            ++changes_;
+        }
 };
 
 } // namespace sq::code
