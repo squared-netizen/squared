@@ -607,7 +607,16 @@ PtyResult PipedProcess::spawn( const PtyConfig &config )
 
 std::size_t PipedProcess::read( std::span<std::byte> into ) noexcept
 {
-    return read_fd( out_, into, closed_ );
+    const std::size_t got = read_fd( out_, into, closed_ );
+    if( closed_ ) {
+        close_fd( out_ ); // as stderr's: an ended pipe is not waited on again
+    }
+    return got;
+}
+
+void PipedProcess::close_input() noexcept
+{
+    close_fd( in_ );
 }
 
 std::size_t PipedProcess::read_errors( std::span<std::byte> into ) noexcept
@@ -713,6 +722,60 @@ void PipedProcess::end() noexcept
     close_fd( out_ );
     close_fd( err_ );
     closed_ = true;
+}
+
+errors::Result<RunOutput, PtyErrorCode> run_to_end( const PtyConfig &config, RunLimits limits )
+{
+    PipedProcess process;
+    if( PtyResult started = process.spawn( config ); !started.has_value() ) {
+        return std::unexpected( started.error() );
+    }
+    process.close_input();
+    RunOutput ran;
+    const auto deadline =
+        std::chrono::steady_clock::now() + std::chrono::milliseconds( limits.timeout_ms );
+    const auto left = [&deadline] {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+                   deadline - std::chrono::steady_clock::now() )
+            .count();
+    };
+    std::array<std::byte, 16384> buffer{};
+    const auto drain = [&]( bool errors ) {
+        std::string &into = errors ? ran.errors : ran.output;
+        while( ran.output.size() + ran.errors.size() <= limits.most_bytes ) {
+            const std::size_t got = errors ? process.read_errors( buffer ) : process.read( buffer );
+            if( got == 0 ) {
+                return;
+            }
+            into.append( reinterpret_cast<const char *>( buffer.data() ), got );
+        }
+    };
+    while( !process.closed() || !process.errors_closed() ) {
+        if( left() <= 0 || ran.output.size() + ran.errors.size() > limits.most_bytes ) {
+            ran.cut_short = true;
+            break;
+        }
+        static_cast<void>(
+            process.wait_readable( static_cast<int>( std::min<long long>( left(), 100 ) ) ) );
+        drain( false );
+        drain( true );
+    }
+    // Its pipes ended: it is ending. Waited for, as long as the time allows.
+    while( !ran.cut_short && !process.poll_exit() ) {
+        if( left() <= 0 ) {
+            ran.cut_short = true;
+            break;
+        }
+        timespec pause{ 0, 2'000'000 };
+        ::nanosleep( &pause, nullptr );
+    }
+    if( ran.cut_short ) {
+        process.end();
+    }
+    if( const std::optional<ProcessExit> exit = process.poll_exit() ) {
+        ran.exit = *exit;
+    }
+    return ran;
 }
 
 } // namespace sq::term

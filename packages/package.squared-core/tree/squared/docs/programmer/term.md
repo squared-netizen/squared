@@ -31,6 +31,7 @@ Developer counterpart: [../developer/term.md](../developer/term.md)
 | `TerminalEvents` | `squared/term/terminal_events.cppm` | The bell rang; the title changed |
 | `Pty` | `squared/term/pty.cppm` | A program in a pseudo-terminal: start it, read what it writes, write keys, resize, see it end, hang up |
 | `PipedProcess` | `squared/term/piped_process.cppm` | A program on pipes, not a terminal (`nvim --embed`): its stdin written, its stdout and stderr read, see it end, end it (1.39.0) |
+| `run_to_end`, `RunOutput`, `RunLimits` | `squared/term/piped_process.cppm` | A short command run whole on pipes (`git status`): its stdout and stderr read to their end, how it ended; ended when it runs longer or writes more than its limits. Blocks: a model's or a worker's thread |
 | `PtyConfig` | `squared/term/pty_config.cppm` | The program (a path, or a name looked up on PATH), arguments, environment, directory, and the terminal's size |
 | `PtyError`, `PtyErrorCode` | `squared/term/pty_error.cppm` | Why starting it failed: the step, and its `errno` |
 | `ProcessExit` | `squared/term/process_exit.cppm` | How it ended: the exit code, or the signal |
