@@ -26,6 +26,10 @@ export namespace sq::code
  *   sq_buffer  another buffer shown (`:e`, a tag jump): its file, for the
  *              app to open and `follow`.
  *
+ * Lines and writes of a buffer not shown (`:wall`, `:bufdo`, a rename
+ * across files) go to the text `set_text_for` finds for its file, so every
+ * open file stays as nvim has it, not only the one shown.
+ *
  * The UI is attached small with ext_cmdline, ext_messages and
  * ext_popupmenu, so `grid()` has the command line, the messages and
  * completion for the app to draw; its cells are not drawn.
@@ -63,6 +67,18 @@ class NvimMode final : public KeySink
 
         /** @brief Mirror nvim's buffer `path` into `text` from now on (after `switched`). */
         void follow( std::string path, EditText &text ) noexcept;
+        /**
+         * @brief The app's open text for `path`, or null when the file is not
+         * open: asked as news of a buffer not shown comes, so nothing is kept
+         * that a closed file could leave dangling.
+         */
+        using TextFor = EditText *( * )( void *context, std::string_view path ) noexcept;
+        /** @brief Where news of buffers not shown goes (none, when not set). */
+        void set_text_for( TextFor find, void *context ) noexcept
+        {
+            text_for_ = find;
+            text_for_context_ = context;
+        }
         /** @brief nvim's news, handled: lines into the text, the cursor into `view`. Each frame. */
         void poll( CodeView &view );
         /** @brief nvim shows another file's buffer: its path, once. */
@@ -98,6 +114,10 @@ class NvimMode final : public KeySink
         nvim::NvimClient nvim_;
         EditText *text_ = nullptr;
         std::string path_;
+        TextFor text_for_ = nullptr;
+        void *text_for_context_ = nullptr;
+        /** @brief The text mirroring buffer `name`: the shown one's, else the app's, else null. */
+        [[nodiscard]] EditText *text_of( std::string_view name ) const noexcept;
         std::optional<std::string> switched_;
         /// Asked for our channel's id; the Lua sent once it came.
         std::uint32_t channel_asked_ = 0;

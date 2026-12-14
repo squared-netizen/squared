@@ -139,6 +139,14 @@ void NvimMode::follow( std::string path, EditText &text ) noexcept
     text_ = &text;
 }
 
+EditText *NvimMode::text_of( std::string_view name ) const noexcept
+{
+    if( name == path_ ) {
+        return text_;
+    }
+    return text_for_ != nullptr && !name.empty() ? text_for_( text_for_context_, name ) : nullptr;
+}
+
 void NvimMode::command( std::string_view command )
 {
     nvim_.notify( "nvim_command", { JsonValue( command ) } );
@@ -202,8 +210,9 @@ void NvimMode::poll( CodeView &view )
             continue;
         }
         if( m.method == "sq_lines" && args->size() >= 4 ) {
-            if( text_ == nullptr || string_of( ( *args )[0] ) != path_ ) {
-                continue; // another buffer's: not the one shown
+            EditText *lines_text = text_of( string_of( ( *args )[0] ) );
+            if( lines_text == nullptr ) {
+                continue; // a buffer whose file is not open
             }
             std::vector<std::string> lines;
             if( const JsonValue::Array *new_lines = ( *args )[3].array_if() ) {
@@ -211,7 +220,7 @@ void NvimMode::poll( CodeView &view )
                     lines.push_back( string_of( l ) );
                 }
             }
-            text_->replace_lines(
+            lines_text->replace_lines(
                 static_cast<std::size_t>( std::max<std::int64_t>( 0, integer_of( ( *args )[1] ) ) ),
                 static_cast<std::size_t>( std::max<std::int64_t>( 0, integer_of( ( *args )[2] ) ) ),
                 std::move( lines ) );
@@ -242,8 +251,8 @@ void NvimMode::poll( CodeView &view )
                                   : mode.starts_with( 'R' ) ? CaretShape::underline
                                                             : CaretShape::block );
         } else if( m.method == "sq_written" && !args->empty() ) {
-            if( text_ != nullptr && string_of( ( *args )[0] ) == path_ ) {
-                text_->mark_saved();
+            if( EditText *written = text_of( string_of( ( *args )[0] ) ) ) {
+                written->mark_saved();
             }
         } else if( m.method == "sq_buffer" && !args->empty() ) {
             const std::string name = string_of( ( *args )[0] );

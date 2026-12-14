@@ -257,6 +257,11 @@ modes, its undo and its writes; the view only shows them.
   - `sq_written`: a buffer written; the text is marked saved.
   - `sq_buffer`: another buffer shown (`:e`, a tag jump). The app opens that
     file and calls `follow` to mirror it.
+- **Buffers not shown.** `sq_lines` and `sq_written` for another buffer
+  (`:wall`, `:bufdo`, a rename across files) go to the text the app's
+  `set_text_for` finds for that file, asked as each one comes, so no
+  pointer is kept for a file the app has closed. Every open file stays as
+  nvim has it, and `:wall` marks each one saved.
 - **The rest.** The UI is attached small with `ext_cmdline`,
   `ext_messages` and `ext_popupmenu`, so `grid()` has the command line, the
   messages and the completion menu for the app to draw; its cells are not

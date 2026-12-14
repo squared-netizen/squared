@@ -2,7 +2,8 @@
 // nvim on PATH): a file's lines mirrored as nvim edits them (dd, an insert,
 // undo), the cursor and the caret's shape as the mode changes, visual mode's
 // selection (a character of more than one byte whole), a tap moving nvim's
-// cursor, a write marking the text saved.
+// cursor, a write marking the text saved, and a buffer not shown mirrored
+// and marked saved through the app's set_text_for.
 
 #include <stdio.h>
 
@@ -129,6 +130,58 @@ int main()
     CHECK( view.text_input( "0v" ) );
     CHECK( until( mode, view,
                   [&] { return view.has_selection() && view.selected_text() == "\xC3\xA9"; } ) );
+
+    CHECK( view.key_down( app::Key::escape ) );
+    CHECK( until( mode, view, [&] { return !view.has_selection(); } ) );
+
+    // Another file shown: a.txt's buffer, not shown now, still mirrored into
+    // its text (the app's, found by path), and :wall marks both saved.
+    const std::filesystem::path other = dir / "b.txt";
+    {
+        std::ofstream out( other );
+        out << "bee\n";
+    }
+    files::MapResult other_mapped = fs.map( files::FileType::Absolute, other.string() );
+    CHECK( other_mapped.has_value() );
+    auto other_lines = std::make_unique<code::MappedText>( std::move( *other_mapped ) );
+    other_lines->wait();
+    code::EditText other_text( std::move( other_lines ) );
+    struct Open
+    {
+            std::string path;
+            code::EditText *text;
+    };
+    Open first{ file.string(), &text };
+    mode.set_text_for(
+        []( void *context, std::string_view path ) noexcept -> code::EditText * {
+            const Open *open = static_cast<const Open *>( context );
+            return path == open->path ? open->text : nullptr;
+        },
+        &first );
+    mode.command( "edit " + other.string() );
+    std::optional<std::string> shown;
+    CHECK( until( mode, view, [&] {
+        if( !shown ) {
+            shown = mode.switched();
+        }
+        return shown.has_value();
+    } ) );
+    CHECK( *shown == other.string() );
+    mode.follow( other.string(), other_text );
+    view.set_text( &other_text );
+    mode.command( "call setbufline(bufnr('" + file.string() + "'), 1, 'not shown')" );
+    CHECK( until( mode, view, [&] { return text.line( 0 ) == "not shown"; } ) );
+    CHECK( other_text.line( 0 ) == "bee" && !other_text.modified() );
+    CHECK( view.text_input( "ix" ) );
+    CHECK( until( mode, view, [&] { return other_text.line( 0 ) == "xbee"; } ) );
+    CHECK( view.key_down( app::Key::escape ) );
+    CHECK( text.modified() && other_text.modified() );
+    mode.command( "wall" );
+    CHECK( until( mode, view, [&] { return !text.modified() && !other_text.modified(); } ) );
+    std::ifstream first_in( file );
+    const std::string first_written( ( std::istreambuf_iterator<char>( first_in ) ),
+                                     std::istreambuf_iterator<char>() );
+    CHECK( first_written == "not shown\nthree\n" );
 
     // Lua asked of nvim: its answer comes once, taken; a failure is null.
     const std::uint32_t asked = mode.evaluate( "return { 'Build/run', 1 + 1 }" );
