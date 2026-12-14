@@ -6,18 +6,12 @@ export import :src.asset_handle;
 export namespace sq::assets
 {
 
-/** @brief One loaded asset, or the failure that prevented loading it. */
+/**
+ * @brief One loaded asset, or the AssetError that kept it from loading.
+ * @note A loader that returns a null handle as a success fails the load with
+ * LoaderFailed.
+ */
 template<typename T>
-struct AssetLoadResult
-{
-        /** @brief The asset; null unless error is empty. */
-        AssetHandle<T> asset;
-
-        /** @brief Load failure, or a no-error AssetError on success. */
-        AssetError error;
-
-        /** @brief Return whether the load succeeded. */
-        [[nodiscard]] explicit operator bool() const noexcept { return !error && asset != nullptr; }
-};
+using AssetLoadResult = errors::Result<AssetHandle<T>, AssetErrorCode>;
 
 } // namespace sq::assets

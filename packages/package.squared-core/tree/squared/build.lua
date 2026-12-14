@@ -103,6 +103,8 @@ local tests = {
   {"files", "posix_file_system_test", {"files"}},
   {"files", "embedded_file_system_test", {"files"}},
 
+  {"assets", "asset_manager_test", {"assets"}},
+
   {"time", "time_test", {"time"}},
 
   {"messaging", "address_test", {"messaging"}},

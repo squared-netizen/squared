@@ -70,6 +70,18 @@ loader registered for `T`, and nothing else can reach it. The typed
 `register_loader<T>` wraps the user's callback in the erased signature at
 registration, so the erasure happens once per type rather than per load.
 
+Failures are sq.errors' shape ([errors](errors.md)): `AssetError` is
+`Error<AssetErrorCode>`, and every call that can fail returns
+`std::expected`. The erased loader returns `Result<shared_ptr<const void>>`,
+and `load<T>` casts the value back with `transform`, so an error passes
+through untouched. `read_bytes` turns a file system failure into the
+asset's codes (NotFound is `SourceMissing`, TooLarge `SourceTooLarge`, the
+rest `SourceUnavailable`) and keeps the system's number, so a loader has one
+kind of error to return.
+
+Test: `assets/test/asset_manager_test.cpp` (caching, every code the manager
+returns, dependencies dropped with their dependent, the limits).
+
 ## Not carried over
 
 The original had `mount_archive` and `unmount_archive`. Those belong to the

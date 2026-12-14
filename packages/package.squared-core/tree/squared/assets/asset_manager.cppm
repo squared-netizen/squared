@@ -49,11 +49,11 @@ class AssetManager final
      * @brief Register the loader for one asset type.
      * @tparam T Asset value type; each type accepts one loader.
      * @param loader Non-empty callback, invoked on the calling thread.
-     * @return A no-error AssetError, LoaderAlreadyRegistered, or
-     * InvalidArgument for an empty callback.
+     * @return Done (true), or LoaderAlreadyRegistered, or InvalidArgument for
+     * an empty callback.
      */
         template<typename T>
-        [[nodiscard]] AssetError register_loader( AssetLoader<T> loader );
+        [[nodiscard]] AssetResult register_loader( AssetLoader<T> loader );
 
         /**
      * @brief Load one asset, or return the cached copy.
@@ -79,12 +79,12 @@ class AssetManager final
      * @brief Drop one cached asset and the dependency edges it recorded.
      * @tparam T Asset value type.
      * @param path Path relative to the file system's root.
-     * @return A no-error AssetError, or NotLoaded when nothing was cached.
+     * @return Done (true), or NotLoaded when nothing was cached.
      * @note Dependencies are dropped from the cache too, but any still held by
      * another asset or by the caller stay alive through their handles.
      */
         template<typename T>
-        [[nodiscard]] AssetError unload( std::string_view path );
+        [[nodiscard]] AssetResult unload( std::string_view path );
 
         /** @brief Report whether one asset is currently cached. */
         template<typename T>
@@ -105,79 +105,65 @@ class AssetManager final
         /** @brief Type-erased cached asset; cast back by its AssetTypeId. */
         using ErasedAsset = std::shared_ptr<const void>;
 
+        /** @brief An erased asset, or why not. */
+        using ErasedResult = errors::Result<ErasedAsset, AssetErrorCode>;
+
         /** @brief Type-erased loader; the typed one is wrapped on registration. */
-        using ErasedLoader =
-            std::function<AssetError( AssetLoadContext &, std::string_view, ErasedAsset & )>;
+        using ErasedLoader = std::function<ErasedResult( AssetLoadContext &, std::string_view )>;
 
-        [[nodiscard]] AssetError register_loader_erased( AssetTypeId type, ErasedLoader loader );
+        [[nodiscard]] AssetResult register_loader_erased( AssetTypeId type, ErasedLoader loader );
 
-        [[nodiscard]] AssetError load_erased( AssetTypeId type, std::string_view path,
-                                              bool force_reload, ErasedAsset &asset );
+        [[nodiscard]] ErasedResult load_erased( AssetTypeId type, std::string_view path,
+                                                bool force_reload );
 
-        [[nodiscard]] AssetError unload_erased( AssetTypeId type, std::string_view path );
+        [[nodiscard]] AssetResult unload_erased( AssetTypeId type, std::string_view path );
 
         [[nodiscard]] bool contains_erased( AssetTypeId type,
                                             std::string_view path ) const noexcept;
 
-        [[nodiscard]] files::FileReadResult read_bytes( std::string_view path );
+        [[nodiscard]] AssetReadResult read_bytes( std::string_view path );
 
         class Implementation;
         std::unique_ptr<Implementation> implementation_;
 };
 
 template<typename T>
-AssetError AssetManager::register_loader( AssetLoader<T> loader )
+AssetResult AssetManager::register_loader( AssetLoader<T> loader )
 {
     if( !loader ) {
-        return AssetError{ .code = AssetErrorCode::InvalidArgument,
-                           .message = "asset loader callback is empty",
-                           .path = {} };
+        return std::unexpected( AssetError{ .code = AssetErrorCode::InvalidArgument } );
     }
 
     return register_loader_erased(
         asset_type_id<T>(),
-        [typed = std::move( loader )]( AssetLoadContext &context, std::string_view path,
-                                       ErasedAsset &out ) -> AssetError {
+        [typed = std::move( loader )]( AssetLoadContext &context,
+                                       std::string_view path ) -> ErasedResult {
             AssetLoadResult<T> result = typed( context, path );
             if( !result ) {
-                if( result.error ) {
-                    return std::move( result.error );
-                }
-                return AssetError{ .code = AssetErrorCode::LoaderFailed,
-                                   .message = "loader returned no asset and no error",
-                                   .path = std::string{ path } };
+                return std::unexpected( result.error() );
             }
-            out = std::move( result.asset );
-            return {};
+            return ErasedAsset{ std::move( *result ) };
         } );
 }
 
 template<typename T>
 AssetLoadResult<T> AssetManager::load( std::string_view path )
 {
-    ErasedAsset erased;
-    AssetError error = load_erased( asset_type_id<T>(), path, false, erased );
-    if( error ) {
-        return AssetLoadResult<T>{ .asset = {}, .error = std::move( error ) };
-    }
-    return AssetLoadResult<T>{ .asset = std::static_pointer_cast<const T>( std::move( erased ) ),
-                               .error = {} };
+    return load_erased( asset_type_id<T>(), path, false ).transform( []( ErasedAsset &&erased ) {
+        return std::static_pointer_cast<const T>( std::move( erased ) );
+    } );
 }
 
 template<typename T>
 AssetLoadResult<T> AssetManager::reload( std::string_view path )
 {
-    ErasedAsset erased;
-    AssetError error = load_erased( asset_type_id<T>(), path, true, erased );
-    if( error ) {
-        return AssetLoadResult<T>{ .asset = {}, .error = std::move( error ) };
-    }
-    return AssetLoadResult<T>{ .asset = std::static_pointer_cast<const T>( std::move( erased ) ),
-                               .error = {} };
+    return load_erased( asset_type_id<T>(), path, true ).transform( []( ErasedAsset &&erased ) {
+        return std::static_pointer_cast<const T>( std::move( erased ) );
+    } );
 }
 
 template<typename T>
-AssetError AssetManager::unload( std::string_view path )
+AssetResult AssetManager::unload( std::string_view path )
 {
     return unload_erased( asset_type_id<T>(), path );
 }
