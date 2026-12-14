@@ -21,9 +21,13 @@ constexpr double fling_time = 0.325;
 constexpr float fling_stop = 20.0F;
 /// Only the last of a drag's moves count for the fling: those this recent.
 constexpr double fling_window = 0.1;
-/// How far above the view the lexer starts: a block comment begun further up
-/// is not seen (clangd's colours, when it says, have no such edge).
+/// Lines between the marks of what a line starts inside (`CodeView::Marks`).
+/// Past the most, a file is lexed only `lex_back` lines above the view (a
+/// jump to its end would lex it all at once): a block comment begun further
+/// up is not seen there (clangd's colours, when it says, have no such edge).
 constexpr std::size_t lex_back = 200;
+constexpr std::size_t mark_every = 128;
+constexpr std::size_t most_marked_lines = 100'000;
 
 [[nodiscard]] graphics::Color color_of( const gui::CodeStyle &style, TokenKind kind ) noexcept
 {
@@ -316,6 +320,7 @@ void CodeView::set_model( const gui::TextModel *model ) noexcept
     velocity_x_ = velocity_y_ = 0.0F;
     widest_ = 0;
     lexed_ = {};
+    marks_ = {};
     invalidate_layout();
 }
 
@@ -1025,6 +1030,44 @@ void CodeView::paint_glyph( gui::Painter &painter, char32_t code, float left, fl
                          color );
 }
 
+LexState CodeView::state_at( std::size_t line ) const
+{
+    LexState state{};
+    std::vector<TokenSpan> spans;
+    const auto lex = [&]( std::size_t from, std::size_t to ) {
+        for( std::size_t j = from; j < to; ++j ) {
+            spans.clear();
+            lex_line( language_, model_->line( j ), state, spans );
+        }
+    };
+    if( model_->line_count() > most_marked_lines ) {
+        lex( line - std::min( line, lex_back ), line );
+        return state;
+    }
+    const std::uint64_t version = model_->version();
+    if( marks_.model != model_ || marks_.language != language_ ) {
+        marks_ = { .model = model_, .version = version, .language = language_, .states = {} };
+    } else if( marks_.version != version ) {
+        // A mark is kept while every line above it is as it was.
+        const std::size_t same = model_->unchanged_lines( marks_.version );
+        marks_.states.resize( std::min( marks_.states.size(), ( same / mark_every ) + 1 ) );
+        marks_.version = version;
+    }
+    if( marks_.states.empty() ) {
+        marks_.states.emplace_back(); // the first line starts in code
+    }
+    const std::size_t wanted = line / mark_every;
+    while( marks_.states.size() <= wanted ) {
+        const std::size_t from = ( marks_.states.size() - 1 ) * mark_every;
+        state = marks_.states.back();
+        lex( from, from + mark_every );
+        marks_.states.push_back( state );
+    }
+    state = marks_.states[wanted];
+    lex( wanted * mark_every, line );
+    return state;
+}
+
 void CodeView::lex_view( std::size_t first, std::size_t last ) const
 {
     const std::uint64_t version = model_->version();
@@ -1058,13 +1101,7 @@ void CodeView::lex_view( std::size_t first, std::size_t last ) const
         }
         state = lexed_.states[kept - lexed_.first];
     } else {
-        // What the first line in view starts inside (a comment, a string): the lines
-        // above it lexed (as far back as `lex_back`), their spans not kept.
-        std::vector<TokenSpan> above;
-        for( std::size_t j = first - std::min( first, lex_back ); j < first; ++j ) {
-            above.clear();
-            lex_line( language_, model_->line( j ), state, above );
-        }
+        state = state_at( first );
     }
     for( ; i < last; ++i ) {
         next.starts.push_back( static_cast<std::uint32_t>( next.spans.size() ) );

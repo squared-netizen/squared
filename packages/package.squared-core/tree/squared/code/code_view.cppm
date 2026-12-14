@@ -361,6 +361,19 @@ class CodeView final : public gui::Widget
                 std::vector<LexState> states;
         };
         mutable Lexed lexed_;
+        /// What every `mark_every`th line starts inside, from the first:
+        /// where the lines above the view are lexed from, so a comment or a
+        /// string opened far above is known. An edit keeps those above it.
+        struct Marks
+        {
+                const gui::TextModel *model = nullptr;
+                std::uint64_t version = 0;
+                Language language = Language::plain;
+                std::vector<LexState> states;
+        };
+        mutable Marks marks_;
+        /// What line `line` starts inside.
+        [[nodiscard]] LexState state_at( std::size_t line ) const;
         /// Lines [`first`, `last`) in `lexed_`: what of them was lexed kept,
         /// so a view scrolled down lexes only the lines come into it.
         void lex_view( std::size_t first, std::size_t last ) const;
