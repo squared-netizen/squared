@@ -33,7 +33,9 @@ struct TextEdit
  * half of one. The file keeps its permissions (a script stays executable),
  * and a symbolic link stays a link: its target is written. A file with more
  * than one hard link gets a name of its own. Lines are written with the
- * ending the file's first line had ("\r\n" or "\n").
+ * ending the file's first line had ("\r\n" or "\n"). A file cut short on
+ * the disk while open (`file().cut_short()`) is not saved: its unedited
+ * lines read as zeros; reload it first.
  *
  * UI thread only (the MappedText's own thread aside).
  */

@@ -92,6 +92,8 @@ if #glob(tui_dir .. "/module.cppm") == 0 then tui_dir = nil end
 if tui_dir then squared.tui = squared.add_module("tui", tui_dir, {"term", "keys"}) end
 
 local tests = {
+  {"errors", "errors_test", {"errors"}},
+
   {"dev", "dev_log_test", {"dev"}},
   {"dev", "frame_allocations_test", {"dev"}},
   {"dev", "log_listener_test", {"dev"}},

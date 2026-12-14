@@ -2,6 +2,7 @@ export module sq.files:mapped_file;
 
 export import :src.file_error;
 
+import sq.errors;
 import std;
 
 export namespace sq::files
@@ -17,6 +18,11 @@ export namespace sq::files
  * under memory pressure and read them again, and only the parts touched are
  * resident. A compressed asset cannot be mapped: Android unpacks it into
  * memory of its own, and `in_place()` says so.
+ *
+ * A file cut short while mapped would end the app at the next read of a page
+ * it no longer has (SIGBUS): a mapping made with a guard (sq.errors'
+ * MapGuard; PosixFileSystem's are) reads zeros there instead, and
+ * `cut_short()` says to read the file again.
  */
 class MappedFile final
 {
@@ -33,8 +39,8 @@ class MappedFile final
          * not, given back by `release( handle, data, size )` (null: nothing
          * to give back, as for embedded files).
          */
-        MappedFile( std::span<const std::byte> bytes, bool in_place, Release release,
-                    void *handle ) noexcept;
+        MappedFile( std::span<const std::byte> bytes, bool in_place, Release release, void *handle,
+                    errors::MapGuard guard = {} ) noexcept;
 
         ~MappedFile();
         MappedFile( const MappedFile & ) = delete;
@@ -51,6 +57,12 @@ class MappedFile final
         /** @brief The file's own pages, not a copy in memory: false for a compressed asset. */
         [[nodiscard]] bool in_place() const noexcept { return in_place_; }
 
+        /**
+         * @brief Whether the file was cut short under the mapping: some bytes
+         * read as zeros, not the file's. Read the file again.
+         */
+        [[nodiscard]] bool cut_short() const noexcept { return guard_.cut_short(); }
+
         /** @brief Give the mapping back now; nothing mapped after. */
         void reset() noexcept;
 
@@ -59,6 +71,7 @@ class MappedFile final
         std::size_t size_ = 0;
         Release release_ = nullptr;
         void *handle_ = nullptr;
+        errors::MapGuard guard_;
         bool in_place_ = false;
         bool valid_ = false;
 };

@@ -161,6 +161,38 @@ void edited()
     fs::remove( path );
 }
 
+/// A file cut short on the disk while open: its lines past the cut read as
+/// zeros, not a crash, and the edits are not saved over it.
+void cut_short()
+{
+    namespace fs = std::filesystem;
+    const fs::path path = fs::absolute( "code_test_cut.txt" );
+    {
+        std::ofstream out( path, std::ios::binary );
+        for( int i = 0; i < 2000; ++i ) {
+            out << "a line of the file, number " << i << '\n';
+        }
+    }
+    const std::string folder = path.parent_path().string();
+    files::PosixFileSystem disk(
+        { .internal_root = folder, .local_root = folder, .external_root = folder } );
+    files::MapResult mapped = disk.map( files::FileType::Absolute, path.string() );
+    CHECK( mapped && mapped.file.in_place() );
+    code::EditText edit( std::make_unique<code::MappedText>( std::move( mapped.file ) ) );
+    edit.file().wait();
+    CHECK( edit.line_count() == 2001 && !edit.file().cut_short() );
+    static_cast<void>( edit.insert( { 0, 0 }, "edited " ) );
+
+    fs::resize_file( path, 100 );
+    const std::string_view last = edit.line( 1999 );
+    CHECK( last.find_first_not_of( '\0' ) == std::string_view::npos );
+    CHECK( edit.file().cut_short() );
+    std::string why;
+    CHECK( !edit.save( path.string(), why ) && why.find( "cut short" ) != std::string::npos );
+    CHECK( fs::file_size( path ) == 100 && !fs::exists( path.string() + ".sqsave" ) );
+    fs::remove( path );
+}
+
 void replaced_all()
 {
     // Several edits made as one undo step, each placed as the text was
@@ -1208,6 +1240,7 @@ int main()
     revealed();
     lexed_view();
     far_comment();
+    cut_short();
     std::puts( "code_test: ok" );
     return 0;
 }

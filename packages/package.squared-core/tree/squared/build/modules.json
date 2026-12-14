@@ -28,6 +28,14 @@
       ]
     },
     {
+      "name": "sq.errors",
+      "summary": "what went wrong, said the same way in every module; the guard on mapped files",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
       "name": "sq.dev",
       "summary": "for development: the dev log, crash traces, frame allocations",
       "kinds": [

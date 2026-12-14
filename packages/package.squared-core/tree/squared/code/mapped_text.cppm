@@ -22,9 +22,9 @@ export namespace sq::code
  * count): nothing waits or locks. Destroying it stops the thread.
  *
  * The mapping is the file as it was opened. A file written by rename (as
- * nvim and most editors save) leaves it as it was; one cut short in place
- * would take pages from under it, so an app opens a file it may change
- * again when it changes.
+ * nvim and most editors save) leaves it as it was. One cut short in place
+ * takes pages from under it: those read as zeros (the mapping's guard), and
+ * `cut_short()` says to open the file again.
  */
 class MappedText final : public gui::TextModel
 {
@@ -55,6 +55,9 @@ class MappedText final : public gui::TextModel
         [[nodiscard]] std::string_view raw() const noexcept { return text_; }
         /** @brief The file's size, in bytes. */
         [[nodiscard]] std::size_t size() const noexcept { return text_.size(); }
+
+        /** @brief Whether the file was cut short under it: some lines read as zeros. Open it again. */
+        [[nodiscard]] bool cut_short() const noexcept { return file_.cut_short(); }
 
         /** @brief Wait for every line (tests, a tool reading a file through). */
         void wait() const noexcept;

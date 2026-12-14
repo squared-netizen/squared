@@ -117,6 +117,7 @@ face.open(font.file.bytes());     // valid while `font.file` lives
 | `file.bytes()` | the file's bytes, read in place; empty for an empty file |
 | `file.valid()` | a file is mapped (an empty one is) |
 | `file.in_place()` | the file's own pages (`mmap`, an asset stored uncompressed, an embedded file), not a copy |
+| `file.cut_short()` | the file was cut short while mapped: some bytes read as zeros (the map guard, [errors](errors.md#the-map-guard)); map it again |
 | `file.reset()`, the destructor | give it back; `bytes()` is empty after |
 
 `MappedFile` is move-only (40 bytes). Its pages are clean: Android can drop

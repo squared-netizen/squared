@@ -10,6 +10,7 @@ module;
 
 module sq.files;
 
+import sq.errors;
 import std;
 
 namespace sq::files
@@ -231,6 +232,42 @@ void unmap( void * /*handle*/, const std::byte *data, std::size_t size ) noexcep
     static_cast<void>( ::munmap( const_cast<std::byte *>( data ), size ) );
 }
 
+/** @brief Give back a copy read into memory; `handle` is the size it was given (the file may have read shorter). */
+void unread( void *handle, const std::byte *data, std::size_t /*size*/ ) noexcept
+{
+    // NOLINTBEGIN(cppcoreguidelines-pro-type-const-cast,performance-no-int-to-ptr): what read_in gave
+    std::allocator<std::byte>{}.deallocate( const_cast<std::byte *>( data ),
+                                            reinterpret_cast<std::uintptr_t>( handle ) );
+    // NOLINTEND(cppcoreguidelines-pro-type-const-cast,performance-no-int-to-ptr)
+}
+
+/**
+ * @brief The file read into memory of its own, for when no guard is free
+ * (MapGuard::most mappings watched already): a copy cannot be cut short.
+ */
+MappedFile read_in( int fd, std::size_t size, int &error ) noexcept
+{
+    std::byte *data = std::allocator<std::byte>{}.allocate( size );
+    std::size_t used = 0;
+    while( used < size ) {
+        const ssize_t got = ::pread( fd, data + used, size - used, static_cast<off_t>( used ) );
+        if( got < 0 && errno == EINTR ) {
+            continue;
+        }
+        if( got < 0 ) {
+            error = errno;
+            std::allocator<std::byte>{}.deallocate( data, size );
+            return {};
+        }
+        if( got == 0 ) {
+            break; // the file shrank since fstat
+        }
+        used += static_cast<std::size_t>( got );
+    }
+    // NOLINTNEXTLINE(performance-no-int-to-ptr): the size given, for unread
+    return MappedFile( { data, used }, false, &unread, reinterpret_cast<void *>( size ) );
+}
+
 } // namespace
 
 MapResult PosixFileSystem::map( FileType type, std::string_view path ) const
@@ -259,7 +296,20 @@ MapResult PosixFileSystem::map( FileType type, std::string_view path ) const
         return { .file = {}, .error = from_errno( std::move( to.path ) ) };
     }
     const std::span<const std::byte> bytes( static_cast<const std::byte *>( at ), size );
-    return { .file = MappedFile( bytes, true, &unmap, nullptr ), .error = {} };
+    // Watched, so a file cut short under it reads zeros, not a crash
+    // (MappedFile::cut_short says so).
+    errors::MapGuard guard( at, size );
+    if( !guard.watching() ) {
+        unmap( nullptr, bytes.data(), size );
+        int error = 0;
+        MappedFile copy = read_in( file.fd, size, error );
+        if( !copy.valid() ) {
+            errno = error;
+            return { .file = {}, .error = from_errno( std::move( to.path ) ) };
+        }
+        return { .file = std::move( copy ), .error = {} };
+    }
+    return { .file = MappedFile( bytes, true, &unmap, nullptr, std::move( guard ) ), .error = {} };
 }
 
 namespace
