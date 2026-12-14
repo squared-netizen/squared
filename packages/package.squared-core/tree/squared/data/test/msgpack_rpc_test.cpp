@@ -26,7 +26,7 @@ using sq::data::RpcMessage;
 std::string packed( JsonValue value )
 {
     const auto written = sq::data::write_msgpack( value );
-    CHECK( written );
+    CHECK( written.has_value() );
     return *written;
 }
 
@@ -94,7 +94,7 @@ void requests_are_numbered_and_written()
     std::vector<JsonValue> sent;
     while( !rest.empty() ) {
         auto read = sq::data::read_msgpack( rest );
-        CHECK( read );
+        CHECK( read.has_value() );
         sent.push_back( std::move( read->value ) );
         rest.remove_prefix( read->used );
     }
@@ -105,7 +105,7 @@ void requests_are_numbered_and_written()
     CHECK( n.size() == 3 && *n[1].string_if() == "nvim_ui_try_resize" );
 
     // The answers come; the requests are pending no more.
-    CHECK( rpc.feed( session() ) );
+    CHECK( rpc.feed( session() ).has_value() );
     check_session( rpc.take_messages() );
     CHECK( rpc.pending() == 0 && rpc.take_messages().empty() );
 }
@@ -117,7 +117,7 @@ void pieces_read_as_whole()
     MsgpackRpc one;
     std::vector<RpcMessage> read;
     for( const char b : bytes ) {
-        CHECK( one.feed( std::string_view( &b, 1 ) ) );
+        CHECK( one.feed( std::string_view( &b, 1 ) ).has_value() );
         for( RpcMessage &m : one.take_messages() ) {
             read.push_back( std::move( m ) );
         }
@@ -126,7 +126,7 @@ void pieces_read_as_whole()
     // In uneven pieces, as a pipe gives them.
     MsgpackRpc some;
     for( std::size_t at = 0, step = 3; at < bytes.size(); at += step, step = step * 2 + 1 ) {
-        CHECK( some.feed( std::string_view( bytes ).substr( at, step ) ) );
+        CHECK( some.feed( std::string_view( bytes ).substr( at, step ) ).has_value() );
     }
     check_session( some.take_messages() );
 }
@@ -136,7 +136,7 @@ void answers_the_peer()
     MsgpackRpc rpc;
     rpc.respond( 7, JsonValue(), JsonValue( "done" ) );
     auto read = sq::data::read_msgpack( rpc.take_outgoing() );
-    CHECK( read );
+    CHECK( read.has_value() );
     const JsonValue::Array &r = *read->value.array_if();
     CHECK( r.size() == 4 && number( r[0] ) == 1 && number( r[1] ) == 7 );
     CHECK( r[2].is_null() && *r[3].string_if() == "done" );
@@ -148,9 +148,10 @@ void what_is_not_rpc_breaks_the_stream()
     const auto broken_by = []( std::string bytes ) {
         MsgpackRpc rpc;
         const sq::data::JsonResult fed = rpc.feed( bytes );
-        return !fed && rpc.broken() && rpc.take_messages().empty() &&
+        return !fed.has_value() && rpc.broken() && rpc.take_messages().empty() &&
                !rpc.feed(
-                   packed( JsonValue( A{ whole( 2 ), JsonValue( "x" ), JsonValue( A{} ) } ) ) );
+                       packed( JsonValue( A{ whole( 2 ), JsonValue( "x" ), JsonValue( A{} ) } ) ) )
+                    .has_value();
     };
     CHECK( broken_by( packed( JsonValue( "not an array" ) ) ) );
     CHECK(
@@ -164,7 +165,7 @@ void what_is_not_rpc_breaks_the_stream()
     std::string bytes = packed( JsonValue( A{ whole( 2 ), JsonValue( "ok" ), JsonValue( A{} ) } ) );
     bytes += packed( JsonValue( "bad" ) );
     const sq::data::JsonResult fed = rpc.feed( bytes );
-    CHECK( !fed && fed.error().code == sq::data::JsonErrorCode::NotRpc );
+    CHECK( !fed.has_value() && fed.error().code == sq::data::JsonErrorCode::NotRpc );
     CHECK( rpc.take_messages().size() == 1 );
 }
 

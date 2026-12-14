@@ -24,14 +24,14 @@ using sq::data::JsonValue;
 void reads()
 {
     const sq::data::JsonParseResult read = sq::data::parse_json( R"({"a": [1, 2.5, "x"]})" );
-    CHECK( read && read->find( "a" )->array_if()->size() == 3 );
+    CHECK( read.has_value() && read->find( "a" )->array_if()->size() == 3 );
 }
 
 void says_where()
 {
     const std::string_view text = "[1,\n 2,\n x]";
     const sq::data::JsonParseResult read = sq::data::parse_json( text );
-    CHECK( !read && read.error().code == JsonErrorCode::Syntax );
+    CHECK( !read.has_value() && read.error().code == JsonErrorCode::Syntax );
     CHECK( read.error().at == 9 && read.error().system != 0 );
     const sq::data::JsonPlace place = sq::data::json_place( text, read.error().at );
     CHECK( place.line == 3 && place.column == 2 );
@@ -45,10 +45,10 @@ void refuses()
     sq::data::JsonParseOptions options;
     options.reject_duplicate_keys = false;
     const sq::data::JsonParseResult last = sq::data::parse_json( R"({"a": 1, "a": 2})", options );
-    CHECK( last && *sq::data::write_json( *last->find( "a" ) ) == "2" ); // the last wins
+    CHECK( last.has_value() &&
+           *sq::data::write_json( *last->find( "a" ) ) == "2" ); // the last wins
     options.maximum_bytes = 4;
-    CHECK( sq::data::parse_json( "[1, 2]", options ).error().code ==
-           JsonErrorCode::InputTooLarge );
+    CHECK( sq::data::parse_json( "[1, 2]", options ).error().code == JsonErrorCode::InputTooLarge );
     sq::data::JsonParseOptions shallow;
     shallow.maximum_depth = 2;
     CHECK( sq::data::parse_json( "[[[1]]]", shallow ).error().code ==
@@ -61,7 +61,7 @@ void writes()
     object.insert_or_assign( "b", JsonValue( std::int64_t{ 1 } ) );
     object.insert_or_assign( "a", JsonValue( "x" ) );
     const sq::data::JsonWriteResult text = sq::data::write_json( JsonValue( object ) );
-    CHECK( text && *text == R"({"a":"x","b":1})" );
+    CHECK( text.has_value() && *text == R"({"a":"x","b":1})" );
     sq::data::JsonWriteOptions canonical;
     canonical.canonical = true;
     CHECK( *sq::data::write_json( JsonValue( object ), canonical ) == R"({"a":"x","b":1})" );

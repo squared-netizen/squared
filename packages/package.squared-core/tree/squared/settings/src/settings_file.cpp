@@ -55,10 +55,10 @@ namespace
 std::expected<SettingsFile, std::string> SettingsFile::parse( std::string_view json )
 {
     const data::JsonParseResult parsed = data::parse_json( json );
-    if( !parsed ) {
+    if( !parsed.has_value() ) {
         return std::unexpected( "settings: not JSON" );
     }
-    const data::JsonValue *sections = parsed.value.find( "sections" );
+    const data::JsonValue *sections = parsed->find( "sections" );
     if( sections == nullptr || sections->array_if() == nullptr ) {
         return std::unexpected( std::string( "settings: no \"sections\" list" ) );
     }

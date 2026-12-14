@@ -39,7 +39,7 @@ JsonParseOptions peer_options() noexcept
 /// `message`'s bytes after `out`. Nothing for a part over msgpack's 32-bit lengths.
 void append( std::string &out, const JsonValue &message )
 {
-    if( const JsonWriteResult bytes = write_msgpack( message ) ) {
+    if( const JsonWriteResult bytes = write_msgpack( message ); bytes.has_value() ) {
         out += *bytes;
     }
 }
@@ -144,7 +144,7 @@ JsonResult MsgpackRpc::feed( std::string_view bytes )
     while( at < incoming_.size() ) {
         MsgpackReadResult read =
             read_msgpack( std::string_view( incoming_ ).substr( at ), options );
-        if( !read ) {
+        if( !read.has_value() ) {
             if( read.error().code != JsonErrorCode::Truncated ) {
                 result = std::unexpected( read.error() );
                 broken_ = true;

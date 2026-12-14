@@ -133,7 +133,7 @@ Preferences::open( files::FileSystem &files, std::string_view app_id, std::strin
         const data::JsonWriteResult text = data::write_json(
             data::JsonValue( std::move( m ) ), { .pretty = true, .newline_at_end = true } );
         if( const files::FileResult written =
-                files.write_atomically( FileType::Local, manifest, bytes_of( text.text ) );
+                files.write_atomically( FileType::Local, manifest, bytes_of( *text ) );
             !written.has_value() ) {
             return std::unexpected( io_error( written.error(), manifest ) );
         }
@@ -145,14 +145,14 @@ Preferences::open( files::FileSystem &files, std::string_view app_id, std::strin
         return std::unexpected( io_error( read.error(), manifest ) );
     }
     const data::JsonParseResult parsed = data::parse_json( text_of( *read ) );
-    const data::JsonValue *k = parsed ? parsed.value.find( "kind" ) : nullptr;
+    const data::JsonValue *k = parsed.has_value() ? parsed->find( "kind" ) : nullptr;
     if( k == nullptr || k->string_if() == nullptr || *k->string_if() != kind ) {
         return std::unexpected(
             PreferencesError{ PreferencesErrorCode::not_preferences,
                               manifest + " is not a preferences cartridge's manifest" } );
     }
     std::string found = id;
-    if( const data::JsonValue *i = parsed.value.find( "id" ); i != nullptr && i->string_if() ) {
+    if( const data::JsonValue *i = parsed->find( "id" ); i != nullptr && i->string_if() ) {
         found = *i->string_if();
     }
 
@@ -266,12 +266,12 @@ PreferencesError Preferences::save()
     ++generation_;
     const data::JsonWriteResult text =
         data::write_json( settings_, { .pretty = true, .newline_at_end = true } );
-    if( text.error ) {
-        return { PreferencesErrorCode::invalid_settings, text.error.message };
+    if( !text.has_value() ) {
+        return { PreferencesErrorCode::invalid_settings, text.error().what() };
     }
     const std::string at = folder_ + "/tree/" + std::string( settings_file );
     if( const files::FileResult written =
-            files_->write_atomically( FileType::Local, at, bytes_of( text.text ) );
+            files_->write_atomically( FileType::Local, at, bytes_of( *text ) );
         !written.has_value() ) {
         return io_error( written.error(), at );
     }

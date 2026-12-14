@@ -109,7 +109,9 @@ LspClient::~LspClient()
 std::string LspClient::frame( const JsonValue &message )
 {
     const data::JsonWriteResult written = data::write_json( message );
-    return "Content-Length: " + std::to_string( written.text.size() ) + "\r\n\r\n" + written.text;
+    const std::string_view text =
+        written.has_value() ? std::string_view( *written ) : std::string_view();
+    return "Content-Length: " + std::to_string( text.size() ) + "\r\n\r\n" + std::string( text );
 }
 
 std::vector<JsonValue> LspClient::unframe( std::string &bytes )
@@ -142,8 +144,8 @@ std::vector<JsonValue> LspClient::unframe( std::string &bytes )
         }
         data::JsonParseResult parsed =
             data::parse_json( std::string_view( bytes.data() + body, length ) );
-        if( parsed ) {
-            out.push_back( std::move( parsed.value ) );
+        if( parsed.has_value() ) {
+            out.push_back( std::move( *parsed ) );
         }
         at = body + length;
     }

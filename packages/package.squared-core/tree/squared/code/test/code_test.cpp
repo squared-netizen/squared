@@ -407,7 +407,7 @@ void language_server()
 
     // Answers handled: diagnostics kept by file, completions, a definition.
     code::LspClient client;
-    const auto parse = []( std::string_view json ) { return data::parse_json( json ).value; };
+    const auto parse = []( std::string_view json ) { return *data::parse_json( json ); };
     client.handle(
         parse( R"({"method": "textDocument/publishDiagnostics", "params": {"uri": "file:///w/a.cpp",
         "diagnostics": [{"range": {"start": {"line": 2, "character": 4}, "end": {"line": 2, "character": 9}},
