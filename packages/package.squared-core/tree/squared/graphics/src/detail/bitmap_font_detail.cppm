@@ -24,16 +24,17 @@ using Fields = std::unordered_map<std::string_view, std::string_view>;
     return value <= 0x10FFFF && !( value >= 0xD800 && value <= 0xDFFF );
 }
 
-/// Record a failure. `message` and `field` must be string literals: the error
-/// keeps the pointers, not copies.
-inline void fail( BitmapFontError &error, BitmapFontErrorCode code, std::size_t line,
-                  const char *message, const char *field = "" ) noexcept
+/// Record a failure: `at` is the descriptor line (or a byte offset, for
+/// set_text); `field`, when given, is one of `bitmap_font_fields`.
+inline void fail( BitmapFontError &error, BitmapFontErrorCode code, std::size_t at,
+                  std::string_view field = {} ) noexcept
 {
-    error = BitmapFontError{};
-    error.code = code;
-    error.line = static_cast<std::uint32_t>( line );
-    error.message = message;
-    error.field = field;
+    error = BitmapFontError{ .code = code, .at = static_cast<std::uint32_t>( at ) };
+    for( std::size_t i = 0; i < bitmap_font_fields.size(); ++i ) {
+        if( !field.empty() && bitmap_font_fields[i] == field ) {
+            error.system = static_cast<std::int32_t>( i + 1 );
+        }
+    }
 }
 
 [[nodiscard]] inline bool parse_record( std::string_view line, std::string_view &tag,
@@ -66,7 +67,7 @@ inline void fail( BitmapFontError &error, BitmapFontErrorCode code, std::size_t 
             ++cursor;
         }
         if( cursor == line.size() || line[cursor] != '=' ) {
-            fail( error, BitmapFontErrorCode::malformed, line_number, "expected key=value field" );
+            fail( error, BitmapFontErrorCode::expected_key_value, line_number );
             return false;
         }
         const auto key = line.substr( key_start, cursor - key_start );
@@ -80,15 +81,13 @@ inline void fail( BitmapFontError &error, BitmapFontErrorCode code, std::size_t 
                 ++cursor;
             }
             if( cursor == line.size() ) {
-                fail( error, BitmapFontErrorCode::malformed, line_number,
-                      "unterminated quoted value" );
+                fail( error, BitmapFontErrorCode::unterminated_quote, line_number );
                 return false;
             }
             value = line.substr( value_start, cursor - value_start );
             ++cursor;
             if( cursor < line.size() && !is_space( line[cursor] ) ) {
-                fail( error, BitmapFontErrorCode::malformed, line_number,
-                      "unexpected data after quoted value" );
+                fail( error, BitmapFontErrorCode::data_after_quote, line_number );
                 return false;
             }
         } else {
@@ -100,11 +99,11 @@ inline void fail( BitmapFontError &error, BitmapFontErrorCode code, std::size_t 
         }
 
         if( key.empty() ) {
-            fail( error, BitmapFontErrorCode::malformed, line_number, "empty field name" );
+            fail( error, BitmapFontErrorCode::empty_field_name, line_number );
             return false;
         }
         if( !fields.emplace( key, value ).second ) {
-            fail( error, BitmapFontErrorCode::duplicate, line_number, "duplicate field in record" );
+            fail( error, BitmapFontErrorCode::duplicate_field, line_number );
             return false;
         }
     }
@@ -117,14 +116,14 @@ template<typename Integer>
 {
     const auto found = fields.find( name );
     if( found == fields.end() ) {
-        fail( error, BitmapFontErrorCode::missing_required, line, "missing required field", name );
+        fail( error, BitmapFontErrorCode::missing_field, line, name );
         return false;
     }
     const auto value = found->second;
     Integer parsed{};
     const auto conversion = std::from_chars( value.data(), value.data() + value.size(), parsed );
     if( conversion.ec != std::errc{} || conversion.ptr != value.data() + value.size() ) {
-        fail( error, BitmapFontErrorCode::malformed, line, "invalid integer field", name );
+        fail( error, BitmapFontErrorCode::not_an_integer, line, name );
         return false;
     }
     result = parsed;

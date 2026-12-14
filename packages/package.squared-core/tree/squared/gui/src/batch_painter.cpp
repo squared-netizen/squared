@@ -29,7 +29,7 @@ bool layout_text( const FontResource *font, std::string_view text,
         return false;
     }
 
-    return !layout.set_text( *bitmap, text );
+    return layout.set_text( *bitmap, text ).has_value();
 }
 
 } // namespace

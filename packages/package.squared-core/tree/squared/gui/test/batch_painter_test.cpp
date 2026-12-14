@@ -228,7 +228,7 @@ int main()
             "char id=65 x=0 y=0 width=8 height=12 xoffset=0 yoffset=2 xadvance=9 page=0 chnl=15\n"
             "char id=66 x=8 y=0 width=7 height=12 xoffset=1 yoffset=2 xadvance=8 page=0 chnl=15\n";
         graphics::BitmapFont bitmap;
-        const bool loaded = !bitmap.load( k_font );
+        const bool loaded = bitmap.load( k_font ).has_value();
         assert( loaded );
         static_cast<void>( loaded );
         const std::vector<unsigned char> pixels( 64 * 64 * 4, 255 );

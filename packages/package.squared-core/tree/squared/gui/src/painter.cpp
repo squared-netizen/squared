@@ -18,7 +18,7 @@ Size Painter::measure_text( std::string_view text, const FontResource *font )
     graphics::GlyphLayout layout;
     graphics::GlyphLayoutOptions options;
     options.scale = font->scale();
-    if( layout.set_text( *font->bitmap_font(), text, options ) ) {
+    if( !layout.set_text( *font->bitmap_font(), text, options ) ) {
         return {};
     }
     return { layout.width(), layout.height() };

@@ -20,16 +20,16 @@ class GlyphLayout final
      * @param font Valid parsed font; borrowed for this call only.
      * @param text UTF-8 bytes; not retained.
      * @param options Scale, line-box alignment, replacement, and tab policy.
-     * @return The failure, true when something failed; an empty error after
-     * replacing the layout. A failure leaves the prior layout unchanged.
+     * @return True after replacing the layout; else the failure (an invalid
+     * byte's offset in `error().at`). A failure leaves the prior layout unchanged.
      * Building and returning the error never allocates.
      *
      * The layout's storage is reused: a call allocates only when this text
      * needs more glyphs or lines than any earlier one did. Keep one layout and
      * call this again rather than making a new one per call.
      */
-        [[nodiscard]] BitmapFontError set_text( const BitmapFont &font, std::string_view text,
-                                                const GlyphLayoutOptions &options = {} ) noexcept;
+        [[nodiscard]] BitmapFontResult set_text( const BitmapFont &font, std::string_view text,
+                                                 const GlyphLayoutOptions &options = {} ) noexcept;
 
         /** @brief Empty the layout, keeping its storage; assign GlyphLayout{} to release it. */
         void clear() noexcept;
