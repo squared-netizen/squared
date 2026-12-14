@@ -201,6 +201,14 @@ A language server (clangd) driven over its stdin and stdout: JSON-RPC in
   danger, code number and accent. A tap on a mark calls `set_on_diagnostic`
   with its line, for the app to show the messages. `caret_point` is where a
   completion list goes.
+- **A debugger's marks.** `set_breakpoints` takes 0-based lines (sorted and
+  made unique as they come in); each one's number is drawn on the style's
+  `breakpoint` colour (the look's danger). `set_execution_line` draws the
+  `execution_line` band behind the line a debugger stopped at (`no_line`:
+  none). A tap in the gutter calls `set_on_gutter` with its line, unless the
+  line has a problem and `set_on_diagnostic` is set: that goes first. The
+  view does not move breakpoints when lines are added above them; the app
+  keeps them with the code.
 
 ## DapClient
 

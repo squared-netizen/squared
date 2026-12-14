@@ -439,6 +439,9 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     code.error = t.danger;
     code.warning = t.code_number;
     code.note = t.accent;
+    code.breakpoint = t.danger;
+    code.execution_line =
+        times( t.code_number, { .red = 1.0F, .green = 1.0F, .blue = 1.0F, .alpha = 0.18F } );
     skin.add_code_style( "default", code );
 
     // Trees: the chosen row lit as a choice's item is, a held one pressed;
