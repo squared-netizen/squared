@@ -35,9 +35,39 @@ constexpr std::uint32_t byte_at( std::size_t at ) noexcept
         std::min<std::size_t>( at, std::numeric_limits<std::uint32_t>::max() ) );
 }
 
+/** @brief The code for yyjson's read code: the finer syntax code, or Syntax. */
+constexpr JsonErrorCode parse_code( yyjson_read_code code ) noexcept
+{
+    switch( code ) {
+        // yyjson's only parameter check parse_json can fail is no bytes at all.
+        case YYJSON_READ_ERROR_INVALID_PARAMETER:
+        case YYJSON_READ_ERROR_EMPTY_CONTENT:
+            return JsonErrorCode::EmptyInput;
+        case YYJSON_READ_ERROR_MEMORY_ALLOCATION:
+            return JsonErrorCode::AllocationFailure;
+        case YYJSON_READ_ERROR_UNEXPECTED_CONTENT:
+            return JsonErrorCode::TrailingContent;
+        case YYJSON_READ_ERROR_UNEXPECTED_END:
+            return JsonErrorCode::UnexpectedEnd;
+        case YYJSON_READ_ERROR_UNEXPECTED_CHARACTER:
+            return JsonErrorCode::UnexpectedCharacter;
+        // Without YYJSON_READ_ALLOW_TRAILING_COMMAS this is a trailing comma.
+        case YYJSON_READ_ERROR_JSON_STRUCTURE:
+            return JsonErrorCode::TrailingComma;
+        case YYJSON_READ_ERROR_INVALID_NUMBER:
+            return JsonErrorCode::InvalidNumber;
+        case YYJSON_READ_ERROR_INVALID_STRING:
+            return JsonErrorCode::InvalidString;
+        case YYJSON_READ_ERROR_LITERAL:
+            return JsonErrorCode::InvalidLiteral;
+        default:
+            return JsonErrorCode::Syntax;
+    }
+}
+
 JsonError make_parse_error( const yyjson_read_err &source ) noexcept
 {
-    return JsonError{ .code = JsonErrorCode::Syntax,
+    return JsonError{ .code = parse_code( source.code ),
                       .system = static_cast<std::int32_t>( source.code ),
                       .at = byte_at( source.pos ) };
 }

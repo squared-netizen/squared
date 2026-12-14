@@ -31,11 +31,42 @@ void says_where()
 {
     const std::string_view text = "[1,\n 2,\n x]";
     const sq::data::JsonParseResult read = sq::data::parse_json( text );
-    CHECK( !read.has_value() && read.error().code == JsonErrorCode::Syntax );
+    CHECK( !read.has_value() && read.error().code == JsonErrorCode::UnexpectedCharacter );
+    CHECK( sq::data::is_syntax( read.error().code ) );
     CHECK( read.error().at == 9 && read.error().system != 0 );
     const sq::data::JsonPlace place = sq::data::json_place( text, read.error().at );
     CHECK( place.line == 3 && place.column == 2 );
-    CHECK( std::string_view{ read.error().what() } == "not valid JSON" );
+    CHECK( std::string_view{ read.error().what() } == "a character no JSON value allows here" );
+}
+
+void tells_what()
+{
+    struct Case
+    {
+            std::string_view text;
+            JsonErrorCode code;
+            std::uint32_t at;
+    };
+    const Case cases[] = {
+        { "", JsonErrorCode::EmptyInput, 0 },
+        { "  ", JsonErrorCode::EmptyInput, 0 },
+        { "[1] 2", JsonErrorCode::TrailingContent, 4 },
+        { "[1,", JsonErrorCode::UnexpectedEnd, 3 },
+        { "[1 2]", JsonErrorCode::UnexpectedCharacter, 3 },
+        { R"({"a": 1,})", JsonErrorCode::TrailingComma, 7 },
+        { "01", JsonErrorCode::InvalidNumber, 0 },
+        { "1e400", JsonErrorCode::InvalidNumber, 0 },
+        { R"("\q")", JsonErrorCode::InvalidString, 1 },
+        { "[fals]", JsonErrorCode::InvalidLiteral, 1 },
+    };
+    for( const Case &one : cases ) {
+        const sq::data::JsonParseResult read = sq::data::parse_json( one.text );
+        CHECK( !read.has_value() && read.error().code == one.code && read.error().at == one.at );
+        CHECK( sq::data::is_syntax( read.error().code ) && read.error().system != 0 );
+    }
+    CHECK( !sq::data::is_syntax( JsonErrorCode::DuplicateKey ) );
+    CHECK( !sq::data::is_syntax( JsonErrorCode::None ) );
+    CHECK( sq::data::is_syntax( JsonErrorCode::Syntax ) );
 }
 
 void refuses()
@@ -77,6 +108,7 @@ int main()
 {
     reads();
     says_where();
+    tells_what();
     refuses();
     writes();
     std::puts( "json_test: ok" );

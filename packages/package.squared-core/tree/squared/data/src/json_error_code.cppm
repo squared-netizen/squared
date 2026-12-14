@@ -9,7 +9,9 @@ export namespace sq::data
 enum class JsonErrorCode : std::uint8_t {
     None,
     InputTooLarge,
-    /// Not JSON: `system` holds yyjson's read code, `at` the byte.
+    /// Not JSON (or msgpack), with no finer code below; `at` is the byte.
+    /// A JSON read error's `system` holds yyjson's read code. is_syntax()
+    /// covers this and every finer syntax code.
     Syntax,
     DuplicateKey,
     NestingTooDeep,
@@ -20,7 +22,16 @@ enum class JsonErrorCode : std::uint8_t {
     /// msgpack: the bytes end inside a value; read again with more.
     Truncated,
     /// msgpack-RPC: msgpack, but not a message (or the stream broke earlier).
-    NotRpc
+    NotRpc,
+    /// The finer syntax codes (from yyjson's read code); `at` is the byte.
+    EmptyInput,
+    TrailingContent,
+    UnexpectedEnd,
+    UnexpectedCharacter,
+    TrailingComma,
+    InvalidNumber,
+    InvalidString,
+    InvalidLiteral
 };
 
 /** @brief Fixed text for `code` (what `JsonError::what()` gives). */
@@ -49,8 +60,31 @@ enum class JsonErrorCode : std::uint8_t {
             return "the bytes end inside a value";
         case JsonErrorCode::NotRpc:
             return "not a msgpack-RPC message";
+        case JsonErrorCode::EmptyInput:
+            return "no value: the text is empty or only whitespace";
+        case JsonErrorCode::TrailingContent:
+            return "more text after the value";
+        case JsonErrorCode::UnexpectedEnd:
+            return "the text ends inside a value";
+        case JsonErrorCode::UnexpectedCharacter:
+            return "a character no JSON value allows here";
+        case JsonErrorCode::TrailingComma:
+            return "a comma before a closing bracket";
+        case JsonErrorCode::InvalidNumber:
+            return "a number that is not valid JSON, or too big for a double";
+        case JsonErrorCode::InvalidString:
+            return "a string with a bad escape, control character or UTF-8";
+        case JsonErrorCode::InvalidLiteral:
+            return "a misspelt true, false or null";
     }
     return "unknown JSON error";
+}
+
+/** @brief Whether `code` says the input is not JSON (or msgpack): Syntax or a finer code. */
+[[nodiscard]] constexpr bool is_syntax( JsonErrorCode code ) noexcept
+{
+    return code == JsonErrorCode::Syntax ||
+           ( code >= JsonErrorCode::EmptyInput && code <= JsonErrorCode::InvalidLiteral );
 }
 
 } // namespace sq::data
