@@ -100,6 +100,7 @@ template<std::size_t N>
             return listed( shell_keywords, word ) ? TokenKind::keyword : TokenKind::text;
         case Language::json:
             return listed( json_keywords, word ) ? TokenKind::keyword : TokenKind::text;
+        case Language::diff:
         case Language::plain:
             break;
     }
@@ -118,6 +119,7 @@ template<std::size_t N>
         case Language::shell:
             return "#";
         case Language::json:
+        case Language::diff:
         case Language::plain:
             break;
     }
@@ -209,6 +211,7 @@ struct LongBracket
             return none;
         }
         case Language::json:
+        case Language::diff:
         case Language::plain:
             break;
     }
@@ -247,12 +250,57 @@ Language language_for( std::string_view path ) noexcept
     if( ext == ".sh" || ext == ".bash" || name == "Makefile" || ext == ".mk" ) {
         return Language::shell;
     }
+    if( ext == ".diff" || ext == ".patch" ) {
+        return Language::diff;
+    }
     return Language::plain;
 }
+
+namespace
+{
+
+/// A unified diff's line, whole: its headers, its hunks' places, what it
+/// adds and takes away, each in a colour the looks already have.
+void lex_diff_line( std::string_view line, std::vector<TokenSpan> &out )
+{
+    const auto whole = [&]( TokenKind kind ) {
+        if( !line.empty() ) {
+            out.push_back( { 0, static_cast<std::uint32_t>( line.size() ), kind } );
+        }
+    };
+    for( const std::string_view header :
+         { "diff ", "index ", "--- a/", "+++ b/", "--- /dev/null", "+++ /dev/null", "new file",
+           "deleted file", "similarity ", "rename ", "old mode", "new mode" } ) {
+        if( line.starts_with( header ) ) {
+            whole( TokenKind::type );
+            return;
+        }
+    }
+    if( line.starts_with( "@@" ) ) { // @@ -1,3 +1,4 @@ the function it is in
+        const std::size_t close = line.find( "@@", 2 );
+        const std::size_t end = close == std::string_view::npos ? line.size() : close + 2;
+        out.push_back( { 0, static_cast<std::uint32_t>( end ), TokenKind::keyword } );
+        return;
+    }
+    if( line.starts_with( '+' ) ) {
+        whole( TokenKind::string ); // added: the looks' green
+    } else if( line.starts_with( '-' ) ) {
+        whole( TokenKind::preprocessor ); // taken away: the looks' red
+    } else if( line.starts_with( '\\' ) ) {
+        whole( TokenKind::comment ); // "\ No newline at end of file"
+    }
+}
+
+} // namespace
 
 void lex_line( Language language, std::string_view line, LexState &state,
                std::vector<TokenSpan> &out )
 {
+    if( language == Language::diff ) {
+        state = {}; // nothing a diff's line leaves open
+        lex_diff_line( line, out );
+        return;
+    }
     const std::string_view to_end = line_comment( language );
     const auto span = [&]( std::size_t begin, std::size_t end, TokenKind kind ) {
         if( end > begin ) {

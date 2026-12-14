@@ -46,8 +46,12 @@ class PipedProcess final
         [[nodiscard]] bool wait_readable( int timeout_ms ) const noexcept;
         /** How it ended, once it has; nothing while it runs. */
         [[nodiscard]] std::optional<ProcessExit> poll_exit() noexcept;
-        /** Its stdout has ended: nothing more will be read. */
+        /** Its stdout has ended: nothing more will be read (and our end is closed). */
         [[nodiscard]] bool closed() const noexcept { return closed_; }
+        /** Its stderr has ended, as `closed` for stdout. */
+        [[nodiscard]] bool errors_closed() const noexcept { return err_ < 0; }
+        /** Its stdin closed: a program that reads it sees the end. It goes on running. */
+        void close_input() noexcept;
         /** Its stdin closed (it reads the end), then SIGTERM, then SIGKILL after 200 ms. */
         void end() noexcept;
 
@@ -63,5 +67,39 @@ class PipedProcess final
         bool exited_ = false;
         bool closed_ = false;
 };
+
+/** @brief How far `run_to_end` lets a program go. */
+struct RunLimits
+{
+        /** It is ended (`PipedProcess::end`) when it runs longer. */
+        int timeout_ms = 10'000;
+        /** Or when stdout and stderr together pass this many bytes. */
+        std::size_t most_bytes = std::size_t{ 16 } << 20U;
+};
+
+/** @brief What a program run to its end wrote, and how it ended. */
+struct RunOutput
+{
+        ProcessExit exit;
+        std::string output; ///< its stdout
+        std::string errors; ///< its stderr
+        /** It passed a limit and was ended: `output` and `errors` are what came before. */
+        bool cut_short = false;
+};
+
+/**
+ * @brief Runs a program on pipes to its end, its stdin closed: a short
+ * command whose output is read whole (`git status`, `git log`). Blocks the
+ * calling thread, so a model's or a worker's, never the UI's.
+ *
+ * @code
+ * const std::array<std::string_view, 2> args{ "status", "--porcelain=v2" };
+ * const auto ran = sq::term::run_to_end( { .program = "git", .arguments = args,
+ *                                          .directory = workspace } );
+ * if( ran && ran->exit.code == 0 ) { read( ran->output ); }
+ * @endcode
+ */
+[[nodiscard]] errors::Result<RunOutput, PtyErrorCode> run_to_end( const PtyConfig &config,
+                                                                  RunLimits limits = {} );
 
 } // namespace sq::term

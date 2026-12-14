@@ -7,6 +7,7 @@
 //               undo, and a save that renames over the file
 //   lex_line    one line's keywords, types, strings, numbers, comments: the
 //               colours before a language server has said
+//   GitStatus   `git status` and `git log`, read from their porcelain
 //   LspClient   a language server (clangd) on pipes: documents opened and
 //               changed, diagnostics, completions, definitions; threads of
 //               its own move and parse the bytes
@@ -22,6 +23,7 @@ export import :build_problems;
 export import :code_glyphs;
 export import :code_view;
 export import :edit_text;
+export import :git;
 export import :lexer;
 export import :lsp_client;
 export import :mapped_text;

@@ -1384,6 +1384,62 @@ void lexed_view()
     CHECK( painted() == plain );
 }
 
+/// A diff and git's porcelain read: whole lines in colours every look has; a
+/// branch, its upstream, each kind of change; commits.
+void git_read()
+{
+    using code::Language;
+    using std::string_view_literals::operator""sv;
+    code::LexState open{};
+    CHECK( code::language_for( "fix.patch" ) == Language::diff );
+    CHECK( same( kinds( Language::diff, "--- a/x", open ), "ttttttt" ) );
+    CHECK( same( kinds( Language::diff, "@@ -1 +1 @@ f", open ), "kkkkkkkkkkk.." ) );
+    CHECK( same( kinds( Language::diff, "-old", open ), "pppp" ) );
+    CHECK( same( kinds( Language::diff, "+new", open ), "ssss" ) );
+    CHECK( same( kinds( Language::diff, " same", open ), "....." ) );
+    CHECK( same( kinds( Language::diff, "\\ No", open ), "cccc" ) && !open.carried() );
+
+    const std::string_view status =
+        "# branch.oid 1234abcd\0# branch.head main\0# branch.upstream origin/main\0"
+        "# branch.ab +2 -1\0"
+        "1 .M N... 100644 100644 100644 aaa bbb src/a file.cpp\0"
+        "2 R. N... 100644 100644 100644 aaa bbb R100 new.cpp\0old.cpp\0"
+        "u UU N... 100644 100644 100644 100644 aaa bbb ccc both.cpp\0"
+        "? notes.txt\0"
+        "x unknown\0"sv;
+    const code::GitStatus read = code::read_git_status( status );
+    CHECK( read.branch == "main" && read.upstream == "origin/main" && read.commit == "1234abcd" );
+    CHECK( read.ahead == 2 && read.behind == 1 && read.changes.size() == 4 );
+    CHECK( read.changes[0].path == "src/a file.cpp" && read.changes[0].staged == '.' &&
+           read.changes[0].unstaged == 'M' &&
+           read.changes[0].kind == code::GitChangeKind::changed );
+    CHECK( read.changes[1].path == "new.cpp" && read.changes[1].from == "old.cpp" &&
+           read.changes[1].staged == 'R' && read.changes[1].kind == code::GitChangeKind::renamed );
+    CHECK( read.changes[2].path == "both.cpp" &&
+           read.changes[2].kind == code::GitChangeKind::unmerged );
+    CHECK( read.changes[3].path == "notes.txt" &&
+           read.changes[3].kind == code::GitChangeKind::untracked );
+    const code::GitStatus fresh =
+        code::read_git_status( "# branch.oid (initial)\0# branch.head (detached)\0"sv );
+    CHECK( fresh.commit.empty() && fresh.branch.empty() && fresh.changes.empty() );
+    CHECK( code::read_git_status( "" ).changes.empty() );
+
+    const std::vector<code::GitCommit> log = code::read_git_log( "abc123\x1f"
+                                                                 "abc\x1f"
+                                                                 "Jo Doe\x1f"
+                                                                 "1700000000\x1f"
+                                                                 "Fix: the save\x1e\n"
+                                                                 "def456\x1f"
+                                                                 "def\x1f"
+                                                                 "Al\x1f"
+                                                                 "1600000000\x1f"
+                                                                 "First\x1e\n" );
+    CHECK( log.size() == 2 && log[0].hash == "abc123" && log[0].short_hash == "abc" );
+    CHECK( log[0].author == "Jo Doe" && log[0].time == 1700000000 &&
+           log[0].subject == "Fix: the save" );
+    CHECK( log[1].subject == "First" && code::read_git_log( "" ).empty() );
+}
+
 int main()
 {
     mapped();
@@ -1408,6 +1464,7 @@ int main()
     far_comment();
     cut_short();
     build_output();
+    git_read();
     std::puts( "code_test: ok" );
     return 0;
 }

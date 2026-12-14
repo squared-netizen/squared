@@ -292,6 +292,24 @@ every line of it. sqIDE's Problems list and sqterm can share it.
 - **Anything else** (a compile command, a progress line, a blank) is
   `nullopt`, and `\r` line ends are stripped.
 
+## Git
+
+`sq.code` reads what git says for programs, so an app shows a repository
+without a git library. The app runs git with `sq::term::run_to_end` (on a
+model's thread) and gives the output here.
+
+- **Status:** `git_status_arguments` (`status --porcelain=v2 --branch -z`)
+  and `read_git_status`: the branch (empty when detached), its upstream,
+  how far ahead and behind, the HEAD commit, and each path's `GitChange`
+  (git's index and work-tree letters, renamed with its old path, unmerged,
+  untracked). A record it does not know is skipped.
+- **Log:** `git_log_format` (hash, short hash, author, time, subject, unit-
+  and record-separated) and `read_git_log`.
+- **Diffs** are coloured by the lexer (`Language::diff`, `.diff` and
+  `.patch`): headers as types, hunk places as keywords, added lines as
+  strings, removed ones as preprocessor lines, so every look already has
+  their colours.
+
 ## Tests
 
 `code/test/nvim_mode_test.cpp`, against a real `nvim --embed --clean`
@@ -305,6 +323,8 @@ every line of it. sqIDE's Problems list and sqterm can share it.
 
 `code/test/code_test.cpp`:
 
+- **Git:** a status with every kind of change, a fresh repository's, a
+  log; a diff's lines coloured.
 - **Build output:** clang's lines, coloured, fatal and note; a path with
   colons; ld.lld; lines that are not problems.
 - **EditText:** each edit told (an insert, its undo), lines put in and taken
