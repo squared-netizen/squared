@@ -60,7 +60,8 @@ bool convert_value( yyjson_val *source, std::size_t depth, const JsonParseOption
                     JsonValue &destination, JsonError &error )
 {
     if( depth > options.maximum_depth ) {
-        error = make_error( JsonErrorCode::NestingTooDeep ); // JSON nesting exceeds configured maximum depth
+        error = make_error(
+            JsonErrorCode::NestingTooDeep ); // JSON nesting exceeds configured maximum depth
         return false;
     }
 
@@ -75,7 +76,9 @@ bool convert_value( yyjson_val *source, std::size_t depth, const JsonParseOption
     if( yyjson_is_uint( source ) ) {
         const std::uint64_t number = yyjson_get_uint( source );
         if( options.ijson && number > EXACT_INTEGER_LIMIT ) {
-            error = make_error( JsonErrorCode::IntegerOutOfRange ); // JSON integer beyond 2^53 - 1 (I-JSON: write it as a string)
+            error = make_error(
+                JsonErrorCode::
+                    IntegerOutOfRange ); // JSON integer beyond 2^53 - 1 (I-JSON: write it as a string)
             return false;
         }
         destination = JsonValue{ number };
@@ -84,7 +87,9 @@ bool convert_value( yyjson_val *source, std::size_t depth, const JsonParseOption
     if( yyjson_is_sint( source ) ) {
         const std::int64_t number = yyjson_get_sint( source );
         if( options.ijson && !exact_integer( number ) ) {
-            error = make_error( JsonErrorCode::IntegerOutOfRange ); // JSON integer beyond -(2^53 - 1) (I-JSON: write it as a string)
+            error = make_error(
+                JsonErrorCode::
+                    IntegerOutOfRange ); // JSON integer beyond -(2^53 - 1) (I-JSON: write it as a string)
             return false;
         }
         destination = JsonValue{ number };
@@ -135,8 +140,7 @@ bool convert_value( yyjson_val *source, std::size_t depth, const JsonParseOption
             std::string name{ yyjson_get_str( key ), yyjson_get_len( key ) };
             const bool inserted = keys.emplace( name ).second;
             if( !inserted && options.reject_duplicate_keys ) {
-                error =
-                    make_error( JsonErrorCode::DuplicateKey ); // duplicate JSON object key
+                error = make_error( JsonErrorCode::DuplicateKey ); // duplicate JSON object key
                 return false;
             }
 
@@ -170,7 +174,8 @@ yyjson_mut_val *convert_for_writing( yyjson_mut_doc *document, const JsonValue &
         case JsonValue::Type::Real: {
             const double number = *source.real_if();
             if( !std::isfinite( number ) ) {
-                error = make_error( JsonErrorCode::NonFiniteNumber ); // cannot write a non-finite JSON number
+                error = make_error(
+                    JsonErrorCode::NonFiniteNumber ); // cannot write a non-finite JSON number
                 return nullptr;
             }
             return yyjson_mut_real( document, number );
@@ -355,7 +360,9 @@ bool append_canonical( std::string &out, const JsonValue &value, JsonError &erro
         case JsonValue::Type::SignedInteger: {
             const std::int64_t number = *value.signed_integer_if();
             if( !exact_integer( number ) ) {
-                error = make_error( JsonErrorCode::IntegerOutOfRange ); // cannot write an integer beyond -2^53 canonically
+                error = make_error(
+                    JsonErrorCode::
+                        IntegerOutOfRange ); // cannot write an integer beyond -2^53 canonically
                 return false;
             }
             append_canonical_number( out, static_cast<double>( number ) );
@@ -364,7 +371,9 @@ bool append_canonical( std::string &out, const JsonValue &value, JsonError &erro
         case JsonValue::Type::UnsignedInteger: {
             const std::uint64_t number = *value.unsigned_integer_if();
             if( number > EXACT_INTEGER_LIMIT ) {
-                error = make_error( JsonErrorCode::IntegerOutOfRange ); // cannot write an integer beyond 2^53 canonically
+                error = make_error(
+                    JsonErrorCode::
+                        IntegerOutOfRange ); // cannot write an integer beyond 2^53 canonically
                 return false;
             }
             append_canonical_number( out, static_cast<double>( number ) );
@@ -373,7 +382,8 @@ bool append_canonical( std::string &out, const JsonValue &value, JsonError &erro
         case JsonValue::Type::Real: {
             const double number = *value.real_if();
             if( !std::isfinite( number ) ) {
-                error = make_error( JsonErrorCode::NonFiniteNumber ); // cannot write a non-finite JSON number
+                error = make_error(
+                    JsonErrorCode::NonFiniteNumber ); // cannot write a non-finite JSON number
                 return false;
             }
             append_canonical_number( out, number );
@@ -510,11 +520,11 @@ JsonWriteResult write_json( const JsonValue &value, const JsonWriteOptions &opti
         yyjson_write_err write_error{};
         char *output = yyjson_mut_write_opts( document, flags, nullptr, &length, &write_error );
         if( !output ) {
-            result = std::unexpected( JsonError{
-                .code = write_error.code == YYJSON_WRITE_ERROR_NAN_OR_INF
-                            ? JsonErrorCode::NonFiniteNumber
-                            : JsonErrorCode::InvalidValue,
-                .system = static_cast<std::int32_t>( write_error.code ) } );
+            result = std::unexpected(
+                JsonError{ .code = write_error.code == YYJSON_WRITE_ERROR_NAN_OR_INF
+                                       ? JsonErrorCode::NonFiniteNumber
+                                       : JsonErrorCode::InvalidValue,
+                           .system = static_cast<std::int32_t>( write_error.code ) } );
         } else {
             // Owned before the copy, so a failed assign cannot leak it.
             const std::unique_ptr<char, MallocFree> owned{ output };

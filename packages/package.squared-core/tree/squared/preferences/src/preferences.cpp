@@ -89,11 +89,11 @@ std::expected<data::JsonValue, PreferencesError> read_settings( files::FileSyste
         return std::unexpected( io_error( s.error(), at ) );
     }
     data::JsonParseResult p = data::parse_json( text_of( *s ) );
-    if( !p || p.value.object_if() == nullptr ) {
+    if( !p.has_value() || p->object_if() == nullptr ) {
         return std::unexpected( PreferencesError{ PreferencesErrorCode::invalid_settings,
                                                   at + " is not one JSON object" } );
     }
-    return std::move( p.value );
+    return std::move( *p );
 }
 
 } // namespace
@@ -401,12 +401,12 @@ PreferencesError Preferences::import_from( const std::filesystem::path &cartridg
         files_->read( FileType::Local, staged + "/SQ-INF/manifest.json" );
     const data::JsonParseResult manifest =
         read.has_value() ? data::parse_json( text_of( *read ) ) : data::JsonParseResult{};
-    if( !manifest || field( manifest.value, "kind" ) != kind ) {
+    if( !manifest.has_value() || field( *manifest, "kind" ) != kind ) {
         discard();
         return { PreferencesErrorCode::not_preferences,
                  cartridge.string() + " is not a preferences cartridge" };
     }
-    if( const std::string from = field( manifest.value, "id" ); from != id_ ) {
+    if( const std::string from = field( *manifest, "id" ); from != id_ ) {
         discard();
         return { PreferencesErrorCode::another_app,
                  std::format( "{} is {}, not {}", cartridge.string(), from, id_ ) };
