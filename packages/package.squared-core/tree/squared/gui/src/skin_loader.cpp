@@ -903,16 +903,17 @@ bool load_libgdx_skin( Skin &destination, std::string_view json,
         options.maximum_depth = limits.maximum_depth;
         options.reject_duplicate_keys = true;
         auto parsed = data::parse_json( strict, options );
-        if( !parsed ) {
+        if( !parsed.has_value() ) {
+            const data::JsonPlace place = data::json_place( strict, parsed.error().at );
             report.issues.push_back(
                 { SkinLoadSeverity::error, "$",
-                  "invalid libGDX skin JSON at line " + std::to_string( parsed.error.line ) + ":" +
-                      std::to_string( parsed.error.column ) + ": " + parsed.error.message +
-                      "\n      " + line_of( strict, parsed.error.line ) } );
+                  "invalid libGDX skin JSON at line " + std::to_string( place.line ) + ":" +
+                      std::to_string( place.column ) + ": " + parsed.error().what() + "\n      " +
+                      line_of( strict, place.line ) } );
             return false;
         }
         Importer importer( destination, resolver, font_resolver, report, limits );
-        return importer.import( parsed.value );
+        return importer.import( *parsed );
     } catch( const std::exception &exception ) {
         report.issues.push_back( { SkinLoadSeverity::error, "$",
                                    std::string( "skin loading failed: " ) + exception.what() } );

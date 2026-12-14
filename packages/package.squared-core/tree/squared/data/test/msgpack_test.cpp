@@ -35,8 +35,8 @@ std::string bytes( std::initializer_list<unsigned> list )
 std::string packed( const JsonValue &value )
 {
     const auto written = sq::data::write_msgpack( value );
-    CHECK( written );
-    return written.text;
+    CHECK( written.has_value() );
+    return *written;
 }
 
 /// Written, then read: the same JSON text both ways.
@@ -44,8 +44,8 @@ bool round_trips( const JsonValue &value )
 {
     const std::string b = packed( value );
     const auto read = sq::data::read_msgpack( b );
-    return read && read.used == b.size() &&
-           sq::data::write_json( read.value ).text == sq::data::write_json( value ).text;
+    return read.has_value() && read->used == b.size() &&
+           *sq::data::write_json( read->value ) == *sq::data::write_json( value );
 }
 
 } // namespace
@@ -84,72 +84,78 @@ int main()
     CHECK( round_trips( JsonValue( std::numeric_limits<std::uint64_t>::max() ) ) );
     CHECK(
         sq::data::read_msgpack( packed( JsonValue( std::numeric_limits<std::uint64_t>::max() ) ) )
-            .value.unsigned_integer_if() != nullptr );
+            ->value.unsigned_integer_if() != nullptr );
     CHECK( round_trips( JsonValue( -0.25 ) ) );
     CHECK( round_trips( JsonValue( std::string( 70000, 'y' ) ) ) );
 
     // nvim's redraw notification: [2, "redraw", [["grid_line", [grid, row, col, cells]]]].
     const auto redraw = sq::data::parse_json(
         R"([2, "redraw", [["grid_line", [1, 0, 4, [["h", 7], ["i"], [" ", 0, 3]]]], ["flush"]]])" );
-    CHECK( redraw );
-    CHECK( round_trips( redraw.value ) );
+    CHECK( redraw.has_value() );
+    CHECK( round_trips( *redraw ) );
     const auto map =
         sq::data::parse_json( R"({"foreground": 16777215, "bold": true, "name": "Normal"})" );
-    CHECK( round_trips( map.value ) );
+    CHECK( round_trips( *map ) );
 
     // Cut short: Truncated, wherever it is cut; whole: all of it used.
-    const std::string whole = packed( redraw.value );
+    const std::string whole = packed( *redraw );
     for( std::size_t n = 0; n < whole.size(); ++n ) {
         const auto part = sq::data::read_msgpack( std::string_view( whole ).substr( 0, n ) );
-        CHECK( !part && part.error.code == JsonErrorCode::Truncated && part.used == 0 );
+        CHECK( !part.has_value() && part.error().code == JsonErrorCode::Truncated );
     }
     // Two back to back, as a pipe brings them: one, then the other.
     const std::string two =
         packed( JsonValue( "first" ) ) + packed( JsonValue( std::int64_t{ 2 } ) );
     const auto first = sq::data::read_msgpack( two );
-    CHECK( first && *first.value.string_if() == "first" && first.used == 6 );
-    const auto second = sq::data::read_msgpack( std::string_view( two ).substr( first.used ) );
-    CHECK( second && *second.value.signed_integer_if() == 2 && second.used == 1 );
+    CHECK( first.has_value() && *first->value.string_if() == "first" && first->used == 6 );
+    const auto second = sq::data::read_msgpack( std::string_view( two ).substr( first->used ) );
+    CHECK( second.has_value() && *second->value.signed_integer_if() == 2 && second->used == 1 );
 
     // nvim's handles are ext with an integer inside: read as that integer.
     const auto window =
         sq::data::read_msgpack( bytes( { 0xD4, 0x01, 0x05 } ) ); // fixext 1, Window 5
-    CHECK( window && *window.value.signed_integer_if() == 5 && window.used == 3 );
+    CHECK( window.has_value() && *window->value.signed_integer_if() == 5 && window->used == 3 );
     const auto big_handle =
         sq::data::read_msgpack( bytes( { 0xC7, 0x03, 0x00, 0xCD, 0x03, 0xE8 } ) );
-    CHECK( big_handle && *big_handle.value.signed_integer_if() == 1000 );
+    CHECK( big_handle.has_value() && *big_handle->value.signed_integer_if() == 1000 );
     // Any other ext: its type and bytes.
     const auto other = sq::data::read_msgpack( bytes( { 0xC7, 0x02, 0x09, 'h', 'i' } ) );
-    CHECK( other && *other.value.find( "ext" )->signed_integer_if() == 9 &&
-           *other.value.find( "data" )->string_if() == "hi" );
+    CHECK( other.has_value() && *other->value.find( "ext" )->signed_integer_if() == 9 &&
+           *other->value.find( "data" )->string_if() == "hi" );
     // bin: its bytes as a String. A map's integer key: its text.
     const auto bin = sq::data::read_msgpack( bytes( { 0xC4, 0x02, 0x00, 0xFF } ) );
-    CHECK( bin && *bin.value.string_if() == bytes( { 0x00, 0xFF } ) );
+    CHECK( bin.has_value() && *bin->value.string_if() == bytes( { 0x00, 0xFF } ) );
     const auto keyed = sq::data::read_msgpack( bytes( { 0x81, 0x07, 0xA1, 'x' } ) );
-    CHECK( keyed && *keyed.value.find( "7" )->string_if() == "x" );
+    CHECK( keyed.has_value() && *keyed->value.find( "7" )->string_if() == "x" );
     // float32: a Real.
     const auto single = sq::data::read_msgpack( bytes( { 0xCA, 0x3F, 0xC0, 0x00, 0x00 } ) );
-    CHECK( single && *single.value.real_if() == 1.5 );
+    CHECK( single.has_value() && *single->value.real_if() == 1.5 );
 
     // Refused: a byte that begins nothing; a key that is a map; a repeated key;
     // too deep; a count far past the bytes is only cut short; too large.
-    CHECK( sq::data::read_msgpack( bytes( { 0xC1 } ) ).error.code == JsonErrorCode::Syntax );
-    CHECK( sq::data::read_msgpack( bytes( { 0x81, 0x80, 0xC0 } ) ).error.code ==
+    CHECK( sq::data::read_msgpack( bytes( { 0xC1 } ) ).error().code == JsonErrorCode::Syntax );
+    CHECK( sq::data::read_msgpack( bytes( { 0x81, 0x80, 0xC0 } ) ).error().code ==
            JsonErrorCode::InvalidValue );
-    CHECK(
-        sq::data::read_msgpack( bytes( { 0x82, 0xA1, 'a', 0x01, 0xA1, 'a', 0x02 } ) ).error.code ==
-        JsonErrorCode::DuplicateKey );
+    CHECK( sq::data::read_msgpack( bytes( { 0x82, 0xA1, 'a', 0x01, 0xA1, 'a', 0x02 } ) )
+               .error()
+               .code == JsonErrorCode::DuplicateKey );
     sq::data::JsonParseOptions shallow;
     shallow.maximum_depth = 2;
-    CHECK( sq::data::read_msgpack( bytes( { 0x91, 0x91, 0x91, 0x01 } ), shallow ).error.code ==
+    CHECK( sq::data::read_msgpack( bytes( { 0x91, 0x91, 0x91, 0x01 } ), shallow ).error().code ==
            JsonErrorCode::NestingTooDeep );
-    CHECK( sq::data::read_msgpack( bytes( { 0x91, 0x91, 0x01 } ), shallow ) );
-    CHECK( sq::data::read_msgpack( bytes( { 0xDD, 0xFF, 0xFF, 0xFF, 0xFF } ) ).error.code ==
+    CHECK( sq::data::read_msgpack( bytes( { 0x91, 0x91, 0x01 } ), shallow ).has_value() );
+    CHECK( sq::data::read_msgpack( bytes( { 0xDD, 0xFF, 0xFF, 0xFF, 0xFF } ) ).error().code ==
            JsonErrorCode::Truncated );
     sq::data::JsonParseOptions small;
     small.maximum_bytes = 4;
-    CHECK( sq::data::read_msgpack( packed( JsonValue( "too long" ) ), small ).error.code ==
+    CHECK( sq::data::read_msgpack( packed( JsonValue( "too long" ) ), small ).error().code ==
            JsonErrorCode::InputTooLarge );
+
+    // Where it went wrong: the byte, in 12 bytes that own nothing.
+    static_assert( sizeof( sq::data::JsonError ) == 12 );
+    const auto bad = sq::data::read_msgpack( bytes( { 0x92, 0x01, 0xC1 } ) );
+    CHECK( !bad.has_value() && bad.error().code == JsonErrorCode::Syntax && bad.error().at == 2 );
+    CHECK( std::string_view{ bad.error().what() } == "not valid JSON" );
 
     std::puts( "msgpack_test: ok" );
     return 0;

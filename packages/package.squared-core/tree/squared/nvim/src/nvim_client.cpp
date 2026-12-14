@@ -120,8 +120,8 @@ std::vector<data::RpcMessage> NvimClient::poll()
     if( bytes.empty() || !broken_.empty() ) {
         return out;
     }
-    if( const data::JsonError error = rpc_.feed( bytes ) ) {
-        broken_ = error.message.empty() ? "nvim's output is not msgpack-RPC" : error.message;
+    if( const data::JsonResult fed = rpc_.feed( bytes ); !fed.has_value() ) {
+        broken_ = std::string( "nvim's output is not msgpack-RPC: " ) + fed.error().what();
     }
     for( data::RpcMessage &m : rpc_.take_messages() ) {
         if( m.kind == data::RpcMessage::Kind::notification && m.method == "redraw" ) {

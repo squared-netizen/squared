@@ -26,19 +26,19 @@ export namespace sq::data
 {
 
 /** @brief One msgpack value read from the front of some bytes. */
-struct MsgpackReadResult
+struct MsgpackValue
 {
         JsonValue value;
-        JsonError error;
-        /// How many bytes the value took (0 on an error): drop them, read the rest.
+        /// How many bytes the value took: drop them, read the rest.
         std::size_t used{ 0 };
-
-        [[nodiscard]] explicit operator bool() const noexcept { return !error; }
 };
+
+/** @brief One msgpack value, or the JsonError that kept it from being read (Truncated: read again with more). */
+using MsgpackReadResult = errors::Result<MsgpackValue, JsonErrorCode>;
 
 /**
  * @brief `value` as msgpack, each part in its smallest encoding.
- * @return The bytes in `text`; an error only for a value too large for msgpack.
+ * @return The bytes; an error only for a value too large for msgpack.
  */
 [[nodiscard]] JsonWriteResult write_msgpack( const JsonValue &value );
 

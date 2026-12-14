@@ -110,7 +110,7 @@ import sq.data;
 import std;
 int main() {
     auto r = sq::data::parse_json(R"({"name": "Ada"})");
-    std::println("Hello, {}!", *r.value.find("name")->string_if());
+    std::println("Hello, {}!", *r->find("name")->string_if());
 }
 ]]
 
@@ -140,7 +140,7 @@ for _, entry in ipairs(terminal) do
   check(t .. ": sq/build/uses.lua (square's list)", status == 0 and out:find("Hello, Ada!", 1, true), out)
 
   run("mkdir -p " .. q(ws .. "/test"))
-  write(ws .. "/test/json.cpp", 'import sq.data;\nint main() { return sq::data::parse_json("[1]") ? 0 : 1; }\n')
+  write(ws .. "/test/json.cpp", 'import sq.data;\nint main() { return sq::data::parse_json("[1]").has_value() ? 0 : 1; }\n')
   status, out = build(ws, 'name = "hello", ' .. here, "test")
   check(t .. ": a test imports what is used", status == 0 and out:find("tests passed", 1, true), out)
   os.remove(ws .. "/sq/build/uses.lua")
@@ -149,7 +149,7 @@ for _, entry in ipairs(terminal) do
     {'name = "hello", optimse = false', "app.optimse is not a setting"},
     {'name = "hello", optimize = false, optimise = true', "say different things"},
     {'name = "hello", std = "c++20", uses = {"sq.data"}, ' .. here, "c++23 or later"},
-    {'name = "hello", uses = {"sq.nope"}, ' .. here, "sq.nope is not one of squared's modules: sq.math, sq.data"},
+    {'name = "hello", uses = {"sq.nope"}, ' .. here, "sq.nope is not one of squared's modules: sq.math, sq.errors, sq.data"},
     {'name = "hello", uses = {"data"}', 'is not a module\'s name'},
     {'name = "hello", uses = {"sq.data"}, squared = "0.0.1"', "squared 0.0.1 is not installed"},
   }

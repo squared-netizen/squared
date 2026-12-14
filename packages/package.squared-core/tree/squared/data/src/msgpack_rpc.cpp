@@ -36,16 +36,16 @@ JsonParseOptions peer_options() noexcept
     return std::nullopt;
 }
 
-[[nodiscard]] JsonError not_rpc( std::string message )
+/// `message`'s bytes after `out`. Nothing for a part over msgpack's 32-bit lengths.
+void append( std::string &out, const JsonValue &message )
 {
-    JsonError error;
-    error.code = JsonErrorCode::InvalidValue;
-    error.message = std::move( message );
-    return error;
+    if( const JsonWriteResult bytes = write_msgpack( message ); bytes.has_value() ) {
+        out += *bytes;
+    }
 }
 
-/// One message read as msgpack-RPC, or why it is not.
-[[nodiscard]] std::expected<RpcMessage, std::string> message_of( JsonValue value )
+/// One message read as msgpack-RPC, or why it is not (fixed text, for a reader of this file).
+[[nodiscard]] std::expected<RpcMessage, const char *> message_of( JsonValue value )
 {
     JsonValue::Array *parts = value.array_if();
     if( parts == nullptr || parts->empty() ) {
@@ -106,7 +106,7 @@ std::uint32_t MsgpackRpc::request( std::string_view method, JsonValue::Array par
     JsonValue::Array message{ JsonValue( request_type ),
                               JsonValue( static_cast<std::uint64_t>( id ) ), JsonValue( method ),
                               JsonValue( std::move( params ) ) };
-    outgoing_ += write_msgpack( JsonValue( std::move( message ) ) ).text;
+    append( outgoing_, JsonValue( std::move( message ) ) );
     pending_.push_back( id );
     return id;
 }
@@ -115,7 +115,7 @@ void MsgpackRpc::notify( std::string_view method, JsonValue::Array params )
 {
     JsonValue::Array message{ JsonValue( notification_type ), JsonValue( method ),
                               JsonValue( std::move( params ) ) };
-    outgoing_ += write_msgpack( JsonValue( std::move( message ) ) ).text;
+    append( outgoing_, JsonValue( std::move( message ) ) );
 }
 
 void MsgpackRpc::respond( std::uint32_t id, JsonValue error, JsonValue result )
@@ -123,7 +123,7 @@ void MsgpackRpc::respond( std::uint32_t id, JsonValue error, JsonValue result )
     JsonValue::Array message{ JsonValue( response_type ),
                               JsonValue( static_cast<std::uint64_t>( id ) ), std::move( error ),
                               std::move( result ) };
-    outgoing_ += write_msgpack( JsonValue( std::move( message ) ) ).text;
+    append( outgoing_, JsonValue( std::move( message ) ) );
 }
 
 std::string MsgpackRpc::take_outgoing()
@@ -131,30 +131,30 @@ std::string MsgpackRpc::take_outgoing()
     return std::exchange( outgoing_, {} );
 }
 
-JsonError MsgpackRpc::feed( std::string_view bytes )
+JsonResult MsgpackRpc::feed( std::string_view bytes )
 {
     if( broken_ ) {
-        return not_rpc( "the stream broke earlier: nothing more is read from it" );
+        // The stream broke earlier: nothing more is read from it.
+        return std::unexpected( JsonError{ .code = JsonErrorCode::NotRpc } );
     }
     incoming_.append( bytes );
     std::size_t at = 0;
     const JsonParseOptions options = peer_options();
-    JsonError result;
+    JsonResult result;
     while( at < incoming_.size() ) {
         MsgpackReadResult read =
             read_msgpack( std::string_view( incoming_ ).substr( at ), options );
-        if( read.error.code == JsonErrorCode::Truncated ) {
-            break; // the rest comes with the next feed
-        }
-        if( read.error ) {
-            result = std::move( read.error );
-            broken_ = true;
+        if( !read.has_value() ) {
+            if( read.error().code != JsonErrorCode::Truncated ) {
+                result = std::unexpected( read.error() );
+                broken_ = true;
+            } // Truncated: the rest comes with the next feed
             break;
         }
-        at += read.used;
-        auto message = message_of( std::move( read.value ) );
+        at += read->used;
+        auto message = message_of( std::move( read->value ) );
         if( !message ) {
-            result = not_rpc( message.error() );
+            result = std::unexpected( JsonError{ .code = JsonErrorCode::NotRpc } );
             broken_ = true;
             break;
         }

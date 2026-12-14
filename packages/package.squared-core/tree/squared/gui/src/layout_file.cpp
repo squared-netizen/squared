@@ -1127,15 +1127,16 @@ bool read_json( std::string_view file, std::string_view text, data::JsonValue &o
                 FileProblems &problems )
 {
     data::JsonParseResult parsed = data::parse_json( text );
-    if( parsed ) {
-        out = std::move( parsed.value );
+    if( parsed.has_value() ) {
+        out = std::move( *parsed );
         return true;
     }
-    const data::JsonError &error = parsed.error;
+    const data::JsonError &error = parsed.error();
+    const data::JsonPlace place = data::json_place( text, error.at );
     FileProblem problem;
-    problem.where = std::string( file ) + ":" + std::to_string( error.line );
-    problem.where += ":" + std::to_string( error.column );
-    problem.what = "not JSON: " + error.message;
+    problem.where = std::string( file ) + ":" + std::to_string( place.line );
+    problem.where += ":" + std::to_string( place.column );
+    problem.what = std::string( "not JSON: " ) + error.what();
     problems.push_back( std::move( problem ) );
     return false;
 }

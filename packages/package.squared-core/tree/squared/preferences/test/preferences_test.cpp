@@ -48,9 +48,9 @@ int main()
         const auto manifest = fs.read( FileType::Local, "preferences/SQ-INF/manifest.json" );
         assert( manifest.has_value() );
         const auto m = sq::data::parse_json( text( *manifest ) );
-        assert( m && *m.value.find( "kind" )->string_if() == "preferences" );
-        assert( *m.value.find( "id" )->string_if() == "preferences.dev.squared.test" );
-        assert( *m.value.find( "tree" )->string_if() == "tree/" );
+        assert( m.has_value() && *m->find( "kind" )->string_if() == "preferences" );
+        assert( *m->find( "id" )->string_if() == "preferences.dev.squared.test" );
+        assert( *m->find( "tree" )->string_if() == "tree/" );
         assert( fs.is_directory( FileType::Local, "preferences/tree" ) );
 
         // Typed settings, each written at once; the fallbacks when missing

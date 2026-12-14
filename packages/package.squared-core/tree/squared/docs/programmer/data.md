@@ -11,12 +11,14 @@ Developer counterpart: [../developer/data.md](../developer/data.md)
 |---|---|---|
 | `JsonValue` | `squared/data/json_value.cppm` | One owned JSON value independent of the parser backend |
 | `JsonErrorCode` | `squared/data/src/json_error_code.cppm` | Stable error categories produced by JSON parsing and writing |
-| `JsonError` | `squared/data/src/json_error.cppm` | Structured JSON failure information |
+| `JsonError` | `squared/data/src/json_error.cppm` | `errors::Error<JsonErrorCode>`: the code, the byte it went wrong at (`at`), fixed text (`what()`) |
+| `JsonResult` | `squared/data/src/json_error.cppm` | `errors::Result<void, JsonErrorCode>`: what `MsgpackRpc::feed` returns |
+| `JsonPlace` | `squared/data/src/json_error.cppm` | A line and column (from 1), from `json_place(text, error.at)` |
 | `JsonParseOptions` | `squared/data/src/json_parse_options.cppm` | Limits and strictness applied to one parse operation |
-| `JsonParseResult` | `squared/data/src/json_parse_result.cppm` | Result of parsing one complete RFC 8259 JSON document |
+| `JsonParseResult` | `squared/data/src/json_parse_result.cppm` | `errors::Result<JsonValue, JsonErrorCode>`: the value parsed, or why not |
 | `JsonWriteOptions` | `squared/data/src/json_write_options.cppm` | Formatting controls for deterministic JSON serialization |
-| `JsonWriteResult` | `squared/data/src/json_write_result.cppm` | Result of serializing one owned JSON value |
-| `MsgpackReadResult` | `squared/data/msgpack.cppm` | One msgpack value read from the front of some bytes, and how many it took (1.26.0) |
+| `JsonWriteResult` | `squared/data/src/json_write_result.cppm` | `errors::Result<std::string, JsonErrorCode>`: the text (or msgpack bytes) written, or why not |
+| `MsgpackReadResult` | `squared/data/msgpack.cppm` | `errors::Result<MsgpackValue, JsonErrorCode>`: one msgpack value read from the front of some bytes (`value`), and how many it took (`used`) (1.26.0) |
 | `MsgpackRpc` | `squared/data/msgpack_rpc.cppm` | msgpack-RPC's protocol at one peer: requests numbered, bytes fed, messages read (1.37.0) |
 | `RpcMessage` | `squared/data/msgpack_rpc.cppm` | One message read: a response, a notification or a request (1.37.0) |
 | `ZstdResult` | `squared/data/zstd.cppm` | What `compress` or `decompress` made, or why it could not |
@@ -30,8 +32,11 @@ Developer counterpart: [../developer/data.md](../developer/data.md)
 | `parse_json(std::string_view, const JsonParseOptions&)` | parse exactly one strict JSON document |
 | `write_json(const JsonValue&, const JsonWriteOptions&)` | serialize with stable key ordering |
 
-Both are `noexcept` and report failure through the returned result, so this
-module already follows the framework's no-exceptions rule.
+Both are `noexcept` and report failure through the returned result, in
+sq.errors' shape ([errors.md](errors.md)): ask `has_value()`, take the value
+with `*r` or `r->`, and the error with `r.error()`. An error holds the byte
+it went wrong at, not a copy of the text: `json_place(text, r.error().at)`
+gives the line and column when they are wanted.
 
 ## I-JSON, and the canonical form
 
@@ -51,7 +56,7 @@ that must agree on it (sqcart's 3.0 cartridges, for one):
 
 ```cpp
 const auto parsed = sq::data::parse_json(text, {.ijson = true});
-const auto canonical = sq::data::write_json(parsed.value, {.canonical = true});
+const auto canonical = sq::data::write_json(*parsed, {.canonical = true});
 ```
 
 ## Reading a value
@@ -61,9 +66,13 @@ so there is no throwing alternative to guard against:
 
 ```cpp
 const auto result = sq::data::parse_json(text);
-if (!result.error.ok()) return;
+if (!result.has_value()) {
+    const sq::data::JsonPlace place = sq::data::json_place(text, result.error().at);
+    report(place.line, place.column, result.error().what());
+    return;
+}
 
-if (const auto* object = result.value.object_if()) {
+if (const auto* object = result->object_if()) {
     if (const auto* name = object->find("name")->string_if()) {
         use(*name);
     }
@@ -78,7 +87,7 @@ it is sent as it reads JSON.
 
 | Function | Purpose |
 |---|---|
-| `write_msgpack(const JsonValue&)` | the bytes, in `text`, each part in its smallest encoding |
+| `write_msgpack(const JsonValue&)` | the bytes (a `JsonWriteResult`), each part in its smallest encoding |
 | `read_msgpack(std::string_view, const JsonParseOptions&)` | the first value in the bytes, and `used`: how many it took |
 
 A pipe brings bytes as they come, so a value may be cut short: the error is
@@ -90,11 +99,11 @@ std::string pending;   // the pipe's bytes, kept
 pending += chunk;
 for( ;; ) {
     auto read = sq::data::read_msgpack( pending );
-    if( !read ) {
+    if( !read.has_value() ) {
         break;         // Truncated: wait for more; anything else: a broken peer
     }
-    handle( read.value );
-    pending.erase( 0, read.used );
+    handle( read->value );
+    pending.erase( 0, read->used );
 }
 ```
 

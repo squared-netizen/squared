@@ -141,7 +141,7 @@ const BuiltInLook *find_built_in_look( std::string_view id ) noexcept
 std::optional<Tokens> parse_look( std::string_view json, std::string &why, const Tokens &base )
 {
     const data::JsonParseResult parsed = data::parse_json( json );
-    if( !parsed ) {
+    if( !parsed.has_value() ) {
         why = "not JSON";
         return std::nullopt;
     }
@@ -171,7 +171,7 @@ std::optional<Tokens> parse_look( std::string_view json, std::string &why, const
         { "preprocessor", &t.code_preprocessor },
         { "function", &t.code_function },
     } };
-    if( const data::JsonValue *found = parsed.value.find( "code" ) ) {
+    if( const data::JsonValue *found = parsed->find( "code" ) ) {
         for( const auto &[name, color] : code ) {
             const data::JsonValue *value = found->find( name );
             if( value == nullptr ) {
@@ -187,7 +187,7 @@ std::optional<Tokens> parse_look( std::string_view json, std::string &why, const
             *color = *made;
         }
     }
-    if( const data::JsonValue *found = parsed.value.find( "colors" ) ) {
+    if( const data::JsonValue *found = parsed->find( "colors" ) ) {
         for( const auto &[name, color] : colors ) {
             const data::JsonValue *value = found->find( name );
             if( value == nullptr ) {
@@ -212,7 +212,7 @@ std::optional<Tokens> parse_look( std::string_view json, std::string &why, const
         { "touch", &t.touch, 128.0F },
         { "bevel", &t.bevel, 8.0F },
     } };
-    if( const data::JsonValue *found = parsed.value.find( "measures" ) ) {
+    if( const data::JsonValue *found = parsed->find( "measures" ) ) {
         for( const auto &[name, measure, most] : measures ) {
             const data::JsonValue *value = found->find( name );
             if( value == nullptr ) {

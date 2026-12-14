@@ -119,6 +119,7 @@ local tests = {
   {"messaging", "watch_test", {"messaging"}},
 
   {"data", "zstd_test", {"data"}},
+  {"data", "json_test", {"data"}},
   {"data", "msgpack_test", {"data"}},
   {"data", "msgpack_rpc_test", {"data"}},
 

@@ -89,11 +89,11 @@ std::expected<data::JsonValue, PreferencesError> read_settings( files::FileSyste
         return std::unexpected( io_error( s.error(), at ) );
     }
     data::JsonParseResult p = data::parse_json( text_of( *s ) );
-    if( !p || p.value.object_if() == nullptr ) {
+    if( !p.has_value() || p->object_if() == nullptr ) {
         return std::unexpected( PreferencesError{ PreferencesErrorCode::invalid_settings,
                                                   at + " is not one JSON object" } );
     }
-    return std::move( p.value );
+    return std::move( *p );
 }
 
 } // namespace
@@ -133,7 +133,7 @@ Preferences::open( files::FileSystem &files, std::string_view app_id, std::strin
         const data::JsonWriteResult text = data::write_json(
             data::JsonValue( std::move( m ) ), { .pretty = true, .newline_at_end = true } );
         if( const files::FileResult written =
-                files.write_atomically( FileType::Local, manifest, bytes_of( text.text ) );
+                files.write_atomically( FileType::Local, manifest, bytes_of( *text ) );
             !written.has_value() ) {
             return std::unexpected( io_error( written.error(), manifest ) );
         }
@@ -145,14 +145,14 @@ Preferences::open( files::FileSystem &files, std::string_view app_id, std::strin
         return std::unexpected( io_error( read.error(), manifest ) );
     }
     const data::JsonParseResult parsed = data::parse_json( text_of( *read ) );
-    const data::JsonValue *k = parsed ? parsed.value.find( "kind" ) : nullptr;
+    const data::JsonValue *k = parsed.has_value() ? parsed->find( "kind" ) : nullptr;
     if( k == nullptr || k->string_if() == nullptr || *k->string_if() != kind ) {
         return std::unexpected(
             PreferencesError{ PreferencesErrorCode::not_preferences,
                               manifest + " is not a preferences cartridge's manifest" } );
     }
     std::string found = id;
-    if( const data::JsonValue *i = parsed.value.find( "id" ); i != nullptr && i->string_if() ) {
+    if( const data::JsonValue *i = parsed->find( "id" ); i != nullptr && i->string_if() ) {
         found = *i->string_if();
     }
 
@@ -266,12 +266,12 @@ PreferencesError Preferences::save()
     ++generation_;
     const data::JsonWriteResult text =
         data::write_json( settings_, { .pretty = true, .newline_at_end = true } );
-    if( text.error ) {
-        return { PreferencesErrorCode::invalid_settings, text.error.message };
+    if( !text.has_value() ) {
+        return { PreferencesErrorCode::invalid_settings, text.error().what() };
     }
     const std::string at = folder_ + "/tree/" + std::string( settings_file );
     if( const files::FileResult written =
-            files_->write_atomically( FileType::Local, at, bytes_of( text.text ) );
+            files_->write_atomically( FileType::Local, at, bytes_of( *text ) );
         !written.has_value() ) {
         return io_error( written.error(), at );
     }
@@ -401,12 +401,12 @@ PreferencesError Preferences::import_from( const std::filesystem::path &cartridg
         files_->read( FileType::Local, staged + "/SQ-INF/manifest.json" );
     const data::JsonParseResult manifest =
         read.has_value() ? data::parse_json( text_of( *read ) ) : data::JsonParseResult{};
-    if( !manifest || field( manifest.value, "kind" ) != kind ) {
+    if( !manifest.has_value() || field( *manifest, "kind" ) != kind ) {
         discard();
         return { PreferencesErrorCode::not_preferences,
                  cartridge.string() + " is not a preferences cartridge" };
     }
-    if( const std::string from = field( manifest.value, "id" ); from != id_ ) {
+    if( const std::string from = field( *manifest, "id" ); from != id_ ) {
         discard();
         return { PreferencesErrorCode::another_app,
                  std::format( "{} is {}, not {}", cartridge.string(), from, id_ ) };
