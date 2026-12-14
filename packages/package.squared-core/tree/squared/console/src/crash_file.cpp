@@ -12,6 +12,7 @@ module;
 module sq.console;
 
 import sq.dev;
+import sq.errors;
 import std;
 
 namespace sq::console
@@ -52,6 +53,10 @@ void write_line( void *context, const char *text, std::size_t length ) noexcept
 
 void on_fatal_signal( int signal, siginfo_t *info, void *ucontext )
 {
+    // A read past the end of a mapped file cut short: zeros now, no crash.
+    if( sq::errors::recover_fault( signal, info ) ) {
+        return;
+    }
     int fd = ::open( g_path.data(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600 );
     if( fd >= 0 ) {
         sq::dev::write_crash_trace( signal, info, ucontext, write_line, &fd );
@@ -154,7 +159,13 @@ void remove_crash_file() noexcept
         return;
     }
     for( std::size_t i = 0; i < fatal_signals.size(); ++i ) {
-        ::sigaction( fatal_signals[i], &g_previous[i], nullptr );
+        // Only where ours is still the handler: one installed after it (the
+        // map guard's) hands on to ours, and stays.
+        struct sigaction current = {};
+        if( ::sigaction( fatal_signals[i], nullptr, &current ) == 0 &&
+            ( current.sa_flags & SA_SIGINFO ) != 0 && current.sa_sigaction == on_fatal_signal ) {
+            ::sigaction( fatal_signals[i], &g_previous[i], nullptr );
+        }
     }
     g_installed = false;
     g_console = nullptr;

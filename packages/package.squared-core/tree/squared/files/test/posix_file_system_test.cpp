@@ -6,6 +6,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+import sq.errors;
 import sq.files;
 
 import std;
@@ -117,6 +118,37 @@ int main()
         assert( fs.map( local, "a/b" ).error.code == FileErrorCode::IsADirectory );
         assert( fs.map( local, "../x" ).error.code == FileErrorCode::NotSupported );
         assert( fs.local( "a/b/c/f.bin" ).map().file.bytes().size() == 24 );
+    }
+
+    // --- cut short while mapped: zeros, not a crash -----------------------------
+    {
+        const auto page = static_cast<std::size_t>( ::sysconf( _SC_PAGESIZE ) );
+        const std::vector<std::byte> pages( 3 * page, std::byte{ 'x' } );
+        assert( !fs.write( local, "cut.bin", pages, false ) );
+        MapResult mapped = fs.map( local, "cut.bin" );
+        assert( mapped && mapped.file.in_place() && !mapped.file.cut_short() );
+        assert( ::truncate( ( base + "/local/cut.bin" ).c_str(), static_cast<off_t>( page ) ) ==
+                0 );
+        std::size_t kept = 0;
+        for( const std::byte b : mapped.file.bytes() ) {
+            kept += static_cast<std::size_t>( b == std::byte{ 'x' } );
+        }
+        assert( kept == page && mapped.file.cut_short() );
+        // Mapped again: the file as it is now, nothing cut.
+        MapResult again = fs.map( local, "cut.bin" );
+        assert( again && again.file.bytes().size() == page && !again.file.cut_short() );
+
+        // Every guard taken: the next is read into memory, which cannot be cut short.
+        std::vector<MapResult> held;
+        held.reserve( sq::errors::MapGuard::most );
+        while( held.size() + 2 < sq::errors::MapGuard::most ) {
+            held.push_back( fs.map( local, "cut.bin" ) );
+            assert( held.back().file.in_place() );
+        }
+        MapResult copied = fs.map( local, "cut.bin" );
+        assert( copied && !copied.file.in_place() && copied.file.bytes().size() == page );
+        assert( copied.file.bytes().front() == std::byte{ 'x' } );
+        assert( !fs.remove( local, "cut.bin" ) );
     }
 
     // --- failures ---------------------------------------------------------------

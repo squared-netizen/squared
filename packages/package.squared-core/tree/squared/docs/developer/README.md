@@ -44,6 +44,7 @@ documentation is in [../programmer/README.md](../programmer/README.md).
 - [console](console.md) &mdash; the Console (Sprint 4): where it lives, its sizes, the built-in commands, the font, layout and renderer, the template's hook, the scrollback ring
 - [data](data.md)
 - [dev](dev.md) &mdash; loopback log sink and its listener, crash reporter and frame-allocation counter (development only)
+- [errors](errors.md) &mdash; `sq.errors`: the one error shape and why, the map guard (SIGBUS on a mapped file cut short)
 - [files](files.md)
   - [asset-index](asset-index.md) &mdash; how nested APK assets are listed
 - [code](code.md) &mdash; `sq.code`: `MappedText` (files of any size, lines found by a thread of its own), `CodeGlyphs`, `CodeView` (gutter, current line, indent guides, scroll and fling), the build steps of sqIDE's Code screen

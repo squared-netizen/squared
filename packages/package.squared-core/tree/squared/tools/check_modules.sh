@@ -48,14 +48,14 @@ fi
 # --- 2 -----------------------------------------------------------------------
 # build/squared.lua's module lines, `module("<module>", {"<module>", ...})`,
 # as "module dep" pairs (squared's own; the C libraries, unquoted, left out),
-# and files, a library of its own there that depends on nothing.
+# and files, a library of its own there that depends on sq.errors alone.
 lines=$("$SQEDIT" pick -x '"module(" ["] {[a-z_]+} ["] ", {" {[^}]*} "}" .*' build/squared.lua)
 modules="files $(printf '%s\n' "$lines" | while IFS=$'\t' read -r m _; do printf '%s ' "$m"; done)"
 pairs=$(printf '%s\n' "$lines" | while IFS=$'\t' read -r from deps; do
     for d in ${deps//,/ }; do
         case $d in '"'*'"') printf '%s %s\n' "$from" "${d//\"/}" ;; esac
     done
-done)
+done; echo "files errors")
 # reaches <from> <to>: whether <from>'s library depends on <to>'s.
 reaches() {
     local seen=" $1 " todo="$1" next m d

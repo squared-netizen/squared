@@ -9,6 +9,7 @@ module;
 
 module sq.dev;
 
+import sq.errors;
 import std;
 
 namespace sq::dev
@@ -57,6 +58,10 @@ void send_crash_line( void *, const char *text, std::size_t length ) noexcept
 
 void on_fatal_signal( int sig, siginfo_t *info, void *ucontext )
 {
+    // A read past the end of a mapped file cut short: zeros now, no crash.
+    if( errors::recover_fault( sig, info ) ) {
+        return;
+    }
     write_crash_trace( sig, info, ucontext, send_crash_line, nullptr );
 
     // Hand the signal back to the system so it still produces its own report
@@ -89,7 +94,13 @@ void restore_handlers() noexcept
         return;
     }
     for( std::size_t i = 0; i < kSignalCount; ++i ) {
-        ( void )::sigaction( kSignals[i], &g_previous[i], nullptr );
+        // Only where ours is still the handler: one installed after it (the
+        // map guard's) hands on to ours, and stays.
+        struct sigaction current = {};
+        if( ::sigaction( kSignals[i], nullptr, &current ) == 0 &&
+            ( current.sa_flags & SA_SIGINFO ) != 0 && current.sa_sigaction == on_fatal_signal ) {
+            ( void )::sigaction( kSignals[i], &g_previous[i], nullptr );
+        }
     }
     g_handlers_installed = false;
 }

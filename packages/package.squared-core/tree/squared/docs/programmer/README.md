@@ -17,6 +17,7 @@ internal: for that, see [../developer/README.md](../developer/README.md).
 - [data](data.md) &mdash; strict RFC 8259 JSON parsing and writing
 - [dialogs](dialogs.md) &mdash; dialogs any app shows over its screen: the file dialog (open, save, a folder), a modal pane (`import sq.dialogs;`)
 - [dev](dev.md) &mdash; development aids: a loopback log sink and its listener, crash reporter and frame-allocation counter (not in release builds)
+- [errors](errors.md) &mdash; one error shape for every module (`Error<Code>`, `Result`), and the guard that keeps a mapped file cut short from crashing the app
 - [files](files.md) &mdash; virtual filesystem and libGDX-style file handles; files compiled into the program (`EmbeddedFileSystem`, `tools/embed_files.sh`)
 - [font](font.md) &mdash; font faces read and rendered at run time (FreeType): cell metrics, glyphs as 8-bit coverage, bold and italic made; fallback faces; a glyph atlas for one texture
 - [gles](gles.md) &mdash; the GL object layer: buffers, shaders, programs, textures
@@ -38,6 +39,7 @@ internal: for that, see [../developer/README.md](../developer/README.md).
 | `console` | 16 | 10 | `import sq.console;` |
 | `data` | 2 | 6 | `import sq.data;` |
 | `dev` | 3 | 1 | `import sq.dev;` |
+| `errors` | 2 | 0 | `import sq.errors;` |
 | `files` | 5 | 5 | `import sq.files;` |
 | `font` | 8 | 0 | `import sq.font;` |
 | `gles` | 5 | 9 | `import sq.gles;` |
