@@ -560,6 +560,55 @@ void language_server()
     CHECK( client.referenced_id() == used && client.references().size() == 2 &&
            client.references()[1].path == "/w/c.cpp" && client.references()[1].at.line == 8 );
 
+    // An outline: nested DocumentSymbols, each followed by what is inside it,
+    // at its name (selectionRange); the file is the one asked about.
+    const std::int64_t outlined = client.outline( "/w/a.cpp" );
+    client.handle( parse( std::string( R"({"id": )" ) + std::to_string( outlined ) +
+                          R"j(, "result": [{"name": "Box", "kind": 23, "detail": "",
+          "range": {"start": {"line": 0, "character": 0}},
+          "selectionRange": {"start": {"line": 0, "character": 7}},
+          "children": [{"name": "size", "kind": 6, "detail": "int () const",
+            "range": {"start": {"line": 2, "character": 4}},
+            "selectionRange": {"start": {"line": 2, "character": 8}}}]},
+          {"name": "main", "kind": 12, "detail": "int ()",
+           "range": {"start": {"line": 9, "character": 0}},
+           "selectionRange": {"start": {"line": 9, "character": 4}}}]})j" ) );
+    CHECK( client.outlined_id() == outlined && client.outline().size() == 3 );
+    CHECK( client.outline()[0].name == "Box" && client.outline()[0].depth == 0 &&
+           code::symbol_kind_name( client.outline()[0].kind ) == "struct" &&
+           client.outline()[0].place.at.column == 7 );
+    CHECK( client.outline()[1].name == "size" && client.outline()[1].depth == 1 &&
+           client.outline()[1].detail == "int () const" &&
+           client.outline()[1].place.path == "/w/a.cpp" && client.outline()[1].place.at.line == 2 );
+    CHECK( client.outline()[2].name == "main" && client.outline()[2].depth == 0 &&
+           code::symbol_kind_name( client.outline()[2].kind ) == "function" );
+    // An older server's flat SymbolInformations read too.
+    const std::int64_t flat = client.outline( "/w/a.cpp" );
+    client.handle( parse( std::string( R"({"id": )" ) + std::to_string( flat ) +
+                          R"(, "result": [{"name": "f", "kind": 12, "containerName": "ns",
+          "location": {"uri": "file:///w/a.cpp", "range": {"start": {"line": 4, "character": 5}}}}]})" ) );
+    CHECK( client.outline().size() == 1 && client.outline()[0].detail == "ns" &&
+           client.outline()[0].place.at.line == 4 );
+
+    // A workspace search: SymbolInformations, or WorkspaceSymbols naming only the file.
+    const std::int64_t found = client.find_symbols( "siz" );
+    client.handle( parse( std::string( R"({"id": )" ) + std::to_string( found ) +
+                          R"(, "result": [{"name": "size", "kind": 6, "containerName": "Box",
+          "location": {"uri": "file:///w/box.hpp", "range": {"start": {"line": 3, "character": 8}}}},
+          {"name": "resize", "kind": 12, "location": {"uri": "file:///w/r.cpp"}}]})" ) );
+    CHECK( client.found_id() == found && client.found_symbols().size() == 2 );
+    CHECK( client.found_symbols()[0].place.path == "/w/box.hpp" &&
+           client.found_symbols()[0].place.at.line == 3 &&
+           client.found_symbols()[0].detail == "Box" );
+    CHECK( client.found_symbols()[1].place.path == "/w/r.cpp" &&
+           client.found_symbols()[1].place.at.line == 0 );
+    const std::int64_t none = client.find_symbols( "zzz" );
+    client.handle( parse( std::string( R"({"id": )" ) + std::to_string( none ) +
+                          R"(, "error": {"code": -32603, "message": "no index"}})" ) );
+    CHECK( client.found_id() == none && client.found_symbols().empty() &&
+           client.refused() == "no index" );
+    CHECK( code::symbol_kind_name( 0 ) == "symbol" && code::symbol_kind_name( 200 ) == "symbol" );
+
     // A server on pipes: it answers initialize, then says what it found.
     const std::string said =
         code::LspClient::frame( parse( R"({"jsonrpc": "2.0", "id": 1, "result": {}})" ) ) +
