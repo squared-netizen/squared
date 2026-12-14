@@ -69,7 +69,7 @@ int main( int argc, char **argv )
     check( static_cast<bool>( descriptor ), "default.fnt reads" );
 
     graphics::BitmapFont font;
-    const graphics::BitmapFontError font_error = font.load( descriptor.text );
+    const graphics::BitmapFontError font_error = font.load( *descriptor );
     check( !font_error, "default.fnt parses" );
     if( font_error ) {
         std::printf( "    %s %s, line %u\n", font_error.message, font_error.field,
@@ -151,7 +151,7 @@ int main( int argc, char **argv )
         return font_resource;
     };
 
-    const bool skin_loaded = gui::load_libgdx_skin( parsed, json.text, drawables, fonts, report );
+    const bool skin_loaded = gui::load_libgdx_skin( parsed, *json, drawables, fonts, report );
     check( skin_loaded, "uiskin.json parses into a Skin" );
     for( const gui::SkinLoadIssue &issue : report.issues ) {
         // The path matters as much as the message: seven identical

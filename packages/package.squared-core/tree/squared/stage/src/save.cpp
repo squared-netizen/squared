@@ -68,7 +68,8 @@ bool write_save( const ModelFile &file, std::string_view text ) noexcept
     // activity's may be gone by now. No roots: nothing but the absolute path.
     files::PosixFileSystem files( files::PosixFileSystemRoots{} );
     const auto *bytes = reinterpret_cast<const std::byte *>( text.data() );
-    return !files.write_atomically( files::FileType::Absolute, file.path, { bytes, text.size() } );
+    return files.write_atomically( files::FileType::Absolute, file.path, { bytes, text.size() } )
+        .has_value();
 }
 
 } // namespace detail

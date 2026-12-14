@@ -177,8 +177,8 @@ void cut_short()
     files::PosixFileSystem disk(
         { .internal_root = folder, .local_root = folder, .external_root = folder } );
     files::MapResult mapped = disk.map( files::FileType::Absolute, path.string() );
-    CHECK( mapped && mapped.file.in_place() );
-    code::EditText edit( std::make_unique<code::MappedText>( std::move( mapped.file ) ) );
+    CHECK( mapped && mapped->in_place() );
+    code::EditText edit( std::make_unique<code::MappedText>( std::move( *mapped ) ) );
     edit.file().wait();
     CHECK( edit.line_count() == 2001 && !edit.file().cut_short() );
     static_cast<void>( edit.insert( { 0, 0 }, "edited " ) );

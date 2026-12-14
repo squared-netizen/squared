@@ -494,13 +494,13 @@ bool Stage::Drawing::bake_font( files::FileSystem &files, float pixels_per_unit 
         return false;
     }
     graphics::BitmapFont sized;
-    if( sized.load( fnt.text ) || sized.info().size <= 0 ) {
+    if( sized.load( *fnt ) || sized.info().size <= 0 ) {
         return false;
     }
     const float wanted = static_cast<float>( sized.info().size ) * pixels_per_unit;
     const auto pixels = static_cast<std::uint16_t>( std::clamp( std::lround( wanted ), 6L, 256L ) );
     font::Face face;
-    if( face.open_memory( ttf.bytes ) ) {
+    if( face.open_memory( *ttf ) ) {
         return false;
     }
     font::FontSet fonts;
@@ -542,7 +542,7 @@ bool Stage::Drawing::load_font( files::FileSystem &files, std::string &why )
         return false;
     }
     graphics::BitmapFont bitmap;
-    if( const auto error = bitmap.load( text.text ) ) {
+    if( const auto error = bitmap.load( *text ) ) {
         why = path + " line " + std::to_string( error.line ) + ": " + error.message;
         return false;
     }
@@ -586,7 +586,7 @@ bool Stage::Drawing::load( files::FileSystem &files, float pixels_per_unit,
         return gui::resolve_atlas_drawable( atlas, name );
     };
     const auto fonts = [this]( std::string_view, std::string_view ) { return font; };
-    if( !gui::load_libgdx_skin( ui.skin(), json.text, drawables, fonts, report ) ) {
+    if( !gui::load_libgdx_skin( ui.skin(), *json, drawables, fonts, report ) ) {
         why = directory + "/uiskin.json:";
         for( const gui::SkinLoadIssue &issue : report.issues ) {
             if( issue.severity == gui::SkinLoadSeverity::error ) {
@@ -1030,9 +1030,9 @@ void Stage::read_zoom() noexcept
     if( files_ != nullptr ) {
         const files::FileReadResult read = files_->read( files::FileType::Local, zoom_file );
         if( read ) {
-            const auto *text = reinterpret_cast<const char *>( read.bytes.data() );
+            const auto *text = reinterpret_cast<const char *>( read->data() );
             int percent = 0;
-            const auto parsed = std::from_chars( text, text + read.bytes.size(), percent );
+            const auto parsed = std::from_chars( text, text + read->size(), percent );
             if( parsed.ec == std::errc{} ) {
                 const int clamped = std::clamp( percent, zoom_least(), zoom_most() );
                 steps = ( clamped + zoom_step / 2 ) / zoom_step;
@@ -1053,10 +1053,10 @@ void Stage::keep_zoom() noexcept
     const auto written = std::to_chars( text.data(), text.data() + text.size() - 1, zoom() );
     *written.ptr = '\n';
     const auto size = static_cast<std::size_t>( written.ptr + 1 - text.data() );
-    const files::FileError failed = files_->write_atomically(
+    const files::FileResult kept = files_->write_atomically(
         files::FileType::Local, zoom_file, std::as_bytes( std::span( text.data(), size ) ) );
-    if( failed && failed.code != files::FileErrorCode::NotSupported ) {
-        say( "stage: the zoom could not be kept: %s", failed.message.c_str() );
+    if( !kept && kept.error().code != files::FileErrorCode::NotSupported ) {
+        say( "stage: the zoom could not be kept: %s", kept.error().what() );
     }
 }
 

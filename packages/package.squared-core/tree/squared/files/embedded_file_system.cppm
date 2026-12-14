@@ -55,22 +55,22 @@ class EmbeddedFileSystem final : public FileSystem
         [[nodiscard]] MapResult map( FileType type, std::string_view path ) const override;
 
         /** @brief Refused: `ReadOnly`. */
-        [[nodiscard]] FileError write( FileType type, std::string_view path,
-                                       std::span<const std::byte> bytes, bool append ) override;
+        [[nodiscard]] FileResult write( FileType type, std::string_view path,
+                                        std::span<const std::byte> bytes, bool append ) override;
 
         /** @brief Refused: `ReadOnly`. */
-        [[nodiscard]] FileError write_atomically( FileType type, std::string_view path,
-                                                  std::span<const std::byte> bytes ) override;
+        [[nodiscard]] FileResult write_atomically( FileType type, std::string_view path,
+                                                   std::span<const std::byte> bytes ) override;
 
         /** @brief The names directly under `path`, files and directories, sorted, each once. */
-        [[nodiscard]] FileError list( FileType type, std::string_view path,
-                                      std::vector<std::string> &names ) const override;
+        [[nodiscard]] FileResult list( FileType type, std::string_view path,
+                                       std::vector<std::string> &names ) const override;
 
         /** @brief Refused: `ReadOnly`. */
-        [[nodiscard]] FileError make_directories( FileType type, std::string_view path ) override;
+        [[nodiscard]] FileResult make_directories( FileType type, std::string_view path ) override;
 
         /** @brief Refused: `ReadOnly`. */
-        [[nodiscard]] FileError remove( FileType type, std::string_view path ) override;
+        [[nodiscard]] FileResult remove( FileType type, std::string_view path ) override;
 
         /** @brief Empty: embedded files have no path of their own. */
         [[nodiscard]] std::string resolve_platform_path( FileType type,

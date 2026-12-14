@@ -1,28 +1,21 @@
 export module sq.files:src.file_error;
 
 export import :src.file_error_code;
+export import sq.errors;
+
 import std;
 
 export namespace sq::files
 {
 
-/** @brief Structured file system failure information. */
-struct FileError
-{
-        /** @brief Failure category; None means no error. */
-        FileErrorCode code{ FileErrorCode::None };
+/**
+ * @brief Why a file operation failed: sq.errors' shape, as every module's
+ * error is. `system` is the errno the system gave, when it gave one; `at`
+ * is unused. The path is the caller's: it is not copied in.
+ */
+using FileError = errors::Error<FileErrorCode>;
 
-        /** @brief Human-readable diagnostic message. */
-        std::string message;
-
-        /** @brief Resolved path the operation was attempting, when known. */
-        std::string path;
-
-        /** @brief Return whether this structure represents a failure. */
-        [[nodiscard]] explicit operator bool() const noexcept
-        {
-            return code != FileErrorCode::None;
-        }
-};
+/** @brief What an operation that gives nothing back returns: done, or why not. */
+using FileResult = errors::Result<void, FileErrorCode>;
 
 } // namespace sq::files

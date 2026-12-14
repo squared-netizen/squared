@@ -43,11 +43,10 @@ std::string join( std::string_view left, std::string_view right )
     return result;
 }
 
-FileError unbound()
+/** @brief Why a handle bound to no file system fails: it names no file. */
+std::unexpected<FileError> unbound() noexcept
 {
-    return FileError{ .code = FileErrorCode::InvalidPath,
-                      .message = "file handle is not bound to a file system",
-                      .path = {} };
+    return std::unexpected( FileError{ .code = FileErrorCode::InvalidPath } );
 }
 
 } // namespace
@@ -126,7 +125,7 @@ std::uint64_t FileHandle::length() const noexcept
 MapResult FileHandle::map() const
 {
     if( system_ == nullptr ) {
-        return MapResult{ .file = {}, .error = unbound() };
+        return unbound();
     }
     return system_->map( type_, path_ );
 }
@@ -134,27 +133,25 @@ MapResult FileHandle::map() const
 FileReadResult FileHandle::read_bytes() const
 {
     if( system_ == nullptr ) {
-        return FileReadResult{ .bytes = {}, .error = unbound() };
+        return unbound();
     }
     return system_->read( type_, path_ );
 }
 
 FileTextResult FileHandle::read_string() const
 {
-    FileReadResult raw = read_bytes();
+    const FileReadResult raw = read_bytes();
     if( !raw ) {
-        return FileTextResult{ .text = {}, .error = std::move( raw.error ) };
+        return std::unexpected( raw.error() );
     }
-
-    FileTextResult result;
-    result.text.resize( raw.bytes.size() );
-    for( std::size_t index = 0; index < raw.bytes.size(); ++index ) {
-        result.text[index] = static_cast<char>( raw.bytes[index] );
+    std::string text( raw->size(), '\0' );
+    if( !raw->empty() ) {
+        std::memcpy( text.data(), raw->data(), raw->size() );
     }
-    return result;
+    return text;
 }
 
-FileError FileHandle::write_bytes( std::span<const std::byte> bytes, bool append ) const
+FileResult FileHandle::write_bytes( std::span<const std::byte> bytes, bool append ) const
 {
     if( system_ == nullptr ) {
         return unbound();
@@ -166,41 +163,41 @@ FileError FileHandle::write_bytes( std::span<const std::byte> bytes, bool append
     // allocates nothing beyond the resolved path.
     const FileHandle directory = parent();
     if( !directory.path().empty() ) {
-        if( FileError error = directory.make_directories() ) {
-            return error;
+        if( FileResult made = directory.make_directories(); !made ) {
+            return made;
         }
     }
 
     return system_->write( type_, path_, bytes, append );
 }
 
-FileError FileHandle::write_string( std::string_view text, bool append ) const
+FileResult FileHandle::write_string( std::string_view text, bool append ) const
 {
     const auto *first = reinterpret_cast<const std::byte *>( text.data() );
     return write_bytes( std::span<const std::byte>{ first, text.size() }, append );
 }
 
-FileError FileHandle::write_atomically( std::span<const std::byte> bytes ) const
+FileResult FileHandle::write_atomically( std::span<const std::byte> bytes ) const
 {
     if( system_ == nullptr ) {
         return unbound();
     }
     const FileHandle directory = parent();
     if( !directory.path().empty() ) {
-        if( FileError error = directory.make_directories() ) {
-            return error;
+        if( FileResult made = directory.make_directories(); !made ) {
+            return made;
         }
     }
     return system_->write_atomically( type_, path_, bytes );
 }
 
-FileError FileHandle::write_atomically( std::string_view text ) const
+FileResult FileHandle::write_atomically( std::string_view text ) const
 {
     const auto *first = reinterpret_cast<const std::byte *>( text.data() );
     return write_atomically( std::span<const std::byte>{ first, text.size() } );
 }
 
-FileError FileHandle::list( std::vector<FileHandle> &entries ) const
+FileResult FileHandle::list( std::vector<FileHandle> &entries ) const
 {
     entries.clear();
     if( system_ == nullptr ) {
@@ -208,9 +205,8 @@ FileError FileHandle::list( std::vector<FileHandle> &entries ) const
     }
 
     std::vector<std::string> names;
-    FileError error = system_->list( type_, path_, names );
-    if( error ) {
-        return error;
+    if( FileResult listed = system_->list( type_, path_, names ); !listed ) {
+        return listed;
     }
 
     entries.reserve( names.size() );
@@ -220,7 +216,7 @@ FileError FileHandle::list( std::vector<FileHandle> &entries ) const
     return {};
 }
 
-FileError FileHandle::make_directories() const
+FileResult FileHandle::make_directories() const
 {
     if( system_ == nullptr ) {
         return unbound();
@@ -228,7 +224,7 @@ FileError FileHandle::make_directories() const
     return system_->make_directories( type_, path_ );
 }
 
-FileError FileHandle::remove() const
+FileResult FileHandle::remove() const
 {
     if( system_ == nullptr ) {
         return unbound();

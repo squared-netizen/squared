@@ -183,7 +183,7 @@ bool TextureAtlas::load( const files::FileHandle &atlas,
     // region; an indented line is a property of the region above it. That is
     // the whole grammar.
     std::size_t start = 0;
-    const std::string &body = text.text;
+    const std::string &body = *text;
     while( start <= body.size() ) {
         std::size_t end = body.find( '\n', start );
         if( end == std::string::npos ) {

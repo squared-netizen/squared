@@ -491,8 +491,9 @@ line, field and byte; that a failure leaves the font or layout unchanged; and
 that a failed layout of warm storage makes no allocation, counted by the dev
 module's frame counter.
 
-The other modules' error types (`FileError`, `AssetError`, `JsonError`) still
-own their messages and a copy of the path. They are returned only when a load
+The other modules' error types (`AssetError`, `JsonError`) still own their
+messages and a copy of the path; `FileError` has sq.errors' shape
+([errors](errors.md)). They are returned only when a load
 fails, never on a frame path, and get the same shape when their modules are
 reworked for the model's loading (Sprints 6–7). `GlesError` keeps its owned
 text: it is the driver's compile log, which squared cannot know in advance.

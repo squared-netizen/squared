@@ -102,13 +102,13 @@ class FileHandle final
 
         /**
      * @brief Read the whole file.
-     * @return The bytes, or a FileError describing why not.
+     * @return The bytes, or the FileError that says why not.
      */
         [[nodiscard]] FileReadResult read_bytes() const;
 
         /**
      * @brief Read the whole file as text.
-     * @return The contents, or a FileError describing why not. The bytes are
+     * @return The contents, or the FileError that says why not. The bytes are
      * returned unvalidated and untranscoded.
      */
         [[nodiscard]] FileTextResult read_string() const;
@@ -123,58 +123,58 @@ class FileHandle final
      * @brief Write bytes to this path, creating the file if needed.
      * @param bytes Contents to write.
      * @param append Append rather than truncate.
-     * @return A no-error FileError on success, otherwise the failure.
+     * @return Done (true), or the FileError that says why not.
      * @note Missing parent directories are created first, as libGDX does.
      * @note Writing to FileType::Internal fails with ReadOnly on every
      * platform, so a build that works in Termux does not surprise you on a
      * device where assets live inside the APK.
      */
-        [[nodiscard]] FileError write_bytes( std::span<const std::byte> bytes,
-                                             bool append = false ) const;
+        [[nodiscard]] FileResult write_bytes( std::span<const std::byte> bytes,
+                                              bool append = false ) const;
 
         /**
      * @brief Write text to this path, creating the file if needed.
      * @param text Contents to write.
      * @param append Append rather than truncate.
-     * @return A no-error FileError on success, otherwise the failure.
+     * @return Done (true), or the FileError that says why not.
      */
-        [[nodiscard]] FileError write_string( std::string_view text, bool append = false ) const;
+        [[nodiscard]] FileResult write_string( std::string_view text, bool append = false ) const;
 
         /**
      * @brief Write bytes to this path so that it holds the old bytes or the
      * new, never a part (`FileSystem::write_atomically`): for a save the
      * process may die during. Missing parent directories are created first.
-     * @return A no-error FileError on success, otherwise the failure; the
+     * @return Done (true), or the FileError that says why not; the
      * file as it was, when there was one.
      */
-        [[nodiscard]] FileError write_atomically( std::span<const std::byte> bytes ) const;
+        [[nodiscard]] FileResult write_atomically( std::span<const std::byte> bytes ) const;
 
         /** @brief Write text so, as `write_atomically( bytes )`. */
-        [[nodiscard]] FileError write_atomically( std::string_view text ) const;
+        [[nodiscard]] FileResult write_atomically( std::string_view text ) const;
 
         /**
      * @brief List the entries of this directory.
      * @param entries Cleared, then filled with one handle per entry, in no
      * guaranteed order. `.` and `..` are excluded.
-     * @return A no-error FileError on success, otherwise the failure.
+     * @return Done (true), or the FileError that says why not.
      * @note The caller owns the vector so it can be reused across calls,
      * which is why this is not a value-returning list().
      */
-        [[nodiscard]] FileError list( std::vector<FileHandle> &entries ) const;
+        [[nodiscard]] FileResult list( std::vector<FileHandle> &entries ) const;
 
         /**
      * @brief Create this directory and any missing parents.
-     * @return A no-error FileError on success, including when the directory
+     * @return Done (true), including when the directory
      * already exists.
      */
-        [[nodiscard]] FileError make_directories() const;
+        [[nodiscard]] FileResult make_directories() const;
 
         /**
      * @brief Remove this file, or this directory when it is empty.
-     * @return A no-error FileError on success, NotFound when nothing was
+     * @return Done (true); NotFound when nothing was
      * there.
      */
-        [[nodiscard]] FileError remove() const;
+        [[nodiscard]] FileResult remove() const;
 
         /** @brief Compare two handles by file system, root and path. */
         [[nodiscard]] bool operator==( const FileHandle &other ) const noexcept;

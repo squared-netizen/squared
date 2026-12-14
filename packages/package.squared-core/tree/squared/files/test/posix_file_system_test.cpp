@@ -74,13 +74,16 @@ int main()
     std::vector<std::string> names;
 
     // --- refusals, before anything touches the disk -------------------------
-    assert( fs.write( FileType::Internal, "x", kilo, false ).code == FileErrorCode::ReadOnly );
-    assert( fs.make_directories( FileType::Internal, "d" ).code == FileErrorCode::ReadOnly );
-    assert( fs.remove( FileType::Internal, "skins" ).code == FileErrorCode::ReadOnly );
-    assert( fs.write( local, "../x", kilo, false ).code == FileErrorCode::NotSupported );
-    assert( fs.write( local, "a/../x", kilo, false ).code == FileErrorCode::NotSupported );
-    assert( fs.write( local, "/x", kilo, false ).code == FileErrorCode::NotSupported );
-    assert( fs.write( FileType::External, "x", kilo, false ).code == FileErrorCode::NotSupported );
+    assert( fs.write( FileType::Internal, "x", kilo, false ).error().code ==
+            FileErrorCode::ReadOnly );
+    assert( fs.make_directories( FileType::Internal, "d" ).error().code ==
+            FileErrorCode::ReadOnly );
+    assert( fs.remove( FileType::Internal, "skins" ).error().code == FileErrorCode::ReadOnly );
+    assert( fs.write( local, "../x", kilo, false ).error().code == FileErrorCode::NotSupported );
+    assert( fs.write( local, "a/../x", kilo, false ).error().code == FileErrorCode::NotSupported );
+    assert( fs.write( local, "/x", kilo, false ).error().code == FileErrorCode::NotSupported );
+    assert( fs.write( FileType::External, "x", kilo, false ).error().code ==
+            FileErrorCode::NotSupported );
     assert( !fs.exists( local, "../local" ) );
     assert( fs.resolve_platform_path( local, "a/.." ).empty() );
     assert( fs.resolve_platform_path( local, "..b" ) == base + "/local/..b" ); // a name, not ..
@@ -89,122 +92,125 @@ int main()
     assert( fs.resolve_platform_path( FileType::Absolute, "/abs" ) == "/abs" );
 
     // --- directories, writing, reading ----------------------------------------
-    assert( !fs.make_directories( local, "a/b/c" ) );
-    assert( !fs.make_directories( local, "a/b/c" ) ); // already there: fine
+    assert( fs.make_directories( local, "a/b/c" ) );
+    assert( fs.make_directories( local, "a/b/c" ) ); // already there: fine
     assert( fs.is_directory( local, "a/b/c" ) );
-    assert( !fs.write( local, "a/b/c/f.bin", kilo, false ) );
-    assert( !fs.write( local, "a/b/c/f.bin", tail, true ) );
+    assert( fs.write( local, "a/b/c/f.bin", kilo, false ) );
+    assert( fs.write( local, "a/b/c/f.bin", tail, true ) );
     assert( fs.length( local, "a/b/c/f.bin" ) == 1024 );
     assert( fs.exists( local, "a/b/c/f.bin" ) && !fs.is_directory( local, "a/b/c/f.bin" ) );
     {
         const auto read = fs.read( local, "a/b/c/f.bin" );
-        assert( read && read.bytes.size() == 1024 );
-        assert( read.bytes.front() == kilo.front() && read.bytes.back() == tail.back() );
+        assert( read && read->size() == 1024 );
+        assert( read->front() == kilo.front() && read->back() == tail.back() );
     }
-    assert( !fs.write( local, "a/b/c/f.bin", tail, false ) ); // replaces
+    assert( fs.write( local, "a/b/c/f.bin", tail, false ) ); // replaces
     assert( fs.length( local, "a/b/c/f.bin" ) == 24 );
-    assert( !fs.write( local, "empty", {}, false ) );
+    assert( fs.write( local, "empty", {}, false ) );
     assert( fs.exists( local, "empty" ) && fs.length( local, "empty" ) == 0 );
-    assert( fs.read( local, "empty" ) && fs.read( local, "empty" ).bytes.empty() );
+    assert( fs.read( local, "empty" ) && fs.read( local, "empty" )->empty() );
 
     // --- mapped in place (12.3d) -------------------------------------------------
     {
         MapResult mapped = fs.map( local, "a/b/c/f.bin" );
-        assert( mapped && mapped.file.valid() && mapped.file.in_place() );
-        assert( mapped.file.bytes().size() == 24 && mapped.file.bytes().front() == tail.front() );
+        assert( mapped && mapped->valid() && mapped->in_place() );
+        assert( mapped->bytes().size() == 24 && mapped->bytes().front() == tail.front() );
         MapResult none = fs.map( local, "empty" );
-        assert( none && none.file.valid() && none.file.bytes().empty() );
-        assert( fs.map( local, "missing" ).error.code == FileErrorCode::NotFound );
-        assert( fs.map( local, "a/b" ).error.code == FileErrorCode::IsADirectory );
-        assert( fs.map( local, "../x" ).error.code == FileErrorCode::NotSupported );
-        assert( fs.local( "a/b/c/f.bin" ).map().file.bytes().size() == 24 );
+        assert( none && none->valid() && none->bytes().empty() );
+        assert( fs.map( local, "missing" ).error().code == FileErrorCode::NotFound );
+        assert( fs.map( local, "a/b" ).error().code == FileErrorCode::IsADirectory );
+        assert( fs.map( local, "../x" ).error().code == FileErrorCode::NotSupported );
+        assert( fs.local( "a/b/c/f.bin" ).map()->bytes().size() == 24 );
     }
 
     // --- cut short while mapped: zeros, not a crash -----------------------------
     {
         const auto page = static_cast<std::size_t>( ::sysconf( _SC_PAGESIZE ) );
         const std::vector<std::byte> pages( 3 * page, std::byte{ 'x' } );
-        assert( !fs.write( local, "cut.bin", pages, false ) );
+        assert( fs.write( local, "cut.bin", pages, false ) );
         MapResult mapped = fs.map( local, "cut.bin" );
-        assert( mapped && mapped.file.in_place() && !mapped.file.cut_short() );
+        assert( mapped && mapped->in_place() && !mapped->cut_short() );
         assert( ::truncate( ( base + "/local/cut.bin" ).c_str(), static_cast<off_t>( page ) ) ==
                 0 );
         std::size_t kept = 0;
-        for( const std::byte b : mapped.file.bytes() ) {
+        for( const std::byte b : mapped->bytes() ) {
             kept += static_cast<std::size_t>( b == std::byte{ 'x' } );
         }
-        assert( kept == page && mapped.file.cut_short() );
+        assert( kept == page && mapped->cut_short() );
         // Mapped again: the file as it is now, nothing cut.
         MapResult again = fs.map( local, "cut.bin" );
-        assert( again && again.file.bytes().size() == page && !again.file.cut_short() );
+        assert( again && again->bytes().size() == page && !again->cut_short() );
 
         // Every guard taken: the next is read into memory, which cannot be cut short.
         std::vector<MapResult> held;
         held.reserve( sq::errors::MapGuard::most );
         while( held.size() + 2 < sq::errors::MapGuard::most ) {
             held.push_back( fs.map( local, "cut.bin" ) );
-            assert( held.back().file.in_place() );
+            assert( held.back()->in_place() );
         }
         MapResult copied = fs.map( local, "cut.bin" );
-        assert( copied && !copied.file.in_place() && copied.file.bytes().size() == page );
-        assert( copied.file.bytes().front() == std::byte{ 'x' } );
-        assert( !fs.remove( local, "cut.bin" ) );
+        assert( copied && !copied->in_place() && copied->bytes().size() == page );
+        assert( copied->bytes().front() == std::byte{ 'x' } );
+        assert( fs.remove( local, "cut.bin" ) );
     }
 
     // --- failures ---------------------------------------------------------------
-    assert( fs.read( local, "missing" ).error.code == FileErrorCode::NotFound );
-    assert( fs.read( local, "missing" ).error.path == base + "/local/missing" );
-    assert( fs.read( local, "a" ).error.code == FileErrorCode::IsADirectory );
+    assert( fs.read( local, "missing" ).error().code == FileErrorCode::NotFound );
+    assert( fs.read( local, "a" ).error().code == FileErrorCode::IsADirectory );
     assert( fs.length( local, "a" ) == 0 && fs.length( local, "missing" ) == 0 );
     assert( !fs.exists( local, "missing" ) );
-    assert( fs.list( local, "missing", names ).code == FileErrorCode::NotFound );
-    assert( fs.list( local, "a/b/c/f.bin", names ).code == FileErrorCode::NotADirectory );
-    assert( fs.make_directories( local, "a/b/c/f.bin" ).code == FileErrorCode::NotADirectory );
-    assert( fs.make_directories( local, "a/b/c/f.bin/d" ).code == FileErrorCode::NotADirectory );
-    assert( fs.write( local, "nodir/f", kilo, false ).code == FileErrorCode::NotFound );
-    assert( fs.write( local, "a", kilo, false ).code == FileErrorCode::IsADirectory );
-    assert( fs.remove( local, "a/b" ).code == FileErrorCode::IoFailure ); // not empty
-    assert( fs.remove( local, "missing" ).code == FileErrorCode::NotFound );
+    assert( fs.list( local, "missing", names ).error().code == FileErrorCode::NotFound );
+    assert( fs.list( local, "a/b/c/f.bin", names ).error().code == FileErrorCode::NotADirectory );
+    assert( fs.make_directories( local, "a/b/c/f.bin" ).error().code ==
+            FileErrorCode::NotADirectory );
+    assert( fs.make_directories( local, "a/b/c/f.bin/d" ).error().code ==
+            FileErrorCode::NotADirectory );
+    assert( fs.write( local, "nodir/f", kilo, false ).error().code == FileErrorCode::NotFound );
+    assert( fs.write( local, "a", kilo, false ).error().code == FileErrorCode::IsADirectory );
+    assert( fs.remove( local, "a/b" ).error().code == FileErrorCode::IoFailure ); // not empty
+    assert( fs.remove( local, "missing" ).error().code == FileErrorCode::NotFound );
 
     // --- writing atomically: the old file or the new, and nothing left beside it --
-    assert( fs.write_atomically( FileType::Internal, "x", kilo ).code == FileErrorCode::ReadOnly );
-    assert( fs.write_atomically( local, "../x", kilo ).code == FileErrorCode::NotSupported );
-    assert( fs.write_atomically( local, "nodir/f", kilo ).code == FileErrorCode::NotFound );
+    assert( fs.write_atomically( FileType::Internal, "x", kilo ).error().code ==
+            FileErrorCode::ReadOnly );
+    assert( fs.write_atomically( local, "../x", kilo ).error().code ==
+            FileErrorCode::NotSupported );
+    assert( fs.write_atomically( local, "nodir/f", kilo ).error().code == FileErrorCode::NotFound );
     assert( !fs.exists( local, "nodir" ) );
-    assert( !fs.write_atomically( local, "a/saved", kilo ) );
+    assert( fs.write_atomically( local, "a/saved", kilo ) );
     assert( fs.length( local, "a/saved" ) == 1000 && !fs.exists( local, "a/saved.new" ) );
-    assert( !fs.write_atomically( local, "a/saved", tail ) ); // replaces it whole
+    assert( fs.write_atomically( local, "a/saved", tail ) ); // replaces it whole
     {
         const auto read = fs.read( local, "a/saved" );
-        assert( read && read.bytes.size() == 24 && read.bytes.front() == tail.front() );
+        assert( read && read->size() == 24 && read->front() == tail.front() );
     }
     assert( !fs.exists( local, "a/saved.new" ) );
     // A directory in the way: refused, the temporary removed, nothing replaced.
-    assert( fs.write_atomically( local, "a/b", tail ).code == FileErrorCode::IsADirectory );
+    assert( fs.write_atomically( local, "a/b", tail ).error().code == FileErrorCode::IsADirectory );
     assert( fs.is_directory( local, "a/b" ) && !fs.exists( local, "a/b.new" ) );
     // Through the absolute path the platform gives: what the model's thread uses.
     {
         PosixFileSystem none{ PosixFileSystemRoots{} };
         const std::string where = fs.resolve_platform_path( local, "a/saved" );
-        assert( !none.write_atomically( FileType::Absolute, where, kilo ) );
+        assert( none.write_atomically( FileType::Absolute, where, kilo ) );
         assert( fs.length( local, "a/saved" ) == 1000 );
         assert( none.resolve_platform_path( local, "a/saved" ).empty() ); // no root
     }
-    assert( !fs.remove( local, "a/saved" ) );
+    assert( fs.remove( local, "a/saved" ) );
 
     // --- listing ------------------------------------------------------------------
-    assert( !fs.list( local, "a/b/c", names ) && names.size() == 1 && names[0] == "f.bin" );
-    assert( !fs.list( local, "", names ) );
+    assert( fs.list( local, "a/b/c", names ) && names.size() == 1 && names[0] == "f.bin" );
+    assert( fs.list( local, "", names ) );
     std::sort( names.begin(), names.end() );
     assert( ( names == std::vector<std::string>{ "a", "empty" } ) );
     // SQ-INF is hidden at Internal's root, as on a device, and only there.
-    assert( !fs.list( FileType::Internal, "", names ) );
+    assert( fs.list( FileType::Internal, "", names ) );
     assert( names.size() == 1 && names[0] == "skins" );
     assert( fs.is_directory( FileType::Internal, "SQ-INF" ) );
 
     // --- removing -----------------------------------------------------------------
-    assert( !fs.remove( local, "a/b/c/f.bin" ) && !fs.exists( local, "a/b/c/f.bin" ) );
-    assert( !fs.remove( local, "a/b/c" ) && !fs.exists( local, "a/b/c" ) ); // empty directory
+    assert( fs.remove( local, "a/b/c/f.bin" ) && !fs.exists( local, "a/b/c/f.bin" ) );
+    assert( fs.remove( local, "a/b/c" ) && !fs.exists( local, "a/b/c" ) ); // empty directory
 
     // --- one allocation per call: the resolved path, and read's buffer ----------
     {
@@ -212,12 +218,12 @@ int main()
         names.reserve( 8 );
         static_cast<void>( fs.make_directories( local, "bench" ) );
         const std::size_t before = allocations;
-        assert( !fs.write( local, "bench/save.bin", data, false ) );
+        assert( fs.write( local, "bench/save.bin", data, false ) );
         assert( fs.exists( local, "bench/save.bin" ) );
         assert( fs.length( local, "bench/save.bin" ) == data.size() );
-        assert( fs.read( local, "bench/save.bin" ).bytes.size() == data.size() );
-        assert( !fs.list( local, "bench", names ) && names.size() == 1 );
-        assert( !fs.remove( local, "bench/save.bin" ) );
+        assert( fs.read( local, "bench/save.bin" )->size() == data.size() );
+        assert( fs.list( local, "bench", names ) && names.size() == 1 );
+        assert( fs.remove( local, "bench/save.bin" ) );
         std::printf( "posix file system: 6 calls, %zu allocations\n", allocations - before );
         assert( allocations - before == 7 ); // six paths and one read buffer
     }

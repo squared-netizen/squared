@@ -47,7 +47,7 @@ int main()
         assert( p->keys().empty() );
         const auto manifest = fs.read( FileType::Local, "preferences/SQ-INF/manifest.json" );
         assert( manifest );
-        const auto m = sq::data::parse_json( text( manifest.bytes ) );
+        const auto m = sq::data::parse_json( text( *manifest ) );
         assert( m && *m.value.find( "kind" )->string_if() == "preferences" );
         assert( *m.value.find( "id" )->string_if() == "preferences.dev.squared.test" );
         assert( *m.value.find( "tree" )->string_if() == "tree/" );
@@ -78,7 +78,7 @@ int main()
         assert( !p->write( "fonts/Mine.ttf", font ) );
         assert( !p->write( "theme.json", bytes( R"({"background": "#0b0719"})" ) ) );
         const auto read = p->read( "fonts/Mine.ttf" );
-        assert( read && read.bytes.size() == 4 && read.bytes[1] == std::byte{ 1 } );
+        assert( read && read->size() == 4 && ( *read )[1] == std::byte{ 1 } );
         const auto top = p->list();
         assert( ( top == std::vector<std::string>{ "fonts", "settings.json", "theme.json" } ) );
         assert( ( p->list( "fonts" ) == std::vector<std::string>{ "Mine.ttf" } ) );
@@ -113,8 +113,8 @@ int main()
 
     // Another app's id, as an import keeps it: opened as it is.
     {
-        assert( !fs.make_directories( FileType::Local, "other/SQ-INF" ) );
-        assert( !fs.write_atomically(
+        assert( fs.make_directories( FileType::Local, "other/SQ-INF" ) );
+        assert( fs.write_atomically(
             FileType::Local, "other/SQ-INF/manifest.json",
             bytes(
                 R"({"format":"squared-cartridge","format_version":3,"kind":"preferences",)"
@@ -125,19 +125,19 @@ int main()
 
     // A cartridge of another kind, or settings that are not an object: refused.
     {
-        assert( !fs.make_directories( FileType::Local, "kit/SQ-INF" ) );
-        assert( !fs.write_atomically(
+        assert( fs.make_directories( FileType::Local, "kit/SQ-INF" ) );
+        assert( fs.write_atomically(
             FileType::Local, "kit/SQ-INF/manifest.json",
             bytes(
                 R"({"format":"squared-cartridge","format_version":3,"kind":"kit","id":"kit.x","version":"1.0.0"})" ) ) );
         const auto kit = Preferences::open( fs, "dev.squared.test", "kit" );
         assert( !kit && kit.error().code == PreferencesErrorCode::not_preferences );
 
-        assert( !fs.make_directories( FileType::Local, "broken/tree" ) );
+        assert( fs.make_directories( FileType::Local, "broken/tree" ) );
         auto made = Preferences::open( fs, "dev.squared.test", "broken" );
         assert( made );
-        assert( !fs.write_atomically( FileType::Local, "broken/tree/settings.json",
-                                      bytes( "[1, 2]" ) ) );
+        assert( fs.write_atomically( FileType::Local, "broken/tree/settings.json",
+                                     bytes( "[1, 2]" ) ) );
         const auto broken = Preferences::open( fs, "dev.squared.test", "broken" );
         assert( !broken && broken.error().code == PreferencesErrorCode::invalid_settings );
     }
@@ -167,7 +167,7 @@ int main()
         assert( p->get_text( "ui.skin", "" ) == "cyberpunk" );
         assert( p->get_number( "ui.zoom", 0.0 ) == 1.5 );
         assert( p->find( "ui.font.size" ) == nullptr );
-        assert( text( p->read( "skins/mine.json" ).bytes ) == "{}" );
+        assert( text( *p->read( "skins/mine.json" ) ) == "{}" );
         assert( !p->read( "later.txt" ) );
         assert( !std::filesystem::exists( base + "/local/preferences.import" ) );
         assert( !std::filesystem::exists( base + "/local/preferences.old" ) );
