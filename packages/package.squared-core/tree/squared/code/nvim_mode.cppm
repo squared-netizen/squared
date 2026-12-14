@@ -5,6 +5,7 @@ export import :edit_text;
 import sq.app;
 import sq.gui;
 import sq.nvim;
+import sq.term;
 import std;
 
 export namespace sq::code
@@ -52,8 +53,11 @@ class NvimMode final : public KeySink
         NvimMode( NvimMode && ) = delete;
         NvimMode &operator=( NvimMode && ) = delete;
 
-        /** @brief nvim started on `options.path`, mirrored into `text`; why not, when it cannot be. */
-        [[nodiscard]] std::optional<std::string> start( const Options &options, EditText &text );
+        /**
+         * @brief nvim started on `options.path`, mirrored into `text`: true when
+         * it did, else why not (`NvimClient::start`'s `PtyError`).
+         */
+        [[nodiscard]] term::PtyResult start( const Options &options, EditText &text );
         [[nodiscard]] bool running() noexcept { return nvim_.running(); }
         void stop() noexcept { nvim_.stop(); }
 

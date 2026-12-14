@@ -485,7 +485,7 @@ void language_server()
     code::LspClient::Options options;
     options.program = "sh";
     options.arguments = { "-c", R"(printf "%s" "$1"; cat > /dev/null)", "sh", said };
-    CHECK( !server.start( options ) );
+    CHECK( server.start( options ) );
     for( int i = 0; i < 200 && server.diagnostics( "/x.cpp" ).empty(); ++i ) {
         std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
         server.poll();

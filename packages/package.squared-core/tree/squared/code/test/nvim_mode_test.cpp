@@ -87,7 +87,7 @@ int main()
     options.arguments = { "--clean", "-n" };
     options.directory = dir.string();
     options.path = file.string();
-    CHECK( !mode.start( options, text ) );
+    CHECK( mode.start( options, text ) );
     view.set_key_sink( &mode );
     // Told where the cursor is, normal mode's block.
     CHECK( until( mode, view, [&] { return mode.grid().mode() == "normal"; } ) );
