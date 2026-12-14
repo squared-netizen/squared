@@ -82,8 +82,18 @@ class LspClient final
         [[nodiscard]] bool running() noexcept;
         /** @brief It answered `initialize`: what is sent goes straight on. */
         [[nodiscard]] bool ready() const noexcept { return ready_; }
-        /** @brief The server ended (its stdin closed, then signals) and the threads with it. */
+        /**
+         * @brief The server ended (its stdin closed, then signals) and the threads with it.
+         * It can wait (a server slow to go is given a moment, then signals):
+         * from the UI thread, `stop_later`.
+         */
         void stop() noexcept;
+        /**
+         * @brief `client` stopped on a thread of its own, then let go: the
+         * caller waits for nothing. Its threads are told at once; a server
+         * slow to go waits there, not on the caller.
+         */
+        static void stop_later( std::unique_ptr<LspClient> client ) noexcept;
 
         void open( std::string_view path, std::string_view language_id, std::string_view text );
         /** @brief Text from `from` up to `to` (as it was) replaced by `text`. */

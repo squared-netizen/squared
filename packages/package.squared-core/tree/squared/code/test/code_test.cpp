@@ -494,6 +494,20 @@ void language_server()
     CHECK( server.diagnostics( "/x.cpp" )[0].severity == 2 );
     server.open( "/x.cpp", "cpp", "int x;" ); // sent now it is ready
     server.stop();
+
+    // A server that will not go when asked: stop_later waits for it on a
+    // thread of its own, not here (stop gives it 300 ms before SIGKILL).
+    auto slow = std::make_unique<code::LspClient>();
+    code::LspClient::Options stubborn;
+    stubborn.program = "sh";
+    stubborn.arguments = { "-c", "trap '' TERM; exec sleep 2" };
+    CHECK( slow->start( stubborn ).has_value() );
+    const auto let_go = std::chrono::steady_clock::now();
+    code::LspClient::stop_later( std::move( slow ) );
+    CHECK( std::chrono::steady_clock::now() - let_go < std::chrono::milliseconds( 150 ) );
+    code::LspClient::stop_later( nullptr ); // nothing to stop
+    // Its thread done before the test ends: SIGKILL comes after 300 ms.
+    std::this_thread::sleep_for( std::chrono::milliseconds( 800 ) );
 }
 
 /// The platform's clipboard, held here.
