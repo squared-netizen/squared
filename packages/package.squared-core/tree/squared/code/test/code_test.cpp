@@ -499,6 +499,9 @@ void language_server()
     CHECK( client.diagnostics( "/w/a.cpp" )[0].message == "unknown type" );
     CHECK( ( client.diagnostics( "/w/a.cpp" )[0].from == gui::TextPosition{ 2, 4 } ) );
     CHECK( client.diagnostics( "/w/b.cpp" ).empty() );
+    client.handle( parse( R"({"method": "textDocument/publishDiagnostics",
+        "params": {"uri": "file:///w/c.cpp", "diagnostics": []}})" ) );
+    CHECK( ( client.diagnosed() == std::vector<std::string_view>{ "/w/a.cpp" } ) ); // c.cpp: clear
     const std::int64_t asked = client.complete( "/w/a.cpp", { 2, 4 } );
     client.handle( parse( std::string( R"({"id": )" ) + std::to_string( asked ) +
                           R"(, "result": {"isIncomplete": false, "items": [
