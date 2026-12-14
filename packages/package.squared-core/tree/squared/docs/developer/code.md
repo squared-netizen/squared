@@ -57,8 +57,8 @@ and the edits are laid over it:
 - **Segments.** The text is a run of segments, each either some of the
   file's lines in order or some typed lines. An edit replaces the lines it
   touches with new typed ones, so it costs what those lines do, not the
-  file. Typed lines go into a `std::deque` that only grows, so
-  `string_view`s into it stay good. Lines typed straight after typed lines
+  file. Typed lines go into a `std::deque` that only grows until the next
+  save, so `string_view`s into it stay good while an edit runs. Lines typed straight after typed lines
   extend that segment, so typing line after line doesn't grow the run.
 - **Finding a line** is a binary search of the segments' cumulative ends,
   then the file's line (from its marks) or the typed line.
@@ -70,9 +70,19 @@ and the edits are laid over it:
   found), it reads as the MappedText does and edits are refused. A file
   needs a second's walk at most.
 - **Saving** writes `path.sqsave` beside the file, then renames it over the
-  file. The mapping, which is the old file (now unlinked), stays good, and
-  a crash leaves the old file or the new, never half of one. Lines are
+  file. A crash leaves the old file or the new, never half of one. Lines are
   joined by the ending the file's first line had (CRLF or LF).
+- **After a save it reads from what it wrote.** The written file is mapped
+  (`files::map_descriptor`), with the line marks noted while writing
+  (`MappedText::KnownLines`, so no thread walks it again), and becomes the
+  text's one segment. The typed lines and the old file are let go of, so a
+  long session's edits cost nothing once saved. Undo keeps its steps: each
+  holds its own text.
+- **Hard links stay.** A file with more than one link is written beside,
+  the text moves onto that copy first (the file changes under its old
+  mapping), then the copy is written into the file in place and removed.
+  That write is not all at once: a crash midway leaves the copy, and `why`
+  names it.
 
 ## Editing in CodeView
 

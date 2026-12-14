@@ -255,15 +255,10 @@ MappedFile read_in( int fd, std::size_t size, int &error ) noexcept
 
 } // namespace
 
-MapResult PosixFileSystem::map( FileType type, std::string_view path ) const
+MapResult map_descriptor( int descriptor )
 {
-    const auto to = target( *this, type, path, false );
-    if( !to.has_value() ) {
-        return std::unexpected( to.error() );
-    }
-    const Descriptor file{ ::open( to->c_str(), O_RDONLY | O_CLOEXEC ) };
     struct stat status{};
-    if( file.fd < 0 || ::fstat( file.fd, &status ) != 0 ) {
+    if( descriptor < 0 || ::fstat( descriptor, &status ) != 0 ) {
         return from_errno();
     }
     if( S_ISDIR( status.st_mode ) ) {
@@ -273,8 +268,7 @@ MapResult PosixFileSystem::map( FileType type, std::string_view path ) const
     if( size == 0 ) {
         return MappedFile( {}, true, nullptr, nullptr ); // nothing to map
     }
-    // The descriptor may close once mapped: the mapping keeps the file.
-    void *at = ::mmap( nullptr, size, PROT_READ, MAP_PRIVATE, file.fd, 0 );
+    void *at = ::mmap( nullptr, size, PROT_READ, MAP_PRIVATE, descriptor, 0 );
     if( at == MAP_FAILED ) {
         return from_errno();
     }
@@ -285,13 +279,27 @@ MapResult PosixFileSystem::map( FileType type, std::string_view path ) const
     if( !guard.watching() ) {
         unmap( nullptr, bytes.data(), size );
         int error = 0;
-        MappedFile copy = read_in( file.fd, size, error );
+        MappedFile copy = read_in( descriptor, size, error );
         if( !copy.valid() ) {
             return fail( code_from_errno( error ), error );
         }
         return copy;
     }
     return MappedFile( bytes, true, &unmap, nullptr, std::move( guard ) );
+}
+
+MapResult PosixFileSystem::map( FileType type, std::string_view path ) const
+{
+    const auto to = target( *this, type, path, false );
+    if( !to.has_value() ) {
+        return std::unexpected( to.error() );
+    }
+    // The descriptor may close once mapped: the mapping keeps the file.
+    const Descriptor file{ ::open( to->c_str(), O_RDONLY | O_CLOEXEC ) };
+    if( file.fd < 0 ) {
+        return from_errno();
+    }
+    return map_descriptor( file.fd );
 }
 
 namespace

@@ -27,6 +27,14 @@ struct PosixFileSystemRoots final
 };
 
 /**
+ * @brief The file open on `descriptor` mapped read-only, watched as
+ * PosixFileSystem::map's mappings are (cut short under it, its pages read
+ * as zeros); read in where it cannot be watched. The descriptor may close
+ * afterwards: the mapping keeps the file, even once it is unlinked.
+ */
+[[nodiscard]] MapResult map_descriptor( int descriptor );
+
+/**
  * @brief FileSystem over ordinary directories.
  *
  * This is the backend for Termux and desktop Linux, and it is the one used on
