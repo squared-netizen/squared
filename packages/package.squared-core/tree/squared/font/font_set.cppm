@@ -36,9 +36,9 @@ class FontSet final
         };
 
         /** A regular face, after those added before; the first is the primary. */
-        [[nodiscard]] FaceError add( Face face );
+        [[nodiscard]] FaceResult add( Face face );
         /** The primary's bold face. */
-        [[nodiscard]] FaceError set_bold( Face face );
+        [[nodiscard]] FaceResult set_bold( Face face );
 
         /**
          * The system's fallback fonts that exist here, in order (Android's
@@ -48,7 +48,7 @@ class FontSet final
         std::size_t add_system_fallbacks();
 
         /** Every face at `pixels`; the metrics are the primary's. */
-        [[nodiscard]] FaceError set_pixel_size( std::uint16_t pixels );
+        [[nodiscard]] FaceResult set_pixel_size( std::uint16_t pixels );
 
         [[nodiscard]] FontMetrics metrics() const noexcept { return metrics_; }
         /** Regular faces held, the primary among them. */

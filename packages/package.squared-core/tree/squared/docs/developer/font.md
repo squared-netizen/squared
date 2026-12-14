@@ -90,8 +90,8 @@ bold, a fallback) make the cost a few KB each.
   anti-aliased). The `GlyphBitmap` points into the slot's buffer. Colour
   bitmaps (emoji) and 1-bit ones are refused for now.
 - **No exceptions, no error strings from FreeType:** FreeType's integer
-  error goes back in `FaceError::freetype_error`; the text is squared's
-  fixed one.
+  error goes back in `FaceError::system` (`sq::errors::Error`, 12 bytes);
+  the text is squared's fixed one, from `describe( FaceErrorCode )`.
 
 ## FontSet
 
