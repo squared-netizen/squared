@@ -22,6 +22,12 @@ namespace sq::term
 namespace
 {
 
+/** @brief The failed `spawn`: `code`, and `errno` of the call that failed. */
+std::unexpected<PtyError> fail( PtyErrorCode code, int system ) noexcept
+{
+    return std::unexpected( PtyError{ .code = code, .system = system } );
+}
+
 // The program's arguments and environment as C strings, and what the child
 // says when it cannot run the program: all made before fork, since only
 // async-signal-safe calls may follow it in a process with threads.
@@ -236,31 +242,31 @@ Pty::~Pty()
     hang_up();
 }
 
-PtyError Pty::spawn( const PtyConfig &config )
+PtyResult Pty::spawn( const PtyConfig &config )
 {
     if( pid_ > 0 && !exited_ ) {
-        return { PtyErrorCode::already_running, 0 };
+        return fail( PtyErrorCode::already_running, 0 );
     }
     if( config.program.empty() ) {
-        return { PtyErrorCode::no_program, 0 };
+        return fail( PtyErrorCode::no_program, 0 );
     }
     hang_up();
     const int master = ::posix_openpt( O_RDWR | O_NOCTTY | O_CLOEXEC );
     if( master < 0 ) {
-        return { PtyErrorCode::open_master, errno };
+        return fail( PtyErrorCode::open_master, errno );
     }
     std::array<char, 128> name{};
     if( ::grantpt( master ) != 0 || ::unlockpt( master ) != 0 ||
         ::ptsname_r( master, name.data(), name.size() ) != 0 ) {
         const int error = errno;
         ::close( master );
-        return { PtyErrorCode::open_master, error };
+        return fail( PtyErrorCode::open_master, error );
     }
     const int slave = ::open( name.data(), O_RDWR | O_NOCTTY | O_CLOEXEC );
     if( slave < 0 ) {
         const int error = errno;
         ::close( master );
-        return { PtyErrorCode::open_slave, error };
+        return fail( PtyErrorCode::open_slave, error );
     }
     // UTF-8 input (so the line editor erases a whole character), and no
     // XON/XOFF: Ctrl-S and Ctrl-Q reach the program.
@@ -286,7 +292,7 @@ PtyError Pty::spawn( const PtyConfig &config )
         const int error = errno;
         ::close( slave );
         ::close( master );
-        return { PtyErrorCode::fork, error };
+        return fail( PtyErrorCode::fork, error );
     }
     if( child == 0 ) {
         run_child( slave, max_fd, exec );
@@ -547,13 +553,13 @@ PipedProcess::~PipedProcess()
     end();
 }
 
-PtyError PipedProcess::spawn( const PtyConfig &config )
+PtyResult PipedProcess::spawn( const PtyConfig &config )
 {
     if( pid_ > 0 && !exited_ ) {
-        return { PtyErrorCode::already_running, 0 };
+        return fail( PtyErrorCode::already_running, 0 );
     }
     if( config.program.empty() ) {
-        return { PtyErrorCode::no_program, 0 };
+        return fail( PtyErrorCode::no_program, 0 );
     }
     end();
     std::array<int, 2> in{ -1, -1 };
@@ -564,7 +570,7 @@ PtyError PipedProcess::spawn( const PtyConfig &config )
         for( int *fd : { &in[0], &in[1], &out[0], &out[1], &err[0], &err[1] } ) {
             close_fd( *fd );
         }
-        return { PtyErrorCode::open_master, error };
+        return fail( PtyErrorCode::open_master, error );
     }
     const Exec exec = prepare( config );
     int max_fd = 1024;
@@ -578,7 +584,7 @@ PtyError PipedProcess::spawn( const PtyConfig &config )
         for( int *fd : { &in[0], &in[1], &out[0], &out[1], &err[0], &err[1] } ) {
             close_fd( *fd );
         }
-        return { PtyErrorCode::fork, error };
+        return fail( PtyErrorCode::fork, error );
     }
     if( child == 0 ) {
         run_piped_child( in[0], out[1], err[1], max_fd, exec );

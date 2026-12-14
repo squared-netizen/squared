@@ -125,8 +125,8 @@ void output_and_exit()
     const std::array<std::string_view, 2> arguments{
         "-c", "printf 'hello\\n\\303\\251t\\303\\251\\n'; exit 3"
     };
-    const PtyError error = pty.spawn( { .program = shell(), .arguments = arguments } );
-    CHECK( !error );
+    const PtyResult started = pty.spawn( { .program = shell(), .arguments = arguments } );
+    CHECK( started );
     CHECK( pty.pid() > 0 && pty.fd() >= 0 );
     Terminal terminal = terminal_of();
     CHECK( pump( pty, terminal, []( const std::string &text ) {
@@ -143,7 +143,7 @@ void found_on_path()
     // A name, found on this process's PATH; argv[0] stays the name.
     Pty pty;
     const std::array<std::string_view, 2> arguments{ "-c", "printf 'as %s\\n' \"$0\"" };
-    CHECK( !pty.spawn( { .program = "sh", .arguments = arguments } ) );
+    CHECK( pty.spawn( { .program = "sh", .arguments = arguments } ) );
     Terminal terminal = terminal_of();
     CHECK(
         pump( pty, terminal, []( const std::string &text ) { return contains( text, "as " ); } ) );
@@ -156,7 +156,7 @@ void found_on_path()
     const std::array<std::string_view, 1> environment{ path };
     const std::array<std::string_view, 2> echo{ "-c", "echo found" };
     Pty given;
-    CHECK( !given.spawn( { .program = "sh", .arguments = echo, .environment = environment } ) );
+    CHECK( given.spawn( { .program = "sh", .arguments = echo, .environment = environment } ) );
     Terminal other = terminal_of();
     CHECK(
         pump( given, other, []( const std::string &text ) { return contains( text, "found" ); } ) );
@@ -165,7 +165,7 @@ void found_on_path()
     // A PATH without it: not found.
     const std::array<std::string_view, 1> empty_path{ "PATH=/sq-nowhere" };
     Pty lost;
-    CHECK( !lost.spawn( { .program = "sh", .arguments = echo, .environment = empty_path } ) );
+    CHECK( lost.spawn( { .program = "sh", .arguments = echo, .environment = empty_path } ) );
     Terminal third = terminal_of( 60, 5 );
     CHECK( pump( lost, third,
                  []( const std::string &text ) { return contains( text, "not found" ); } ) );
@@ -179,10 +179,10 @@ void environment_and_directory()
         "-c", "printf '%s|%s|' \"$SQ_TEST\" \"$TERM\"; pwd"
     };
     const std::array<std::string_view, 2> environment{ "SQ_TEST=forty two", "TERM=sqterm" };
-    CHECK( !pty.spawn( { .program = shell(),
-                         .arguments = arguments,
-                         .environment = environment,
-                         .directory = "/" } ) );
+    CHECK( pty.spawn( { .program = shell(),
+                        .arguments = arguments,
+                        .environment = environment,
+                        .directory = "/" } ) );
     Terminal terminal = terminal_of();
     CHECK(
         pump( pty, terminal, []( const std::string &text ) { return contains( text, "|/" ); } ) );
@@ -197,8 +197,7 @@ void size_and_resize()
     const std::array<std::string_view, 2> arguments{
         "-c", "stty size; trap 'stty size; exit 0' WINCH; echo ready; while :; do sleep 1; done"
     };
-    CHECK(
-        !pty.spawn( { .program = shell(), .arguments = arguments, .columns = 33, .rows = 11 } ) );
+    CHECK( pty.spawn( { .program = shell(), .arguments = arguments, .columns = 33, .rows = 11 } ) );
     Terminal terminal = terminal_of();
     CHECK( pump( pty, terminal,
                  []( const std::string &text ) { return contains( text, "ready" ); } ) );
@@ -216,7 +215,7 @@ void keys_and_ctrl_c()
     Pty pty;
     const std::array<std::string_view, 2> arguments{ "-c",
                                                      "read line; printf 'got:%s\\n' \"$line\"" };
-    CHECK( !pty.spawn( { .program = shell(), .arguments = arguments } ) );
+    CHECK( pty.spawn( { .program = shell(), .arguments = arguments } ) );
     CHECK( pty.write( "abc\r" ) == 4 );
     Terminal terminal = terminal_of();
     CHECK( pump( pty, terminal,
@@ -227,7 +226,7 @@ void keys_and_ctrl_c()
     // Ctrl-C ends a program waiting in the foreground.
     Pty sleeper;
     const std::array<std::string_view, 2> sleep{ "-c", "echo ready; exec sleep 30" };
-    CHECK( !sleeper.spawn( { .program = shell(), .arguments = sleep } ) );
+    CHECK( sleeper.spawn( { .program = shell(), .arguments = sleep } ) );
     Terminal other = terminal_of();
     CHECK( pump( sleeper, other,
                  []( const std::string &text ) { return contains( text, "ready" ); } ) );
@@ -240,7 +239,7 @@ void keys_and_ctrl_c()
 void cannot_run()
 {
     Pty pty;
-    CHECK( !pty.spawn( { .program = "/no/such/program" } ) );
+    CHECK( pty.spawn( { .program = "/no/such/program" } ) );
     Terminal terminal = terminal_of( 60, 5 );
     CHECK( pump( pty, terminal,
                  []( const std::string &text ) { return contains( text, "not found" ); } ) );
@@ -250,7 +249,7 @@ void cannot_run()
 
     // A name not on PATH: the same, from the child.
     Pty missing;
-    CHECK( !missing.spawn( { .program = "sq-no-such-program" } ) );
+    CHECK( missing.spawn( { .program = "sq-no-such-program" } ) );
     Terminal said = terminal_of( 60, 5 );
     CHECK( pump( missing, said,
                  []( const std::string &text ) { return contains( text, "not found" ); } ) );
@@ -259,17 +258,18 @@ void cannot_run()
 
     // Refused before anything is made.
     Pty none;
-    CHECK( none.spawn( {} ).code == PtyErrorCode::no_program );
+    CHECK( none.spawn( {} ).error().code == PtyErrorCode::no_program );
     CHECK( none.read( std::span<std::byte>{} ) == 0 );
     CHECK( !none.poll_exit() );
     CHECK( none.write( "x" ) == 0 );
-    CHECK( ( PtyError{ PtyErrorCode::fork, 0 }.what() == "could not make a process" ) );
+    CHECK( std::string_view{ PtyError{ .code = PtyErrorCode::fork }.what() } ==
+           "could not make a process" );
 
     // One program at a time.
     Pty busy;
     const std::array<std::string_view, 2> wait{ "-c", "sleep 5" };
-    CHECK( !busy.spawn( { .program = shell(), .arguments = wait } ) );
-    CHECK( busy.spawn( { .program = shell(), .arguments = wait } ).code ==
+    CHECK( busy.spawn( { .program = shell(), .arguments = wait } ) );
+    CHECK( busy.spawn( { .program = shell(), .arguments = wait } ).error().code ==
            PtyErrorCode::already_running );
 }
 
@@ -282,7 +282,7 @@ void full_pty()
     const std::array<std::string_view, 2> arguments{
         "-c", "stty -icanon -echo; echo ready; exec sleep 30"
     };
-    CHECK( !pty.spawn( { .program = shell(), .arguments = arguments } ) );
+    CHECK( pty.spawn( { .program = shell(), .arguments = arguments } ) );
     Terminal terminal = terminal_of();
     CHECK( pump( pty, terminal,
                  []( const std::string &text ) { return contains( text, "ready" ); } ) );
@@ -302,7 +302,7 @@ void hang_up()
     const std::array<std::string_view, 2> arguments{
         "-c", "trap '' HUP; echo ready; while :; do sleep 1; done"
     };
-    CHECK( !pty.spawn( { .program = shell(), .arguments = arguments } ) );
+    CHECK( pty.spawn( { .program = shell(), .arguments = arguments } ) );
     Terminal terminal = terminal_of();
     CHECK( pump( pty, terminal,
                  []( const std::string &text ) { return contains( text, "ready" ); } ) );
@@ -320,7 +320,7 @@ void hang_up()
     {
         Pty first;
         const std::array<std::string_view, 2> wait{ "-c", "sleep 30" };
-        CHECK( !first.spawn( { .program = shell(), .arguments = wait } ) );
+        CHECK( first.spawn( { .program = shell(), .arguments = wait } ) );
         Pty second = std::move( first );
         CHECK( first.pid() == 0 && first.fd() == -1 ); // NOLINT(bugprone-use-after-move)
         quiet = second.pid();
