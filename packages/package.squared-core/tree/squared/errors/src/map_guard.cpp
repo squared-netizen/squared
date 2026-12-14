@@ -32,8 +32,7 @@ struct Slot
 std::array<Slot, MapGuard::most> g_slots{};
 std::once_flag g_install;
 std::uintptr_t g_page = 4096; // set once, before the handler is
-struct sigaction g_previous
-{};
+struct sigaction g_previous = {};
 
 /** @brief Give `signal` to the handler there before ours, as it would have had it. */
 void hand_on( int signal, siginfo_t *info, void *context ) noexcept
