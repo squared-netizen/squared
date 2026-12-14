@@ -491,10 +491,31 @@ line, field and byte; that a failure leaves the font or layout unchanged; and
 that a failed layout of warm storage makes no allocation, counted by the dev
 module's frame counter.
 
-`JsonError` still owns its message and a copy of the path; `FileError` and
-`AssetError` have sq.errors' shape ([errors](errors.md)). They are returned only when a load
-fails, never on a frame path, and get the same shape when their modules are
-reworked for the model's loading (Sprints 6–7). `GlesError` keeps its owned
+### Since sq.errors (2026-12-14)
+
+Both now return `BitmapFontResult` (`std::expected<void, BitmapFontError>`), and
+`BitmapFontError` is `sq::errors::Error<BitmapFontErrorCode>`: 12 bytes, the
+shape every moved module has, so a caller reads it as it reads a file or face
+error.
+
+- **Text:** the 40 fixed messages became 40 codes, each with its own
+  `describe()` text, so `what()` says what `message` said. The 8 old codes
+  became `BitmapFontErrorKind`, read with `kind( code )`.
+- **Field:** a field name became a number in `system`, one past its index in
+  `bitmap_font_fields` (the 22 fields the parser asks for by name).
+  `detail::fail()` looks it up on the failure path only.
+- **Line and byte:** these became `at`, the line for `load` and the byte for
+  `set_text`. The choice above (two fields with one meaning each) gave way to
+  the one shape: each function has only one of the two, so the meaning depends
+  on the call, not on the code.
+- **The flip:** the result is true on success, the old error was true on
+  failure, and `std::expected` converts to `bool`, so an old call kept
+  compiling and read the other way. Every caller was found by name and turned
+  round (gui's three painters, the stage's three loads, the tests).
+
+`BitmapFontError` now has sq.errors' shape, as `FileError` and `AssetError` do
+([errors](errors.md)). `JsonError` still owns its message and a copy of the
+path; it is returned only when a load fails, never on a frame path. `GlesError` keeps its owned
 text: it is the driver's compile log, which squared cannot know in advance.
 
 ## Notes
@@ -505,4 +526,4 @@ BMFont parsing helpers shared by `bitmap_font.cpp` and `glyph_layout.cpp`.
 `BitmapFont` and `GlyphLayout` both name their options struct only by
 reference but use it in a defaulted argument, so those two headers include the
 options definition rather than forward declaring it. Both return
-`BitmapFontError` by value, so both include its definition too.
+`BitmapFontResult` by value, so both include its definition too.

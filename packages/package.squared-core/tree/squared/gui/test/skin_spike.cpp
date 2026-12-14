@@ -69,11 +69,13 @@ int main( int argc, char **argv )
     check( static_cast<bool>( descriptor ), "default.fnt reads" );
 
     graphics::BitmapFont font;
-    const graphics::BitmapFontError font_error = font.load( *descriptor );
-    check( !font_error, "default.fnt parses" );
-    if( font_error ) {
-        std::printf( "    %s %s, line %u\n", font_error.message, font_error.field,
-                     static_cast<unsigned>( font_error.line ) );
+    const graphics::BitmapFontResult loaded = font.load( *descriptor );
+    check( loaded.has_value(), "default.fnt parses" );
+    if( !loaded ) {
+        const std::string_view field = graphics::bitmap_font_field( loaded.error() );
+        std::printf( "    %s %.*s, line %u\n", loaded.error().what(),
+                     static_cast<int>( field.size() ), field.data(),
+                     static_cast<unsigned>( loaded.error().at ) );
         return 1;
     }
     std::printf( "  %zu glyph(s), line height %d, %zu page(s)\n", font.glyphs().size(),
