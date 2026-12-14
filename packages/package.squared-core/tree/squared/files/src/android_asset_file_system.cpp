@@ -14,15 +14,9 @@ namespace sq::files
 namespace
 {
 
-FileError make_error( FileErrorCode code, std::string message, std::string_view path )
+std::unexpected<FileError> fail( FileErrorCode code ) noexcept
 {
-    return FileError{ .code = code, .message = std::move( message ), .path = std::string{ path } };
-}
-
-FileError read_only( std::string_view path )
-{
-    return make_error( FileErrorCode::ReadOnly,
-                       "internal storage is the APK asset bundle and cannot be written", path );
+    return std::unexpected( FileError{ .code = code } );
 }
 
 /**
@@ -264,9 +258,7 @@ MapResult AndroidAssetFileSystem::map( FileType type, std::string_view path ) co
         return storage_.map( type, path );
     }
     if( escapes_root( path ) ) {
-        return { .file = {},
-                 .error = make_error( FileErrorCode::NotSupported,
-                                      "asset path escapes the bundle root", path ) };
+        return fail( FileErrorCode::NotSupported );
     }
     const std::string name{ path };
     // BUFFER: the whole asset at once. Stored uncompressed (aapt2 -0), that
@@ -274,20 +266,18 @@ MapResult AndroidAssetFileSystem::map( FileType type, std::string_view path ) co
     // memory the asset owns, which AAsset_isAllocated reports.
     AAsset *asset = AAssetManager_open( assets_, name.c_str(), AASSET_MODE_BUFFER );
     if( asset == nullptr ) {
-        return { .file = {},
-                 .error = make_error( FileErrorCode::NotFound, "no such asset", path ) };
+        return fail( FileErrorCode::NotFound );
     }
     const off64_t size = AAsset_getLength64( asset );
     const void *data = size > 0 ? AAsset_getBuffer( asset ) : nullptr;
     if( size < 0 || ( size > 0 && data == nullptr ) ) {
         AAsset_close( asset );
-        return { .file = {},
-                 .error = make_error( FileErrorCode::IoFailure, "asset cannot be mapped", path ) };
+        return fail( FileErrorCode::IoFailure );
     }
     const bool in_place = AAsset_isAllocated( asset ) == 0;
     const std::span<const std::byte> bytes( static_cast<const std::byte *>( data ),
                                             static_cast<std::size_t>( size ) );
-    return { .file = MappedFile( bytes, in_place, &close_asset, asset ), .error = {} };
+    return MappedFile( bytes, in_place, &close_asset, asset );
 }
 
 FileReadResult AndroidAssetFileSystem::read( FileType type, std::string_view path ) const
@@ -297,9 +287,7 @@ FileReadResult AndroidAssetFileSystem::read( FileType type, std::string_view pat
     }
 
     if( escapes_root( path ) ) {
-        return FileReadResult{ .bytes = {},
-                               .error = make_error( FileErrorCode::NotSupported,
-                                                    "asset path escapes the bundle root", path ) };
+        return fail( FileErrorCode::NotSupported );
     }
 
     const std::string name{ path };
@@ -308,34 +296,26 @@ FileReadResult AndroidAssetFileSystem::read( FileType type, std::string_view pat
     // would hold two copies of a texture atlas at the same moment.
     AAsset *asset = AAssetManager_open( assets_, name.c_str(), AASSET_MODE_STREAMING );
     if( asset == nullptr ) {
-        return FileReadResult{ .bytes = {},
-                               .error =
-                                   make_error( FileErrorCode::NotFound, "no such asset", path ) };
+        return fail( FileErrorCode::NotFound );
     }
 
     const off64_t size = AAsset_getLength64( asset );
     if( size < 0 ) {
         AAsset_close( asset );
-        return FileReadResult{ .bytes = {},
-                               .error = make_error( FileErrorCode::IoFailure,
-                                                    "asset reports a negative size", path ) };
+        return fail( FileErrorCode::IoFailure );
     }
 
-    FileReadResult result;
-    result.bytes.resize( static_cast<std::size_t>( size ) );
+    std::vector<std::byte> bytes( static_cast<std::size_t>( size ) );
 
     std::size_t filled = 0;
-    while( filled < result.bytes.size() ) {
+    while( filled < bytes.size() ) {
         // AAsset_read returns a short count on a compressed asset without it
         // being an error, so one call is not enough. Looping is what makes a
         // compressed skin atlas read correctly.
-        const int read_count =
-            AAsset_read( asset, result.bytes.data() + filled, result.bytes.size() - filled );
+        const int read_count = AAsset_read( asset, bytes.data() + filled, bytes.size() - filled );
         if( read_count < 0 ) {
             AAsset_close( asset );
-            return FileReadResult{ .bytes = {},
-                                   .error = make_error( FileErrorCode::IoFailure,
-                                                        "asset read failed", path ) };
+            return fail( FileErrorCode::IoFailure );
         }
         if( read_count == 0 ) {
             break; // end of asset
@@ -344,24 +324,24 @@ FileReadResult AndroidAssetFileSystem::read( FileType type, std::string_view pat
     }
 
     AAsset_close( asset );
-    result.bytes.resize( filled );
-    return result;
+    bytes.resize( filled );
+    return bytes;
 }
 
-FileError AndroidAssetFileSystem::write( FileType type, std::string_view path,
-                                         std::span<const std::byte> bytes, bool append )
+FileResult AndroidAssetFileSystem::write( FileType type, std::string_view path,
+                                          std::span<const std::byte> bytes, bool append )
 {
     if( type == FileType::Internal ) {
-        return read_only( path );
+        return fail( FileErrorCode::ReadOnly ); // the APK asset bundle
     }
     return storage_.write( type, path, bytes, append );
 }
 
-FileError AndroidAssetFileSystem::write_atomically( FileType type, std::string_view path,
-                                                    std::span<const std::byte> bytes )
+FileResult AndroidAssetFileSystem::write_atomically( FileType type, std::string_view path,
+                                                     std::span<const std::byte> bytes )
 {
     if( type == FileType::Internal ) {
-        return read_only( path );
+        return fail( FileErrorCode::ReadOnly ); // the APK asset bundle
     }
     return storage_.write_atomically( type, path, bytes );
 }
@@ -375,8 +355,8 @@ std::string AndroidAssetFileSystem::resolve_platform_path( FileType type,
     return storage_.resolve_platform_path( type, path );
 }
 
-FileError AndroidAssetFileSystem::list( FileType type, std::string_view path,
-                                        std::vector<std::string> &names ) const
+FileResult AndroidAssetFileSystem::list( FileType type, std::string_view path,
+                                         std::vector<std::string> &names ) const
 {
     if( type != FileType::Internal ) {
         return storage_.list( type, path, names );
@@ -384,14 +364,13 @@ FileError AndroidAssetFileSystem::list( FileType type, std::string_view path,
 
     names.clear();
     if( escapes_root( path ) ) {
-        return make_error( FileErrorCode::NotSupported, "asset path escapes the bundle root",
-                           path );
+        return fail( FileErrorCode::NotSupported );
     }
 
     const std::vector<std::string> index = read_index( assets_ );
     if( !index.empty() ) {
         if( !index_has_directory( index, path ) ) {
-            return make_error( FileErrorCode::NotFound, "no such asset directory", path );
+            return fail( FileErrorCode::NotFound );
         }
 
         // Immediate children only: the next path segment after the prefix,
@@ -430,7 +409,7 @@ FileError AndroidAssetFileSystem::list( FileType type, std::string_view path,
     const std::string name{ path };
     AAssetDir *directory = AAssetManager_openDir( assets_, name.c_str() );
     if( directory == nullptr ) {
-        return make_error( FileErrorCode::NotFound, "no such asset directory", path );
+        return fail( FileErrorCode::NotFound );
     }
     while( const char *entry = AAssetDir_getNextFileName( directory ) ) {
         if( prefix_is_root( path ) && std::string_view{ entry } == k_framework_directory ) {
@@ -442,18 +421,18 @@ FileError AndroidAssetFileSystem::list( FileType type, std::string_view path,
     return {};
 }
 
-FileError AndroidAssetFileSystem::make_directories( FileType type, std::string_view path )
+FileResult AndroidAssetFileSystem::make_directories( FileType type, std::string_view path )
 {
     if( type == FileType::Internal ) {
-        return read_only( path );
+        return fail( FileErrorCode::ReadOnly ); // the APK asset bundle
     }
     return storage_.make_directories( type, path );
 }
 
-FileError AndroidAssetFileSystem::remove( FileType type, std::string_view path )
+FileResult AndroidAssetFileSystem::remove( FileType type, std::string_view path )
 {
     if( type == FileType::Internal ) {
-        return read_only( path );
+        return fail( FileErrorCode::ReadOnly ); // the APK asset bundle
     }
     return storage_.remove( type, path );
 }

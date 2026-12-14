@@ -76,7 +76,7 @@ int main()
                                  .external_root = dir.string() } );
     files::MapResult mapped = fs.map( files::FileType::Absolute, file.string() );
     CHECK( mapped );
-    auto lines = std::make_unique<code::MappedText>( std::move( mapped.file ) );
+    auto lines = std::make_unique<code::MappedText>( std::move( *mapped ) );
     lines->wait();
     code::EditText text( std::move( lines ) );
     code::CodeView view;

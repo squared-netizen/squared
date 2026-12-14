@@ -57,7 +57,7 @@ Regenerate with ``sqmake sizes``.
 | `app::Event` | 88 | 8 |
 | `files::FileHandle` | 48 | 8 |
 | `files::PosixFileSystem` | 104 | 8 |
-| `files::FileError` | 72 | 8 |
+| `files::FileError` | 12 | 4 |
 | `files::MappedFile` | 40 | 8 |
 | `term::KeyBytes` | 16 | 1 |
 | `data::JsonValue` | 56 | 8 |

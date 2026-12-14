@@ -77,12 +77,6 @@ class MappedFile final
 };
 
 /** @brief What `map` gives: the mapping, or why there is none. */
-struct MapResult
-{
-        MappedFile file;
-        FileError error;
-
-        [[nodiscard]] explicit operator bool() const noexcept { return !error; }
-};
+using MapResult = errors::Result<MappedFile, FileErrorCode>;
 
 } // namespace sq::files

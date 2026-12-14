@@ -41,10 +41,10 @@ int main()
 
         auto text = atlas.read_string();
         assert( text );
-        assert( text.text.find( "uiskin.png" ) != std::string::npos );
+        assert( text->find( "uiskin.png" ) != std::string::npos );
 
         assert( !fs.internal( "skin/missing.png" ).exists() );
-        assert( fs.internal( "skin/missing.png" ).read_bytes().error.code ==
+        assert( fs.internal( "skin/missing.png" ).read_bytes().error().code ==
                 FileErrorCode::NotFound );
     }
 
@@ -53,7 +53,7 @@ int main()
         assetstub::short_read_bytes = 100;
         auto bytes = fs.internal( "skin/uiskin.png" ).read_bytes();
         assert( bytes );
-        assert( bytes.bytes.size() == 4096 ); // not 100
+        assert( bytes->size() == 4096 ); // not 100
         assetstub::short_read_bytes = 0;
     }
 
@@ -63,20 +63,20 @@ int main()
         assetstub::add( "fonts/mono.ttf.z", "packed" );
         {
             MapResult font = fs.internal( "fonts/mono.ttf" ).map();
-            assert( font && font.file.valid() && font.file.in_place() );
-            assert( font.file.bytes().size() == 6 );
-            assert( static_cast<char>( font.file.bytes()[0] ) == 'g' );
-            MappedFile moved = std::move( font.file );
+            assert( font && font->valid() && font->in_place() );
+            assert( font->bytes().size() == 6 );
+            assert( static_cast<char>( font->bytes()[0] ) == 'g' );
+            MappedFile moved = std::move( *font );
             // NOLINTNEXTLINE(bugprone-use-after-move): moved from, it maps nothing
-            assert( moved.valid() && !font.file.valid() );
+            assert( moved.valid() && !font->valid() );
             moved.reset();
             assert( !moved.valid() && moved.bytes().empty() );
         }
         MapResult packed = fs.internal( "fonts/mono.ttf.z" ).map();
-        assert( packed && !packed.file.in_place() );
-        assert( fs.internal( "fonts/none.ttf" ).map().error.code == FileErrorCode::NotFound );
-        assert( fs.internal( "../escape" ).map().error.code == FileErrorCode::NotSupported );
-        assert( FileHandle{}.map().error );
+        assert( packed && !packed->in_place() );
+        assert( fs.internal( "fonts/none.ttf" ).map().error().code == FileErrorCode::NotFound );
+        assert( fs.internal( "../escape" ).map().error().code == FileErrorCode::NotSupported );
+        assert( !FileHandle{}.map() );
     }
 
     // --- Internal is a directory when it has entries ----------------------
@@ -85,7 +85,7 @@ int main()
         assert( fs.internal( "skin" ).exists() );
 
         std::vector<FileHandle> entries;
-        assert( !fs.internal( "skin" ).list( entries ) );
+        assert( fs.internal( "skin" ).list( entries ) );
         assert( entries.size() == 3 );
         for( const FileHandle &entry : entries ) {
             assert( entry.path().rfind( "skin/", 0 ) == 0 );
@@ -95,46 +95,49 @@ int main()
 
     // --- Internal refuses every write path --------------------------------
     {
-        assert( fs.internal( "skin/new.png" ).write_string( "x" ).code == FileErrorCode::ReadOnly );
-        assert( fs.internal( "skin" ).make_directories().code == FileErrorCode::ReadOnly );
-        assert( fs.internal( "skin/uiskin.png" ).remove().code == FileErrorCode::ReadOnly );
+        assert( fs.internal( "skin/new.png" ).write_string( "x" ).error().code ==
+                FileErrorCode::ReadOnly );
+        assert( fs.internal( "skin" ).make_directories().error().code == FileErrorCode::ReadOnly );
+        assert( fs.internal( "skin/uiskin.png" ).remove().error().code == FileErrorCode::ReadOnly );
     }
 
     // --- an asset path that escapes the bundle is refused -----------------
     {
         assert( !fs.internal( "../secret" ).exists() );
-        assert( fs.internal( "../secret" ).read_bytes().error.code == FileErrorCode::NotSupported );
+        assert( fs.internal( "../secret" ).read_bytes().error().code ==
+                FileErrorCode::NotSupported );
         assert( !fs.internal( "/etc/passwd" ).exists() );
     }
 
     // --- Local is ordinary storage, writable, no permission ---------------
     {
         FileHandle save = fs.local( "saves/slot1.json" );
-        assert( !save.write_string( "{\"level\":3}" ) );
+        assert( save.write_string( "{\"level\":3}" ) );
         assert( save.exists() );
-        assert( save.read_string().text == "{\"level\":3}" );
+        assert( *save.read_string() == "{\"level\":3}" );
         // Saved whole or not at all, as on a desktop: the storage is the same.
-        assert( !save.write_atomically( "{\"level\":4}" ) );
-        assert( save.read_string().text == "{\"level\":4}" );
+        assert( save.write_atomically( "{\"level\":4}" ) );
+        assert( *save.read_string() == "{\"level\":4}" );
         assert( !fs.local( "saves/slot1.json.new" ).exists() );
-        assert( fs.internal( "skin/new.png" ).write_atomically( "x" ).code ==
+        assert( fs.internal( "skin/new.png" ).write_atomically( "x" ).error().code ==
                 FileErrorCode::ReadOnly );
         assert( fs.resolve_platform_path( FileType::Internal, "skin" ).empty() );
         assert( !fs.resolve_platform_path( FileType::Local, "saves" ).empty() );
 
         std::vector<FileHandle> saves;
-        assert( !fs.local( "saves" ).list( saves ) );
+        assert( fs.local( "saves" ).list( saves ) );
         assert( saves.size() == 1 );
 
-        assert( !save.remove() );
-        assert( !fs.local( "saves" ).remove() );
-        assert( !fs.local( "" ).remove() );
+        assert( save.remove() );
+        assert( fs.local( "saves" ).remove() );
+        assert( fs.local( "" ).remove() );
     }
 
     // --- External unset fails cleanly rather than resolving somewhere -----
     {
         assert( !fs.external( "anything" ).exists() );
-        assert( fs.external( "anything" ).write_string( "x" ).code == FileErrorCode::NotSupported );
+        assert( fs.external( "anything" ).write_string( "x" ).error().code ==
+                FileErrorCode::NotSupported );
     }
 
     // --- nested trees, answered from the build-time index -----------------
@@ -163,7 +166,7 @@ int main()
 
         // listing returns subdirectories, not only files
         std::vector<FileHandle> top;
-        assert( !fs.internal( "" ).list( top ) );
+        assert( fs.internal( "" ).list( top ) );
         std::vector<std::string> names;
         for( const auto &entry : top ) {
             names.emplace_back( entry.name() );
@@ -181,17 +184,17 @@ int main()
         assert( names.size() == 3 ); // no duplicates from shared prefixes
 
         std::vector<FileHandle> skins;
-        assert( !fs.internal( "skins" ).list( skins ) );
+        assert( fs.internal( "skins" ).list( skins ) );
         assert( skins.size() == 1 && skins[0].name() == "default" );
 
         std::vector<FileHandle> leaf;
-        assert( !fs.internal( "skins/default/skin" ).list( leaf ) );
+        assert( fs.internal( "skins/default/skin" ).list( leaf ) );
         assert( leaf.size() == 3 );
 
         // deep reads are unaffected by the index
-        assert( fs.internal( "audio/sfx/ui/click.ogg" ).read_string().text == "ogg" );
+        assert( *fs.internal( "audio/sfx/ui/click.ogg" ).read_string() == "ogg" );
 
-        assert( fs.internal( "nowhere" ).list( leaf ).code == FileErrorCode::NotFound );
+        assert( fs.internal( "nowhere" ).list( leaf ).error().code == FileErrorCode::NotFound );
     }
 
     // --- no index: degraded to files-only, never broken -------------------
@@ -201,11 +204,11 @@ int main()
         assetstub::add( "icon.png", "i" );
 
         std::vector<FileHandle> root;
-        assert( !fs.internal( "" ).list( root ) );
+        assert( fs.internal( "" ).list( root ) );
         assert( root.size() == 1 && root[0].name() == "icon.png" );
 
         // files still read at any depth
-        assert( fs.internal( "skins/default/skin/uiskin.png" ).read_string().text == "png" );
+        assert( *fs.internal( "skins/default/skin/uiskin.png" ).read_string() == "png" );
         // and the known limitation is exactly what it was
         assert( !fs.internal( "skins" ).is_directory() );
     }

@@ -14,9 +14,10 @@ Developer counterpart: [../developer/files.md](../developer/files.md)
 | `PosixFileSystemRoots` | `squared/files/posix_file_system.cppm` | Directories each FileType resolves to under a POSIX file system |
 | `EmbeddedFileSystem` | `squared/files/embedded_file_system.cppm` | A read-only `Internal` over files compiled into the program |
 | `EmbeddedFile` | `squared/files/embedded_file_system.cppm` | One compiled-in file: its path and its bytes |
-| `FileReadResult` | `squared/files/src/file_read_result.cppm` | Bytes read from one file, or the failure that prevented it |
-| `FileTextResult` | `squared/files/src/file_text_result.cppm` | Text read from one file, or the failure that prevented it |
-| `FileError` | `squared/files/src/file_error.cppm` | Structured file system failure information |
+| `FileReadResult` | `squared/files/src/file_read_result.cppm` | `Result<std::vector<std::byte>>`: bytes read from one file, or why not |
+| `FileTextResult` | `squared/files/src/file_text_result.cppm` | `Result<std::string>`: text read from one file, or why not |
+| `FileResult` | `squared/files/src/file_error.cppm` | `Result<void>`: what a write, `list`, `make_directories` or `remove` returns |
+| `FileError` | `squared/files/src/file_error.cppm` | `errors::Error<FileErrorCode>`: the code and the errno, 12 bytes ([errors](errors.md)) |
 | `FileErrorCode` | `squared/files/src/file_error_code.cppm` | Stable error categories produced by file system operations |
 
 ## The shortest call site
@@ -30,7 +31,7 @@ sq::files::PosixFileSystem fs{ {
 
 auto skin = fs.internal("skins/default.json");
 if (auto text = skin.read_string()) {
-    load_skin(text.text);
+    load_skin(*text);
 }
 ```
 
@@ -69,16 +70,20 @@ skin.name_without_extension();                // default
 ## Failures are returned
 
 Nothing throws, and a missing file is an ordinary result rather than a
-programmer error:
+programmer error. Every call that can fail returns a `std::expected`
+(`errors::Result`, [errors](errors.md)): true when it worked.
 
 ```cpp
 auto bytes = handle.read_bytes();
 if (!bytes) {
-    log(bytes.error.code, bytes.error.message, bytes.error.path);
+    log(handle.path(), bytes.error().what()); // the path is yours: not copied in
     return;
 }
-use(bytes.bytes);
+use(*bytes);
 ```
+
+`error().code` is the `FileErrorCode`; `error().system` is the errno, when
+the system gave one (`std::strerror` reads it).
 
 What each operation returns when it fails, on `PosixFileSystem`:
 
@@ -107,8 +112,8 @@ no copy on the heap.
 
 ```cpp
 sq::files::MapResult font = fs.internal("fonts/JetBrainsMonoNL-Regular.ttf").map();
-if (!font) { report(font.error); return; }
-face.open(font.file.bytes());     // valid while `font.file` lives
+if (!font) { report(font.error().what()); return; }
+face.open(font->bytes());     // valid while `*font` lives
 ```
 
 | Call | Does |
@@ -132,7 +137,7 @@ once in a dev build.
 
 ```cpp
 auto save = fs.local("saves/slot1.json");
-if (auto error = save.write_string(document)) { report(error); }
+if (auto written = save.write_string(document); !written) { report(written.error().what()); }
 ```
 
 Missing parent directories are created first, as libGDX does, so writing to a
@@ -141,7 +146,9 @@ fresh path needs no setup call.
 **A save that must not be half written** (the process can die during it):
 
 ```cpp
-if (auto error = fs.local("saves/slot1.json").write_atomically(document)) { report(error); }
+if (auto kept = fs.local("saves/slot1.json").write_atomically(document); !kept) {
+    report(kept.error().what());
+}
 ```
 
 `write_atomically( bytes )` and `write_atomically( text )` write beside the

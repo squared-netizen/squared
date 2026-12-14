@@ -12,9 +12,9 @@ namespace sq::files
 namespace
 {
 
-FileError error_of( FileErrorCode code, std::string message, std::string_view path )
+std::unexpected<FileError> fail( FileErrorCode code ) noexcept
 {
-    return FileError{ .code = code, .message = std::move( message ), .path = std::string( path ) };
+    return std::unexpected( FileError{ .code = code } );
 }
 
 /// The part of `file` after the directory `directory`; empty when it is not under it.
@@ -74,58 +74,44 @@ std::uint64_t EmbeddedFileSystem::length( FileType type, std::string_view path )
 MapResult EmbeddedFileSystem::map( FileType type, std::string_view path ) const
 {
     if( type != FileType::Internal ) {
-        return { .file = {},
-                 .error = error_of( FileErrorCode::NotSupported,
-                                    "an embedded file system holds bundled files only", path ) };
+        return fail( FileErrorCode::NotSupported );
     }
     const EmbeddedFile *file = find( type, path );
     if( file == nullptr ) {
         if( is_directory( type, path ) ) {
-            return { .file = {},
-                     .error = error_of( FileErrorCode::IsADirectory, "a directory", path ) };
+            return fail( FileErrorCode::IsADirectory );
         }
-        return { .file = {},
-                 .error = error_of( FileErrorCode::NotFound, "no embedded file", path ) };
+        return fail( FileErrorCode::NotFound );
     }
     // Already in the program's own read-only pages: nothing to give back.
     const std::span<const std::byte> bytes = std::as_bytes( file->bytes );
-    return { .file = MappedFile( bytes, true, nullptr, nullptr ), .error = {} };
+    return MappedFile( bytes, true, nullptr, nullptr );
 }
 
 FileReadResult EmbeddedFileSystem::read( FileType type, std::string_view path ) const
 {
-    FileReadResult result;
     if( type != FileType::Internal ) {
-        result.error = error_of( FileErrorCode::NotSupported,
-                                 "an embedded file system holds bundled files only", path );
-        return result;
+        return fail( FileErrorCode::NotSupported ); // bundled files only
     }
     const EmbeddedFile *file = find( type, path );
     if( file == nullptr ) {
-        if( is_directory( type, path ) ) {
-            result.error = error_of( FileErrorCode::IsADirectory, "a directory", path );
-        } else {
-            result.error = error_of( FileErrorCode::NotFound, "no embedded file", path );
-        }
-        return result;
+        return fail( is_directory( type, path ) ? FileErrorCode::IsADirectory
+                                                : FileErrorCode::NotFound );
     }
-    result.bytes.resize( file->bytes.size() );
-    if( !file->bytes.empty() ) {
-        std::memcpy( result.bytes.data(), file->bytes.data(), file->bytes.size() );
-    }
-    return result;
+    const std::span<const std::byte> bytes = std::as_bytes( file->bytes );
+    return std::vector<std::byte>( bytes.begin(), bytes.end() );
 }
 
-FileError EmbeddedFileSystem::write( FileType /*type*/, std::string_view path,
-                                     std::span<const std::byte> /*bytes*/, bool /*append*/ )
+FileResult EmbeddedFileSystem::write( FileType /*type*/, std::string_view /*path*/,
+                                      std::span<const std::byte> /*bytes*/, bool /*append*/ )
 {
-    return error_of( FileErrorCode::ReadOnly, "embedded files cannot be written", path );
+    return fail( FileErrorCode::ReadOnly );
 }
 
-FileError EmbeddedFileSystem::write_atomically( FileType /*type*/, std::string_view path,
-                                                std::span<const std::byte> /*bytes*/ )
+FileResult EmbeddedFileSystem::write_atomically( FileType /*type*/, std::string_view /*path*/,
+                                                 std::span<const std::byte> /*bytes*/ )
 {
-    return error_of( FileErrorCode::ReadOnly, "embedded files cannot be written", path );
+    return fail( FileErrorCode::ReadOnly );
 }
 
 std::string EmbeddedFileSystem::resolve_platform_path( FileType /*type*/,
@@ -134,16 +120,15 @@ std::string EmbeddedFileSystem::resolve_platform_path( FileType /*type*/,
     return {};
 }
 
-FileError EmbeddedFileSystem::list( FileType type, std::string_view path,
-                                    std::vector<std::string> &names ) const
+FileResult EmbeddedFileSystem::list( FileType type, std::string_view path,
+                                     std::vector<std::string> &names ) const
 {
     names.clear();
     if( type != FileType::Internal ) {
-        return error_of( FileErrorCode::NotSupported,
-                         "an embedded file system holds bundled files only", path );
+        return fail( FileErrorCode::NotSupported );
     }
     if( find( type, path ) != nullptr ) {
-        return error_of( FileErrorCode::NotADirectory, "a file, not a directory", path );
+        return fail( FileErrorCode::NotADirectory );
     }
     for( const EmbeddedFile &file : files_ ) {
         const std::string_view rest = under( file.path, path );
@@ -152,21 +137,21 @@ FileError EmbeddedFileSystem::list( FileType type, std::string_view path,
         }
     }
     if( names.empty() && !path.empty() ) {
-        return error_of( FileErrorCode::NotFound, "no embedded directory", path );
+        return fail( FileErrorCode::NotFound );
     }
     std::sort( names.begin(), names.end() );
     names.erase( std::unique( names.begin(), names.end() ), names.end() );
     return {};
 }
 
-FileError EmbeddedFileSystem::make_directories( FileType /*type*/, std::string_view path )
+FileResult EmbeddedFileSystem::make_directories( FileType /*type*/, std::string_view /*path*/ )
 {
-    return error_of( FileErrorCode::ReadOnly, "embedded files cannot be written", path );
+    return fail( FileErrorCode::ReadOnly );
 }
 
-FileError EmbeddedFileSystem::remove( FileType /*type*/, std::string_view path )
+FileResult EmbeddedFileSystem::remove( FileType /*type*/, std::string_view /*path*/ )
 {
-    return error_of( FileErrorCode::ReadOnly, "embedded files cannot be written", path );
+    return fail( FileErrorCode::ReadOnly );
 }
 
 } // namespace sq::files

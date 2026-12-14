@@ -72,8 +72,8 @@ int main()
     // a 256x128 page, so the region coordinates above are inside it
     std::vector<unsigned char> pixels( 256U * 128U * 4U, 200 );
     assert( stbi_write_png_to_func( collect, nullptr, 256, 128, 4, pixels.data(), 256 * 4 ) );
-    assert( !fs.local( "skin/uiskin.png" ).write_bytes( std::as_bytes( std::span{ g_png } ) ) );
-    assert( !fs.local( "skin/uiskin.atlas" ).write_string( k_atlas ) );
+    assert( fs.local( "skin/uiskin.png" ).write_bytes( std::as_bytes( std::span{ g_png } ) ) );
+    assert( fs.local( "skin/uiskin.atlas" ).write_string( k_atlas ) );
 
     files::FileHandle handle = fs.local( "skin/uiskin.atlas" );
 
@@ -165,9 +165,9 @@ int main()
         assert( atlas.page_count() == 0 );
 
         // a page the atlas names but the filesystem lacks
-        assert( !fs.local( "broken/broken.atlas" )
-                     .write_string( "\nnope.png\nsize: 4,4\nfilter: Linear,Linear\n"
-                                    "repeat: none\nthing\n  xy: 0, 0\n  size: 2, 2\n" ) );
+        assert( fs.local( "broken/broken.atlas" )
+                    .write_string( "\nnope.png\nsize: 4,4\nfilter: Linear,Linear\n"
+                                   "repeat: none\nthing\n  xy: 0, 0\n  size: 2, 2\n" ) );
         assert( !atlas.load( fs.local( "broken/broken.atlas" ) ) );
     }
 
@@ -182,12 +182,12 @@ int main()
         assert( !atlas.find_region( "check-off" )->region().valid() );
     }
 
-    assert( !fs.local( "skin/uiskin.atlas" ).remove() );
-    assert( !fs.local( "skin/uiskin.png" ).remove() );
-    assert( !fs.local( "skin" ).remove() );
-    assert( !fs.local( "broken/broken.atlas" ).remove() );
-    assert( !fs.local( "broken" ).remove() );
-    assert( !fs.local( "" ).remove() );
+    assert( fs.local( "skin/uiskin.atlas" ).remove() );
+    assert( fs.local( "skin/uiskin.png" ).remove() );
+    assert( fs.local( "skin" ).remove() );
+    assert( fs.local( "broken/broken.atlas" ).remove() );
+    assert( fs.local( "broken" ).remove() );
+    assert( fs.local( "" ).remove() );
 
     std::printf( "texture atlas: all assertions passed  sizeof(AtlasRegion)=%zu\n",
                  sizeof( graphics::AtlasRegion ) );

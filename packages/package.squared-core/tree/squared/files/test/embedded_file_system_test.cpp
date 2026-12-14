@@ -61,25 +61,26 @@ void reads()
 {
     const EmbeddedFileSystem files( table );
     const sq::files::FileReadResult bytes = files.read( FileType::Internal, "skins/b.bin" );
-    CHECK( !bytes.error && bytes.bytes.size() == 3 );
-    CHECK( bytes.bytes[0] == std::byte{ 0 } && bytes.bytes[1] == std::byte{ 1 } );
-    CHECK( files.read( FileType::Internal, "skins/empty" ).bytes.empty() );
-    CHECK( files.read( FileType::Internal, "nothing" ).error.code == FileErrorCode::NotFound );
-    CHECK( files.read( FileType::Internal, "skins" ).error.code == FileErrorCode::IsADirectory );
-    CHECK( files.read( FileType::Local, "top.txt" ).error.code == FileErrorCode::NotSupported );
+    CHECK( bytes && bytes->size() == 3 );
+    CHECK( ( *bytes )[0] == std::byte{ 0 } && ( *bytes )[1] == std::byte{ 1 } );
+    CHECK( files.read( FileType::Internal, "skins/empty" )->empty() );
+    CHECK( files.read( FileType::Internal, "nothing" ).error().code == FileErrorCode::NotFound );
+    CHECK( files.read( FileType::Internal, "skins" ).error().code == FileErrorCode::IsADirectory );
+    CHECK( files.read( FileType::Local, "top.txt" ).error().code == FileErrorCode::NotSupported );
 }
 
 void lists()
 {
     const EmbeddedFileSystem files( table );
     std::vector<std::string> names;
-    CHECK( !files.list( FileType::Internal, "skins", names ) );
+    CHECK( files.list( FileType::Internal, "skins", names ) );
     CHECK( names == std::vector<std::string>{ "a.json", "b.bin", "deep", "empty" } );
-    CHECK( !files.list( FileType::Internal, "", names ) );
+    CHECK( files.list( FileType::Internal, "", names ) );
     CHECK( names == std::vector<std::string>{ "skins", "top.txt" } ); // each once, sorted
-    const FileErrorCode file = files.list( FileType::Internal, "top.txt", names ).code;
+    const FileErrorCode file = files.list( FileType::Internal, "top.txt", names ).error().code;
     CHECK( file == FileErrorCode::NotADirectory );
-    CHECK( files.list( FileType::Internal, "none", names ).code == FileErrorCode::NotFound );
+    CHECK( files.list( FileType::Internal, "none", names ).error().code ==
+           FileErrorCode::NotFound );
     CHECK( names.empty() );
 }
 
@@ -87,10 +88,12 @@ void refuses_writing()
 {
     EmbeddedFileSystem files( table );
     const std::array<std::byte, 1> one{};
-    CHECK( files.write( FileType::Internal, "x", one, false ).code == FileErrorCode::ReadOnly );
-    CHECK( files.make_directories( FileType::Internal, "d" ).code == FileErrorCode::ReadOnly );
-    CHECK( files.remove( FileType::Internal, "top.txt" ).code == FileErrorCode::ReadOnly );
-    CHECK( files.write_atomically( FileType::Internal, "top.txt", one ).code ==
+    CHECK( files.write( FileType::Internal, "x", one, false ).error().code ==
+           FileErrorCode::ReadOnly );
+    CHECK( files.make_directories( FileType::Internal, "d" ).error().code ==
+           FileErrorCode::ReadOnly );
+    CHECK( files.remove( FileType::Internal, "top.txt" ).error().code == FileErrorCode::ReadOnly );
+    CHECK( files.write_atomically( FileType::Internal, "top.txt", one ).error().code ==
            FileErrorCode::ReadOnly );
     CHECK( files.exists( FileType::Internal, "top.txt" ) );
     CHECK( files.resolve_platform_path( FileType::Internal, "top.txt" ).empty() );
@@ -100,7 +103,7 @@ void through_a_handle()
 {
     EmbeddedFileSystem files( table );
     const sq::files::FileTextResult text = files.internal( "skins/a.json" ).read_string();
-    CHECK( text && text.text == "hello" );
+    CHECK( text && *text == "hello" );
     CHECK( files.internal( "skins/deep" ).exists() );
     CHECK( !files.local( "top.txt" ).exists() );
 }
@@ -112,13 +115,13 @@ void maps()
 {
     const EmbeddedFileSystem files( table );
     const sq::files::MapResult top = files.map( FileType::Internal, "top.txt" );
-    CHECK( top && top.file.in_place() );
-    CHECK( top.file.bytes().data() == reinterpret_cast<const std::byte *>( hello ) );
-    CHECK( top.file.bytes().size() == 5 );
-    CHECK( files.map( FileType::Internal, "skins/empty" ).file.bytes().empty() );
-    CHECK( files.map( FileType::Internal, "skins" ).error.code == FileErrorCode::IsADirectory );
-    CHECK( files.map( FileType::Internal, "nope" ).error.code == FileErrorCode::NotFound );
-    CHECK( files.map( FileType::Local, "top.txt" ).error.code == FileErrorCode::NotSupported );
+    CHECK( top && top->in_place() );
+    CHECK( top->bytes().data() == reinterpret_cast<const std::byte *>( hello ) );
+    CHECK( top->bytes().size() == 5 );
+    CHECK( files.map( FileType::Internal, "skins/empty" )->bytes().empty() );
+    CHECK( files.map( FileType::Internal, "skins" ).error().code == FileErrorCode::IsADirectory );
+    CHECK( files.map( FileType::Internal, "nope" ).error().code == FileErrorCode::NotFound );
+    CHECK( files.map( FileType::Local, "top.txt" ).error().code == FileErrorCode::NotSupported );
 }
 
 int main()

@@ -78,8 +78,8 @@ class FileSystem
         [[nodiscard]] virtual MapResult map( FileType type, std::string_view path ) const = 0;
 
         /** @brief Write a whole file, truncating or appending. */
-        [[nodiscard]] virtual FileError write( FileType type, std::string_view path,
-                                               std::span<const std::byte> bytes, bool append ) = 0;
+        [[nodiscard]] virtual FileResult write( FileType type, std::string_view path,
+                                                std::span<const std::byte> bytes, bool append ) = 0;
 
         /**
          * @brief Write a whole file so that it holds the old bytes or the new,
@@ -87,19 +87,19 @@ class FileSystem
          * and renamed over it. What a save that the process may die during
          * needs. The directory must exist.
          */
-        [[nodiscard]] virtual FileError write_atomically( FileType type, std::string_view path,
-                                                          std::span<const std::byte> bytes ) = 0;
+        [[nodiscard]] virtual FileResult write_atomically( FileType type, std::string_view path,
+                                                           std::span<const std::byte> bytes ) = 0;
 
         /** @brief Fill names with one entry name per directory entry. */
-        [[nodiscard]] virtual FileError list( FileType type, std::string_view path,
-                                              std::vector<std::string> &names ) const = 0;
+        [[nodiscard]] virtual FileResult list( FileType type, std::string_view path,
+                                               std::vector<std::string> &names ) const = 0;
 
         /** @brief Create a directory and any missing parents. */
-        [[nodiscard]] virtual FileError make_directories( FileType type,
-                                                          std::string_view path ) = 0;
+        [[nodiscard]] virtual FileResult make_directories( FileType type,
+                                                           std::string_view path ) = 0;
 
         /** @brief Remove a file, or an empty directory. */
-        [[nodiscard]] virtual FileError remove( FileType type, std::string_view path ) = 0;
+        [[nodiscard]] virtual FileResult remove( FileType type, std::string_view path ) = 0;
 
         /**
          * @brief The platform's own path a type and relative path name; empty

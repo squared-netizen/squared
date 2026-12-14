@@ -209,12 +209,8 @@ files::FileReadResult AssetManager::read_bytes( std::string_view path )
 
     files::FileHandle handle = state.file_system.internal( path );
     if( handle.length() > state.options.maximum_asset_bytes ) {
-        return files::FileReadResult{
-            .bytes = {},
-            .error = files::FileError{ .code = files::FileErrorCode::TooLarge,
-                                       .message = "source exceeds the configured asset byte limit",
-                                       .path = std::string{ path } }
-        };
+        // over the configured asset byte limit
+        return std::unexpected( files::FileError{ .code = files::FileErrorCode::TooLarge } );
     }
     return handle.read_bytes();
 }

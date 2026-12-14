@@ -162,11 +162,10 @@ Settings *start_settings( Stage &stage, std::string_view app_id, StandardSetting
     if( files->exists( files::FileType::Internal, settings_file_path ) ) {
         const files::FileReadResult read =
             files->read( files::FileType::Internal, settings_file_path );
-        auto parsed =
-            read ? SettingsFile::parse( std::string_view(
-                       reinterpret_cast<const char *>( read.bytes.data() ), read.bytes.size() ) )
-                 : std::expected<SettingsFile, std::string>(
-                       std::unexpected( "settings: settings.json did not read" ) );
+        auto parsed = read ? SettingsFile::parse( std::string_view(
+                                 reinterpret_cast<const char *>( read->data() ), read->size() ) )
+                           : std::expected<SettingsFile, std::string>(
+                                 std::unexpected( "settings: settings.json did not read" ) );
         if( parsed ) {
             file.emplace( std::move( *parsed ) );
             if( !file->add_to( *settings ) && file_error != nullptr ) {

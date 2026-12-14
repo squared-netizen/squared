@@ -142,10 +142,11 @@ std::size_t App::save_state( std::span<std::byte> out ) noexcept
 void App::find_saves( files::FileSystem &files )
 {
     model_path_.clear();
-    if( const files::FileError error = files.local( save_directory ).make_directories() ) {
+    if( const files::FileResult made = files.local( save_directory ).make_directories(); !made ) {
         // No private files at all (a host test) is not worth a line; a failure is.
-        if( error.code != files::FileErrorCode::NotSupported ) {
-            report_( "app: nothing will be kept: " + error.message + ": " + error.path );
+        if( made.error().code != files::FileErrorCode::NotSupported ) {
+            report_( std::string( "app: nothing will be kept: " ) + made.error().what() + ": " +
+                     std::string( save_directory ) );
         }
         return;
     }
@@ -163,9 +164,10 @@ detail::ModelFile App::model_file()
     file.path = model_path_;
     files::FileReadResult read = paths_only().read( files::FileType::Absolute, model_path_ );
     if( read ) {
-        file.saved = std::move( read.bytes );
-    } else if( read.error.code != files::FileErrorCode::NotFound ) {
-        report_( "app: the model's last save could not be read: " + read.error.message );
+        file.saved = std::move( *read );
+    } else if( read.error().code != files::FileErrorCode::NotFound ) {
+        report_( std::string( "app: the model's last save could not be read: " ) +
+                 read.error().what() );
     }
     return file;
 }

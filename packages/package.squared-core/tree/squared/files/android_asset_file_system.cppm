@@ -77,19 +77,19 @@ class AndroidAssetFileSystem final : public FileSystem
         [[nodiscard]] FileReadResult read( FileType type, std::string_view path ) const override;
         [[nodiscard]] MapResult map( FileType type, std::string_view path ) const override;
 
-        [[nodiscard]] FileError write( FileType type, std::string_view path,
-                                       std::span<const std::byte> bytes, bool append ) override;
+        [[nodiscard]] FileResult write( FileType type, std::string_view path,
+                                        std::span<const std::byte> bytes, bool append ) override;
 
         /** @brief Local and External, as PosixFileSystem does; Internal refused, `ReadOnly`. */
-        [[nodiscard]] FileError write_atomically( FileType type, std::string_view path,
-                                                  std::span<const std::byte> bytes ) override;
+        [[nodiscard]] FileResult write_atomically( FileType type, std::string_view path,
+                                                   std::span<const std::byte> bytes ) override;
 
-        [[nodiscard]] FileError list( FileType type, std::string_view path,
-                                      std::vector<std::string> &names ) const override;
+        [[nodiscard]] FileResult list( FileType type, std::string_view path,
+                                       std::vector<std::string> &names ) const override;
 
-        [[nodiscard]] FileError make_directories( FileType type, std::string_view path ) override;
+        [[nodiscard]] FileResult make_directories( FileType type, std::string_view path ) override;
 
-        [[nodiscard]] FileError remove( FileType type, std::string_view path ) override;
+        [[nodiscard]] FileResult remove( FileType type, std::string_view path ) override;
 
         /**
          * @brief Local, External and Absolute as PosixFileSystem resolves
