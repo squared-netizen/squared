@@ -88,6 +88,12 @@ int main()
     code::DapClient::Options options;
     options.program = DAP_DEBUGGEE;
     options.directory = std::filesystem::current_path().string();
+    // The adapter given an environment of its own, as an app gives it one
+    // (an Android app's has no TMPDIR): only what it needs.
+    const char *path = std::getenv( "PATH" );
+    options.adapter_environment = { std::string( "PATH=" ) + ( path != nullptr ? path : "" ),
+                                    "TMPDIR=" + std::filesystem::temp_directory_path().string(),
+                                    "LANG=C.UTF-8" };
     const std::array<std::uint32_t, 1> lines{ stop_line };
     client.set_breakpoints( source.string(), lines );
     CHECK( client.start( options ).has_value() );

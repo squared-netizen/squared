@@ -217,7 +217,8 @@ Adapter Protocol's requests, responses and events, matched by `seq`.
 
 - **Starting.** `start` spawns the adapter and sends `initialize`; its
   answer sends `launch` (the program, its arguments, environment and
-  directory). When the adapter says `initialized`, every file's
+  directory; the adapter gets `adapter_environment`, or this process's
+  own when that is empty). When the adapter says `initialized`, every file's
   breakpoints go, then `configurationDone`, and the program runs.
   Breakpoints set later go at once; each file's are sent whole.
 - **Lines** are 0 first, as the views count. The adapter is told it is 1
