@@ -162,6 +162,27 @@ class CodeView final : public gui::Widget
             diagnostic_tapped_ = tapped;
             diagnostic_context_ = context;
         }
+        /** @brief A debugger's breakpoints (0-based lines): each line's number
+         *  drawn on the style's breakpoint colour. The app keeps them where
+         *  the code is: an edit above one does not move it. */
+        void set_breakpoints( std::span<const std::uint32_t> lines );
+        [[nodiscard]] std::span<const std::uint32_t> breakpoints() const noexcept
+        {
+            return breakpoints_;
+        }
+        /** @brief The line a debugger stopped at: a band behind it, over the
+         *  current line's (`no_line`: none). It is not brought into view. */
+        void set_execution_line( std::size_t line ) noexcept { execution_ = line; }
+        [[nodiscard]] std::size_t execution_line() const noexcept { return execution_; }
+        static constexpr std::size_t no_line = static_cast<std::size_t>( -1 );
+        /// A tap in the gutter: its line (a breakpoint to toggle). A line
+        /// with a problem goes to the diagnostic handler first, if there is one.
+        using GutterTapped = void ( * )( void *context, CodeView &view, std::size_t line ) noexcept;
+        void set_on_gutter( GutterTapped tapped, void *context ) noexcept
+        {
+            gutter_tapped_ = tapped;
+            gutter_context_ = context;
+        }
         /** @brief Where the caret is drawn, the view's own (a completion list goes under it). */
         [[nodiscard]] std::pair<float, float> caret_point() const noexcept;
 
@@ -318,6 +339,10 @@ class CodeView final : public gui::Widget
         std::vector<LspDiagnostic> diagnostics_;
         DiagnosticTapped diagnostic_tapped_ = nullptr;
         void *diagnostic_context_ = nullptr;
+        std::vector<std::uint32_t> breakpoints_; ///< sorted, no repeats
+        std::size_t execution_ = no_line;
+        GutterTapped gutter_tapped_ = nullptr;
+        void *gutter_context_ = nullptr;
         std::string style_{ "default" };
         std::size_t current_ = 0;
         bool reveal_ = false;

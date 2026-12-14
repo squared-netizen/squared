@@ -44,6 +44,10 @@ struct CodeStyle
         graphics::Color error{ graphics::Color::from_rgba8( 224, 80, 80 ) };
         graphics::Color warning{ graphics::Color::from_rgba8( 229, 192, 123 ) };
         graphics::Color note{ graphics::Color::from_rgba8( 97, 175, 239 ) };
+        /** @brief A debugger's marks: behind a breakpoint's line number, and the
+         *  band behind the line it stopped at. */
+        graphics::Color breakpoint{ graphics::Color::from_rgba8( 224, 80, 80 ) };
+        graphics::Color execution_line{ graphics::Color::from_rgba8( 229, 192, 123, 40 ) };
 };
 
 } // namespace sq::gui

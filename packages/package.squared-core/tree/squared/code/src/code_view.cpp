@@ -673,6 +673,14 @@ void CodeView::set_diagnostics( std::span<const LspDiagnostic> diagnostics )
     } );
 }
 
+void CodeView::set_breakpoints( std::span<const std::uint32_t> lines )
+{
+    breakpoints_.assign( lines.begin(), lines.end() );
+    std::ranges::sort( breakpoints_ );
+    const auto repeats = std::ranges::unique( breakpoints_ );
+    breakpoints_.erase( repeats.begin(), repeats.end() );
+}
+
 std::pair<float, float> CodeView::caret_point() const noexcept
 {
     return handle_at( caret_ );
@@ -1209,6 +1217,12 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
         painter.fill_rectangle( { x, top_of( current_ ), width(), taken * line_h_ },
                                 style.current_line );
     }
+    // The line a debugger stopped at: its own band, over that one.
+    if( execution_ >= first && execution_ < last ) {
+        const auto taken = static_cast<float>( row_of( execution_ + 1 ) - row_of( execution_ ) );
+        painter.fill_rectangle( { x, top_of( execution_ ), width(), taken * line_h_ },
+                                style.execution_line );
+    }
 
     // The text, clipped clear of the gutter: the selection, the guides, then the glyphs.
     painter.push_clip( { text_left, y, std::max( 0.0F, width() - gutter_ ), height() } );
@@ -1358,16 +1372,31 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
             severity_color( d.severity ) );
     }
     // The line numbers, right-aligned in the gutter: they do not scroll across.
+    // A breakpoint's on its colour, as wide as the numbers, in the code's ground.
     const float numbers_right = x + gutter_ - ( gutter_pad * cell_w_ );
+    const float mark_left = x + std::max( 3.0F, cell_w_ * 0.4F ) + ( 0.5F * cell_w_ );
+    auto breakpoint = std::ranges::lower_bound( breakpoints_, first );
     for( std::size_t i = first; i < last; ++i ) {
         if( row_of( i ) < first_row ) {
             continue; // its first row above the view
+        }
+        while( breakpoint != breakpoints_.end() && *breakpoint < i ) {
+            ++breakpoint;
+        }
+        const bool marked_here = breakpoint != breakpoints_.end() && *breakpoint == i;
+        if( marked_here ) {
+            painter.fill_rectangle( { mark_left, top_of( i ) + rule,
+                                      numbers_right + ( 0.5F * cell_w_ ) - mark_left,
+                                      line_h_ - ( 2.0F * rule ) },
+                                    style.breakpoint );
         }
         const std::string number = std::to_string( i + 1 );
         float at = numbers_right - ( static_cast<float>( number.size() ) * cell_w_ );
         for( const char digit : number ) {
             paint_glyph( painter, static_cast<char32_t>( digit ), at, top_of( i ),
-                         i == current_ ? style.current_number : style.line_number );
+                         marked_here     ? style.background
+                         : i == current_ ? style.current_number
+                                         : style.line_number );
             at += cell_w_;
         }
     }
@@ -1460,6 +1489,10 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
                         diagnostics_,
                         [&]( const LspDiagnostic &d ) { return d.from.line == at.line; } ) ) {
                     diagnostic_tapped_( diagnostic_context_, *this, at.line );
+                    return true;
+                }
+                if( event.x < gutter_ && gutter_tapped_ != nullptr ) {
+                    gutter_tapped_( gutter_context_, *this, at.line );
                     return true;
                 }
                 if( sink_ != nullptr ) {

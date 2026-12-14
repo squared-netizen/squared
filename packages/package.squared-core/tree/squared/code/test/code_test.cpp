@@ -709,7 +709,11 @@ class Recording final : public gui::Painter
         {
             return { 8.0F * static_cast<float>( text.size() ), 16.0F };
         }
-        void fill_rectangle( const gui::Rectangle &, graphics::Color ) override {}
+        std::vector<graphics::Color> fills;
+        void fill_rectangle( const gui::Rectangle &, graphics::Color colour ) override
+        {
+            fills.push_back( colour );
+        }
         void stroke_rectangle( const gui::Rectangle &, graphics::Color, float ) override {}
         std::vector<graphics::Color> colours;
         void draw_region( const graphics::TextureRegion &, const gui::Rectangle &at,
@@ -1125,6 +1129,42 @@ void view()
     static_cast<void>( ui.pointer( gui::PointerAction::down, 2.0F, 12.0F ) );
     static_cast<void>( ui.pointer( gui::PointerAction::up, 2.0F, 12.0F ) );
     CHECK( tapped == 1 );
+
+    // A debugger's marks: breakpoints kept sorted, once each, drawn on their
+    // colour; the stopped line's band drawn; a gutter tap off a problem's
+    // line says its line, on one still goes to the problem.
+    const std::array<std::uint32_t, 3> marks{ 2, 0, 2 };
+    view.set_breakpoints( marks );
+    CHECK( view.breakpoints().size() == 2 && view.breakpoints()[0] == 0 &&
+           view.breakpoints()[1] == 2 );
+    view.set_execution_line( 2 );
+    painter.colours.clear();
+    painter.fills.clear();
+    ui.layout( painter );
+    ui.paint( painter );
+    const auto filled = [&]( graphics::Color c ) {
+        return std::ranges::any_of( painter.fills, [&]( graphics::Color d ) {
+            return d.red == c.red && d.green == c.green && d.blue == c.blue && d.alpha == c.alpha;
+        } );
+    };
+    CHECK( filled( style.breakpoint ) && filled( style.execution_line ) );
+    CHECK( drawn( style.background ) ); // a marked line's number, on the mark
+    std::size_t gutter_line = 99;
+    view.set_on_gutter(
+        []( void *context, code::CodeView &, std::size_t line ) noexcept {
+            *static_cast<std::size_t *>( context ) = line;
+        },
+        &gutter_line );
+    tapped = 99;
+    static_cast<void>( ui.pointer( gui::PointerAction::down, 2.0F, 20.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, 2.0F, 20.0F ) );
+    CHECK( gutter_line == 2 && tapped == 99 );
+    static_cast<void>( ui.pointer( gui::PointerAction::down, 2.0F, 12.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, 2.0F, 12.0F ) );
+    CHECK( tapped == 1 && gutter_line == 2 );
+    view.set_breakpoints( {} );
+    view.set_execution_line( code::CodeView::no_line );
+    view.set_on_gutter( nullptr, nullptr );
 
     view.set_model( &lines );
     CHECK( !view.editable() && !view.text_input( "q" ) );
