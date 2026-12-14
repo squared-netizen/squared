@@ -52,27 +52,29 @@ namespace
 
 } // namespace
 
-std::expected<SettingsFile, std::string> SettingsFile::parse( std::string_view json )
+errors::Result<SettingsFile, SettingsCode> SettingsFile::parse( std::string_view json )
 {
     const data::JsonParseResult parsed = data::parse_json( json );
     if( !parsed.has_value() ) {
-        return std::unexpected( "settings: not JSON" );
+        return std::unexpected( SettingsError{ SettingsCode::NotJson,
+                                               static_cast<std::int32_t>( parsed.error().code ),
+                                               parsed.error().at } );
     }
     const data::JsonValue *sections = parsed->find( "sections" );
     if( sections == nullptr || sections->array_if() == nullptr ) {
-        return std::unexpected( std::string( "settings: no \"sections\" list" ) );
+        return std::unexpected( SettingsError{ SettingsCode::NoSections } );
     }
     auto storage = std::make_shared<Storage>();
     std::size_t section_number = 0;
     for( const data::JsonValue &section : *sections->array_if() ) {
         ++section_number;
-        const auto where = [&]( std::size_t entry ) {
-            return std::format( "settings: section {}{}: ", section_number,
-                                entry == 0 ? std::string() : std::format( ", entry {}", entry ) );
+        const auto where = [&]( SettingsCode code, std::size_t entry ) {
+            return std::unexpected(
+                SettingsError{ code, 0, settings_at( section_number, entry ) } );
         };
         const data::JsonValue *list = section.find( "entries" );
         if( list == nullptr || list->array_if() == nullptr ) {
-            return std::unexpected( where( 0 ) + "no \"entries\" list" );
+            return where( SettingsCode::NoEntries, 0 );
         }
         std::vector<SettingEntry> &entries = storage->entries.emplace_back();
         std::size_t entry_number = 0;
@@ -82,7 +84,7 @@ std::expected<SettingsFile, std::string> SettingsFile::parse( std::string_view j
             const std::string_view key = storage->keep( text_of( item.find( "key" ) ) );
             const std::string_view label = storage->keep( text_of( item.find( "label" ) ) );
             if( key.empty() ) {
-                return std::unexpected( where( entry_number ) + "no \"key\"" );
+                return where( SettingsCode::NoKey, entry_number );
             }
             const data::JsonValue *fallback = item.find( "default" );
             if( type == "toggle" ) {
@@ -92,8 +94,7 @@ std::expected<SettingsFile, std::string> SettingsFile::parse( std::string_view j
                 const auto least = number_of( item.find( "least" ) );
                 const auto most = number_of( item.find( "most" ) );
                 if( !least || !most || *least > *most ) {
-                    return std::unexpected( where( entry_number ) +
-                                            "a number needs \"least\" up to \"most\"" );
+                    return where( SettingsCode::NumberRange, entry_number );
                 }
                 const double step = number_of( item.find( "step" ) ).value_or( 1.0 );
                 const double start =
@@ -104,7 +105,7 @@ std::expected<SettingsFile, std::string> SettingsFile::parse( std::string_view j
                 const data::JsonValue *choices = item.find( "choices" );
                 if( choices == nullptr || choices->array_if() == nullptr ||
                     choices->array_if()->empty() ) {
-                    return std::unexpected( where( entry_number ) + "a choice needs \"choices\"" );
+                    return where( SettingsCode::NoChoices, entry_number );
                 }
                 std::vector<std::string_view> &kept = storage->choices.emplace_back();
                 for( const data::JsonValue &choice : *choices->array_if() ) {
@@ -120,8 +121,7 @@ std::expected<SettingsFile, std::string> SettingsFile::parse( std::string_view j
                 entries.push_back(
                     SettingEntry::text( key, label, storage->keep( text_of( fallback ) ) ) );
             } else {
-                return std::unexpected( where( entry_number ) + "type \"" + type +
-                                        "\" is not toggle, number, choice or text" );
+                return where( SettingsCode::UnknownType, entry_number );
             }
         }
         storage->sections.push_back(
@@ -139,7 +139,7 @@ std::span<const SettingSection> SettingsFile::sections() const noexcept
 }
 
 Settings *start_settings( Stage &stage, std::string_view app_id, StandardSettings standard,
-                          std::string *file_error )
+                          SettingsError *file_error )
 {
     // One each, for the process: the Settings keeps views into the file and
     // a reference to the preferences.
@@ -165,12 +165,12 @@ Settings *start_settings( Stage &stage, std::string_view app_id, StandardSetting
         auto parsed = read.has_value()
                           ? SettingsFile::parse( std::string_view(
                                 reinterpret_cast<const char *>( read->data() ), read->size() ) )
-                          : std::expected<SettingsFile, std::string>(
-                                std::unexpected( "settings: settings.json did not read" ) );
-        if( parsed ) {
+                          : errors::Result<SettingsFile, SettingsCode>( std::unexpected(
+                                SettingsError{ SettingsCode::Unreadable, read.error().system } ) );
+        if( parsed.has_value() ) {
             file.emplace( std::move( *parsed ) );
             if( !file->add_to( *settings ) && file_error != nullptr ) {
-                *file_error = "settings: more sections than Settings::max_sections";
+                *file_error = { SettingsCode::TooManySections };
             }
         } else if( file_error != nullptr ) {
             *file_error = parsed.error();
