@@ -208,6 +208,44 @@ void edited()
 
 /// A file cut short on the disk while open: its lines past the cut read as
 /// zeros, not a crash, and the edits are not saved over it.
+/** clang's, lld's and gcc's lines read as problems; the rest are not. */
+void build_output()
+{
+    using code::build_problem;
+    const auto at = build_problem( "src/main.cpp:12:5: error: use of undeclared identifier 'x'" );
+    CHECK( at.has_value() );
+    CHECK( at->path == "src/main.cpp" && at->line == 12 && at->column == 5 );
+    CHECK( at->severity == 1 && at->message == "use of undeclared identifier 'x'" );
+    // Coloured as clang colours a terminal's output.
+    const auto coloured = build_problem(
+        "\x1b[1msrc/a.cpp:3:1: \x1b[0m\x1b[0;1;35mwarning: \x1b[0m\x1b[1munused\x1b[0m" );
+    CHECK( coloured.has_value() && coloured->path == "src/a.cpp" && coloured->line == 3 );
+    CHECK( coloured->severity == 2 && coloured->message == "unused" );
+    const auto fatal = build_problem( "inc/b.h:7: fatal error: 'c.h' file not found" );
+    CHECK( fatal.has_value() && fatal->line == 7 && fatal->column == 0 && fatal->severity == 1 );
+    CHECK( fatal->message == "'c.h' file not found" );
+    const auto note = build_problem( "src/main.cpp:2:6: note: declared here" );
+    CHECK( note.has_value() && note->severity == 3 );
+    // A path with a ':' or a space of its own.
+    const auto odd = build_problem( "my files/a:b.cpp:4:2: error: x" );
+    CHECK( odd.has_value() && odd->path == "my files/a:b.cpp" && odd->line == 4 &&
+           odd->column == 2 );
+    // A tool's own: no file.
+    const auto linker = build_problem( "ld.lld: error: undefined symbol: main" );
+    CHECK( linker.has_value() && linker->path.empty() && linker->line == 0 );
+    CHECK( linker->message == "undefined symbol: main" );
+    // Not problems: an include chain, the code shown, words, a bare kind.
+    CHECK( !build_problem( "In file included from src/main.cpp:1:" ) );
+    CHECK( !build_problem( "   12 |     log(\"a.cpp:1:1: error: no\");" ) );
+    CHECK( !build_problem( "the build said: error: none" ) );
+    CHECK( !build_problem( "error: no input files" ) );
+    CHECK( !build_problem( "" ) );
+    const std::vector<code::BuildProblem> all = code::build_problems(
+        "[1/2] Building\r\na.cpp:1:2: error: one\r\n    1 | x\nb.cpp:3:4: warning: two\n" );
+    CHECK( all.size() == 2 && all[0].path == "a.cpp" && all[0].message == "one" );
+    CHECK( all[1].path == "b.cpp" && all[1].line == 3 && all[1].column == 4 );
+}
+
 void cut_short()
 {
     namespace fs = std::filesystem;
@@ -1366,6 +1404,7 @@ int main()
     lexed_view();
     far_comment();
     cut_short();
+    build_output();
     std::puts( "code_test: ok" );
     return 0;
 }
