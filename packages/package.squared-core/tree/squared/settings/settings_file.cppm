@@ -28,7 +28,7 @@ export namespace sq
  * section of its own for those.
  * ```cpp
  * static const auto file = sq::SettingsFile::parse( text );  // the asset's text
- * if( file ) { file->add_to( settings ); }
+ * if( file.has_value() ) { file->add_to( settings ); }
  * ```
  */
 class SettingsFile final

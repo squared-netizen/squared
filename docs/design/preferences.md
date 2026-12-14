@@ -99,7 +99,7 @@ which the GUI editor edits, read by `sq::SettingsFile` (1.51.0):
 
 ```cpp
 static const auto file = sq::SettingsFile::parse( text ); // the asset's text
-if( file ) { file->add_to( settings ); }                  // else file.error() says where
+if( file.has_value() ) { file->add_to( settings ); }      // else settings_place( file.error() ) says where
 ```
 
 The file has `toggle`, `number`, `choice` and `text`; an `action` calls
