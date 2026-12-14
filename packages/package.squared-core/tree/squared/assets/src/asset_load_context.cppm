@@ -1,7 +1,6 @@
 export module sq.assets:src.asset_load_context;
 
 export import :src.asset_load_result;
-import sq.files;
 import std;
 
 export namespace sq::assets
@@ -25,9 +24,10 @@ class AssetLoadContext final
         /**
      * @brief Read one source file, subject to the manager's byte limit.
      * @param path Path relative to the manager's file system root.
-     * @return The bytes, or the file system failure that prevented them.
+     * @return The bytes, or SourceMissing, SourceTooLarge or SourceUnavailable
+     * (with the system's number), so a loader returns the failure as it is.
      */
-        [[nodiscard]] files::FileReadResult read_bytes( std::string_view path );
+        [[nodiscard]] AssetReadResult read_bytes( std::string_view path );
 
         /**
      * @brief Load one typed dependency and record the edge.

@@ -13,9 +13,9 @@ Developer counterpart: [../developer/assets.md](../developer/assets.md)
 | `AssetHandle` | `squared/assets/src/asset_handle.cppm` | Shared immutable reference to one loaded asset |
 | `AssetLoader` | `squared/assets/src/asset_loader.cppm` | Callback that turns a path into one asset of type T |
 | `AssetLoadContext` | `squared/assets/src/asset_load_context.cppm` | The restricted view of the manager a loader is given |
-| `AssetLoadResult` | `squared/assets/src/asset_load_result.cppm` | One loaded asset, or the failure that prevented loading it |
+| `AssetLoadResult` | `squared/assets/src/asset_load_result.cppm` | One loaded asset, or the AssetError that kept it from loading |
 | `AssetTypeId` | `squared/assets/src/asset_type_id.cppm` | Stable per-type identifier used to key the loader and cache tables |
-| `AssetError` | `squared/assets/src/asset_error.cppm` | Structured asset loading failure information |
+| `AssetError` | `squared/assets/src/asset_error.cppm` | What went wrong: sq.errors' shape, 12 bytes; also `AssetResult` and `AssetReadResult` |
 | `AssetErrorCode` | `squared/assets/src/asset_error_code.cppm` | Stable error categories produced by asset loading |
 
 ## The shortest call site
@@ -23,14 +23,19 @@ Developer counterpart: [../developer/assets.md](../developer/assets.md)
 ```cpp
 sq::assets::AssetManager manager{file_system};
 
-if (auto error = manager.register_loader<Texture>(load_texture)) {
-    report(error);
+if (auto made = manager.register_loader<Texture>(load_texture); !made) {
+    report(made.error().what());
 }
 
 if (auto texture = manager.load<Texture>("art/hero.png")) {
-    draw(*texture.asset);
+    draw(**texture);
 }
 ```
+
+Every call that can fail returns `std::expected`, read the same way as every
+other module's ([errors](../developer/errors.md)): true when it worked,
+`error().code` and `error().what()` when it did not. The path is the one you
+asked for, so the error does not copy it in.
 
 A second `load` of the same path and type returns the cached handle without
 calling the loader again.
@@ -42,21 +47,25 @@ for typed dependencies, and nothing else:
 
 ```cpp
 auto load_skin = [](sq::assets::AssetLoadContext& context,
-                    std::string_view path) {
+                    std::string_view path) -> sq::assets::AssetLoadResult<Skin> {
     auto atlas = context.load<TextureAtlas>("skins/default.atlas");
     if (!atlas) {
-        return sq::assets::AssetLoadResult<Skin>{
-            .asset = {}, .error = std::move(atlas.error)};
+        return std::unexpected(atlas.error());
     }
 
     auto bytes = context.read_bytes(path);
-    if (!bytes) { ... }
+    if (!bytes) {
+        return std::unexpected(bytes.error());   // SourceMissing, SourceTooLarge, ...
+    }
 
-    return sq::assets::AssetLoadResult<Skin>{
-        .asset = std::make_shared<const Skin>(build(bytes.bytes, atlas.asset)),
-        .error = {}};
+    return std::make_shared<const Skin>(build(*bytes, *atlas));
 };
 ```
+
+`read_bytes` gives the asset's own codes (`SourceMissing`, `SourceTooLarge`,
+`SourceUnavailable` with the system's number), so a loader returns every
+failure as it came. A loader that returns a null handle fails the load with
+`LoaderFailed`.
 
 Every dependency asked for through the context is recorded, so unloading the
 skin drops the atlas with it.

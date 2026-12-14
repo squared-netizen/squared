@@ -13,9 +13,22 @@ namespace sq::assets
 namespace
 {
 
-AssetError make_error( AssetErrorCode code, std::string message, std::string_view path )
+std::unexpected<AssetError> fail( AssetErrorCode code, std::int32_t system = 0 ) noexcept
 {
-    return AssetError{ .code = code, .message = std::move( message ), .path = std::string{ path } };
+    return std::unexpected( AssetError{ .code = code, .system = system } );
+}
+
+/** @brief The asset's word for a file system's failure; the system's number goes with it. */
+AssetErrorCode from_file( files::FileErrorCode code ) noexcept
+{
+    switch( code ) {
+        case files::FileErrorCode::NotFound:
+            return AssetErrorCode::SourceMissing;
+        case files::FileErrorCode::TooLarge:
+            return AssetErrorCode::SourceTooLarge;
+        default:
+            return AssetErrorCode::SourceUnavailable;
+    }
 }
 
 /** @brief One cached asset plus the edges its loader recorded. */
@@ -88,58 +101,53 @@ AssetManager::AssetManager( files::FileSystem &file_system, AssetManagerOptions 
 
 AssetManager::~AssetManager() = default;
 
-AssetError AssetManager::register_loader_erased( AssetTypeId type, ErasedLoader loader )
+AssetResult AssetManager::register_loader_erased( AssetTypeId type, ErasedLoader loader )
 {
     auto &loaders = implementation_->loaders;
     if( loaders.find( type ) != loaders.end() ) {
-        return make_error( AssetErrorCode::LoaderAlreadyRegistered,
-                           "a loader is already registered for this asset type", {} );
+        return fail( AssetErrorCode::LoaderAlreadyRegistered );
     }
     loaders.emplace( type, std::move( loader ) );
     return {};
 }
 
-AssetError AssetManager::load_erased( AssetTypeId type, std::string_view path, bool force_reload,
-                                      ErasedAsset &asset )
+AssetManager::ErasedResult AssetManager::load_erased( AssetTypeId type, std::string_view path,
+                                                      bool force_reload )
 {
     Implementation &state = *implementation_;
 
     if( path.empty() ) {
-        return make_error( AssetErrorCode::InvalidArgument, "asset path is empty", path );
+        return fail( AssetErrorCode::InvalidArgument );
     }
 
     const std::pair<AssetTypeId, std::string> key{ type, std::string{ path } };
 
     if( !force_reload ) {
         if( const CacheEntry *entry = state.find( type, path ) ) {
-            asset = entry->asset;
             if( state.depth > 0 ) {
                 state.pending.back().push_back( key );
             }
-            return {};
+            return entry->asset;
         }
     }
 
     const auto loader = state.loaders.find( type );
     if( loader == state.loaders.end() ) {
-        return make_error( AssetErrorCode::NoLoader, "no loader is registered for this asset type",
-                           path );
+        return fail( AssetErrorCode::NoLoader );
     }
 
     if( state.depth >= state.options.maximum_dependency_depth ) {
-        return make_error( AssetErrorCode::DependencyTooDeep,
-                           "dependency nesting exceeded the configured maximum", path );
+        return fail( AssetErrorCode::DependencyTooDeep );
     }
 
     for( const auto &active : state.in_progress ) {
         if( active == key ) {
-            return make_error( AssetErrorCode::DependencyCycle,
-                               "asset depends on itself, directly or through a cycle", path );
+            return fail( AssetErrorCode::DependencyCycle );
         }
     }
 
     if( !force_reload && state.cached_count() >= state.options.maximum_cached_assets ) {
-        return make_error( AssetErrorCode::CacheFull, "cache is at its configured maximum", path );
+        return fail( AssetErrorCode::CacheFull );
     }
 
     state.in_progress.push_back( key );
@@ -147,43 +155,41 @@ AssetError AssetManager::load_erased( AssetTypeId type, std::string_view path, b
     ++state.depth;
 
     AssetLoadContext context{ *this };
-    ErasedAsset produced;
-    AssetError error = loader->second( context, path, produced );
+    ErasedResult produced = loader->second( context, path );
 
     auto recorded = std::move( state.pending.back() );
     state.pending.pop_back();
     --state.depth;
     state.in_progress.pop_back();
 
-    if( error ) {
-        return error;
-    }
     if( !produced ) {
-        return make_error( AssetErrorCode::LoaderFailed, "loader produced no asset", path );
+        return produced;
+    }
+    if( *produced == nullptr ) {
+        return fail( AssetErrorCode::LoaderFailed );
     }
 
     state.cache[type][std::string{ path }] =
-        CacheEntry{ .asset = produced, .dependencies = std::move( recorded ) };
+        CacheEntry{ .asset = *produced, .dependencies = std::move( recorded ) };
 
     if( state.depth > 0 ) {
         state.pending.back().push_back( key );
     }
-    asset = std::move( produced );
-    return {};
+    return produced;
 }
 
-AssetError AssetManager::unload_erased( AssetTypeId type, std::string_view path )
+AssetResult AssetManager::unload_erased( AssetTypeId type, std::string_view path )
 {
     Implementation &state = *implementation_;
 
     const auto type_entry = state.cache.find( type );
     if( type_entry == state.cache.end() ) {
-        return make_error( AssetErrorCode::NotLoaded, "asset is not cached", path );
+        return fail( AssetErrorCode::NotLoaded );
     }
 
     const auto path_entry = type_entry->second.find( std::string{ path } );
     if( path_entry == type_entry->second.end() ) {
-        return make_error( AssetErrorCode::NotLoaded, "asset is not cached", path );
+        return fail( AssetErrorCode::NotLoaded );
     }
 
     // Copy the edges before erasing: the entry owns them.
@@ -203,16 +209,19 @@ bool AssetManager::contains_erased( AssetTypeId type, std::string_view path ) co
     return implementation_->find( type, path ) != nullptr;
 }
 
-files::FileReadResult AssetManager::read_bytes( std::string_view path )
+AssetReadResult AssetManager::read_bytes( std::string_view path )
 {
     Implementation &state = *implementation_;
 
     files::FileHandle handle = state.file_system.internal( path );
     if( handle.length() > state.options.maximum_asset_bytes ) {
-        // over the configured asset byte limit
-        return std::unexpected( files::FileError{ .code = files::FileErrorCode::TooLarge } );
+        return fail( AssetErrorCode::SourceTooLarge );
     }
-    return handle.read_bytes();
+    files::FileReadResult read = handle.read_bytes();
+    if( !read ) {
+        return fail( from_file( read.error().code ), read.error().system );
+    }
+    return std::move( *read );
 }
 
 void AssetManager::clear() noexcept
@@ -230,7 +239,7 @@ const AssetManagerOptions &AssetManager::options() const noexcept
     return implementation_->options;
 }
 
-files::FileReadResult AssetLoadContext::read_bytes( std::string_view path )
+AssetReadResult AssetLoadContext::read_bytes( std::string_view path )
 {
     return manager_->read_bytes( path );
 }

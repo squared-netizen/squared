@@ -62,7 +62,7 @@ Regenerate with ``sqmake sizes``.
 | `term::KeyBytes` | 16 | 1 |
 | `data::JsonValue` | 56 | 8 |
 | `data::JsonError` | 64 | 8 |
-| `assets::AssetError` | 72 | 8 |
+| `assets::AssetError` | 12 | 4 |
 | `messaging::Name` | 8 | 8 |
 | `messaging::Address` | 16 | 8 |
 | `messaging::NameTable` | 24 | 8 |

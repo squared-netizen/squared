@@ -1,28 +1,22 @@
 export module sq.assets:src.asset_error;
 
 export import :src.asset_error_code;
+export import sq.errors;
 import std;
 
 export namespace sq::assets
 {
 
-/** @brief Structured asset loading failure information. */
-struct AssetError
-{
-        /** @brief Failure category; None means no error. */
-        AssetErrorCode code{ AssetErrorCode::None };
+/**
+ * @brief What went wrong with an asset: sq.errors' shape (12 bytes, owns
+ * nothing). The path is the one the caller asked for, so it is not copied in.
+ */
+using AssetError = errors::Error<AssetErrorCode>;
 
-        /** @brief Human-readable diagnostic message. */
-        std::string message;
+/** @brief Done (true), or the AssetError that says why not. */
+using AssetResult = errors::Result<void, AssetErrorCode>;
 
-        /** @brief Asset path the operation was attempting, when known. */
-        std::string path;
-
-        /** @brief Return whether this structure represents a failure. */
-        [[nodiscard]] explicit operator bool() const noexcept
-        {
-            return code != AssetErrorCode::None;
-        }
-};
+/** @brief One source's bytes, or the AssetError that kept them from being read. */
+using AssetReadResult = errors::Result<std::vector<std::byte>, AssetErrorCode>;
 
 } // namespace sq::assets
