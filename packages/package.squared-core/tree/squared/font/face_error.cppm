@@ -1,5 +1,6 @@
 export module sq.font:face_error;
 
+export import sq.errors;
 import std;
 
 export namespace sq::font
@@ -22,40 +23,35 @@ enum class FaceErrorCode : std::uint8_t {
     set_full,
 };
 
-/**
- * @brief Why a `Face` call failed: true when it did. Owns no memory: the
- * text is fixed, `freetype_error` is FreeType's own error code.
- */
-struct FaceError
+/** @brief Fixed text for `code` (what `FaceError::what()` gives). */
+[[nodiscard]] constexpr const char *describe( FaceErrorCode code ) noexcept
 {
-        FaceErrorCode code = FaceErrorCode::none;
-        int freetype_error = 0;
+    switch( code ) {
+        case FaceErrorCode::none:
+            return "no error";
+        case FaceErrorCode::library:
+            return "FreeType could not start";
+        case FaceErrorCode::open:
+            return "not a font FreeType reads, or not found";
+        case FaceErrorCode::no_such_face:
+            return "the file has no face of that index";
+        case FaceErrorCode::size:
+            return "the face cannot be set to that size";
+        case FaceErrorCode::not_open:
+            return "no face is open";
+        case FaceErrorCode::set_full:
+            return "the font set holds as many faces as it can";
+    }
+    return "unknown";
+}
 
-        [[nodiscard]] explicit operator bool() const noexcept
-        {
-            return code != FaceErrorCode::none;
-        }
+/**
+ * @brief Why a `Face` or `FontSet` call failed: sq.errors' shape. `system`
+ * is FreeType's own error code (0 when FreeType gave none).
+ */
+using FaceError = errors::Error<FaceErrorCode>;
 
-        [[nodiscard]] constexpr std::string_view what() const noexcept
-        {
-            switch( code ) {
-                case FaceErrorCode::none:
-                    return "no error";
-                case FaceErrorCode::library:
-                    return "FreeType could not start";
-                case FaceErrorCode::open:
-                    return "not a font FreeType reads, or not found";
-                case FaceErrorCode::no_such_face:
-                    return "the file has no face of that index";
-                case FaceErrorCode::size:
-                    return "the face cannot be set to that size";
-                case FaceErrorCode::not_open:
-                    return "no face is open";
-                case FaceErrorCode::set_full:
-                    return "the font set holds as many faces as it can";
-            }
-            return "unknown";
-        }
-};
+/** @brief Done (true), or the FaceError that says why not. */
+using FaceResult = errors::Result<void, FaceErrorCode>;
 
 } // namespace sq::font
