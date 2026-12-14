@@ -21,8 +21,8 @@ Developer counterpart: [../developer/data.md](../developer/data.md)
 | `MsgpackReadResult` | `squared/data/msgpack.cppm` | `errors::Result<MsgpackValue, JsonErrorCode>`: one msgpack value read from the front of some bytes (`value`), and how many it took (`used`) (1.26.0) |
 | `MsgpackRpc` | `squared/data/msgpack_rpc.cppm` | msgpack-RPC's protocol at one peer: requests numbered, bytes fed, messages read (1.37.0) |
 | `RpcMessage` | `squared/data/msgpack_rpc.cppm` | One message read: a response, a notification or a request (1.37.0) |
-| `ZstdResult` | `squared/data/zstd.cppm` | `errors::Result<std::vector<std::byte>, ZstdCode>`: what `compress` or `decompress` made, or why not |
-| `ZstdCode` | `squared/data/zstd.cppm` | Why zstd failed; `Refused` keeps zstd's own code in `system`, `TooLarge` the limit in `at` |
+| `ZstdResult` | `squared/data/zstd.cppm` | `errors::Result<std::vector<std::byte>, ZstdErrorCode>`: what `compress` or `decompress` made, or why not |
+| `ZstdErrorCode` | `squared/data/zstd.cppm` | Why zstd failed; `Refused` keeps zstd's own code in `system`, `TooLarge` the limit in `at` |
 
 ## Free functions
 

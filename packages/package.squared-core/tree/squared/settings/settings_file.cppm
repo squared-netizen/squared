@@ -38,7 +38,7 @@ class SettingsFile final
          * @brief Read `json`; on a mistake, what and where instead
          * (settings_place gives the section's and the entry's numbers).
          */
-        [[nodiscard]] static errors::Result<SettingsFile, SettingsCode>
+        [[nodiscard]] static errors::Result<SettingsFile, SettingsErrorCode>
         parse( std::string_view json );
 
         /** @brief The sections, in the file's order. */

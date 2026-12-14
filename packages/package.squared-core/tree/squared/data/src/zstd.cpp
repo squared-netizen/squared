@@ -22,7 +22,7 @@ std::uint32_t saturated( std::size_t n ) noexcept
     return static_cast<std::uint32_t>( std::min<std::size_t>( n, 0xFFFF'FFFFU ) );
 }
 
-std::unexpected<ZstdError> failed( ZstdCode code, std::size_t at = 0,
+std::unexpected<ZstdError> failed( ZstdErrorCode code, std::size_t at = 0,
                                    std::size_t zstd_result = 0 ) noexcept
 {
     const auto system =
@@ -41,8 +41,8 @@ ZstdResult compress( std::span<const std::byte> bytes, int level ) noexcept
         ZSTD_compress( out.data(), out.size(), bytes.data(), bytes.size(), level );
     if( ZSTD_isError( made ) != 0U ) {
         return failed( ZSTD_getErrorCode( made ) == ZSTD_error_memory_allocation
-                           ? ZstdCode::OutOfMemory
-                           : ZstdCode::Refused,
+                           ? ZstdErrorCode::OutOfMemory
+                           : ZstdErrorCode::Refused,
                        0, made );
     }
     out.resize( made );
@@ -53,7 +53,7 @@ ZstdResult decompress( std::span<const std::byte> frames, std::size_t limit ) no
 {
     const std::unique_ptr<ZSTD_DCtx, DecompressFree> context( ZSTD_createDCtx() );
     if( context == nullptr ) {
-        return failed( ZstdCode::OutOfMemory );
+        return failed( ZstdErrorCode::OutOfMemory );
     }
     constexpr std::size_t first = std::size_t{ 64 } << 10U;
     std::vector<std::byte> r;
@@ -66,7 +66,7 @@ ZstdResult decompress( std::span<const std::byte> frames, std::size_t limit ) no
                 break; // filled exactly, at the end of the last frame
             }
             if( used >= limit ) {
-                return failed( ZstdCode::TooLarge, limit );
+                return failed( ZstdErrorCode::TooLarge, limit );
             }
             r.resize( std::min( limit, std::max( used * 2, first ) ) );
         }
@@ -75,20 +75,20 @@ ZstdResult decompress( std::span<const std::byte> frames, std::size_t limit ) no
         hint = ZSTD_decompressStream( context.get(), &out, &in );
         if( ZSTD_isError( hint ) != 0U ) {
             return failed( ZSTD_getErrorCode( hint ) == ZSTD_error_memory_allocation
-                               ? ZstdCode::OutOfMemory
-                               : ZstdCode::Refused,
+                               ? ZstdErrorCode::OutOfMemory
+                               : ZstdErrorCode::Refused,
                            in.pos, hint );
         }
         used += out.pos;
         const bool full = out.pos == out.size;
         if( in.pos == in.size && !full ) {
             if( hint != 0 ) {
-                return failed( ZstdCode::Truncated, in.size );
+                return failed( ZstdErrorCode::Truncated, in.size );
             }
             break;
         }
         if( !full && out.pos == 0 && in.pos == before ) {
-            return failed( ZstdCode::Stalled, in.pos );
+            return failed( ZstdErrorCode::Stalled, in.pos );
         }
     }
     r.resize( used );

@@ -7,7 +7,7 @@ export namespace sq
 {
 
 /** @brief Why an app's settings file was left out; `None` when it was not. */
-enum class SettingsCode : std::uint8_t {
+enum class SettingsErrorCode : std::uint8_t {
     None,
     /// settings.json is in the assets but did not read: `system` holds the errno.
     Unreadable,
@@ -30,35 +30,35 @@ enum class SettingsCode : std::uint8_t {
 };
 
 /** @brief Fixed text for `code` (what `SettingsError::what()` gives). */
-[[nodiscard]] constexpr const char *describe( SettingsCode code ) noexcept
+[[nodiscard]] constexpr const char *describe( SettingsErrorCode code ) noexcept
 {
     switch( code ) {
-        case SettingsCode::None:
+        case SettingsErrorCode::None:
             return "no error";
-        case SettingsCode::Unreadable:
+        case SettingsErrorCode::Unreadable:
             return "settings: settings.json did not read";
-        case SettingsCode::NotJson:
+        case SettingsErrorCode::NotJson:
             return "settings: not JSON";
-        case SettingsCode::NoSections:
+        case SettingsErrorCode::NoSections:
             return "settings: no \"sections\" list";
-        case SettingsCode::NoEntries:
+        case SettingsErrorCode::NoEntries:
             return "settings: a section has no \"entries\" list";
-        case SettingsCode::NoKey:
+        case SettingsErrorCode::NoKey:
             return "settings: an entry has no \"key\"";
-        case SettingsCode::NumberRange:
+        case SettingsErrorCode::NumberRange:
             return "settings: a number needs \"least\" up to \"most\"";
-        case SettingsCode::NoChoices:
+        case SettingsErrorCode::NoChoices:
             return "settings: a choice needs \"choices\"";
-        case SettingsCode::UnknownType:
+        case SettingsErrorCode::UnknownType:
             return "settings: a type is not toggle, number, choice or text";
-        case SettingsCode::TooManySections:
+        case SettingsErrorCode::TooManySections:
             return "settings: more sections than Settings::max_sections";
     }
     return "settings: unknown error";
 }
 
 /** @brief What went wrong: sq.errors' shape (12 bytes, owns nothing). */
-using SettingsError = errors::Error<SettingsCode>;
+using SettingsError = errors::Error<SettingsErrorCode>;
 
 /** @brief Where in the file, both from 1; `entry` 0 for the section itself. */
 struct SettingsPlace
@@ -83,11 +83,11 @@ struct SettingsPlace
 [[nodiscard]] constexpr SettingsPlace settings_place( const SettingsError &error ) noexcept
 {
     switch( error.code ) {
-        case SettingsCode::NoEntries:
-        case SettingsCode::NoKey:
-        case SettingsCode::NumberRange:
-        case SettingsCode::NoChoices:
-        case SettingsCode::UnknownType:
+        case SettingsErrorCode::NoEntries:
+        case SettingsErrorCode::NoKey:
+        case SettingsErrorCode::NumberRange:
+        case SettingsErrorCode::NoChoices:
+        case SettingsErrorCode::UnknownType:
             return { error.at >> 16U, error.at & 0xFFFFU };
         default:
             return {};

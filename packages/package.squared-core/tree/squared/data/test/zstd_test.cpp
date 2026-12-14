@@ -54,16 +54,17 @@ int main()
     // The limit: exactly it is fine, one byte more is not.
     assert( sq::data::decompress( *packed, plain.size() ).has_value() );
     const sq::data::ZstdResult over = sq::data::decompress( *packed, plain.size() - 1 );
-    assert( !over.has_value() && over.error().code == sq::data::ZstdCode::TooLarge &&
+    assert( !over.has_value() && over.error().code == sq::data::ZstdErrorCode::TooLarge &&
             over.error().at == plain.size() - 1 );
 
     // Truncated, and not zstd at all: zstd's own code kept.
     const std::span<const std::byte> cut( packed->data(), packed->size() / 2 );
     const sq::data::ZstdResult short_frame = sq::data::decompress( cut );
-    assert( !short_frame.has_value() && short_frame.error().code == sq::data::ZstdCode::Truncated &&
+    assert( !short_frame.has_value() &&
+            short_frame.error().code == sq::data::ZstdErrorCode::Truncated &&
             short_frame.error().at == cut.size() );
     const sq::data::ZstdResult junk = sq::data::decompress( bytes( "not a zstd frame" ) );
-    assert( !junk.has_value() && junk.error().code == sq::data::ZstdCode::Refused &&
+    assert( !junk.has_value() && junk.error().code == sq::data::ZstdErrorCode::Refused &&
             junk.error().system == ZSTD_error_prefix_unknown );
     assert( !sq::data::decompress( {} ).has_value() );
     static_assert( sizeof( sq::data::ZstdError ) == 12 );

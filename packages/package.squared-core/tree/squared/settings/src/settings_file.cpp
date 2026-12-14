@@ -52,29 +52,29 @@ namespace
 
 } // namespace
 
-errors::Result<SettingsFile, SettingsCode> SettingsFile::parse( std::string_view json )
+errors::Result<SettingsFile, SettingsErrorCode> SettingsFile::parse( std::string_view json )
 {
     const data::JsonParseResult parsed = data::parse_json( json );
     if( !parsed.has_value() ) {
-        return std::unexpected( SettingsError{ SettingsCode::NotJson,
+        return std::unexpected( SettingsError{ SettingsErrorCode::NotJson,
                                                static_cast<std::int32_t>( parsed.error().code ),
                                                parsed.error().at } );
     }
     const data::JsonValue *sections = parsed->find( "sections" );
     if( sections == nullptr || sections->array_if() == nullptr ) {
-        return std::unexpected( SettingsError{ SettingsCode::NoSections } );
+        return std::unexpected( SettingsError{ SettingsErrorCode::NoSections } );
     }
     auto storage = std::make_shared<Storage>();
     std::size_t section_number = 0;
     for( const data::JsonValue &section : *sections->array_if() ) {
         ++section_number;
-        const auto where = [&]( SettingsCode code, std::size_t entry ) {
+        const auto where = [&]( SettingsErrorCode code, std::size_t entry ) {
             return std::unexpected(
                 SettingsError{ code, 0, settings_at( section_number, entry ) } );
         };
         const data::JsonValue *list = section.find( "entries" );
         if( list == nullptr || list->array_if() == nullptr ) {
-            return where( SettingsCode::NoEntries, 0 );
+            return where( SettingsErrorCode::NoEntries, 0 );
         }
         std::vector<SettingEntry> &entries = storage->entries.emplace_back();
         std::size_t entry_number = 0;
@@ -84,7 +84,7 @@ errors::Result<SettingsFile, SettingsCode> SettingsFile::parse( std::string_view
             const std::string_view key = storage->keep( text_of( item.find( "key" ) ) );
             const std::string_view label = storage->keep( text_of( item.find( "label" ) ) );
             if( key.empty() ) {
-                return where( SettingsCode::NoKey, entry_number );
+                return where( SettingsErrorCode::NoKey, entry_number );
             }
             const data::JsonValue *fallback = item.find( "default" );
             if( type == "toggle" ) {
@@ -94,7 +94,7 @@ errors::Result<SettingsFile, SettingsCode> SettingsFile::parse( std::string_view
                 const auto least = number_of( item.find( "least" ) );
                 const auto most = number_of( item.find( "most" ) );
                 if( !least || !most || *least > *most ) {
-                    return where( SettingsCode::NumberRange, entry_number );
+                    return where( SettingsErrorCode::NumberRange, entry_number );
                 }
                 const double step = number_of( item.find( "step" ) ).value_or( 1.0 );
                 const double start =
@@ -105,7 +105,7 @@ errors::Result<SettingsFile, SettingsCode> SettingsFile::parse( std::string_view
                 const data::JsonValue *choices = item.find( "choices" );
                 if( choices == nullptr || choices->array_if() == nullptr ||
                     choices->array_if()->empty() ) {
-                    return where( SettingsCode::NoChoices, entry_number );
+                    return where( SettingsErrorCode::NoChoices, entry_number );
                 }
                 std::vector<std::string_view> &kept = storage->choices.emplace_back();
                 for( const data::JsonValue &choice : *choices->array_if() ) {
@@ -121,7 +121,7 @@ errors::Result<SettingsFile, SettingsCode> SettingsFile::parse( std::string_view
                 entries.push_back(
                     SettingEntry::text( key, label, storage->keep( text_of( fallback ) ) ) );
             } else {
-                return where( SettingsCode::UnknownType, entry_number );
+                return where( SettingsErrorCode::UnknownType, entry_number );
             }
         }
         storage->sections.push_back(
@@ -162,15 +162,16 @@ Settings *start_settings( Stage &stage, std::string_view app_id, StandardSetting
     if( files->exists( files::FileType::Internal, settings_file_path ) ) {
         const files::FileReadResult read =
             files->read( files::FileType::Internal, settings_file_path );
-        auto parsed = read.has_value()
-                          ? SettingsFile::parse( std::string_view(
-                                reinterpret_cast<const char *>( read->data() ), read->size() ) )
-                          : errors::Result<SettingsFile, SettingsCode>( std::unexpected(
-                                SettingsError{ SettingsCode::Unreadable, read.error().system } ) );
+        auto parsed =
+            read.has_value()
+                ? SettingsFile::parse( std::string_view(
+                      reinterpret_cast<const char *>( read->data() ), read->size() ) )
+                : errors::Result<SettingsFile, SettingsErrorCode>( std::unexpected(
+                      SettingsError{ SettingsErrorCode::Unreadable, read.error().system } ) );
         if( parsed.has_value() ) {
             file.emplace( std::move( *parsed ) );
             if( !file->add_to( *settings ) && file_error != nullptr ) {
-                *file_error = { SettingsCode::TooManySections };
+                *file_error = { SettingsErrorCode::TooManySections };
             }
         } else if( file_error != nullptr ) {
             *file_error = parsed.error();

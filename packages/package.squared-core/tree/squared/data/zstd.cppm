@@ -12,7 +12,7 @@ export namespace sq::data
 {
 
 /** @brief Why compress or decompress failed; `None` when it did not. */
-enum class ZstdCode : std::uint8_t {
+enum class ZstdErrorCode : std::uint8_t {
     None,
     /// No memory for zstd's context or the output.
     OutOfMemory,
@@ -27,30 +27,30 @@ enum class ZstdCode : std::uint8_t {
 };
 
 /** @brief Fixed text for `code` (what `ZstdError::what()` gives). */
-[[nodiscard]] constexpr const char *describe( ZstdCode code ) noexcept
+[[nodiscard]] constexpr const char *describe( ZstdErrorCode code ) noexcept
 {
     switch( code ) {
-        case ZstdCode::None:
+        case ZstdErrorCode::None:
             return "no error";
-        case ZstdCode::OutOfMemory:
+        case ZstdErrorCode::OutOfMemory:
             return "zstd: out of memory";
-        case ZstdCode::Refused:
+        case ZstdErrorCode::Refused:
             return "zstd: not a valid frame, or the frame is damaged";
-        case ZstdCode::TooLarge:
+        case ZstdErrorCode::TooLarge:
             return "zstd: it decompresses to more than the limit";
-        case ZstdCode::Truncated:
+        case ZstdErrorCode::Truncated:
             return "zstd: the frame ends early";
-        case ZstdCode::Stalled:
+        case ZstdErrorCode::Stalled:
             return "zstd: no progress";
     }
     return "zstd: unknown error";
 }
 
 /** @brief What went wrong: sq.errors' shape (12 bytes, owns nothing). */
-using ZstdError = errors::Error<ZstdCode>;
+using ZstdError = errors::Error<ZstdErrorCode>;
 
 /** @brief The bytes made, or the ZstdError that says why not. */
-using ZstdResult = errors::Result<std::vector<std::byte>, ZstdCode>;
+using ZstdResult = errors::Result<std::vector<std::byte>, ZstdErrorCode>;
 
 /** @brief zstd's own default: quick, and most of the gain. */
 inline constexpr int default_zstd_level = 3;
