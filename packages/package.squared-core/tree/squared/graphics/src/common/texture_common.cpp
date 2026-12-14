@@ -113,7 +113,7 @@ bool Texture::load( const files::FileHandle &source, TextureRecoveryOptions reco
     }
 
     files::FileReadResult bytes = source.read_bytes();
-    if( !bytes ) {
+    if( !bytes.has_value() ) {
         return false;
     }
 
@@ -331,7 +331,7 @@ bool Texture::restore_asset() noexcept
     }
 
     files::FileReadResult bytes = source_.read_bytes();
-    if( !bytes ) {
+    if( !bytes.has_value() ) {
         return false;
     }
 

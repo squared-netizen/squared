@@ -45,7 +45,7 @@ Developer counterpart: [../developer/term.md](../developer/term.md)
 ```cpp
 sq::term::Terminal terminal{ { .columns = 80, .rows = 24 } };
 sq::term::Pty shell;
-if( const auto started = shell.spawn( { .program = "/system/bin/sh" } ); !started ) {
+if( const auto started = shell.spawn( { .program = "/system/bin/sh" } ); !started.has_value() ) {
     report( started.error().what() );
 }
 std::array<std::byte, 4096> buffer;
@@ -131,7 +131,7 @@ sq::term::Pty shell;
 const std::array<std::string_view, 2> environment{ "TERM=sqterm", "HOME=/data/..." };
 if( const auto started = shell.spawn( { .program = "/system/bin/sh", .environment = environment,
                                         .columns = 80, .rows = 24 } );
-    !started ) {
+    !started.has_value() ) {
     report( started.error().what(), started.error().system );
 }
 shell.write( "ls\r" );                         // keys: Enter is \r, Ctrl-C is \x03

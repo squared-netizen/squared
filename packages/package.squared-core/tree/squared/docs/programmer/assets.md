@@ -33,7 +33,7 @@ if (auto texture = manager.load<Texture>("art/hero.png")) {
 ```
 
 Every call that can fail returns `std::expected`, read the same way as every
-other module's ([errors](../developer/errors.md)): true when it worked,
+other module's ([errors](../developer/errors.md)): `has_value()` when it worked,
 `error().code` and `error().what()` when it did not. The path is the one you
 asked for, so the error does not copy it in.
 
@@ -49,12 +49,12 @@ for typed dependencies, and nothing else:
 auto load_skin = [](sq::assets::AssetLoadContext& context,
                     std::string_view path) -> sq::assets::AssetLoadResult<Skin> {
     auto atlas = context.load<TextureAtlas>("skins/default.atlas");
-    if (!atlas) {
+    if (!atlas.has_value()) {
         return std::unexpected(atlas.error());
     }
 
     auto bytes = context.read_bytes(path);
-    if (!bytes) {
+    if (!bytes.has_value()) {
         return std::unexpected(bytes.error());   // SourceMissing, SourceTooLarge, ...
     }
 

@@ -61,7 +61,7 @@ void reads()
 {
     const EmbeddedFileSystem files( table );
     const sq::files::FileReadResult bytes = files.read( FileType::Internal, "skins/b.bin" );
-    CHECK( bytes && bytes->size() == 3 );
+    CHECK( bytes.has_value() && bytes->size() == 3 );
     CHECK( ( *bytes )[0] == std::byte{ 0 } && ( *bytes )[1] == std::byte{ 1 } );
     CHECK( files.read( FileType::Internal, "skins/empty" )->empty() );
     CHECK( files.read( FileType::Internal, "nothing" ).error().code == FileErrorCode::NotFound );
@@ -73,9 +73,9 @@ void lists()
 {
     const EmbeddedFileSystem files( table );
     std::vector<std::string> names;
-    CHECK( files.list( FileType::Internal, "skins", names ) );
+    CHECK( files.list( FileType::Internal, "skins", names ).has_value() );
     CHECK( names == std::vector<std::string>{ "a.json", "b.bin", "deep", "empty" } );
-    CHECK( files.list( FileType::Internal, "", names ) );
+    CHECK( files.list( FileType::Internal, "", names ).has_value() );
     CHECK( names == std::vector<std::string>{ "skins", "top.txt" } ); // each once, sorted
     const FileErrorCode file = files.list( FileType::Internal, "top.txt", names ).error().code;
     CHECK( file == FileErrorCode::NotADirectory );
@@ -103,7 +103,7 @@ void through_a_handle()
 {
     EmbeddedFileSystem files( table );
     const sq::files::FileTextResult text = files.internal( "skins/a.json" ).read_string();
-    CHECK( text && *text == "hello" );
+    CHECK( text.has_value() && *text == "hello" );
     CHECK( files.internal( "skins/deep" ).exists() );
     CHECK( !files.local( "top.txt" ).exists() );
 }
@@ -115,7 +115,7 @@ void maps()
 {
     const EmbeddedFileSystem files( table );
     const sq::files::MapResult top = files.map( FileType::Internal, "top.txt" );
-    CHECK( top && top->in_place() );
+    CHECK( top.has_value() && top->in_place() );
     CHECK( top->bytes().data() == reinterpret_cast<const std::byte *>( hello ) );
     CHECK( top->bytes().size() == 5 );
     CHECK( files.map( FileType::Internal, "skins/empty" )->bytes().empty() );

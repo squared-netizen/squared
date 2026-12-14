@@ -66,12 +66,12 @@ int main( int argc, char **argv )
 
     // --- the font ---------------------------------------------------------
     files::FileTextResult descriptor = fs.internal( "default.fnt" ).read_string();
-    check( static_cast<bool>( descriptor ), "default.fnt reads" );
+    check( descriptor.has_value(), "default.fnt reads" );
 
     graphics::BitmapFont font;
     const graphics::BitmapFontResult loaded = font.load( *descriptor );
     check( loaded.has_value(), "default.fnt parses" );
-    if( !loaded ) {
+    if( !loaded.has_value() ) {
         const std::string_view field = graphics::bitmap_font_field( loaded.error() );
         std::printf( "    %s %.*s, line %u\n", loaded.error().what(),
                      static_cast<int>( field.size() ), field.data(),
@@ -142,7 +142,7 @@ int main( int argc, char **argv )
     // This is the one step that needs yyjson, and therefore the one step that
     // only runs in a real tree.
     files::FileTextResult json = fs.internal( "uiskin.json" ).read_string();
-    check( static_cast<bool>( json ), "uiskin.json reads" );
+    check( json.has_value(), "uiskin.json reads" );
 
     gui::Skin parsed;
     gui::SkinLoadReport report;

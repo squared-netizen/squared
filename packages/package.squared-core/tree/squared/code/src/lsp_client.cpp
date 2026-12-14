@@ -202,7 +202,7 @@ term::PtyResult LspClient::start( const Options &options )
     config.arguments = arguments;
     config.environment = environment;
     config.directory = options.root;
-    if( term::PtyResult started = process_.spawn( config ); !started ) {
+    if( term::PtyResult started = process_.spawn( config ); !started.has_value() ) {
         return started;
     }
     stopping_ = false;

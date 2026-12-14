@@ -118,7 +118,7 @@ term::PtyResult NvimMode::start( const Options &options, EditText &text )
     o.arguments.push_back( options.path );
     o.environment = options.environment;
     o.directory = options.directory;
-    if( term::PtyResult started = nvim_.start( o ); !started ) {
+    if( term::PtyResult started = nvim_.start( o ); !started.has_value() ) {
         return started;
     }
     text_ = &text;

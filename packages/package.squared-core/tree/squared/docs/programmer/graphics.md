@@ -114,7 +114,7 @@ moved module does ([errors.md](errors.md)):
 
 ```cpp
 sq::graphics::BitmapFont font;
-if (const auto loaded = font.load(descriptor_text); !loaded) {
+if (const auto loaded = font.load(descriptor_text); !loaded.has_value()) {
     const std::string_view field = sq::graphics::bitmap_font_field(loaded.error());
     std::printf("font: line %u: %s %.*s\n", loaded.error().at, loaded.error().what(),
                 static_cast<int>(field.size()), field.data());

@@ -511,7 +511,9 @@ error.
 - **The flip:** the result is true on success, the old error was true on
   failure, and `std::expected` converts to `bool`, so an old call kept
   compiling and read the other way. Every caller was found by name and turned
-  round (gui's three painters, the stage's three loads, the tests).
+  round (gui's three painters, the stage's three loads, the tests). Since
+  then `errors::Result` refuses `bool` altogether, so a missed caller no
+  longer builds ([errors](errors.md)).
 
 `BitmapFontError` now has sq.errors' shape, as `FileError` and `AssetError` do
 ([errors](errors.md)). `JsonError` still owns its message and a copy of the

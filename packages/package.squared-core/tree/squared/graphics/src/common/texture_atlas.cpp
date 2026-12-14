@@ -164,7 +164,7 @@ bool TextureAtlas::load( const files::FileHandle &atlas,
     }
 
     files::FileTextResult text = atlas.read_string();
-    if( !text ) {
+    if( !text.has_value() ) {
         return false;
     }
 

@@ -162,7 +162,7 @@ AssetManager::ErasedResult AssetManager::load_erased( AssetTypeId type, std::str
     --state.depth;
     state.in_progress.pop_back();
 
-    if( !produced ) {
+    if( !produced.has_value() ) {
         return produced;
     }
     if( *produced == nullptr ) {
@@ -218,7 +218,7 @@ AssetReadResult AssetManager::read_bytes( std::string_view path )
         return fail( AssetErrorCode::SourceTooLarge );
     }
     files::FileReadResult read = handle.read_bytes();
-    if( !read ) {
+    if( !read.has_value() ) {
         return fail( from_file( read.error().code ), read.error().system );
     }
     return std::move( *read );

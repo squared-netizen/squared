@@ -40,7 +40,7 @@ FaceResult FontSet::add( Face face )
         return std::unexpected( FaceError{ .code = FaceErrorCode::set_full } );
     }
     if( pixels_ != 0 ) {
-        if( FaceResult sized = face.set_pixel_size( pixels_ ); !sized ) {
+        if( FaceResult sized = face.set_pixel_size( pixels_ ); !sized.has_value() ) {
             return sized;
         }
     }
@@ -58,7 +58,7 @@ FaceResult FontSet::set_bold( Face face )
         return std::unexpected( FaceError{ .code = FaceErrorCode::not_open } );
     }
     if( pixels_ != 0 ) {
-        if( FaceResult sized = face.set_pixel_size( pixels_ ); !sized ) {
+        if( FaceResult sized = face.set_pixel_size( pixels_ ); !sized.has_value() ) {
             return sized;
         }
     }
@@ -78,10 +78,10 @@ std::size_t FontSet::add_system_fallbacks()
             continue;
         }
         Face face;
-        if( !face.open_file( path ) ) {
+        if( !face.open_file( path ).has_value() ) {
             continue; // not a font FreeType reads: skipped
         }
-        if( add( std::move( face ) ) ) {
+        if( add( std::move( face ) ).has_value() ) {
             ++added;
         }
     }
@@ -94,12 +94,12 @@ FaceResult FontSet::set_pixel_size( std::uint16_t pixels )
         return std::unexpected( FaceError{ .code = FaceErrorCode::not_open } );
     }
     for( std::uint8_t i = 0; i < count_; ++i ) {
-        if( FaceResult sized = faces_[i].set_pixel_size( pixels ); !sized ) {
+        if( FaceResult sized = faces_[i].set_pixel_size( pixels ); !sized.has_value() ) {
             return sized;
         }
     }
     if( bold_.is_open() ) {
-        if( FaceResult sized = bold_.set_pixel_size( pixels ); !sized ) {
+        if( FaceResult sized = bold_.set_pixel_size( pixels ); !sized.has_value() ) {
             return sized;
         }
     }

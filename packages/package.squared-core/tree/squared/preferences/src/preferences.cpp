@@ -85,7 +85,7 @@ std::expected<data::JsonValue, PreferencesError> read_settings( files::FileSyste
         return data::JsonValue( data::JsonValue::Object{} );
     }
     const files::FileReadResult s = files.read( FileType::Local, at );
-    if( !s ) {
+    if( !s.has_value() ) {
         return std::unexpected( io_error( s.error(), at ) );
     }
     data::JsonParseResult p = data::parse_json( text_of( *s ) );
@@ -118,7 +118,7 @@ Preferences::open( files::FileSystem &files, std::string_view app_id, std::strin
         // Made, empty: the manifest sqcart 3.0 reads, and no settings.
         for( const std::string &dir : { root + "/SQ-INF", root + "/tree" } ) {
             if( const files::FileResult made = files.make_directories( FileType::Local, dir );
-                !made ) {
+                !made.has_value() ) {
                 return std::unexpected( io_error( made.error(), dir ) );
             }
         }
@@ -134,14 +134,14 @@ Preferences::open( files::FileSystem &files, std::string_view app_id, std::strin
             data::JsonValue( std::move( m ) ), { .pretty = true, .newline_at_end = true } );
         if( const files::FileResult written =
                 files.write_atomically( FileType::Local, manifest, bytes_of( text.text ) );
-            !written ) {
+            !written.has_value() ) {
             return std::unexpected( io_error( written.error(), manifest ) );
         }
         return Preferences( files, id, root, data::JsonValue( data::JsonValue::Object{} ) );
     }
 
     const files::FileReadResult read = files.read( FileType::Local, manifest );
-    if( !read ) {
+    if( !read.has_value() ) {
         return std::unexpected( io_error( read.error(), manifest ) );
     }
     const data::JsonParseResult parsed = data::parse_json( text_of( *read ) );
@@ -272,7 +272,7 @@ PreferencesError Preferences::save()
     const std::string at = folder_ + "/tree/" + std::string( settings_file );
     if( const files::FileResult written =
             files_->write_atomically( FileType::Local, at, bytes_of( text.text ) );
-        !written ) {
+        !written.has_value() ) {
         return io_error( written.error(), at );
     }
     return {};
@@ -306,12 +306,12 @@ PreferencesError Preferences::write( std::string_view name, std::span<const std:
     if( const std::size_t slash = at.rfind( '/' ); slash != std::string::npos ) {
         const std::string_view directory = std::string_view( at ).substr( 0, slash );
         if( const files::FileResult made = files_->make_directories( FileType::Local, directory );
-            !made ) {
+            !made.has_value() ) {
             return io_error( made.error(), directory );
         }
     }
     if( const files::FileResult written = files_->write_atomically( FileType::Local, at, bytes );
-        !written ) {
+        !written.has_value() ) {
         return io_error( written.error(), at );
     }
     ++generation_;
@@ -325,7 +325,8 @@ PreferencesError Preferences::remove( std::string_view name )
         return { PreferencesErrorCode::invalid_name,
                  std::string( name ) + ": not a name in the preferences' tree" };
     }
-    if( const files::FileResult removed = files_->remove( FileType::Local, at ); !removed ) {
+    if( const files::FileResult removed = files_->remove( FileType::Local, at );
+        !removed.has_value() ) {
         return io_error( removed.error(), at );
     }
     ++generation_;
@@ -343,7 +344,7 @@ std::vector<std::string> Preferences::list( std::string_view folder ) const
         at += "/" + relative;
     }
     std::vector<std::string> names;
-    if( !files_->list( FileType::Local, at, names ) ) {
+    if( !files_->list( FileType::Local, at, names ).has_value() ) {
         return {};
     }
     std::ranges::sort( names );
@@ -399,7 +400,7 @@ PreferencesError Preferences::import_from( const std::filesystem::path &cartridg
     const files::FileReadResult read =
         files_->read( FileType::Local, staged + "/SQ-INF/manifest.json" );
     const data::JsonParseResult manifest =
-        read ? data::parse_json( text_of( *read ) ) : data::JsonParseResult{};
+        read.has_value() ? data::parse_json( text_of( *read ) ) : data::JsonParseResult{};
     if( !manifest || field( manifest.value, "kind" ) != kind ) {
         discard();
         return { PreferencesErrorCode::not_preferences,

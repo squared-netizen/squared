@@ -73,11 +73,12 @@ int main()
     const float width = layout.width();
     const std::size_t count = layout.glyphs().size();
     const sq::graphics::BitmapFontResult laid = layout.set_text( font, "A\xff", strict );
-    assert( !laid && laid.error().code == sq::graphics::BitmapFontErrorCode::invalid_utf8 );
+    assert( !laid.has_value() &&
+            laid.error().code == sq::graphics::BitmapFontErrorCode::invalid_utf8 );
     assert( layout.width() == width && layout.glyphs().size() == count );
 
     // Kerning between A and B still applies: B starts one unit closer.
-    assert( layout.set_text( font, "AB" ) );
+    assert( layout.set_text( font, "AB" ).has_value() );
     assert( layout.glyphs()[1].x == 9.0F - 1.0F + 1.0F );
 
     std::printf( "glyph layout: all assertions passed  sizeof(GlyphLayout)=%zu\n",

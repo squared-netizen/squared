@@ -70,14 +70,14 @@ int main()
     assert( none.at == 0 && none.system == 0 );
 
     BitmapFont font;
-    assert( font.load( k_font ) );
+    assert( font.load( k_font ).has_value() );
     assert( font.valid() );
     const std::size_t glyphs = font.glyphs().size();
 
     // A missing field names the field and its line.
     {
         const BitmapFontResult loaded = font.load( with( "lineHeight=16 ", "" ) );
-        assert( !loaded && loaded.error().code == BitmapFontErrorCode::missing_field );
+        assert( !loaded.has_value() && loaded.error().code == BitmapFontErrorCode::missing_field );
         assert( kind( loaded.error().code ) == BitmapFontErrorKind::missing_required );
         assert( same( loaded.error().what(), "missing required field" ) );
         assert( bitmap_font_field( loaded.error() ) == "lineHeight" && loaded.error().at == 2 );
@@ -86,7 +86,7 @@ int main()
     // So does a field that is not a number.
     {
         const BitmapFontResult loaded = font.load( with( "size=16", "size=big" ) );
-        assert( !loaded && loaded.error().code == BitmapFontErrorCode::not_an_integer );
+        assert( !loaded.has_value() && loaded.error().code == BitmapFontErrorCode::not_an_integer );
         assert( kind( loaded.error().code ) == BitmapFontErrorKind::malformed );
         assert( same( loaded.error().what(), "invalid integer field" ) );
         assert( bitmap_font_field( loaded.error() ) == "size" && loaded.error().at == 1 );
@@ -96,7 +96,8 @@ int main()
     {
         const std::string text = std::string{ k_font } + "bogus a=1\n";
         const BitmapFontResult loaded = font.load( text );
-        assert( !loaded && loaded.error().code == BitmapFontErrorCode::unsupported_record );
+        assert( !loaded.has_value() &&
+                loaded.error().code == BitmapFontErrorCode::unsupported_record );
         assert( kind( loaded.error().code ) == BitmapFontErrorKind::unsupported );
         assert( same( loaded.error().what(), "unsupported BMFont record" ) );
         assert( bitmap_font_field( loaded.error() ).empty() && loaded.error().at == 11 );
@@ -107,7 +108,8 @@ int main()
         sq::graphics::BitmapFontParseLimits limits;
         limits.maximum_glyphs = 0;
         const BitmapFontResult loaded = font.load( k_font, limits );
-        assert( !loaded && kind( loaded.error().code ) == BitmapFontErrorKind::invalid_argument );
+        assert( !loaded.has_value() &&
+                kind( loaded.error().code ) == BitmapFontErrorKind::invalid_argument );
         assert( loaded.error().at == 0 );
     }
 
@@ -121,7 +123,7 @@ int main()
            with( "info ", "common " ), std::string{ "info face=\"t\"\n" } } ) {
         BitmapFont scratch;
         const BitmapFontResult loaded = scratch.load( text );
-        assert( !loaded && loaded.error().what()[0] != '\0' );
+        assert( !loaded.has_value() && loaded.error().what()[0] != '\0' );
         assert( !same( loaded.error().what(), "unknown" ) );
         assert( !scratch.valid() );
     }
@@ -138,13 +140,13 @@ int main()
     GlyphLayout layout;
     sq::graphics::GlyphLayoutOptions strict;
     strict.reject_invalid_utf8 = true;
-    assert( layout.set_text( font, "AB", strict ) );
+    assert( layout.set_text( font, "AB", strict ).has_value() );
     {
         const BitmapFontResult laid = layout.set_text( font,
                                                        "AB\xff"
                                                        "A\xfe",
                                                        strict );
-        assert( !laid && laid.error().code == BitmapFontErrorCode::invalid_utf8 );
+        assert( !laid.has_value() && laid.error().code == BitmapFontErrorCode::invalid_utf8 );
         assert( same( laid.error().what(), "invalid UTF-8" ) && laid.error().at == 2 );
     }
     assert( layout.glyphs().size() == 2 && layout.width() > 0.0F );
@@ -153,14 +155,14 @@ int main()
     sq::dev::frame_begin();
     const BitmapFontResult failed = layout.set_text( font, "AB\xff", strict );
     const sq::dev::FrameAllocations used = sq::dev::frame_end();
-    assert( !failed && used.count == 0 );
+    assert( !failed.has_value() && used.count == 0 );
 
     // Strict is the default. Without it the bad byte becomes the replacement
     // glyph, and nothing fails.
     assert( layout.set_text( font, "A\xff" ).error().code == BitmapFontErrorCode::invalid_utf8 );
     sq::graphics::GlyphLayoutOptions lenient;
     lenient.reject_invalid_utf8 = false;
-    assert( layout.set_text( font, "A\xff", lenient ) && layout.glyphs().size() == 2 );
+    assert( layout.set_text( font, "A\xff", lenient ).has_value() && layout.glyphs().size() == 2 );
 
     std::printf( "bitmap font errors: all assertions passed  sizeof(BitmapFontError)=%zu\n",
                  sizeof( BitmapFontError ) );

@@ -79,7 +79,7 @@ void ScaledPainter::draw_text( std::string_view text, float x, float y, const Fo
         return;
     }
     glyphs_.clear();
-    if( !glyphs_.set_text( *bitmap, text ) ) {
+    if( !glyphs_.set_text( *bitmap, text ).has_value() ) {
         return; // an error: what the target would draw is nothing too
     }
     for( const graphics::GlyphPlacement &glyph : glyphs_.glyphs() ) {

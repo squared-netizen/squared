@@ -139,7 +139,7 @@ AssetResult AssetManager::register_loader( AssetLoader<T> loader )
         [typed = std::move( loader )]( AssetLoadContext &context,
                                        std::string_view path ) -> ErasedResult {
             AssetLoadResult<T> result = typed( context, path );
-            if( !result ) {
+            if( !result.has_value() ) {
                 return std::unexpected( result.error() );
             }
             return ErasedAsset{ std::move( *result ) };

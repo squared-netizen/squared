@@ -63,10 +63,17 @@ void error_shape()
     assert( ProbeError{} == ProbeError{ .code = ProbeCode::None } );
     assert( std::string_view( ProbeError{}.what() ) == "nothing wrong" );
 
+    // A result is never read as a bool: before sq.errors `if( call() )`
+    // meant "it failed", so that line must not build against a result.
+    using Half = sq::errors::Result<int, ProbeCode>;
+    static_assert( !std::is_constructible_v<bool, Half> );
+    static_assert( !std::is_convertible_v<Half, bool> );
+    static_assert( sizeof( Half ) == sizeof( std::expected<int, ProbeError> ) );
+
     const auto even = probe::half( 4 );
-    assert( even && *even == 2 );
+    assert( even.has_value() && *even == 2 );
     const auto odd = probe::half( 3 );
-    assert( !odd );
+    assert( !odd.has_value() );
     assert( odd.error().code == ProbeCode::Broken && odd.error().system == 22 &&
             odd.error().at == 3 );
     assert( std::string_view( odd.error().what() ) == "broken" );

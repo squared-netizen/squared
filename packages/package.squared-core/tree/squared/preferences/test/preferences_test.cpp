@@ -46,7 +46,7 @@ int main()
         assert( p->id() == "preferences.dev.squared.test" );
         assert( p->keys().empty() );
         const auto manifest = fs.read( FileType::Local, "preferences/SQ-INF/manifest.json" );
-        assert( manifest );
+        assert( manifest.has_value() );
         const auto m = sq::data::parse_json( text( *manifest ) );
         assert( m && *m.value.find( "kind" )->string_if() == "preferences" );
         assert( *m.value.find( "id" )->string_if() == "preferences.dev.squared.test" );
@@ -78,7 +78,7 @@ int main()
         assert( !p->write( "fonts/Mine.ttf", font ) );
         assert( !p->write( "theme.json", bytes( R"({"background": "#0b0719"})" ) ) );
         const auto read = p->read( "fonts/Mine.ttf" );
-        assert( read && read->size() == 4 && ( *read )[1] == std::byte{ 1 } );
+        assert( read.has_value() && read->size() == 4 && ( *read )[1] == std::byte{ 1 } );
         const auto top = p->list();
         assert( ( top == std::vector<std::string>{ "fonts", "settings.json", "theme.json" } ) );
         assert( ( p->list( "fonts" ) == std::vector<std::string>{ "Mine.ttf" } ) );
@@ -89,7 +89,7 @@ int main()
         }
         assert( p->path( "skins/mine/skin.json" ) == "preferences/tree/skins/mine/skin.json" );
         assert( !p->remove( "theme.json" ) );
-        assert( !p->read( "theme.json" ) );
+        assert( !p->read( "theme.json" ).has_value() );
     }
 
     // Kept: opened again, the settings and the files are there.
@@ -104,7 +104,7 @@ int main()
         assert( !p->reset( "not.there" ) ); // nothing to forget is no error
         assert( !p->reset_all() );
         assert( p->keys().empty() );
-        assert( p->read( "fonts/Mine.ttf" ) ); // reset_all keeps the files
+        assert( p->read( "fonts/Mine.ttf" ).has_value() ); // reset_all keeps the files
     }
     {
         auto p = Preferences::open( fs, "dev.squared.test" );
@@ -113,31 +113,36 @@ int main()
 
     // Another app's id, as an import keeps it: opened as it is.
     {
-        assert( fs.make_directories( FileType::Local, "other/SQ-INF" ) );
-        assert( fs.write_atomically(
-            FileType::Local, "other/SQ-INF/manifest.json",
-            bytes(
-                R"({"format":"squared-cartridge","format_version":3,"kind":"preferences",)"
-                R"("id":"preferences.dev.squared.sqterm","version":"1.0.0","tree":"tree/"})" ) ) );
+        assert( fs.make_directories( FileType::Local, "other/SQ-INF" ).has_value() );
+        assert(
+            fs.write_atomically(
+                  FileType::Local, "other/SQ-INF/manifest.json",
+                  bytes(
+                      R"({"format":"squared-cartridge","format_version":3,"kind":"preferences",)"
+                      R"("id":"preferences.dev.squared.sqterm","version":"1.0.0","tree":"tree/"})" ) )
+                .has_value() );
         const auto other = Preferences::open( fs, "dev.squared.test", "other" );
         assert( other && other->id() == "preferences.dev.squared.sqterm" && other->keys().empty() );
     }
 
     // A cartridge of another kind, or settings that are not an object: refused.
     {
-        assert( fs.make_directories( FileType::Local, "kit/SQ-INF" ) );
-        assert( fs.write_atomically(
-            FileType::Local, "kit/SQ-INF/manifest.json",
-            bytes(
-                R"({"format":"squared-cartridge","format_version":3,"kind":"kit","id":"kit.x","version":"1.0.0"})" ) ) );
+        assert( fs.make_directories( FileType::Local, "kit/SQ-INF" ).has_value() );
+        assert(
+            fs.write_atomically(
+                  FileType::Local, "kit/SQ-INF/manifest.json",
+                  bytes(
+                      R"({"format":"squared-cartridge","format_version":3,"kind":"kit","id":"kit.x","version":"1.0.0"})" ) )
+                .has_value() );
         const auto kit = Preferences::open( fs, "dev.squared.test", "kit" );
         assert( !kit && kit.error().code == PreferencesErrorCode::not_preferences );
 
-        assert( fs.make_directories( FileType::Local, "broken/tree" ) );
+        assert( fs.make_directories( FileType::Local, "broken/tree" ).has_value() );
         auto made = Preferences::open( fs, "dev.squared.test", "broken" );
         assert( made );
-        assert( fs.write_atomically( FileType::Local, "broken/tree/settings.json",
-                                     bytes( "[1, 2]" ) ) );
+        assert(
+            fs.write_atomically( FileType::Local, "broken/tree/settings.json", bytes( "[1, 2]" ) )
+                .has_value() );
         const auto broken = Preferences::open( fs, "dev.squared.test", "broken" );
         assert( !broken && broken.error().code == PreferencesErrorCode::invalid_settings );
     }
@@ -168,7 +173,7 @@ int main()
         assert( p->get_number( "ui.zoom", 0.0 ) == 1.5 );
         assert( p->find( "ui.font.size" ) == nullptr );
         assert( text( *p->read( "skins/mine.json" ) ) == "{}" );
-        assert( !p->read( "later.txt" ) );
+        assert( !p->read( "later.txt" ).has_value() );
         assert( !std::filesystem::exists( base + "/local/preferences.import" ) );
         assert( !std::filesystem::exists( base + "/local/preferences.old" ) );
 
@@ -179,7 +184,7 @@ int main()
         assert( !p->import_from( cartridge, sq::preferences::ImportMode::merge ) );
         assert( p->get_text( "ui.skin", "" ) == "cyberpunk" );
         assert( p->get_integer( "ui.font.size", 0 ) == 20 );
-        assert( p->read( "later.txt" ) && p->read( "skins/mine.json" ) );
+        assert( p->read( "later.txt" ).has_value() && p->read( "skins/mine.json" ).has_value() );
 
         // As it reads when opened again.
         auto again = Preferences::open( fs, "dev.squared.test" );
@@ -194,7 +199,7 @@ int main()
         std::filesystem::path junk = base + "/shared/junk.sq";
         std::ofstream( junk ) << "not a cartridge";
         assert( p->import_from( junk ).code == PreferencesErrorCode::cartridge );
-        assert( p->get_integer( "ui.font.size", 0 ) == 20 && p->read( "later.txt" ) );
+        assert( p->get_integer( "ui.font.size", 0 ) == 20 && p->read( "later.txt" ).has_value() );
         assert( !std::filesystem::exists( base + "/local/preferences.import" ) );
     }
 
