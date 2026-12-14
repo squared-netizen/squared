@@ -52,7 +52,7 @@ class Preferences final
          * is `preferences.` and it.
          * @param folder Where, in the app's private storage.
          */
-        [[nodiscard]] static std::expected<Preferences, PreferencesError>
+        [[nodiscard]] static errors::Result<Preferences, PreferencesErrorCode>
         open( files::FileSystem &files, std::string_view app_id,
               std::string_view folder = "preferences" );
 
@@ -78,11 +78,11 @@ class Preferences final
         [[nodiscard]] std::vector<std::string> keys() const;
 
         /** @brief Keep a setting, and write the settings. */
-        PreferencesError set( std::string_view key, data::JsonValue value );
+        PreferencesResult set( std::string_view key, data::JsonValue value );
         /** @brief Forget a setting (back to its default), and write the settings. */
-        PreferencesError reset( std::string_view key );
+        PreferencesResult reset( std::string_view key );
         /** @brief Forget every setting; the app's other files are kept. */
-        PreferencesError reset_all();
+        PreferencesResult reset_all();
 
         /**
          * @brief A file of the app's, as a Local path the file system takes;
@@ -92,9 +92,9 @@ class Preferences final
         /** @brief A file of the app's, read whole. */
         [[nodiscard]] files::FileReadResult read( std::string_view name ) const;
         /** @brief A file of the app's, written whole (atomically), its folders made. */
-        PreferencesError write( std::string_view name, std::span<const std::byte> bytes );
+        PreferencesResult write( std::string_view name, std::span<const std::byte> bytes );
         /** @brief A file of the app's, gone. */
-        PreferencesError remove( std::string_view name );
+        PreferencesResult remove( std::string_view name );
         /** @brief The names in one of the app's folders (`""`: the tree's top). */
         [[nodiscard]] std::vector<std::string> list( std::string_view folder = {} ) const;
 
@@ -104,7 +104,7 @@ class Preferences final
          * chose), through sq.drive: written beside it and renamed over it,
          * so one there already is replaced only by a whole one.
          */
-        PreferencesError export_to( const std::filesystem::path &cartridge ) const;
+        PreferencesResult export_to( const std::filesystem::path &cartridge ) const;
 
         /**
          * @brief A cartridge `export_to` made (this app's: another app's, or
@@ -113,13 +113,13 @@ class Preferences final
          * swaps it in whole, `merge` lays its settings and files over these.
          * The settings are read again and `generation()` moves.
          */
-        PreferencesError import_from( const std::filesystem::path &cartridge,
-                                      ImportMode mode = ImportMode::replace );
+        PreferencesResult import_from( const std::filesystem::path &cartridge,
+                                       ImportMode mode = ImportMode::replace );
 
     private:
         Preferences( files::FileSystem &files, std::string id, std::string folder,
                      data::JsonValue settings );
-        PreferencesError save();
+        PreferencesResult save();
 
         files::FileSystem *files_;
         std::string id_;

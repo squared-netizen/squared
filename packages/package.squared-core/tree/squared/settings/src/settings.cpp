@@ -123,13 +123,13 @@ namespace
 bool export_preferences( void * /*context*/, preferences::Preferences &preferences,
                          std::string_view path ) noexcept
 {
-    return !preferences.export_to( std::filesystem::path( path ) );
+    return preferences.export_to( std::filesystem::path( path ) ).has_value();
 }
 
 bool import_preferences( void * /*context*/, preferences::Preferences &preferences,
                          std::string_view path ) noexcept
 {
-    return !preferences.import_from( std::filesystem::path( path ) );
+    return preferences.import_from( std::filesystem::path( path ) ).has_value();
 }
 
 } // namespace

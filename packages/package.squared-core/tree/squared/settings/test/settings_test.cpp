@@ -69,26 +69,32 @@ int main()
         CHECK( stage.pinch_zooms() );
 
         // Kept: applied, as at a start.
-        CHECK( !preferences.set( sq::Settings::zoom_least,
-                                 sq::data::JsonValue( std::int64_t{ 75 } ) ) );
-        CHECK( !preferences.set( sq::Settings::zoom_most,
-                                 sq::data::JsonValue( std::int64_t{ 200 } ) ) );
-        CHECK( !preferences.set( sq::Settings::zoom_pinch, sq::data::JsonValue( false ) ) );
+        CHECK(
+            preferences.set( sq::Settings::zoom_least, sq::data::JsonValue( std::int64_t{ 75 } ) )
+                .has_value() );
+        CHECK(
+            preferences.set( sq::Settings::zoom_most, sq::data::JsonValue( std::int64_t{ 200 } ) )
+                .has_value() );
+        CHECK(
+            preferences.set( sq::Settings::zoom_pinch, sq::data::JsonValue( false ) ).has_value() );
         settings.apply();
         CHECK( stage.zoom_least() == 75 && stage.zoom_most() == 200 && !stage.pinch_zooms() );
 
         // The look, kept by its id; sqIDE's older names still read; one
         // that names no look is the default, which an app may choose.
-        CHECK(
-            !preferences.set( sq::Settings::look_key, sq::data::JsonValue( "look.motif-dark" ) ) );
+        CHECK( preferences.set( sq::Settings::look_key, sq::data::JsonValue( "look.motif-dark" ) )
+                   .has_value() );
         settings.apply();
         CHECK( settings.look().title == "Motif dark" && stage.look().bevel > 0.0F &&
                same( stage.look().background, sq::gui::motif_dark_tokens().background ) );
-        CHECK( !preferences.set( sq::Settings::look_key, sq::data::JsonValue( "Motif" ) ) );
+        CHECK(
+            preferences.set( sq::Settings::look_key, sq::data::JsonValue( "Motif" ) ).has_value() );
         CHECK( settings.look().id == "look.motif-light" );
-        CHECK( !preferences.set( sq::Settings::look_key, sq::data::JsonValue( "Dark" ) ) );
+        CHECK(
+            preferences.set( sq::Settings::look_key, sq::data::JsonValue( "Dark" ) ).has_value() );
         CHECK( settings.look().id == "look.dark" );
-        CHECK( !preferences.set( sq::Settings::look_key, sq::data::JsonValue( "neon" ) ) );
+        CHECK(
+            preferences.set( sq::Settings::look_key, sq::data::JsonValue( "neon" ) ).has_value() );
         CHECK( settings.look().id == "look.dark" );
         CHECK( !settings.set_default_look( "look.neon" ) );
         CHECK( settings.set_default_look( "look.motif-light" ) );
@@ -128,8 +134,8 @@ int main()
         sq::Settings bare( stage, preferences, sq::StandardSettings::none );
         CHECK( sq::Settings::current() == &bare );
         CHECK( bare.make_view() != nullptr );
-        CHECK(
-            !preferences.set( sq::Settings::look_key, sq::data::JsonValue( "look.motif-dark" ) ) );
+        CHECK( preferences.set( sq::Settings::look_key, sq::data::JsonValue( "look.motif-dark" ) )
+                   .has_value() );
         bare.apply(); // no Zoom or Look section: the Stage is left as it is
         CHECK( stage.zoom_least() == 75 && !stage.pinch_zooms() && stage.look().bevel == 0.0F );
 
@@ -155,7 +161,7 @@ int main()
     CHECK( sq::Settings::current() == nullptr );
 
     // Reset: squared's limits again.
-    CHECK( !preferences.reset_all() );
+    CHECK( preferences.reset_all().has_value() );
     {
         sq::Settings settings( stage, preferences,
                                sq::StandardSettings::zoom | sq::StandardSettings::input );
