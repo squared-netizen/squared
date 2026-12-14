@@ -6,8 +6,8 @@
 //
 //   import sq.cart;
 //   auto cart = sq::cart::Archive::open("world.sq");
-//   if (!cart) { std::println(stderr, "{}", cart.error().message); return 1; }
-//   if (auto e = cart->find("world/regions/north.json")) {
+//   if (!cart.has_value()) { std::println(stderr, "world.sq: {}", cart.error().what()); return 1; }
+//   if (auto e = cart->find("world/regions/north.json"); e.has_value()) {
 //       auto bytes = cart->read(*e);  // verified against its digest
 //   }
 

@@ -14,13 +14,12 @@
 // frozen changes to sqcart as one commit, on a thread of its own when the
 // policy commits by budget. At mount, segments a landed commit covered are
 // dropped and the rest replayed; a cartridge moved on by another writer is
-// a conflict (Code::conflict).
+// a conflict (a code of Kind::conflict).
 
 module;
 
 #include <cerrno>
 #include <cstdio>
-#include <cstring>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -36,7 +35,10 @@ export namespace sq::drive {
 using sq::cart::Code;
 using sq::cart::Entry;
 using sq::cart::Error;
+using sq::cart::Kind;
 using sq::cart::Result;
+using sq::cart::describe;
+using sq::cart::kind;
 
 /// How a cartridge is mounted.
 enum class Access : std::uint8_t {
@@ -62,7 +64,7 @@ struct MountOptions {
     std::uint64_t commit_bytes = std::uint64_t{64} << 20;
     std::chrono::milliseconds commit_after{30'000};
     /// Changes held at most, in bytes: past it, a write commits first
-    /// (budget) or is refused with Code::limit.
+    /// (budget) or is refused with Code::staging_full.
     std::uint64_t staging_bytes = std::uint64_t{1} << 30;
     /// Changes held in memory at most, in bytes: past it, a write syncs
     /// them to the journal first, and they are read back from there.
@@ -74,7 +76,7 @@ struct MountOptions {
     std::uint64_t compact_min_bytes = std::uint64_t{64} << 20;
     /// A journal the cartridge has moved past (another writer committed
     /// after a crash): set it aside as journal.conflict-<time>.<n> and start
-    /// again, rather than refuse the mount with Code::conflict.
+    /// again, rather than refuse the mount with Code::journal_behind.
     bool discard_journal = false;
     sq::cart::ReadOptions read{};
     /// How commits are written (level, sync, lock); its limits are the reader's.
@@ -112,7 +114,7 @@ public:
         const std::uint64_t s = size();
         std::vector<std::byte> out(static_cast<std::size_t>(std::min<std::uint64_t>(n, offset < s ? s - offset : 0)));
         auto got = read(offset, std::span(out));
-        if (!got) return std::unexpected(got.error());
+        if (!got.has_value()) return std::unexpected(got.error());
         out.resize(*got);
         return out;
     }
@@ -229,11 +231,7 @@ namespace sq::drive {
 namespace fs = std::filesystem;
 using sq::cart::chunk_size;
 
-[[nodiscard]] std::unexpected<Error> fail(Code code, std::string message, std::optional<std::string> entry = std::nullopt) {
-    return std::unexpected(Error{code, std::move(message), std::move(entry)});
-}
-
-std::string errno_text(std::string_view what, const fs::path& path) { return std::format("{} {}: {}", what, path.string(), std::strerror(errno)); }
+using sq::cart::fail;
 
 /// Where a test can make the process stop dead (SQDRIVE_CRASH=<point>), as
 /// a crash would: before_commit (the journal says a commit is coming) and
@@ -402,23 +400,23 @@ struct Cursor {
     }
 };
 
-Result<void> pread_all(int fd, std::uint64_t at, std::span<std::byte> out, const fs::path& path) {
+Result<void> pread_all(int fd, std::uint64_t at, std::span<std::byte> out) {
     std::size_t done = 0;
     while (done < out.size()) {
         const ssize_t n = ::pread(fd, out.data() + done, out.size() - done, static_cast<off_t>(at + done));
         if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return fail(Code::io, errno_text("cannot read", path));
+        if (n <= 0) return fail(n < 0 ? Code::read_failed : Code::shrank, at + done, n < 0 ? errno : 0);
         done += static_cast<std::size_t>(n);
     }
     return {};
 }
 
-Result<void> pwrite_all(int fd, std::uint64_t at, std::span<const std::byte> bytes, const fs::path& path) {
+Result<void> pwrite_all(int fd, std::uint64_t at, std::span<const std::byte> bytes) {
     std::size_t done = 0;
     while (done < bytes.size()) {
         const ssize_t n = ::pwrite(fd, bytes.data() + done, bytes.size() - done, static_cast<off_t>(at + done));
         if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) return fail(Code::io, errno_text("cannot write", path));
+        if (n <= 0) return fail(Code::write_failed, at + done, n < 0 ? errno : 0);
         done += static_cast<std::size_t>(n);
     }
     return {};
@@ -426,10 +424,11 @@ Result<void> pwrite_all(int fd, std::uint64_t at, std::span<const std::byte> byt
 
 Result<void> flush_folder(const fs::path& file) {
     const int fd = ::open(file.parent_path().c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (fd < 0) return fail(Code::io, errno_text("cannot open the folder of", file));
+    if (fd < 0) return fail(Code::folder_open_failed, 0, errno);
     const int r = ::fsync(fd);
+    const int why = errno;
     ::close(fd);
-    if (r != 0 && errno != EINVAL) return fail(Code::io, errno_text("cannot flush the folder of", file));
+    if (r != 0 && why != EINVAL) return fail(Code::folder_flush_failed, 0, why);
     return {};
 }
 
@@ -485,13 +484,13 @@ public:
         temporary += ".new";
         const auto header = header_bytes(base);
         const int fd = ::open(temporary.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-        if (fd < 0) return fail(Code::io, errno_text("cannot create", temporary));
+        if (fd < 0) return fail(Code::create_failed, 0, errno);
         auto file = std::make_shared<SegmentFile>(fd, path);
-        if (auto r = pwrite_all(fd, 0, header, temporary); !r) return std::unexpected(r.error());
-        if (sync && ::fsync(fd) != 0) return fail(Code::io, errno_text("cannot flush", temporary));
-        if (::rename(temporary.c_str(), path.c_str()) != 0) return fail(Code::io, errno_text("cannot rename into", path));
+        if (auto r = pwrite_all(fd, 0, header); !r.has_value()) return fail(r.error());
+        if (sync && ::fsync(fd) != 0) return fail(Code::flush_failed, 0, errno);
+        if (::rename(temporary.c_str(), path.c_str()) != 0) return fail(Code::rename_failed, 0, errno);
         if (sync) {
-            if (auto r = flush_folder(path); !r) return std::unexpected(r.error());
+            if (auto r = flush_folder(path); !r.has_value()) return std::unexpected(r.error());
         }
         Segment s;
         s.file_ = std::move(file);
@@ -503,7 +502,7 @@ public:
     /// large segment is never held whole.
     static Result<SegmentContents> read(const fs::path& path, std::uint64_t number) {
         const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
-        if (fd < 0) return fail(Code::io, errno_text("cannot open", path));
+        if (fd < 0) return fail(Code::open_failed, number, errno);
         SegmentContents c;
         c.number = number;
         c.path = path;
@@ -512,22 +511,22 @@ public:
         ::fstat(fd, &st);
         const auto size = static_cast<std::uint64_t>(st.st_size);
         std::vector<std::byte> header(journal_header);
-        if (size < journal_header || !pread_all(fd, 0, header, path)) return fail(Code::malformed, path.string() + " is not a Drive journal");
-        if (std::string_view(reinterpret_cast<const char*>(header.data()), 8) != journal_magic) return fail(Code::malformed, path.string() + " is not a Drive journal");
+        if (size < journal_header || !pread_all(fd, 0, header).has_value()) return fail(Code::journal_not_journal, number);
+        if (std::string_view(reinterpret_cast<const char*>(header.data()), 8) != journal_magic) return fail(Code::journal_not_journal, number);
         Cursor h{std::span(header).subspan(8)};
         c.base = h.u(8);
-        if (h.u(4) != crc32c(std::span(header).first(16))) return fail(Code::malformed, path.string() + ": its header does not match its CRC");
+        if (h.u(4) != crc32c(std::span(header).first(16))) return fail(Code::journal_header_crc, number);
         std::vector<Record> tentative;
         std::optional<std::int64_t> committing = std::nullopt;
         std::vector<std::byte> buf;
         for (std::uint64_t at = journal_header; size - at >= 9;) {
             std::array<std::byte, 5> head{};
-            if (!pread_all(fd, at, head, path)) break;
+            if (!pread_all(fd, at, head).has_value()) break;
             Cursor r{head};
             const auto len = static_cast<std::size_t>(r.u(4));
             if (len > max_record || size - at - 9 < len) break;  // torn, or not a record
             buf.resize(len + 4);
-            if (!pread_all(fd, at + 5, buf, path)) break;
+            if (!pread_all(fd, at + 5, buf).has_value()) break;
             Cursor t{std::span(buf).subspan(len)};
             const std::byte type_byte = head[4];
             if (t.u(4) != crc32c(std::span(buf).first(len), crc32c(std::span(&type_byte, 1)))) break;  // torn or damaged: what follows is not trusted
@@ -577,9 +576,9 @@ public:
     /// Append what was added and a sync record, and flush to storage.
     Result<void> flush(bool sync) {
         add(Rec::sync, {});
-        auto r = pwrite_all(file_->fd, end_, pending_, file_->path);
-        if (r && sync && ::fsync(file_->fd) != 0) r = fail(Code::io, errno_text("cannot flush", file_->path));
-        if (!r) {
+        auto r = pwrite_all(file_->fd, end_, pending_);
+        if (r.has_value() && sync && ::fsync(file_->fd) != 0) r = fail(Code::flush_failed, 0, errno);
+        if (!r.has_value()) {
             pending_.clear();
             return r;
         }
@@ -591,8 +590,8 @@ public:
     /// Say the segment applies on another commit (its own landed, or the
     /// cartridge was compacted): its header rewritten in place.
     Result<void> rebase(std::uint64_t base, bool sync) {
-        if (auto r = pwrite_all(file_->fd, 0, header_bytes(base), file_->path); !r) return r;
-        if (sync && ::fsync(file_->fd) != 0) return fail(Code::io, errno_text("cannot flush", file_->path));
+        if (auto r = pwrite_all(file_->fd, 0, header_bytes(base)); !r.has_value()) return r;
+        if (sync && ::fsync(file_->fd) != 0) return fail(Code::flush_failed, 0, errno);
         return {};
     }
 
@@ -711,7 +710,7 @@ struct File::State {
         const std::uint64_t lo = chunked ? index * chunk_size : 0;
         const std::uint64_t n = chunked ? std::min<std::uint64_t>(chunk_size, e.size - lo) : e.size;
         auto bytes = archive.read_range(e, lo, n);
-        if (!bytes) return std::unexpected(bytes.error());
+        if (!bytes.has_value()) return std::unexpected(bytes.error());
         auto u = std::make_shared<const std::vector<std::byte>>(std::move(*bytes));
         cache.put(k, u);
         return u;
@@ -727,7 +726,7 @@ struct File::State {
         for (std::uint64_t at = offset; at < end;) {
             const std::uint64_t index = chunked ? at / unit_size : 0;
             auto u = unit(e, index);
-            if (!u) return std::unexpected(u.error());
+            if (!u.has_value()) return std::unexpected(u.error());
             const std::uint64_t from = at - index * unit_size;
             const std::uint64_t take = std::min<std::uint64_t>((*u)->size() - from, end - at);
             std::copy_n((*u)->begin() + static_cast<std::ptrdiff_t>(from), static_cast<std::ptrdiff_t>(take), out.begin() + static_cast<std::ptrdiff_t>(done));
@@ -742,7 +741,7 @@ struct File::State {
             std::copy_n(p.bytes.begin() + static_cast<std::ptrdiff_t>(from), static_cast<std::ptrdiff_t>(out.size()), out.begin());
             return {};
         }
-        return pread_all(p.file->fd, p.at + from, out, p.file->path);
+        return pread_all(p.file->fd, p.at + from, out);
     }
 
     /// `out` from `at`, as an overlay's base gives it: the base's bytes
@@ -754,7 +753,7 @@ struct File::State {
         if (at >= base_end) return {};
         const auto n = static_cast<std::size_t>(std::min<std::uint64_t>(out.size(), base_end - at));
         auto got = read_entry(*ov.base, at, out.first(n));
-        if (!got) return std::unexpected(got.error());
+        if (!got.has_value()) return std::unexpected(got.error());
         return {};
     }
 
@@ -767,8 +766,8 @@ struct File::State {
             const std::uint64_t take = std::min(lo + chunk_size, end) - at;
             auto piece = out.subspan(done, static_cast<std::size_t>(take));
             if (auto c = ov.chunks.find(i); c != ov.chunks.end()) {
-                if (auto r = read_piece(c->second, at - lo, piece); !r) return std::unexpected(r.error());
-            } else if (auto r = from_base(ov, at, piece); !r) {
+                if (auto r = read_piece(c->second, at - lo, piece); !r.has_value()) return std::unexpected(r.error());
+            } else if (auto r = from_base(ov, at, piece); !r.has_value()) {
                 return std::unexpected(r.error());
             }
             done += static_cast<std::size_t>(take);
@@ -786,18 +785,18 @@ struct File::State {
     Result<Found> find(std::string_view path) const {
         for (const Overlays* gen : {&overlays, &frozen}) {
             if (auto it = gen->find(path); it != gen->end()) {
-                if (it->second.removed) return fail(Code::not_found, "no such file", std::string(path));
+                if (it->second.removed) return fail(Code::no_such_file);
                 return Found{&it->second, std::nullopt};
             }
         }
         auto e = archive.find(path);
-        if (!e) return std::unexpected(e.error());
+        if (!e.has_value()) return std::unexpected(e.error());
         return Found{nullptr, std::move(*e)};
     }
 
     Result<Entry> stat(std::string_view path) const {
         auto f = find(path);
-        if (!f) return std::unexpected(f.error());
+        if (!f.has_value()) return std::unexpected(f.error());
         if (!f->overlay) return std::move(*f->entry);
         return as_entry(path, *f->overlay);
     }
@@ -813,7 +812,7 @@ struct File::State {
     // ------------------------------------------------------------ writing
 
     Result<void> writable_now() const {
-        if (!writable) return fail(Code::unsupported, writer ? "the Drive is unmounted" : "the Drive is mounted read-only");
+        if (!writable) return fail(Code::read_only);
         return {};
     }
 
@@ -832,14 +831,14 @@ struct File::State {
     /// changed.
     Result<Overlay*> editable(std::unique_lock<std::shared_mutex>& lock, std::string_view path) {
         wait_free(lock, {path});
-        if (auto r = writable_now(); !r) return std::unexpected(r.error());
+        if (auto r = writable_now(); !r.has_value()) return std::unexpected(r.error());
         if (auto it = overlays.find(path); it != overlays.end()) {
-            if (it->second.removed) return fail(Code::not_found, "no such file", std::string(path));
+            if (it->second.removed) return fail(Code::no_such_file);
             return &it->second;
         }
         auto e = archive.find(path);
-        if (!e) return std::unexpected(e.error());
-        if (!(e->flags & sq::cart::flag::w)) return fail(Code::unsupported, "not writable: its entry has no w flag (§4.2)", std::string(path));
+        if (!e.has_value()) return std::unexpected(e.error());
+        if (!(e->flags & sq::cart::flag::w)) return fail(Code::not_writable);
         Overlay ov;
         ov.size = ov.floor = e->size;
         ov.base = std::move(*e);
@@ -862,7 +861,7 @@ struct File::State {
             Piece& p = c->second;
             if (p.file) {
                 std::vector<std::byte> bytes(p.length);
-                if (auto r = read_piece(p, 0, bytes); !r) return std::unexpected(r.error());
+                if (auto r = read_piece(p, 0, bytes); !r.has_value()) return std::unexpected(r.error());
                 p.bytes = std::move(bytes);
                 p.file.reset();
                 memory += p.bytes.size();
@@ -872,7 +871,7 @@ struct File::State {
         const std::uint64_t lo = i * chunk_size;
         Piece p;
         p.bytes.resize(static_cast<std::size_t>(std::min<std::uint64_t>(chunk_size, ov.size - lo)));
-        if (auto r = from_base(ov, lo, p.bytes); !r) return std::unexpected(r.error());
+        if (auto r = from_base(ov, lo, p.bytes); !r.has_value()) return std::unexpected(r.error());
         staged += p.bytes.size();
         memory += p.bytes.size();
         return &ov.chunks.emplace(i, std::move(p)).first->second.bytes;
@@ -886,13 +885,13 @@ struct File::State {
     }
 
     Result<void> resize(Overlay& ov, std::uint64_t n) {
-        if (n > limits().max_entry_size) return fail(Code::limit, "past the entry size limit");
+        if (n > limits().max_entry_size) return fail(Code::entry_too_large, n);
         if (n > ov.size) {
             if (ov.size > 0) {
                 const std::uint64_t last = (ov.size - 1) / chunk_size;
                 if (ov.chunks.contains(last)) {
                     auto c = chunk(ov, last);
-                    if (!c) return std::unexpected(c.error());
+                    if (!c.has_value()) return std::unexpected(c.error());
                     set_length(**c, std::min<std::uint64_t>(chunk_size, n - last * chunk_size));
                     ov.dirty_chunks.insert(last);
                 }
@@ -902,7 +901,7 @@ struct File::State {
             if (n % chunk_size != 0) {
                 const std::uint64_t k = n / chunk_size;
                 auto c = chunk(ov, k);
-                if (!c) return std::unexpected(c.error());
+                if (!c.has_value()) return std::unexpected(c.error());
                 set_length(**c, n - k * chunk_size);
                 ov.dirty_chunks.insert(k);
             }
@@ -921,16 +920,16 @@ struct File::State {
 
     Result<void> write(Overlay& ov, std::uint64_t offset, std::span<const std::byte> bytes) {
         if (bytes.empty()) return {};
-        if (offset > limits().max_entry_size || bytes.size() > limits().max_entry_size - offset) return fail(Code::limit, "past the entry size limit");
+        if (offset > limits().max_entry_size || bytes.size() > limits().max_entry_size - offset) return fail(Code::entry_too_large, offset + bytes.size());
         const std::uint64_t end = offset + bytes.size();
         if (end > ov.size) {
-            if (auto r = resize(ov, end); !r) return r;
+            if (auto r = resize(ov, end); !r.has_value()) return r;
         }
         for (std::uint64_t at = offset; at < end;) {
             const std::uint64_t i = at / chunk_size, lo = i * chunk_size;
             const std::uint64_t take = std::min(lo + chunk_size, end) - at;
             auto c = chunk(ov, i);
-            if (!c) return std::unexpected(c.error());
+            if (!c.has_value()) return std::unexpected(c.error());
             std::copy_n(bytes.begin() + static_cast<std::ptrdiff_t>(at - offset), static_cast<std::ptrdiff_t>(take),
                         (*c)->begin() + static_cast<std::ptrdiff_t>(at - lo));
             ov.dirty_chunks.insert(i);
@@ -956,9 +955,9 @@ struct File::State {
     /// waits for a commit; any other refuses.
     Result<void> make_room(std::unique_lock<std::shared_mutex>& lock) {
         while (staged + frozen_bytes >= options.staging_bytes) {
-            if (auto r = take_background_error(); !r) return r;
+            if (auto r = take_background_error(); !r.has_value()) return r;
             if (options.commit != Policy::budget || !worker.joinable()) {
-                return fail(Code::limit, std::format("{} bytes staged, the most allowed: commit first", staged + frozen_bytes));
+                return fail(Code::staging_full, staged + frozen_bytes);
             }
             if (!committing) {
                 commit_wanted = true;
@@ -973,7 +972,7 @@ struct File::State {
     /// commit thread to commit.
     Result<void> after_change() {
         if (memory >= options.memory_bytes) {
-            if (auto r = sync(); !r) return r;
+            if (auto r = sync(); !r.has_value()) return r;
         }
         if (options.commit == Policy::budget && worker.joinable() && (staged >= options.commit_bytes || due())) {
             commit_wanted = true;
@@ -1017,7 +1016,7 @@ struct File::State {
                 moved.emplace_back(&c->second, at);
             }
         }
-        if (auto r = journal.flush(options.write.sync); !r) return r;
+        if (auto r = journal.flush(options.write.sync); !r.has_value()) return r;
         // Synced chunks leave memory: they are read back from the journal.
         for (auto [piece, at] : moved) {
             memory -= piece->bytes.size();
@@ -1036,20 +1035,20 @@ struct File::State {
 
     /// Apply a segment's records to the overlays, as replay after a crash.
     Result<void> replay(const SegmentContents& seg) {
-        const auto broken = [&](std::string_view why) { return fail(Code::conflict, std::format("{}: {}", seg.path.string(), why)); };
+        const auto broken = [&](Code why) { return fail(why, seg.number); };
         for (const Record& r : seg.records) {
             Cursor c{r.payload};
             if (r.type == Rec::rename) {
                 const std::string from = c.s(), to = c.s();
-                if (!c.ok) return broken("a rename record that does not parse");
+                if (!c.ok) return broken(Code::journal_record_unparsed);
                 Overlay moved;
                 if (auto it = overlays.find(from); it != overlays.end() && !it->second.removed) {
                     moved = std::move(it->second);
-                } else if (auto e = archive.find(from); e && it == overlays.end()) {
+                } else if (auto e = archive.find(from); e.has_value() && it == overlays.end()) {
                     moved.size = moved.floor = e->size;
                     moved.base = std::move(*e);
                 } else {
-                    return broken(std::format("a rename of {}, which is not there", from));
+                    return broken(Code::journal_rename_missing);
                 }
                 overlays.insert_or_assign(to, std::move(moved));
                 Overlay gone;
@@ -1060,14 +1059,14 @@ struct File::State {
                 const auto flags = c.u(1);
                 const std::string base = c.s();
                 const std::uint64_t size = c.u(8), floor = c.u(8);
-                if (!c.ok) return broken("an entry record that does not parse");
+                if (!c.ok) return broken(Code::journal_record_unparsed);
                 Overlay& ov = overlays[path];
                 if ((flags & 4) || (flags & 1)) ov.chunks.clear();
                 ov.removed = (flags & 1) != 0;
                 ov.base.reset();
                 if (flags & 2) {
                     auto e = archive.find(base);
-                    if (!e) return broken(std::format("{} builds on {}, which the cartridge does not hold", path, base));
+                    if (!e.has_value()) return broken(Code::journal_base_missing);
                     ov.base = std::move(*e);
                 }
                 ov.size = size;
@@ -1077,7 +1076,7 @@ struct File::State {
                 const std::string path = c.s();
                 const std::uint64_t i = c.u(8);
                 auto it = overlays.find(path);
-                if (!c.ok || it == overlays.end() || it->second.removed) return broken("a chunk record for no file");
+                if (!c.ok || it == overlays.end() || it->second.removed) return broken(Code::journal_orphan_chunk);
                 Piece p;
                 p.file = seg.file;
                 p.at = r.data_at;
@@ -1115,16 +1114,16 @@ struct File::State {
             std::string tmp;
             do tmp = std::format("SQ-INF/drive/rename-{}", n++);
             while (w.size(tmp).has_value());
-            if (auto r = w.rename(from, tmp); !r) return std::unexpected(r.error());
+            if (auto r = w.rename(from, tmp); !r.has_value()) return std::unexpected(r.error());
             parked.push_back(std::move(tmp));
         }
         for (std::size_t k = 0; k < moves.size(); ++k) {
-            if (auto r = w.rename(parked[k], moves[k].second); !r) return std::unexpected(r.error());
+            if (auto r = w.rename(parked[k], moves[k].second); !r.has_value()) return std::unexpected(r.error());
         }
         // Removals of what was committed and is not moved.
         for (const auto& [path, ov] : gen) {
             if (ov.removed && !sources.contains(path) && archive.find(path).has_value()) {
-                if (auto r = w.remove(path); !r) return std::unexpected(r.error());
+                if (auto r = w.remove(path); !r.has_value()) return std::unexpected(r.error());
             }
         }
         // Contents.
@@ -1137,20 +1136,20 @@ struct File::State {
             if (ov.base && ov.base->codec == sq::cart::Codec::chunked) {
                 // Only the chunks changed are written; the rest are named again.
                 if (cut) {
-                    if (auto r = w.resize(path, ov.floor); !r) return std::unexpected(r.error());
+                    if (auto r = w.resize(path, ov.floor); !r.has_value()) return std::unexpected(r.error());
                 }
                 if (ov.size != (cut ? ov.floor : ov.base->size)) {
-                    if (auto r = w.resize(path, ov.size); !r) return std::unexpected(r.error());
+                    if (auto r = w.resize(path, ov.size); !r.has_value()) return std::unexpected(r.error());
                 }
                 // A synced chunk is read from its journal segment at commit,
                 // a chunk at a time (put_range_file): the commit holds none
                 // of them in memory. One still in memory goes as it is.
                 for (const auto& [i, piece] : ov.chunks) {
                     if (piece.file) {
-                        if (auto r = w.put_range_file(path, i * chunk_size, piece.file->path, piece.at, piece.length); !r) {
+                        if (auto r = w.put_range_file(path, i * chunk_size, piece.file->path, piece.at, piece.length); !r.has_value()) {
                             return std::unexpected(r.error());
                         }
-                    } else if (auto r = w.put_range(path, i * chunk_size, piece.bytes); !r) {
+                    } else if (auto r = w.put_range(path, i * chunk_size, piece.bytes); !r.has_value()) {
                         return std::unexpected(r.error());
                     }
                 }
@@ -1164,8 +1163,8 @@ struct File::State {
             if (ov.size <= limits().max_unchunked_size) {
                 std::vector<std::byte> content(static_cast<std::size_t>(ov.size));
                 auto got = read_overlay(ov, 0, content);
-                if (!got) return std::unexpected(got.error());
-                if (auto r = w.put(path, content, options); !r) return std::unexpected(r.error());
+                if (!got.has_value()) return std::unexpected(got.error());
+                if (auto r = w.put(path, content, options); !r.has_value()) return std::unexpected(r.error());
                 continue;
             }
             const fs::path tmp = folder / std::format("commit-{}.tmp", temporaries.size());
@@ -1173,13 +1172,13 @@ struct File::State {
             std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
             for (std::uint64_t at = 0; at < ov.size; at += chunk_size) {
                 auto got = read_overlay(ov, at, buf);
-                if (!got) return std::unexpected(got.error());
+                if (!got.has_value()) return std::unexpected(got.error());
                 out.write(reinterpret_cast<const char*>(buf.data()), static_cast<std::streamsize>(*got));
             }
             out.close();
-            if (!out) return fail(Code::io, "cannot write " + tmp.string(), path);
+            if (!out) return fail(Code::write_failed);
             options.store = sq::cart::Store::chunked;
-            if (auto r = w.put_file(path, tmp, options); !r) return std::unexpected(r.error());
+            if (auto r = w.put_file(path, tmp, options); !r.has_value()) return std::unexpected(r.error());
         }
         return temporaries;
     }
@@ -1191,18 +1190,18 @@ struct File::State {
         auto temporaries = stage(*writer, frozen);
         const auto clean = [&] {
             std::error_code ec;
-            if (temporaries) {
+            if (temporaries.has_value()) {
                 for (const auto& t : *temporaries) fs::remove(t, ec);
             }
         };
-        if (!temporaries) {
+        if (!temporaries.has_value()) {
             writer->discard();
             return std::unexpected(temporaries.error());
         }
         writer->set_commit_time(time);
         auto c = writer->commit();
         clean();
-        if (!c) {
+        if (!c.has_value()) {
             writer->discard();
             return std::unexpected(c.error());
         }
@@ -1215,12 +1214,12 @@ struct File::State {
     /// state (or, on failure, give the changes back).
     Result<sq::cart::Commit> commit(std::unique_lock<std::shared_mutex>& lock) {
         while (committing || compacting) changed.wait(lock);
-        if (auto r = writable_now(); !r) return std::unexpected(r.error());
+        if (auto r = writable_now(); !r.has_value()) return std::unexpected(r.error());
         if (overlays.empty()) return archive.commit();
-        if (auto r = sync(); !r) return std::unexpected(r.error());
+        if (auto r = sync(); !r.has_value()) return std::unexpected(r.error());
         const std::uint64_t base = archive.commit().sequence;
         auto next = Segment::create(segment_path(folder, next_segment), base, options.write.sync);
-        if (!next) return std::unexpected(next.error());
+        if (!next.has_value()) return std::unexpected(next.error());
         ++next_segment;
         Segment old = std::exchange(journal, std::move(*next));
         auto covered = std::exchange(retired, {});
@@ -1237,19 +1236,19 @@ struct File::State {
         old.add(Rec::committing, p);
         auto flushed = old.flush(options.write.sync);
         lock.unlock();
-        Result<sq::cart::Commit> c = flushed ? write_commit(time) : std::unexpected(flushed.error());
+        Result<sq::cart::Commit> c = flushed.has_value() ? write_commit(time) : std::unexpected(flushed.error());
         const bool landed = c.has_value();
         std::optional<sq::cart::Archive> fresh;
-        if (c) {
+        if (c.has_value()) {
             auto a = sq::cart::Archive::open(path, options.read);
-            if (a) fresh = std::move(*a);
+            if (a.has_value()) fresh = std::move(*a);
             else c = std::unexpected(a.error());
         }
         lock.lock();
         if (!landed) {
             // Not committed: the changes come back (no write touched their
             // paths meanwhile), their segments with them.
-            if (flushed) {
+            if (flushed.has_value()) {
                 old.add(Rec::aborted, {});
                 static_cast<void>(old.flush(options.write.sync));
             }
@@ -1268,12 +1267,12 @@ struct File::State {
             std::error_code ec;
             fs::remove(old.file()->path, ec);
             for (const auto& f : covered) fs::remove(f->path, ec);
-            if (auto r = journal.rebase(c->sequence, options.write.sync); !r) c = std::unexpected(r.error());
+            if (auto r = journal.rebase(c->sequence, options.write.sync); !r.has_value()) c = std::unexpected(r.error());
         }
         frozen_bytes = 0;
         committing = false;
         changed.notify_all();
-        if (c && overlays.empty()) maybe_compact(lock);
+        if (c.has_value() && overlays.empty()) maybe_compact(lock);
         return c;
     }
 
@@ -1282,13 +1281,13 @@ struct File::State {
     void maybe_compact(std::unique_lock<std::shared_mutex>& lock) {
         if (options.compact_at <= 0 || !writable) return;
         auto live = archive.entries();
-        if (!live) return;
+        if (!live.has_value()) return;
         std::uint64_t used = 8192;
         for (const Entry& e : *live) {
             used += e.stored_size;
             if (e.codec == sq::cart::Codec::chunked) {
                 auto cs = archive.chunks(e);
-                if (!cs) return;
+                if (!cs.has_value()) return;
                 for (const auto& ch : *cs) used += ch.stored_size;
             }
         }
@@ -1299,17 +1298,17 @@ struct File::State {
         lock.unlock();
         auto c = writer->compact();
         std::optional<sq::cart::Archive> fresh;
-        if (c) {
-            if (auto a = sq::cart::Archive::open(path, options.read)) fresh = std::move(*a);
+        if (c.has_value()) {
+            if (auto a = sq::cart::Archive::open(path, options.read); a.has_value()) fresh = std::move(*a);
         }
         lock.lock();
-        if (!c) {
+        if (!c.has_value()) {
             background_error = c.error();
         } else if (!fresh) {
             writable = false;
         } else {
             archive = std::move(*fresh);
-            if (auto r = journal.rebase(c->sequence, options.write.sync); !r) background_error = r.error();
+            if (auto r = journal.rebase(c->sequence, options.write.sync); !r.has_value()) background_error = r.error();
         }
         compacting = false;
         changed.notify_all();
@@ -1326,7 +1325,7 @@ struct File::State {
             if (stop.stop_requested()) break;
             if (!ready()) continue;
             commit_wanted = false;
-            if (auto c = commit(lock); !c) {
+            if (auto c = commit(lock); !c.has_value()) {
                 background_error = c.error();
                 changed.notify_all();
                 if (!writable) break;
@@ -1347,9 +1346,9 @@ struct File::State {
         Result<void> r = take_background_error();
         if (writable) {
             if (options.commit == Policy::explicit_only) {
-                if (auto s = sync(); !s && r) r = s;
-            } else if (auto c = commit(lock); !c) {
-                if (r) r = std::unexpected(c.error());
+                if (auto s = sync(); !s.has_value() && r.has_value()) r = s;
+            } else if (auto c = commit(lock); !c.has_value()) {
+                if (r.has_value()) r = std::unexpected(c.error());
                 static_cast<void>(sync());  // keep what can be kept for the next mount
             }
         }
@@ -1367,7 +1366,7 @@ std::uint64_t File::size() const {
     if (entry_) return entry_->size;
     std::shared_lock lock(state_->m);
     auto e = state_->stat(path_);
-    return e ? e->size : 0;
+    return e.has_value() ? e->size : 0;
 }
 
 Result<Entry> File::stat() const {
@@ -1380,28 +1379,28 @@ Result<std::size_t> File::read(std::uint64_t offset, std::span<std::byte> out) c
     if (entry_) return state_->read_entry(*entry_, offset, out);
     std::shared_lock lock(state_->m);
     auto f = state_->find(path_);
-    if (!f) return std::unexpected(f.error());
+    if (!f.has_value()) return std::unexpected(f.error());
     if (f->overlay) return state_->read_overlay(*f->overlay, offset, out);
     return state_->read_entry(*f->entry, offset, out);
 }
 
 Result<void> File::write(std::uint64_t offset, std::span<const std::byte> bytes) {
     std::unique_lock lock(state_->m);
-    if (auto r = state_->writable_now(); !r) return r;
-    if (auto r = state_->make_room(lock); !r) return r;
+    if (auto r = state_->writable_now(); !r.has_value()) return r;
+    if (auto r = state_->make_room(lock); !r.has_value()) return r;
     auto ov = state_->editable(lock, path_);
-    if (!ov) return std::unexpected(ov.error());
-    if (auto r = state_->write(**ov, offset, bytes); !r) return std::unexpected(Error{r.error().code, r.error().message, path_});
+    if (!ov.has_value()) return std::unexpected(ov.error());
+    if (auto r = state_->write(**ov, offset, bytes); !r.has_value()) return r;
     return state_->after_change();
 }
 
 Result<void> File::resize(std::uint64_t size) {
     std::unique_lock lock(state_->m);
-    if (auto r = state_->writable_now(); !r) return r;
-    if (auto r = state_->make_room(lock); !r) return r;
+    if (auto r = state_->writable_now(); !r.has_value()) return r;
+    if (auto r = state_->make_room(lock); !r.has_value()) return r;
     auto ov = state_->editable(lock, path_);
-    if (!ov) return std::unexpected(ov.error());
-    if (auto r = state_->resize(**ov, size); !r) return std::unexpected(Error{r.error().code, r.error().message, path_});
+    if (!ov.has_value()) return std::unexpected(ov.error());
+    if (auto r = state_->resize(**ov, size); !r.has_value()) return r;
     return state_->after_change();
 }
 
@@ -1417,9 +1416,9 @@ namespace {
 /// Rewrite a segment file's header to apply on `base`.
 Result<void> rebase_file(const fs::path& path, std::uint64_t base, bool sync) {
     const int fd = ::open(path.c_str(), O_WRONLY | O_CLOEXEC);
-    if (fd < 0) return fail(Code::io, errno_text("cannot open", path));
-    auto r = pwrite_all(fd, 0, header_bytes(base), path);
-    if (r && sync && ::fsync(fd) != 0) r = fail(Code::io, errno_text("cannot flush", path));
+    if (fd < 0) return fail(Code::open_failed, 0, errno);
+    auto r = pwrite_all(fd, 0, header_bytes(base));
+    if (r.has_value() && sync && ::fsync(fd) != 0) r = fail(Code::flush_failed, 0, errno);
     ::close(fd);
     return r;
 }
@@ -1430,18 +1429,18 @@ Result<Drive> Drive::mount(const fs::path& cartridge, MountOptions options) {
     options.write.limits = options.read.limits;
     if (options.access == Access::read_only) {
         auto archive = sq::cart::Archive::open(cartridge, options.read);
-        if (!archive) return std::unexpected(archive.error());
+        if (!archive.has_value()) return std::unexpected(archive.error());
         return Drive(std::make_shared<File::State>(cartridge, std::move(options), std::move(*archive)));
     }
     // The writer's lock first: no one else changes the cartridge from here.
     auto writer = sq::cart::Writer::open(cartridge, options.write);
-    if (!writer) return std::unexpected(writer.error());
+    if (!writer.has_value()) return std::unexpected(writer.error());
     auto archive = sq::cart::Archive::open(cartridge, options.read);
-    if (!archive) return std::unexpected(archive.error());
+    if (!archive.has_value()) return std::unexpected(archive.error());
     const fs::path folder = staging_folder(options.staging.empty() ? default_staging() : options.staging, cartridge);
     std::error_code ec;
     fs::create_directories(folder, ec);
-    if (ec) return fail(Code::io, std::format("cannot create {}: {}", folder.string(), ec.message()));
+    if (ec) return fail(Code::folder_create_failed, 0, ec.value());
     const bool sync = options.write.sync;
     const std::uint64_t head = archive->commit().sequence;
     const std::int64_t head_time = archive->commit().time;
@@ -1462,7 +1461,7 @@ Result<Drive> Drive::mount(const fs::path& cartridge, MountOptions options) {
     std::vector<SegmentContents> segments;
     for (const std::uint64_t n : numbers) {
         auto s = Segment::read(segment_path(folder, n), n);
-        if (!s) return std::unexpected(s.error());
+        if (!s.has_value()) return std::unexpected(s.error());
         state->next_segment = n + 1;
         if (s->records.empty() && !s->committing) {
             fs::remove(s->path, ec);  // nothing in it
@@ -1481,29 +1480,27 @@ Result<Drive> Drive::mount(const fs::path& cartridge, MountOptions options) {
     const bool fits = std::ranges::all_of(segments, [&](const SegmentContents& s) { return s.base == head || (first > 0 && s.base + 1 == head); });
     if (!fits) {
         if (!state->options.discard_journal) {
-            return fail(Code::conflict, std::format("{} holds changes made on commit {}, and the cartridge is at commit {}: another writer "
-                                                    "committed since (mount with discard_journal to set them aside)",
-                                                    folder.string(), segments.front().base, head));
+            return fail(Code::journal_behind, segments.front().base);
         }
         const auto when = now_ms();
         for (const auto& s : segments) {
             fs::path aside = folder / std::format("journal.conflict-{}.{}", when, s.number);
             fs::rename(s.path, aside, ec);
-            if (ec) return fail(Code::io, std::format("cannot set {} aside: {}", s.path.string(), ec.message()));
+            if (ec) return fail(Code::journal_set_aside_failed, s.number, ec.value());
         }
         segments.clear();
     }
     for (const auto& s : segments) {
-        if (auto r = state->replay(s); !r) return std::unexpected(r.error());
+        if (auto r = state->replay(s); !r.has_value()) return std::unexpected(r.error());
         if (s.base != head) {
-            if (auto r = rebase_file(s.path, head, sync); !r) return std::unexpected(r.error());
+            if (auto r = rebase_file(s.path, head, sync); !r.has_value()) return std::unexpected(r.error());
         }
         state->retired.push_back(s.file);
     }
     state->recount();
     if (!state->overlays.empty()) state->note_change();
     auto active = Segment::create(segment_path(folder, state->next_segment), head, sync);
-    if (!active) return std::unexpected(active.error());
+    if (!active.has_value()) return std::unexpected(active.error());
     ++state->next_segment;
     state->journal = std::move(*active);
     state->writable = true;
@@ -1522,33 +1519,33 @@ Drive::~Drive() {
 
 Result<File> Drive::open(std::string_view path, unsigned how) const {
     if (!state_->writer && !state_->writable) {
-        if (how != mode::read) return fail(Code::unsupported, "the Drive is mounted read-only", std::string(path));
+        if (how != mode::read) return fail(Code::read_only);
         auto e = state_->archive.find(path);
-        if (!e) return std::unexpected(e.error());
+        if (!e.has_value()) return std::unexpected(e.error());
         return File(state_, std::string(path), std::move(*e));
     }
     std::unique_lock lock(state_->m);
     if (how == mode::read) {
-        if (auto f = state_->find(path); !f) return std::unexpected(f.error());
+        if (auto f = state_->find(path); !f.has_value()) return std::unexpected(f.error());
         return File(state_, std::string(path), std::nullopt);
     }
-    if (auto r = state_->writable_now(); !r) return std::unexpected(r.error());
+    if (auto r = state_->writable_now(); !r.has_value()) return std::unexpected(r.error());
     state_->wait_free(lock, {path});
     auto found = state_->find(path);
-    if (!found) {
-        if (found.error().code != Code::not_found || !(how & mode::create)) return std::unexpected(found.error());
-        if (auto problem = sq::cart::path_problem(path, state_->limits().max_path_bytes)) return fail(Code::path, *problem, std::string(path));
-        if (path.starts_with("SQ-INF/")) return fail(Code::path, "the Drive does not write in SQ-INF/", std::string(path));
+    if (!found.has_value()) {
+        if (kind(found.error().code) != Kind::not_found || !(how & mode::create)) return fail(found.error());
+        if (auto problem = sq::cart::path_problem(path, state_->limits().max_path_bytes)) return fail(*problem);
+        if (path.starts_with("SQ-INF/")) return fail(Code::drive_sq_inf);
         Overlay ov;
         ov.reset = ov.dirty = true;
         state_->overlays.insert_or_assign(std::string(path), std::move(ov));
         state_->note_change();
     } else if (how & mode::truncate) {
         auto ov = state_->editable(lock, path);
-        if (!ov) return std::unexpected(ov.error());
-        if (auto r = state_->resize(**ov, 0); !r) return std::unexpected(r.error());
+        if (!ov.has_value()) return std::unexpected(ov.error());
+        if (auto r = state_->resize(**ov, 0); !r.has_value()) return std::unexpected(r.error());
     } else {
-        if (auto ov = state_->editable(lock, path); !ov) return std::unexpected(ov.error());  // refuses one without w
+        if (auto ov = state_->editable(lock, path); !ov.has_value()) return std::unexpected(ov.error());  // refuses one without w
     }
     return File(state_, std::string(path), std::nullopt);
 }
@@ -1561,7 +1558,7 @@ Result<Entry> Drive::stat(std::string_view path) const {
 Result<std::vector<Entry>> Drive::list(std::string_view prefix) const {
     std::shared_lock lock(state_->m);
     auto live = state_->archive.entries();
-    if (!live) return std::unexpected(live.error());
+    if (!live.has_value()) return std::unexpected(live.error());
     std::map<std::string, Entry, std::less<>> all;
     const auto first = std::ranges::lower_bound(*live, prefix, {}, [](const Entry& e) -> std::string_view { return e.path; });
     for (auto it = first; it != live->end() && it->path.starts_with(prefix); ++it) all.emplace(it->path, *it);
@@ -1579,9 +1576,9 @@ Result<std::vector<Entry>> Drive::list(std::string_view prefix) const {
 
 Result<void> Drive::remove(std::string_view path) {
     std::unique_lock lock(state_->m);
-    if (auto r = state_->writable_now(); !r) return r;
+    if (auto r = state_->writable_now(); !r.has_value()) return r;
     auto ov = state_->editable(lock, path);
-    if (!ov) return std::unexpected(ov.error());
+    if (!ov.has_value()) return std::unexpected(ov.error());
     for (const auto& [i, p] : (*ov)->chunks) state_->drop_piece(p);
     Overlay gone;
     gone.removed = gone.reset = gone.dirty = true;
@@ -1592,17 +1589,20 @@ Result<void> Drive::remove(std::string_view path) {
 
 Result<void> Drive::rename(std::string_view from, std::string_view to) {
     std::unique_lock lock(state_->m);
-    if (auto r = state_->writable_now(); !r) return r;
-    if (from == to) return state_->find(from).has_value() ? Result<void>{} : fail(Code::not_found, "no such file", std::string(from));
-    if (auto problem = sq::cart::path_problem(to, state_->limits().max_path_bytes)) return fail(Code::path, *problem, std::string(to));
+    if (auto r = state_->writable_now(); !r.has_value()) return r;
+    if (from == to) {
+        if (auto f = state_->find(from); !f.has_value()) return fail(f.error());
+        return {};
+    }
+    if (auto problem = sq::cart::path_problem(to, state_->limits().max_path_bytes)) return fail(*problem);
     for (std::string_view p : {from, to}) {
-        if (p.starts_with("SQ-INF/")) return fail(Code::path, "the Drive does not move files in SQ-INF/", std::string(p));
+        if (p.starts_with("SQ-INF/")) return fail(Code::drive_sq_inf);
     }
     state_->wait_free(lock, {from, to});
     auto source = state_->editable(lock, from);
-    if (!source) return std::unexpected(source.error());
-    if (auto target = state_->find(to); target && !target->overlay && !(target->entry->flags & sq::cart::flag::w)) {
-        return fail(Code::unsupported, "not writable: its entry has no w flag (§4.2)", std::string(to));
+    if (!source.has_value()) return std::unexpected(source.error());
+    if (auto target = state_->find(to); target.has_value() && !target->overlay && !(target->entry->flags & sq::cart::flag::w)) {
+        return fail(Code::not_writable);
     }
     Overlay moved = std::move(**source);
     moved.dirty = true;
@@ -1625,7 +1625,7 @@ Result<void> Drive::sync() {
 
 Result<sq::cart::Commit> Drive::commit() {
     std::unique_lock lock(state_->m);
-    if (auto r = state_->take_background_error(); !r) return std::unexpected(r.error());
+    if (auto r = state_->take_background_error(); !r.has_value()) return std::unexpected(r.error());
     return state_->commit(lock);
 }
 
@@ -1663,7 +1663,7 @@ void Drive::drop_cache() { state_->cache.clear(); }
 Result<sq::cart::Commit> pack(const fs::path& folder, const fs::path& cartridge, PackOptions options) {
     std::error_code ec;
     if (fs::exists(fs::symlink_status(cartridge, ec))) {
-        return fail(Code::io, cartridge.string() + " is there already: pack makes a new cartridge");
+        return fail(Code::already_exists);
     }
     return sq::cart::pack(folder, cartridge, options.write,
                           {.keep = std::move(options.keep), .leave_out = std::move(options.leave_out)});
@@ -1671,7 +1671,7 @@ Result<sq::cart::Commit> pack(const fs::path& folder, const fs::path& cartridge,
 
 Result<std::size_t> explode(const fs::path& cartridge, const fs::path& folder, ExplodeOptions options) {
     auto archive = sq::cart::Archive::open(cartridge, options.read);
-    if (!archive) return std::unexpected(archive.error());
+    if (!archive.has_value()) return std::unexpected(archive.error());
     return sq::cart::unpack(*archive, folder, {.merge = options.merge, .executable = options.executable});
 }
 
