@@ -56,10 +56,10 @@ class MsgpackRpc
         /**
          * @brief Bytes read from the peer. Each whole message is read; a message
          * cut short is kept until the next feed completes it.
-         * @return An error when the bytes are not msgpack-RPC: the stream is
-         *         broken, and nothing more is read from it.
+         * @return Done (true), or the error when the bytes are not msgpack-RPC:
+         *         the stream is broken, and nothing more is read from it.
          */
-        JsonError feed( std::string_view bytes );
+        JsonResult feed( std::string_view bytes );
 
         /** @brief The messages read so far, oldest first, taken. */
         [[nodiscard]] std::vector<RpcMessage> take_messages();

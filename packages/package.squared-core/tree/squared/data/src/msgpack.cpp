@@ -160,20 +160,20 @@ class Reader
         bool value( JsonValue &out, std::size_t depth );
 
         [[nodiscard]] std::size_t at() const noexcept { return at_; }
-        [[nodiscard]] JsonError take_error() noexcept { return std::move( error_ ); }
+        [[nodiscard]] JsonError error() const noexcept { return error_; }
 
     private:
-        bool fail( JsonErrorCode code, std::string_view what )
+        /** @brief The first failure, at the byte read so far; `what` says it where it is called. */
+        bool fail( JsonErrorCode code, std::string_view /*what*/ ) noexcept
         {
-            if( !error_ ) {
+            if( error_.code == JsonErrorCode::None ) {
                 // Out of bytes because of the limit, not because more are coming.
                 if( code == JsonErrorCode::Truncated && over_limit_ ) {
                     code = JsonErrorCode::InputTooLarge;
-                    what = "the value is larger than maximum_bytes";
                 }
-                error_.code = code;
-                error_.message = std::string( what );
-                error_.byte_offset = at_;
+                error_ = JsonError{ .code = code,
+                                    .at = static_cast<std::uint32_t>( std::min<std::size_t>(
+                                        at_, std::numeric_limits<std::uint32_t>::max() ) ) };
             }
             return false;
         }
@@ -422,26 +422,23 @@ bool Reader::value( JsonValue &out, std::size_t depth )
 
 JsonWriteResult write_msgpack( const JsonValue &value )
 {
-    JsonWriteResult result;
-    if( !put_value( result.text, value ) ) {
-        result.text.clear();
-        result.error.code = JsonErrorCode::InputTooLarge;
-        result.error.message = "a string, array or map longer than msgpack's 32-bit lengths";
+    std::string bytes;
+    if( !put_value( bytes, value ) ) {
+        // A string, array or map longer than msgpack's 32-bit lengths.
+        return std::unexpected( JsonError{ .code = JsonErrorCode::InputTooLarge } );
     }
-    return result;
+    return bytes;
 }
 
 MsgpackReadResult read_msgpack( std::string_view bytes, const JsonParseOptions &options )
 {
-    MsgpackReadResult result;
     Reader reader( bytes, options );
-    if( reader.value( result.value, 0 ) ) {
-        result.used = reader.at();
-    } else {
-        result.value = JsonValue();
-        result.error = reader.take_error();
+    MsgpackValue read;
+    if( !reader.value( read.value, 0 ) ) {
+        return std::unexpected( reader.error() );
     }
-    return result;
+    read.used = reader.at();
+    return read;
 }
 
 } // namespace sq::data

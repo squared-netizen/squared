@@ -22,23 +22,24 @@ struct MallocFree
         }
 };
 
-JsonError make_error( JsonErrorCode code, std::string message )
+/** @brief The error for `code`; the text beside each call says what went wrong there. */
+constexpr JsonError make_error( JsonErrorCode code ) noexcept
 {
-    JsonError error;
-    error.code = code;
-    error.message = std::move( message );
-    return error;
+    return JsonError{ .code = code };
 }
 
-JsonError make_parse_error( std::string_view input, const yyjson_read_err &source )
+/** @brief The byte `at` as sq.errors keeps it (a document is under 4 GiB: maximum_bytes). */
+constexpr std::uint32_t byte_at( std::size_t at ) noexcept
 {
-    JsonError error;
-    error.code = JsonErrorCode::Syntax;
-    error.message = source.msg ? source.msg : "invalid JSON";
-    error.byte_offset = source.pos;
-    yyjson_locate_pos( input.data(), input.size(), source.pos, &error.line, &error.column,
-                       nullptr );
-    return error;
+    return static_cast<std::uint32_t>(
+        std::min<std::size_t>( at, std::numeric_limits<std::uint32_t>::max() ) );
+}
+
+JsonError make_parse_error( const yyjson_read_err &source ) noexcept
+{
+    return JsonError{ .code = JsonErrorCode::Syntax,
+                      .system = static_cast<std::int32_t>( source.code ),
+                      .at = byte_at( source.pos ) };
 }
 
 /**
@@ -59,8 +60,7 @@ bool convert_value( yyjson_val *source, std::size_t depth, const JsonParseOption
                     JsonValue &destination, JsonError &error )
 {
     if( depth > options.maximum_depth ) {
-        error = make_error( JsonErrorCode::NestingTooDeep,
-                            "JSON nesting exceeds configured maximum depth" );
+        error = make_error( JsonErrorCode::NestingTooDeep ); // JSON nesting exceeds configured maximum depth
         return false;
     }
 
@@ -75,8 +75,7 @@ bool convert_value( yyjson_val *source, std::size_t depth, const JsonParseOption
     if( yyjson_is_uint( source ) ) {
         const std::uint64_t number = yyjson_get_uint( source );
         if( options.ijson && number > EXACT_INTEGER_LIMIT ) {
-            error = make_error( JsonErrorCode::IntegerOutOfRange,
-                                "JSON integer beyond 2^53 - 1 (I-JSON: write it as a string)" );
+            error = make_error( JsonErrorCode::IntegerOutOfRange ); // JSON integer beyond 2^53 - 1 (I-JSON: write it as a string)
             return false;
         }
         destination = JsonValue{ number };
@@ -85,8 +84,7 @@ bool convert_value( yyjson_val *source, std::size_t depth, const JsonParseOption
     if( yyjson_is_sint( source ) ) {
         const std::int64_t number = yyjson_get_sint( source );
         if( options.ijson && !exact_integer( number ) ) {
-            error = make_error( JsonErrorCode::IntegerOutOfRange,
-                                "JSON integer beyond -(2^53 - 1) (I-JSON: write it as a string)" );
+            error = make_error( JsonErrorCode::IntegerOutOfRange ); // JSON integer beyond -(2^53 - 1) (I-JSON: write it as a string)
             return false;
         }
         destination = JsonValue{ number };
@@ -95,7 +93,7 @@ bool convert_value( yyjson_val *source, std::size_t depth, const JsonParseOption
     if( yyjson_is_real( source ) ) {
         const double number = yyjson_get_real( source );
         if( !std::isfinite( number ) ) {
-            error = make_error( JsonErrorCode::NonFiniteNumber, "JSON real number is not finite" );
+            error = make_error( JsonErrorCode::NonFiniteNumber ); // JSON real number is not finite
             return false;
         }
         destination = JsonValue{ number };
@@ -138,7 +136,7 @@ bool convert_value( yyjson_val *source, std::size_t depth, const JsonParseOption
             const bool inserted = keys.emplace( name ).second;
             if( !inserted && options.reject_duplicate_keys ) {
                 error =
-                    make_error( JsonErrorCode::DuplicateKey, "duplicate JSON object key: " + name );
+                    make_error( JsonErrorCode::DuplicateKey ); // duplicate JSON object key
                 return false;
             }
 
@@ -153,7 +151,7 @@ bool convert_value( yyjson_val *source, std::size_t depth, const JsonParseOption
     }
 
     error =
-        make_error( JsonErrorCode::InvalidValue, "JSON parser returned an unsupported value type" );
+        make_error( JsonErrorCode::InvalidValue ); // JSON parser returned an unsupported value type
     return false;
 }
 
@@ -172,8 +170,7 @@ yyjson_mut_val *convert_for_writing( yyjson_mut_doc *document, const JsonValue &
         case JsonValue::Type::Real: {
             const double number = *source.real_if();
             if( !std::isfinite( number ) ) {
-                error = make_error( JsonErrorCode::NonFiniteNumber,
-                                    "cannot write a non-finite JSON number" );
+                error = make_error( JsonErrorCode::NonFiniteNumber ); // cannot write a non-finite JSON number
                 return nullptr;
             }
             return yyjson_mut_real( document, number );
@@ -211,7 +208,7 @@ yyjson_mut_val *convert_for_writing( yyjson_mut_doc *document, const JsonValue &
         }
     }
 
-    error = make_error( JsonErrorCode::InvalidValue, "cannot write an unknown JSON value type" );
+    error = make_error( JsonErrorCode::InvalidValue ); // cannot write an unknown JSON value type
     return nullptr;
 }
 
@@ -358,8 +355,7 @@ bool append_canonical( std::string &out, const JsonValue &value, JsonError &erro
         case JsonValue::Type::SignedInteger: {
             const std::int64_t number = *value.signed_integer_if();
             if( !exact_integer( number ) ) {
-                error = make_error( JsonErrorCode::IntegerOutOfRange,
-                                    "cannot write an integer beyond -2^53 canonically" );
+                error = make_error( JsonErrorCode::IntegerOutOfRange ); // cannot write an integer beyond -2^53 canonically
                 return false;
             }
             append_canonical_number( out, static_cast<double>( number ) );
@@ -368,8 +364,7 @@ bool append_canonical( std::string &out, const JsonValue &value, JsonError &erro
         case JsonValue::Type::UnsignedInteger: {
             const std::uint64_t number = *value.unsigned_integer_if();
             if( number > EXACT_INTEGER_LIMIT ) {
-                error = make_error( JsonErrorCode::IntegerOutOfRange,
-                                    "cannot write an integer beyond 2^53 canonically" );
+                error = make_error( JsonErrorCode::IntegerOutOfRange ); // cannot write an integer beyond 2^53 canonically
                 return false;
             }
             append_canonical_number( out, static_cast<double>( number ) );
@@ -378,8 +373,7 @@ bool append_canonical( std::string &out, const JsonValue &value, JsonError &erro
         case JsonValue::Type::Real: {
             const double number = *value.real_if();
             if( !std::isfinite( number ) ) {
-                error = make_error( JsonErrorCode::NonFiniteNumber,
-                                    "cannot write a non-finite JSON number" );
+                error = make_error( JsonErrorCode::NonFiniteNumber ); // cannot write a non-finite JSON number
                 return false;
             }
             append_canonical_number( out, number );
@@ -428,44 +422,47 @@ bool append_canonical( std::string &out, const JsonValue &value, JsonError &erro
             return true;
         }
     }
-    error = make_error( JsonErrorCode::InvalidValue, "cannot write an unknown JSON value type" );
+    error = make_error( JsonErrorCode::InvalidValue ); // cannot write an unknown JSON value type
     return false;
 }
 
 } // namespace
 
+JsonPlace json_place( std::string_view text, std::uint32_t at ) noexcept
+{
+    JsonPlace place;
+    yyjson_locate_pos( text.data(), text.size(), std::min<std::size_t>( at, text.size() ),
+                       &place.line, &place.column, nullptr );
+    return place;
+}
+
 JsonParseResult parse_json( std::string_view text, const JsonParseOptions &options ) noexcept
 {
-    JsonParseResult result;
     if( text.size() > options.maximum_bytes ) {
-        result.error = make_error( JsonErrorCode::InputTooLarge,
-                                   "JSON input exceeds configured maximum size" );
-        return result;
+        return std::unexpected( make_error( JsonErrorCode::InputTooLarge ) );
     }
 
     yyjson_read_err read_error{};
     yyjson_doc *document = yyjson_read_opts( const_cast<char *>( text.data() ), text.size(),
                                              YYJSON_READ_NOFLAG, nullptr, &read_error );
     if( !document ) {
-        result.error = make_parse_error( text, read_error );
-        return result;
+        return std::unexpected( make_parse_error( read_error ) );
     }
 
+    JsonParseResult result;
     try {
         JsonError conversion_error;
         JsonValue converted;
         if( !convert_value( yyjson_doc_get_root( document ), 1, options, converted,
                             conversion_error ) ) {
-            result.error = std::move( conversion_error );
+            result = std::unexpected( conversion_error );
         } else {
-            result.value = std::move( converted );
+            result = std::move( converted );
         }
     } catch( const std::bad_alloc & ) {
-        result.error = make_error( JsonErrorCode::AllocationFailure,
-                                   "memory allocation failed while parsing JSON" );
+        result = std::unexpected( make_error( JsonErrorCode::AllocationFailure ) );
     } catch( ... ) {
-        result.error = make_error( JsonErrorCode::InvalidValue,
-                                   "unexpected failure while converting parsed JSON" );
+        result = std::unexpected( make_error( JsonErrorCode::InvalidValue ) );
     }
 
     yyjson_doc_free( document );
@@ -474,29 +471,28 @@ JsonParseResult parse_json( std::string_view text, const JsonParseOptions &optio
 
 JsonWriteResult write_json( const JsonValue &value, const JsonWriteOptions &options ) noexcept
 {
-    JsonWriteResult result;
     if( options.canonical ) {
-        if( !append_canonical( result.text, value, result.error ) ) {
-            result.text.clear();
+        std::string text;
+        JsonError error;
+        if( !append_canonical( text, value, error ) ) {
+            return std::unexpected( error );
         }
-        return result;
+        return text;
     }
     yyjson_mut_doc *document = yyjson_mut_doc_new( nullptr );
     if( !document ) {
-        result.error = make_error( JsonErrorCode::AllocationFailure,
-                                   "memory allocation failed while creating JSON document" );
-        return result;
+        return std::unexpected( make_error( JsonErrorCode::AllocationFailure ) );
     }
 
+    JsonWriteResult result;
     try {
         JsonError conversion_error;
         yyjson_mut_val *root = convert_for_writing( document, value, conversion_error );
         if( !root ) {
-            result.error =
-                conversion_error
-                    ? std::move( conversion_error )
-                    : make_error( JsonErrorCode::AllocationFailure,
-                                  "memory allocation failed while building JSON output" );
+            // No code set: yyjson could not allocate.
+            result = std::unexpected( conversion_error.code != JsonErrorCode::None
+                                          ? conversion_error
+                                          : make_error( JsonErrorCode::AllocationFailure ) );
             yyjson_mut_doc_free( document );
             return result;
         }
@@ -514,21 +510,20 @@ JsonWriteResult write_json( const JsonValue &value, const JsonWriteOptions &opti
         yyjson_write_err write_error{};
         char *output = yyjson_mut_write_opts( document, flags, nullptr, &length, &write_error );
         if( !output ) {
-            result.error = make_error( write_error.code == YYJSON_WRITE_ERROR_NAN_OR_INF
-                                           ? JsonErrorCode::NonFiniteNumber
-                                           : JsonErrorCode::InvalidValue,
-                                       write_error.msg ? write_error.msg : "cannot write JSON" );
+            result = std::unexpected( JsonError{
+                .code = write_error.code == YYJSON_WRITE_ERROR_NAN_OR_INF
+                            ? JsonErrorCode::NonFiniteNumber
+                            : JsonErrorCode::InvalidValue,
+                .system = static_cast<std::int32_t>( write_error.code ) } );
         } else {
             // Owned before the copy, so a failed assign cannot leak it.
             const std::unique_ptr<char, MallocFree> owned{ output };
-            result.text.assign( owned.get(), length );
+            result = std::string( owned.get(), length );
         }
     } catch( const std::bad_alloc & ) {
-        result.error = make_error( JsonErrorCode::AllocationFailure,
-                                   "memory allocation failed while writing JSON" );
+        result = std::unexpected( make_error( JsonErrorCode::AllocationFailure ) );
     } catch( ... ) {
-        result.error =
-            make_error( JsonErrorCode::InvalidValue, "unexpected failure while writing JSON" );
+        result = std::unexpected( make_error( JsonErrorCode::InvalidValue ) );
     }
 
     yyjson_mut_doc_free( document );
