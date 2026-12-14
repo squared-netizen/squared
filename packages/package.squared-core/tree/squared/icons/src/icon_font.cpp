@@ -57,13 +57,13 @@ font::FaceResult IconFont::open( std::span<const std::byte> ttf )
 {
     bytes_.assign( ttf.begin(), ttf.end() );
     font::Face face;
-    if( font::FaceResult opened = face.open_memory( bytes_ ); !opened ) {
+    if( font::FaceResult opened = face.open_memory( bytes_ ); !opened.has_value() ) {
         return opened;
     }
-    if( font::FaceResult added = fonts_.add( std::move( face ) ); !added ) {
+    if( font::FaceResult added = fonts_.add( std::move( face ) ); !added.has_value() ) {
         return added;
     }
-    if( font::FaceResult sized = fonts_.set_pixel_size( render_pixels ); !sized ) {
+    if( font::FaceResult sized = fonts_.set_pixel_size( render_pixels ); !sized.has_value() ) {
         return sized;
     }
     atlas_.clear();

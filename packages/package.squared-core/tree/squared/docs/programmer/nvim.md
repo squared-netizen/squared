@@ -62,7 +62,7 @@ everything else is the UI thread's, and nothing on it waits on nvim.
 sq::nvim::NvimClient nvim;
 sq::nvim::NvimClient::Options options;
 options.directory = workspace;
-if( const auto started = nvim.start( options ); !started ) {
+if( const auto started = nvim.start( options ); !started.has_value() ) {
     say( started.error().what() );   // sq.term's PtyError: already_running, or which step and its errno
 }
 nvim.attach( columns, rows, { .tabline = true } );  // ext_linegrid, RGB; the tabs ours

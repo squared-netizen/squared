@@ -26,7 +26,7 @@ Developer counterpart: [../developer/font.md](../developer/font.md)
 
 ```cpp
 sq::font::Face face;
-if( const auto opened = face.open_file( "fonts/JetBrainsMono-Regular.ttf" ); !opened ) {
+if( const auto opened = face.open_file( "fonts/JetBrainsMono-Regular.ttf" ); !opened.has_value() ) {
     report( opened.error().what() );
 }
 (void)face.set_pixel_size( 32 );

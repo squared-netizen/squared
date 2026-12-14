@@ -85,7 +85,7 @@ void font()
     CHECK( !icons.ready() && !icons.region( U'' ) );
     const std::vector<std::byte> ttf = read_file( ICON_FONT );
     CHECK( ttf.size() > 1000000 );
-    CHECK( icons.open( ttf ) && icons.ready() );
+    CHECK( icons.open( ttf ).has_value() && icons.ready() );
 
     // A glyph: rendered, its region in the atlas texture, the size it was rendered at.
     const auto pencil = icons.region( *icon_code( "md-pencil" ) );
@@ -139,7 +139,7 @@ void picker()
 {
     IconFont icons;
     const std::vector<std::byte> ttf = read_file( ICON_FONT );
-    CHECK( icons.open( ttf ) );
+    CHECK( icons.open( ttf ).has_value() );
     IconPicker picker( icons );
     picker.set_bounds( 0.0F, 0.0F, 400.0F, 640.0F );
     Told seen;
@@ -191,7 +191,7 @@ void layout_icons()
 {
     IconFont icons;
     const std::vector<std::byte> ttf = read_file( ICON_FONT );
-    CHECK( icons.open( ttf ) );
+    CHECK( icons.open( ttf ).has_value() );
     std::array<sq::gui::LayoutNode, 8> nodes{};
     std::array<char, 256> text{};
     std::array<float, 8> numbers{};

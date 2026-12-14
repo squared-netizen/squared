@@ -178,7 +178,7 @@ std::uint64_t PosixFileSystem::length( FileType type, std::string_view path ) co
 FileReadResult PosixFileSystem::read( FileType type, std::string_view path ) const
 {
     const auto to = target( *this, type, path, false );
-    if( !to ) {
+    if( !to.has_value() ) {
         return std::unexpected( to.error() );
     }
     const Descriptor file{ ::open( to->c_str(), O_RDONLY | O_CLOEXEC ) };
@@ -258,7 +258,7 @@ MappedFile read_in( int fd, std::size_t size, int &error ) noexcept
 MapResult PosixFileSystem::map( FileType type, std::string_view path ) const
 {
     const auto to = target( *this, type, path, false );
-    if( !to ) {
+    if( !to.has_value() ) {
         return std::unexpected( to.error() );
     }
     const Descriptor file{ ::open( to->c_str(), O_RDONLY | O_CLOEXEC ) };
@@ -341,7 +341,7 @@ FileResult PosixFileSystem::write( FileType type, std::string_view path,
                                    std::span<const std::byte> bytes, bool append )
 {
     auto to = target( *this, type, path, true );
-    if( !to ) {
+    if( !to.has_value() ) {
         return std::unexpected( to.error() );
     }
     const int mode = O_WRONLY | O_CREAT | O_CLOEXEC | ( append ? O_APPEND : O_TRUNC );
@@ -364,7 +364,7 @@ FileResult PosixFileSystem::write_atomically( FileType type, std::string_view pa
                                               std::span<const std::byte> bytes )
 {
     auto to = target( *this, type, path, true );
-    if( !to ) {
+    if( !to.has_value() ) {
         return std::unexpected( to.error() );
     }
     const std::string written = *to + ".new";
@@ -391,7 +391,7 @@ FileResult PosixFileSystem::list( FileType type, std::string_view path,
 {
     names.clear();
     const auto to = target( *this, type, path, false );
-    if( !to ) {
+    if( !to.has_value() ) {
         return std::unexpected( to.error() );
     }
     DIR *directory = ::opendir( to->c_str() );
@@ -414,7 +414,7 @@ FileResult PosixFileSystem::list( FileType type, std::string_view path,
 FileResult PosixFileSystem::make_directories( FileType type, std::string_view path )
 {
     auto to = target( *this, type, path, true );
-    if( !to ) {
+    if( !to.has_value() ) {
         return std::unexpected( to.error() );
     }
     // Each '/' in turn ends the path for one mkdir; the last one is the end.
@@ -442,7 +442,7 @@ FileResult PosixFileSystem::make_directories( FileType type, std::string_view pa
 FileResult PosixFileSystem::remove( FileType type, std::string_view path )
 {
     auto to = target( *this, type, path, true );
-    if( !to ) {
+    if( !to.has_value() ) {
         return std::unexpected( to.error() );
     }
     // C's remove() unlinks a file or removes an empty directory.

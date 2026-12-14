@@ -71,11 +71,11 @@ skin.name_without_extension();                // default
 
 Nothing throws, and a missing file is an ordinary result rather than a
 programmer error. Every call that can fail returns a `std::expected`
-(`errors::Result`, [errors](errors.md)): true when it worked.
+(`errors::Result`, [errors](errors.md)); `has_value()` is true when it worked.
 
 ```cpp
 auto bytes = handle.read_bytes();
-if (!bytes) {
+if (!bytes.has_value()) {
     log(handle.path(), bytes.error().what()); // the path is yours: not copied in
     return;
 }
@@ -112,7 +112,7 @@ no copy on the heap.
 
 ```cpp
 sq::files::MapResult font = fs.internal("fonts/JetBrainsMonoNL-Regular.ttf").map();
-if (!font) { report(font.error().what()); return; }
+if (!font.has_value()) { report(font.error().what()); return; }
 face.open(font->bytes());     // valid while `*font` lives
 ```
 
@@ -137,7 +137,7 @@ once in a dev build.
 
 ```cpp
 auto save = fs.local("saves/slot1.json");
-if (auto written = save.write_string(document); !written) { report(written.error().what()); }
+if (auto written = save.write_string(document); !written.has_value()) { report(written.error().what()); }
 ```
 
 Missing parent directories are created first, as libGDX does, so writing to a

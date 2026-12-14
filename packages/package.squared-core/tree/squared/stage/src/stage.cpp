@@ -490,28 +490,29 @@ bool Stage::Drawing::bake_font( files::FileSystem &files, float pixels_per_unit 
     const std::string directory( skin_directory );
     const files::FileTextResult fnt = files.internal( directory + "/default.fnt" ).read_string();
     const files::FileReadResult ttf = files.internal( directory + "/default.ttf" ).read_bytes();
-    if( !fnt || !ttf || !std::isfinite( pixels_per_unit ) || pixels_per_unit <= 0.0F ) {
+    if( !fnt.has_value() || !ttf.has_value() || !std::isfinite( pixels_per_unit ) ||
+        pixels_per_unit <= 0.0F ) {
         return false;
     }
     graphics::BitmapFont sized;
-    if( !sized.load( *fnt ) || sized.info().size <= 0 ) {
+    if( !sized.load( *fnt ).has_value() || sized.info().size <= 0 ) {
         return false;
     }
     const float wanted = static_cast<float>( sized.info().size ) * pixels_per_unit;
     const auto pixels = static_cast<std::uint16_t>( std::clamp( std::lround( wanted ), 6L, 256L ) );
     font::Face face;
-    if( !face.open_memory( *ttf ) ) {
+    if( !face.open_memory( *ttf ).has_value() ) {
         return false;
     }
     font::FontSet fonts;
-    if( !fonts.add( std::move( face ) ) ) {
+    if( !fonts.add( std::move( face ) ).has_value() ) {
         return false;
     }
     static_cast<void>( fonts.add_system_fallbacks() );
     std::optional<font::BakedFont> baked =
         font::bake( fonts, font::interface_codes(), pixels, "default.ttf" );
     graphics::BitmapFont bitmap;
-    if( !baked || !bitmap.load( baked->descriptor ) ) {
+    if( !baked || !bitmap.load( baked->descriptor ).has_value() ) {
         return false;
     }
     auto page = std::make_unique<graphics::Texture>();
@@ -537,12 +538,12 @@ bool Stage::Drawing::load_font( files::FileSystem &files, std::string &why )
 {
     const std::string path = std::string( skin_directory ) + "/default.fnt";
     const files::FileTextResult text = files.internal( path ).read_string();
-    if( !text ) {
+    if( !text.has_value() ) {
         why = path + " could not be read";
         return false;
     }
     graphics::BitmapFont bitmap;
-    if( const graphics::BitmapFontResult loaded = bitmap.load( *text ); !loaded ) {
+    if( const graphics::BitmapFontResult loaded = bitmap.load( *text ); !loaded.has_value() ) {
         why = path + " line " + std::to_string( loaded.error().at ) + ": " + loaded.error().what();
         return false;
     }
@@ -577,7 +578,7 @@ bool Stage::Drawing::load( files::FileSystem &files, float pixels_per_unit,
         return false;
     }
     const files::FileTextResult json = files.internal( directory + "/uiskin.json" ).read_string();
-    if( !json ) {
+    if( !json.has_value() ) {
         why = directory + "/uiskin.json could not be read";
         return false;
     }
@@ -1029,7 +1030,7 @@ void Stage::read_zoom() noexcept
     int steps = unzoomed_steps;
     if( files_ != nullptr ) {
         const files::FileReadResult read = files_->read( files::FileType::Local, zoom_file );
-        if( read ) {
+        if( read.has_value() ) {
             const auto *text = reinterpret_cast<const char *>( read->data() );
             int percent = 0;
             const auto parsed = std::from_chars( text, text + read->size(), percent );
@@ -1055,7 +1056,7 @@ void Stage::keep_zoom() noexcept
     const auto size = static_cast<std::size_t>( written.ptr + 1 - text.data() );
     const files::FileResult kept = files_->write_atomically(
         files::FileType::Local, zoom_file, std::as_bytes( std::span( text.data(), size ) ) );
-    if( !kept && kept.error().code != files::FileErrorCode::NotSupported ) {
+    if( !kept.has_value() && kept.error().code != files::FileErrorCode::NotSupported ) {
         say( "stage: the zoom could not be kept: %s", kept.error().what() );
     }
 }

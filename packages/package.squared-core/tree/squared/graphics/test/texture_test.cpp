@@ -78,7 +78,7 @@ int main()
     }
     assert( stbi_write_png_to_func( collect, nullptr, 2, 2, 4, source, 2 * 4 ) );
     files::FileHandle image = fs.local( "art/hero.png" );
-    assert( image.write_bytes( std::as_bytes( std::span{ g_encoded } ) ) );
+    assert( image.write_bytes( std::as_bytes( std::span{ g_encoded } ) ).has_value() );
 
     // --- load, and the generation moves ----------------------------------
     {
@@ -380,9 +380,9 @@ int main()
         assert( atlas.update( 0, 0, 1, 1, source, 1 ) );
     }
 
-    assert( image.remove() );
-    assert( fs.local( "art" ).remove() );
-    assert( fs.local( "" ).remove() );
+    assert( image.remove().has_value() );
+    assert( fs.local( "art" ).remove().has_value() );
+    assert( fs.local( "" ).remove().has_value() );
 
     std::printf( "texture: all assertions passed  sizeof(Texture)=%zu "
                  "TextureRegion=%zu AtlasRegion=%zu\n",
