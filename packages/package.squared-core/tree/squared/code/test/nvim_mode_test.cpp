@@ -7,6 +7,7 @@
 #include <stdio.h>
 
 import sq.code;
+import sq.data;
 import sq.files;
 import sq.gui;
 import sq.app;
@@ -128,6 +129,26 @@ int main()
     CHECK( view.text_input( "0v" ) );
     CHECK( until( mode, view,
                   [&] { return view.has_selection() && view.selected_text() == "\xC3\xA9"; } ) );
+
+    // Lua asked of nvim: its answer comes once, taken; a failure is null.
+    const std::uint32_t asked = mode.evaluate( "return { 'Build/run', 1 + 1 }" );
+    const std::uint32_t broken = mode.evaluate( "error( 'no' )" );
+    CHECK( !mode.answer( asked ).has_value() ); // not come yet
+    std::optional<data::JsonValue> got;
+    std::optional<data::JsonValue> failed;
+    CHECK( until( mode, view, [&] {
+        if( !got ) {
+            got = mode.answer( asked );
+        }
+        if( !failed ) {
+            failed = mode.answer( broken );
+        }
+        return got.has_value() && failed.has_value();
+    } ) );
+    const data::JsonValue::Array *pair = got->array_if();
+    CHECK( pair != nullptr && pair->size() == 2 && ( *pair )[0].string_if() != nullptr &&
+           *( *pair )[0].string_if() == "Build/run" );
+    CHECK( failed->is_null() && !mode.answer( asked ).has_value() );
 
     mode.stop();
     std::filesystem::remove_all( dir );

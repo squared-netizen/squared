@@ -144,6 +144,26 @@ void NvimMode::command( std::string_view command )
     nvim_.notify( "nvim_command", { JsonValue( command ) } );
 }
 
+std::uint32_t NvimMode::evaluate( std::string_view code )
+{
+    const std::uint32_t id =
+        nvim_.request( "nvim_exec_lua", { JsonValue( code ), JsonValue( JsonValue::Array{} ) } );
+    evaluating_.push_back( id );
+    return id;
+}
+
+std::optional<JsonValue> NvimMode::answer( std::uint32_t id )
+{
+    const auto found =
+        std::ranges::find_if( answers_, [id]( const auto &a ) { return a.first == id; } );
+    if( found == answers_.end() ) {
+        return std::nullopt;
+    }
+    JsonValue value = std::move( found->second );
+    answers_.erase( found );
+    return value;
+}
+
 void NvimMode::poll( CodeView &view )
 {
     const auto line_of = [&]( gui::TextPosition at ) {
@@ -157,6 +177,15 @@ void NvimMode::poll( CodeView &view )
                     "nvim_exec_lua",
                     { JsonValue( lua ), JsonValue( JsonValue::Array{ ( *info )[0] } ) } ) );
                 attached_ = true;
+            }
+            continue;
+        }
+        if( m.kind == data::RpcMessage::Kind::response ) {
+            // Kept only when `evaluate` asked: other answers are not wanted.
+            if( const auto asked = std::ranges::find( evaluating_, m.id );
+                asked != evaluating_.end() ) {
+                evaluating_.erase( asked );
+                answers_.emplace_back( m.id, m.error.is_null() ? m.result : JsonValue( nullptr ) );
             }
             continue;
         }

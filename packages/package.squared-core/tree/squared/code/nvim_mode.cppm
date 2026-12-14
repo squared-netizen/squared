@@ -72,6 +72,17 @@ class NvimMode final : public KeySink
         }
         /** @brief An Ex command (`w`, `e other.cpp`). */
         void command( std::string_view command );
+        /**
+         * @brief Lua run in nvim (`nvim_exec_lua`, no arguments): what it
+         * returns comes to `answer` with the id given here. The app's way to
+         * ask nvim's plugins (sqIDE: nvim-sqide's actions).
+         */
+        std::uint32_t evaluate( std::string_view code );
+        /**
+         * @brief What `evaluate`'s `id` returned, once it came: taken, so a
+         * second call gives nothing. Null when the Lua failed.
+         */
+        [[nodiscard]] std::optional<data::JsonValue> answer( std::uint32_t id );
 
         [[nodiscard]] const nvim::NvimGrid &grid() const noexcept { return nvim_.grid(); }
         [[nodiscard]] nvim::NvimClient &client() noexcept { return nvim_; }
@@ -91,6 +102,9 @@ class NvimMode final : public KeySink
         /// Asked for our channel's id; the Lua sent once it came.
         std::uint32_t channel_asked_ = 0;
         bool attached_ = false;
+        /// `evaluate`'s ids not answered yet; answers come, kept until taken.
+        std::vector<std::uint32_t> evaluating_;
+        std::vector<std::pair<std::uint32_t, data::JsonValue>> answers_;
 };
 
 } // namespace sq::code
