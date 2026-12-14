@@ -27,7 +27,10 @@ if (auto r = f(); !r) { log(r.error().what()); return; }
 ```
 
 Modules move to this shape one at a time; until a module has, its own
-`XError` stays as it is. Moved so far: files, assets, font, graphics (`BitmapFont`, `GlyphLayout`).
+`XError` stays as it is. Moved so far: files, assets, font, graphics (`BitmapFont`, `GlyphLayout`),
+term (`Pty`, `PipedProcess`), and the `start` of nvim's `NvimClient` and
+code's `LspClient` and `NvimMode`, which return term's `PtyResult`: starting
+one is starting a process.
 
 When a module moves, a call that used to return an error which read as true
 on failure now returns a result which reads as true on success. An old

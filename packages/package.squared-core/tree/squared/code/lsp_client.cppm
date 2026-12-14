@@ -73,8 +73,11 @@ class LspClient final
         LspClient( LspClient && ) = delete;
         LspClient &operator=( LspClient && ) = delete;
 
-        /** @brief The server started and asked to initialize; why not, when it cannot be. */
-        [[nodiscard]] std::optional<std::string> start( const Options &options );
+        /**
+         * @brief The server started and asked to initialize: true when it did,
+         * else why not (sq.term's `PtyError`, as `Pty::spawn` gives it).
+         */
+        [[nodiscard]] term::PtyResult start( const Options &options );
         /** @brief The server is running (it may not have answered yet). */
         [[nodiscard]] bool running() noexcept;
         /** @brief It answered `initialize`: what is sent goes straight on. */

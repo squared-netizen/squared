@@ -189,10 +189,10 @@ std::string LspClient::path_of( std::string_view uri )
     return out;
 }
 
-std::optional<std::string> LspClient::start( const Options &options )
+term::PtyResult LspClient::start( const Options &options )
 {
     if( reader_.joinable() ) {
-        return "the server is running already";
+        return std::unexpected( term::PtyError{ .code = term::PtyErrorCode::already_running } );
     }
     std::vector<std::string_view> arguments( options.arguments.begin(), options.arguments.end() );
     std::vector<std::string_view> environment( options.environment.begin(),
@@ -202,9 +202,8 @@ std::optional<std::string> LspClient::start( const Options &options )
     config.arguments = arguments;
     config.environment = environment;
     config.directory = options.root;
-    if( const term::PtyResult started = process_.spawn( config ); !started ) {
-        return options.program + " could not be started (errno " +
-               std::to_string( started.error().system ) + ")";
+    if( term::PtyResult started = process_.spawn( config ); !started ) {
+        return started;
     }
     stopping_ = false;
     ready_ = false;
@@ -252,7 +251,7 @@ std::optional<std::string> LspClient::start( const Options &options )
         outbox_ += bytes;
     }
     wake_.notify_all();
-    return std::nullopt;
+    return {};
 }
 
 bool LspClient::running() noexcept
