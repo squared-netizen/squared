@@ -1021,6 +1021,70 @@ void view()
 
 } // namespace
 
+void idle()
+{
+    // The idle check: the Code screen with nothing changing draws nothing
+    // and asks for no frame, so the loop sleeps. A C++ file, lexed, with a
+    // problem marked and the caret placed by a tap, wrapped and not.
+    std::string text;
+    for( int i = 0; i < 2'000; ++i ) {
+        text += "int f" + std::to_string( i ) +
+                "( int x ) { return x * 2; } // a comment long enough to wrap in a view 400 wide, "
+                "at four a cell\n";
+    }
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    Glyphs glyphs;
+    Recording painter;
+    gui::Ui ui( 400.0F, 320.0F );
+    auto made = std::make_unique<code::CodeView>();
+    code::CodeView &view = *made;
+    view.set_glyphs( &glyphs, 2.0F );
+    view.set_font_size( 10.0F );
+    view.set_text( &edit );
+    view.set_language( code::Language::cpp );
+    const code::LspDiagnostic problem{
+        .from = { 3, 0 }, .to = { 3, 3 }, .severity = 2, .message = "w"
+    };
+    view.set_diagnostics( std::span( &problem, 1 ) );
+    ui.set_content( std::move( made ) );
+    ui.layout( painter );
+    static_cast<void>( ui.sign( painter ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::down, 60.0F, 28.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, 60.0F, 28.0F ) );
+
+    // One frame as the Stage makes it; true when it drew anything.
+    const auto drawn = [&] {
+        ui.update( 1.0 / 60.0 );
+        ui.layout( painter );
+        const gui::Rectangle changed = ui.sign( painter );
+        return changed.width > 0.0F && changed.height > 0.0F;
+    };
+    const auto asks = [&] {
+        return ui.frame_due() != std::chrono::steady_clock::time_point::max();
+    };
+    // Settled within a few frames (a tap's long-press timer runs out), then
+    // a still second: no frame drawn, none asked for.
+    const auto still_second = [&] {
+        for( int i = 0; i < 60 && ( drawn() || asks() ); ++i ) {
+        }
+        int frames = 0;
+        for( int i = 0; i < 60; ++i ) {
+            frames += drawn() ? 1 : 0;
+        }
+        return frames == 0 && !asks();
+    };
+    CHECK( still_second() );
+    view.set_wrap( true );
+    CHECK( drawn() );
+    CHECK( still_second() );
+    // A key typed: drawn, then still again.
+    CHECK( view.text_input( "q" ) );
+    CHECK( drawn() );
+    CHECK( still_second() );
+}
+
 void sink_selection()
 {
     // With a key sink (Vim keys) the selection is the editor's: a finger on
@@ -1250,6 +1314,7 @@ int main()
     wrapped();
     wide_characters();
     view();
+    idle();
     sink_selection();
     revealed();
     lexed_view();
