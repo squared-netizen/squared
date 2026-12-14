@@ -33,6 +33,35 @@ struct LspLocation
         gui::TextPosition at;
 };
 
+/**
+ * @brief A symbol a server named: a file's outline's, or one a workspace
+ * search found. `kind` is LSP's SymbolKind (1 file .. 26 type parameter;
+ * `symbol_kind_name` says it); `depth` is how deep in the outline (0 at the
+ * top; a search's are all 0). `detail` is what the server adds: a
+ * function's signature in an outline, the enclosing name in a search.
+ */
+struct LspSymbol
+{
+        std::string name;
+        std::string detail;
+        LspLocation place;
+        std::uint8_t kind = 0;
+        std::uint8_t depth = 0;
+};
+
+/** @brief LSP's SymbolKind, said in a word ("function", "class"); "symbol" for one it does not know. */
+[[nodiscard]] constexpr std::string_view symbol_kind_name( std::uint8_t kind ) noexcept
+{
+    constexpr std::array<std::string_view, 27> names{
+        "symbol",   "file",     "module",        "namespace",   "package",     "class",
+        "method",   "property", "field",         "constructor", "enum",        "interface",
+        "function", "variable", "constant",      "string",      "number",      "boolean",
+        "array",    "object",   "key",           "null",        "enum member", "struct",
+        "event",    "operator", "type parameter"
+    };
+    return kind < names.size() ? names[kind] : names[0];
+}
+
 /** @brief An edit a server asks for (a format's, a rename's): in which file. */
 struct LspEdit
 {
@@ -115,6 +144,11 @@ class LspClient final
         /** @brief Where what is at `at` is used, its declaration too (`referenced_id`, `references`). */
         std::int64_t references( std::string_view path, gui::TextPosition at );
 
+        /** @brief The symbols in `path`, outermost first, each followed by those inside it (`outlined_id`, `outline`). */
+        std::int64_t outline( std::string_view path );
+        /** @brief The workspace's symbols whose names match `query` (the server's fuzzy match) (`found_id`, `found_symbols`). */
+        std::int64_t find_symbols( std::string_view query );
+
         /** @brief What came since, handled: diagnostics kept, answers noted. UI thread. */
         void poll();
         /** @brief One message handled, as `poll` does each (a test's, too). */
@@ -149,7 +183,14 @@ class LspClient final
         {
             return references_;
         }
-        /** @brief Why the last format, rename, hover or references answer was an error; empty: it was not. */
+        [[nodiscard]] std::int64_t outlined_id() const noexcept { return outlined_id_; }
+        [[nodiscard]] const std::vector<LspSymbol> &outline() const noexcept { return outline_; }
+        [[nodiscard]] std::int64_t found_id() const noexcept { return found_id_; }
+        [[nodiscard]] const std::vector<LspSymbol> &found_symbols() const noexcept
+        {
+            return found_symbols_;
+        }
+        /** @brief Why the last format, rename, hover, references, outline or symbol search answer was an error; empty: it was not. */
         [[nodiscard]] const std::string &refused() const noexcept { return refused_; }
         /** @brief What went wrong last (a message the server's output broke on). */
         [[nodiscard]] const std::string &broken() const noexcept { return broken_; }
@@ -200,6 +241,12 @@ class LspClient final
         std::string hover_;
         std::int64_t referenced_id_ = 0;
         std::vector<LspLocation> references_;
+        /// An outline's file, by its request (DocumentSymbols name none).
+        std::map<std::int64_t, std::string> outlining_;
+        std::int64_t outlined_id_ = 0;
+        std::vector<LspSymbol> outline_;
+        std::int64_t found_id_ = 0;
+        std::vector<LspSymbol> found_symbols_;
         std::string refused_;
         std::string broken_;
 };

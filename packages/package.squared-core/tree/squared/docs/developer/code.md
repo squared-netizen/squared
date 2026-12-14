@@ -175,6 +175,14 @@ A language server (clangd) driven over its stdin and stdout: JSON-RPC in
     `newText` before `insertText`) and its detail, under `completed_id`.
   - **A definition** (a location, a list, or links) is kept under
     `defined_id`.
+  - **An outline** (`outline( path )`, `documentSymbol`) is kept under
+    `outlined_id` as one list of `LspSymbol`s: each symbol, then what is
+    inside it, with its `depth`, at its name (`selectionRange`). An older
+    server's flat answer reads too (depth 0, the enclosing name as `detail`).
+  - **A symbol search** (`find_symbols( query )`, `workspace/symbol`) is
+    kept under `found_id`: each symbol's file and place (line 0 when the
+    server names only the file) and the name it is inside. `symbol_kind_name`
+    says a symbol's kind in a word.
   - **What the server asks** (a progress token, a configuration) is answered
     with null, so it doesn't wait.
 - **In the view.** `set_diagnostics` marks each problem's line at the
@@ -337,7 +345,8 @@ model's thread) and gives the output here.
   without a delimiter, Lua's long strings and comments at two levels,
   Python's triple quotes, a shell's quotes with an escaped one.
 - **LspClient:** frames whole and partial, URIs both ways, diagnostics,
-  completions and a definition handled, and a server on pipes (`sh`
+  completions, a definition, an outline (nested and flat) and a symbol
+  search handled, and a server on pipes (`sh`
   printing an `initialize` answer and diagnostics) read and made ready.
 - **MappedText:** an empty file, CRLF, a last line with and without '\n',
   10,000 lines read from their marks forwards and back, the longest line.

@@ -99,6 +99,47 @@ void edits_of( const JsonValue *list, const std::string &path, std::vector<LspEd
     return text_of( contents->find( "value" ) );
 }
 
+[[nodiscard]] std::uint8_t kind_of( const JsonValue *value ) noexcept
+{
+    return static_cast<std::uint8_t>( std::clamp<std::int64_t>( number_of( value ), 0, 255 ) );
+}
+
+/** @brief DocumentSymbols, and what is inside each, in order: `depth` deep. */
+void outline_of( const JsonValue::Array &symbols, const std::string &path, std::uint8_t depth,
+                 std::vector<LspSymbol> &out )
+{
+    for( const JsonValue &symbol : symbols ) {
+        const JsonValue *range = symbol.find( "selectionRange" ) != nullptr
+                                     ? symbol.find( "selectionRange" )
+                                     : symbol.find( "range" );
+        out.push_back(
+            { .name = text_of( symbol.find( "name" ) ),
+              .detail = text_of( symbol.find( "detail" ) ),
+              .place = { .path = path,
+                         .at = position_of( range != nullptr ? range->find( "start" ) : nullptr ) },
+              .kind = kind_of( symbol.find( "kind" ) ),
+              .depth = depth } );
+        const JsonValue *children = symbol.find( "children" );
+        if( children != nullptr && children->array_if() != nullptr && depth < 255 ) {
+            outline_of( *children->array_if(), path, static_cast<std::uint8_t>( depth + 1 ), out );
+        }
+    }
+}
+
+/** @brief A SymbolInformation or WorkspaceSymbol (its location may name only the file). */
+[[nodiscard]] LspSymbol symbol_of( const JsonValue &symbol )
+{
+    const JsonValue *location = symbol.find( "location" );
+    const JsonValue *range = location != nullptr ? location->find( "range" ) : nullptr;
+    return { .name = text_of( symbol.find( "name" ) ),
+             .detail = text_of( symbol.find( "containerName" ) ),
+             .place = { .path = LspClient::path_of(
+                            text_of( location != nullptr ? location->find( "uri" ) : nullptr ) ),
+                        .at = position_of( range != nullptr ? range->find( "start" ) : nullptr ) },
+             .kind = kind_of( symbol.find( "kind" ) ),
+             .depth = 0 };
+}
+
 } // namespace
 
 LspClient::~LspClient()
@@ -227,12 +268,17 @@ term::PtyResult LspClient::start( const Options &options )
               { "formatting", JsonValue( JsonValue::Object{} ) },
               { "rename", JsonValue( JsonValue::Object{} ) },
               { "references", JsonValue( JsonValue::Object{} ) },
+              { "documentSymbol",
+                JsonValue( JsonValue::Object{
+                    { "hierarchicalDocumentSymbolSupport", JsonValue( true ) } } ) },
               { "hover", JsonValue( JsonValue::Object{
                              { "contentFormat",
                                JsonValue( JsonValue::Array{ JsonValue( "plaintext" ),
                                                             JsonValue( "markdown" ) } ) } } ) },
               { "synchronization",
-                JsonValue( JsonValue::Object{ { "didSave", JsonValue( true ) } } ) } } ) }
+                JsonValue( JsonValue::Object{ { "didSave", JsonValue( true ) } } ) } } ) },
+        { "workspace",
+          JsonValue( JsonValue::Object{ { "symbol", JsonValue( JsonValue::Object{} ) } } ) }
     };
     const std::int64_t id = next_id_++;
     initialize_id_ = id;
@@ -415,6 +461,21 @@ std::int64_t LspClient::references( std::string_view path, gui::TextPosition at 
                         { "position", position( at ) },
                         { "context", JsonValue( JsonValue::Object{
                                          { "includeDeclaration", JsonValue( true ) } } ) } } ) );
+}
+
+std::int64_t LspClient::outline( std::string_view path )
+{
+    const std::int64_t id =
+        request( "textDocument/documentSymbol",
+                 JsonValue( JsonValue::Object{ { "textDocument", document( path ) } } ) );
+    outlining_[id] = std::string( path ); // a DocumentSymbol names no file
+    return id;
+}
+
+std::int64_t LspClient::find_symbols( std::string_view query )
+{
+    return request( "workspace/symbol",
+                    JsonValue( JsonValue::Object{ { "query", JsonValue( query ) } } ) );
 }
 
 void LspClient::poll()
@@ -608,6 +669,38 @@ void LspClient::handle( const JsonValue &message )
         }
         refused_ = refused;
         referenced_id_ = answered;
+        return;
+    }
+    if( what == "textDocument/documentSymbol" ) {
+        // DocumentSymbols, nested; or SymbolInformations, flat (an older server's).
+        outline_.clear();
+        if( const JsonValue::Array *list = result != nullptr ? result->array_if() : nullptr ) {
+            const bool nested = !list->empty() && list->front().find( "location" ) == nullptr;
+            if( nested ) {
+                const auto file = outlining_.find( answered );
+                outline_of( *list, file != outlining_.end() ? file->second : std::string(), 0,
+                            outline_ );
+            } else {
+                for( const JsonValue &symbol : *list ) {
+                    outline_.push_back( symbol_of( symbol ) );
+                }
+            }
+        }
+        outlining_.erase( answered );
+        refused_ = refused;
+        outlined_id_ = answered;
+        return;
+    }
+    if( what == "workspace/symbol" ) {
+        found_symbols_.clear();
+        if( const JsonValue::Array *list = result != nullptr ? result->array_if() : nullptr ) {
+            found_symbols_.reserve( list->size() );
+            for( const JsonValue &symbol : *list ) {
+                found_symbols_.push_back( symbol_of( symbol ) );
+            }
+        }
+        refused_ = refused;
+        found_id_ = answered;
     }
 }
 
