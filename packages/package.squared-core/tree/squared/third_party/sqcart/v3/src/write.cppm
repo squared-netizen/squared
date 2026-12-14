@@ -906,6 +906,21 @@ Result<void> compact(const std::filesystem::path& path, WriteOptions options = {
 
 namespace sq::cart {
 
+std::optional<std::vector<std::byte>> read_file(const std::filesystem::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    if (!in) return std::nullopt;
+    std::vector<char> text{std::istreambuf_iterator<char>(in), {}};
+    const auto b = std::as_bytes(std::span(text));
+    return std::vector<std::byte>(b.begin(), b.end());
+}
+
+/// A manifest's bytes, read as a reader reads them (§7): what a writer
+/// checks before it writes, so it never makes a cartridge no reader opens.
+Result<Manifest> manifest_of(std::span<const std::byte> bytes, std::uint32_t max_json_depth) {
+    return parse_manifest(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()), max_json_depth);
+}
+
+
 /// Everything one commit writes, laid out (§3.4, §3.10): runs in index
 /// order, then the index, the strings in order of first use, the chunk
 /// tables, the signature block, the record.
@@ -1302,6 +1317,20 @@ Result<Commit> Writer::commit() {
 
 Result<Commit> Writer::commit_staged() {
     if (staged_.empty()) return fail(Code::nothing_staged);
+    // A manifest put in this commit is read as a reader would, before
+    // anything is written: a refused one leaves the cartridge as it was.
+    std::optional<Manifest> staged_manifest;
+    if (auto m = staged_.find("SQ-INF/manifest.json"); m != staged_.end() && m->second.kind == Staged::Kind::put) {
+        std::optional<std::vector<std::byte>> from_file;
+        if (m->second.file) {
+            from_file = read_file(*m->second.file);
+            if (!from_file) return fail(Code::read_failed);
+        }
+        auto parsed = manifest_of(from_file ? std::span<const std::byte>(*from_file) : std::span<const std::byte>(m->second.content),
+                                  options_.limits.max_json_depth);
+        if (!parsed.has_value()) return fail(parsed.error());
+        staged_manifest = std::move(*parsed);
+    }
     // The live state after this commit, and the records this commit writes.
     auto live = live_;
     std::vector<Entry> records;
@@ -1417,9 +1446,8 @@ Result<Commit> Writer::commit_staged() {
     // Case collisions (§4.1), before anything is sealed; none to look for
     // when the manifest committed says case_sensitive.
     bool case_sensitive = false;
-    if (auto m = staged_.find("SQ-INF/manifest.json"); m != staged_.end() && m->second.kind == Staged::Kind::put) {
-        auto parsed = data::parse_json(std::string_view(reinterpret_cast<const char*>(m->second.content.data()), m->second.content.size()));
-        if (const data::JsonValue* cs = parsed.has_value() ? parsed->find("case_sensitive") : nullptr; cs && cs->boolean_if()) case_sensitive = *cs->boolean_if();
+    if (staged_manifest) {
+        case_sensitive = staged_manifest->case_sensitive;
     } else if (has_commit_) {
         if (!before) {
             auto a = Archive::open(file_.path(), ReadOptions{options_.limits});
@@ -1468,14 +1496,6 @@ Result<Commit> Writer::commit_staged() {
 
 
 namespace {
-
-std::optional<std::vector<std::byte>> read_file(const std::filesystem::path& p) {
-    std::ifstream in(p, std::ios::binary);
-    if (!in) return std::nullopt;
-    std::vector<char> text{std::istreambuf_iterator<char>(in), {}};
-    const auto b = std::as_bytes(std::span(text));
-    return std::vector<std::byte>(b.begin(), b.end());
-}
 
 /// One record of SQ-INF/entries.json as PutOptions.
 Result<PutOptions> exploded_options(const data::JsonValue& v, const std::string& path) {
@@ -1587,6 +1607,11 @@ Result<Commit> pack(const std::filesystem::path& folder, const std::filesystem::
         }
         ++orphan_at;
     }
+    // The manifest as a reader reads it, before the cartridge is made: a
+    // refused one leaves nothing behind.
+    auto manifest = read_file(folder / "SQ-INF" / "manifest.json");
+    if (!manifest) return fail(Code::read_failed);
+    if (auto m = manifest_of(*manifest, options.limits.max_json_depth); !m.has_value()) return fail(m.error());
     auto w = Writer::create(out, options);
     if (!w.has_value()) return std::unexpected(w.error());
     if (key) w->sign_with(std::move(*key));
