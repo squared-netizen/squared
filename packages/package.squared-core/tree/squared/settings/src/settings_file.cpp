@@ -154,7 +154,7 @@ Settings *start_settings( Stage &stage, std::string_view app_id, StandardSetting
         return nullptr;
     }
     auto opened = preferences::Preferences::open( *files, app_id );
-    if( !opened ) {
+    if( !opened.has_value() ) {
         return nullptr;
     }
     kept.emplace( std::move( *opened ) );

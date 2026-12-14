@@ -51,6 +51,12 @@ sent, as a part's argument or a telegram; it never opens the files).
 | `export_to(file)` | the cartridge packed into one `.sq` (sq.drive's pack) |
 | `import_from(file, Replace or Merge)` | a `.sq` of kind preferences: checked, exploded into a staging folder beside the cartridge, then swapped in (Replace) or its files and keys laid over (Merge) |
 
+Each call that can fail returns sq.errors' `Result` (`PreferencesResult`,
+or the `Preferences` from `open`): ask `has_value()`, and `error().what()`
+says what failed. `PreferencesErrorCode` names the step (`SettingsWriteFailed`,
+`PackFailed`, `AnotherApp`, ...); `system` keeps the errno, sqcart's code or
+the JSON code that step gave, and `at` sqcart's or the JSON byte.
+
 Import refuses a cartridge of another kind; one of another app's id is
 offered with a warning (a theme moves between sqterm and sqIDE). A newer
 schema than the app knows is refused; an older one is migrated by the app's
