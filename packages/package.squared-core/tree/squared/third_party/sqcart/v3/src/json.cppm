@@ -51,16 +51,16 @@ namespace sq::cart {
     options.maximum_depth = max_depth;
     options.ijson = true;
     auto parsed = data::parse_json(json, options);
-    if (!parsed) return fail(Code::json, "not I-JSON: " + parsed.error.message);
-    return std::move(parsed.value);
+    if (!parsed.has_value()) return fail(Code::json, std::string("not I-JSON: ") + parsed.error().what());
+    return std::move(*parsed);
 }
 
 [[nodiscard]] Result<std::string> write_canonical(const data::JsonValue& value) {
     data::JsonWriteOptions options;
     options.canonical = true;
     auto written = data::write_json(value, options);
-    if (!written) return fail(Code::json, written.error.message);
-    return std::move(written.text);
+    if (!written.has_value()) return fail(Code::json, written.error().what());
+    return std::move(*written);
 }
 
 /// A top-level string member of a JSON object, or nothing.

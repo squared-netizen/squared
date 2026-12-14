@@ -151,7 +151,7 @@ export namespace sq::cart {
     if (e.updated != 0) o.emplace("updated", e.updated);
     if (e.attributes) {
         auto a = data::parse_json(*e.attributes, {.ijson = true});
-        if (a) o.emplace("attributes", std::move(a.value));
+        if (a.has_value()) o.emplace("attributes", std::move(*a));
     }
     std::string letters;
     if (e.flags & flag::r) letters += 'r';
@@ -192,8 +192,8 @@ export namespace sq::cart {
             e.updated = *number();
         } else if (name == "attributes" && value.object_if()) {
             auto text = data::write_json(value, {.canonical = true});
-            if (!text) return fail(Code::json, text.error.message, path);
-            e.attributes = std::move(text.text);
+            if (!text.has_value()) return fail(Code::json, text.error().what(), path);
+            e.attributes = std::move(*text);
         } else if (name == "flags" && s) {
             e.flags = 0;
             for (const char c : *s) {
@@ -247,9 +247,9 @@ public:
         if (ej) {
             auto parsed = data::parse_json(std::string_view(reinterpret_cast<const char*>(ej->data()), ej->size()),
                                            {.maximum_depth = options.limits.max_json_depth, .ijson = true});
-            if (!parsed) return fail(Code::json, "SQ-INF/entries.json: " + parsed.error.message);
-            if (parsed.value.object_if() == nullptr) return fail(Code::json, "SQ-INF/entries.json is not an object");
-            for (const auto& [path, v] : *parsed.value.object_if()) {
+            if (!parsed.has_value()) return fail(Code::json, std::string("SQ-INF/entries.json: ") + parsed.error().what());
+            if (parsed->object_if() == nullptr) return fail(Code::json, "SQ-INF/entries.json is not an object");
+            for (const auto& [path, v] : *parsed->object_if()) {
                 if (!valid_utf8(path)) return fail(Code::path, "a name in SQ-INF/entries.json that is not UTF-8");
                 auto e = exploded_record(v, nfc(path));
                 if (!e) return std::unexpected(e.error());
@@ -421,10 +421,10 @@ struct UnpackOptions {
     }
     if (!metadata.empty()) {
         auto text = data::write_json(data::JsonValue(std::move(metadata)), {.canonical = true});
-        if (!text) return fail(Code::json, text.error.message);
+        if (!text.has_value()) return fail(Code::json, text.error().what());
         auto folder = open_folder(root.get(), "SQ-INF", std::string(entries_json));
         if (!folder) return std::unexpected(folder.error());
-        if (auto r = write_new(folder->get(), "entries.json", std::as_bytes(std::span(text.text)), std::string(entries_json)); !r) {
+        if (auto r = write_new(folder->get(), "entries.json", std::as_bytes(std::span(*text)), std::string(entries_json)); !r) {
             return std::unexpected(r.error());
         }
     }

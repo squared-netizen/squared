@@ -1054,9 +1054,9 @@ Result<Commit> seal(Appender& file, const WriteOptions& options, std::vector<Ent
             // The manifest is stored (a writer stores it so, below).
             if (bytes) {
                 auto parsed = data::parse_json(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()));
-                if (parsed) {
-                    if (const auto* v = parsed.value.find("id"); v && v->string_if()) id = *v->string_if();
-                    if (const auto* v = parsed.value.find("version"); v && v->string_if()) version = *v->string_if();
+                if (parsed.has_value()) {
+                    if (const auto* v = parsed->find("id"); v && v->string_if()) id = *v->string_if();
+                    if (const auto* v = parsed->find("version"); v && v->string_if()) version = *v->string_if();
                 }
             }
         }
@@ -1426,7 +1426,7 @@ Result<Commit> Writer::commit_staged() {
     bool case_sensitive = false;
     if (auto m = staged_.find("SQ-INF/manifest.json"); m != staged_.end() && m->second.kind == Staged::Kind::put) {
         auto parsed = data::parse_json(std::string_view(reinterpret_cast<const char*>(m->second.content.data()), m->second.content.size()));
-        if (const data::JsonValue* cs = parsed ? parsed.value.find("case_sensitive") : nullptr; cs && cs->boolean_if()) case_sensitive = *cs->boolean_if();
+        if (const data::JsonValue* cs = parsed.has_value() ? parsed->find("case_sensitive") : nullptr; cs && cs->boolean_if()) case_sensitive = *cs->boolean_if();
     } else if (has_commit_) {
         if (!before) {
             auto a = Archive::open(file_.path(), ReadOptions{options_.limits});
@@ -1515,9 +1515,9 @@ Result<Commit> pack(const std::filesystem::path& folder, const std::filesystem::
         if (!bytes) return fail(Code::io, "cannot read SQ-INF/entries.json");
         auto parsed = data::parse_json(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()),
                                        {.maximum_depth = options.limits.max_json_depth, .ijson = true});
-        if (!parsed) return fail(Code::json, "SQ-INF/entries.json: " + parsed.error.message);
-        if (parsed.value.object_if() == nullptr) return fail(Code::json, "SQ-INF/entries.json is not an object");
-        for (const auto& [path, v] : *parsed.value.object_if()) {
+        if (!parsed.has_value()) return fail(Code::json, std::string("SQ-INF/entries.json: ") + parsed.error().what());
+        if (parsed->object_if() == nullptr) return fail(Code::json, "SQ-INF/entries.json is not an object");
+        for (const auto& [path, v] : *parsed->object_if()) {
             auto o = exploded_options(v, path);
             if (!o) return std::unexpected(o.error());
             if (!valid_utf8(path)) return fail(Code::path, "a name in SQ-INF/entries.json that is not UTF-8");

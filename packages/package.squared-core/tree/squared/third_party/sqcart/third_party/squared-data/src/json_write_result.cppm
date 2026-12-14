@@ -6,17 +6,7 @@ import std;
 export namespace sq::data
 {
 
-/** @brief Result of serializing one owned JSON value. */
-struct JsonWriteResult
-{
-        /** @brief Serialized UTF-8 text; valid only when error is empty. */
-        std::string text;
-
-        /** @brief Serialization failure, or a no-error JsonError on success. */
-        JsonError error;
-
-        /** @brief Return whether serialization succeeded. */
-        [[nodiscard]] explicit operator bool() const noexcept { return !error; }
-};
+/** @brief One value's serialized UTF-8 text (or msgpack bytes), or the JsonError that kept it from being written. */
+using JsonWriteResult = errors::Result<std::string, JsonErrorCode>;
 
 } // namespace sq::data

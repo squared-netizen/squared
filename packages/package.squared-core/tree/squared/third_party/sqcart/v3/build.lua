@@ -15,6 +15,7 @@
 --   root   where this folder is, from the including build file (default ".")
 --   data   a library that provides sq.data (squared's own); without it the
 --          vendored copy (../third_party/squared-data) is built, with yyjson
+--          and squared's sq.errors (../third_party/squared-errors)
 --   zstd   a library that provides zstd 1.5, all of it, with zstd.h in its
 --          public flags (squared's own: squared.zstd); without it the
 --          vendored copy (../third_party/zstd-1.5.7) is built: its decoder
@@ -25,7 +26,7 @@
 --
 -- The compiler is $CXX (and $CC): clang and libc++ 19 or later (23 is what
 -- sqterm and CI use) with `import std;`. Offline: zstd, yyjson, Monocypher
--- and squared's data module are vendored in ../third_party.
+-- and squared's data and errors modules are vendored in ../third_party.
 
 local s = sqcart_settings or {}
 local top = s.root == nil  -- built on its own, not included
@@ -38,7 +39,7 @@ if top then
   local opt = mode.debug and {"-O0", "-g"} or {"-O2", "-g"}
   toolchain.cxxflags = {"-std=c++23", "-stdlib=libc++", opt}
   toolchain.cflags = {opt}
-  toolchain.ldflags = {"-stdlib=libc++", "-lpthread"}
+  toolchain.ldflags = {"-stdlib=libc++", "-pthread"}  -- -pthread: Android has no libpthread
 end
 
 -- The including project's flags, on every library (C and C++).
@@ -52,14 +53,20 @@ local c_includes = {"-I" .. tp .. "/yyjson-0.12.0/src", "-I" .. tp .. "/zstd-1.5
 local systems = {"-isystem", tp .. "/yyjson-0.12.0/src", zstd_header,
                  "-isystem", tp .. "/monocypher-4.0.3", "-isystem", tp .. "/monocypher-4.0.3/optional"}
 
--- sq.data: the including project's, or the vendored one with yyjson.
+-- sq.data: the including project's, or the vendored one with yyjson and
+-- the vendored sq.errors (the shape sq.data's errors take).
 local data = s.data
 if not data then
+  local sqe = tp .. "/squared-errors"
+  local esrcs = {}
+  for _, f in ipairs(glob(sqe .. "/**/*.cppm")) do esrcs[#esrcs + 1] = f end
+  for _, f in ipairs(glob(sqe .. "/src/*.cpp")) do esrcs[#esrcs + 1] = f end
+  local errors = library{name = "sqcart_sqerrors", srcs = esrcs, flags = {extra, "-w"}}
   local sqd = tp .. "/squared-data"
   local srcs = {tp .. "/yyjson-0.12.0/src/yyjson.c"}
   for _, f in ipairs(glob(sqd .. "/**/*.cppm")) do srcs[#srcs + 1] = f end
   for _, f in ipairs(glob(sqd .. "/src/*.cpp")) do srcs[#srcs + 1] = f end
-  data = library{name = "sqcart_sqdata", srcs = srcs, flags = {extra, "-w", systems}}
+  data = library{name = "sqcart_sqdata", srcs = srcs, deps = {errors}, flags = {extra, "-w", systems}}
 end
 
 -- Monocypher (Ed25519 signatures): C, its own warnings left to it.

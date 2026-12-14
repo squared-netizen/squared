@@ -35,7 +35,8 @@ and layout as the `std::expected`; nothing is added at run time.
 
 Modules move to this shape one at a time; until a module has, its own
 `XError` stays as it is. Moved so far: files, assets, font, graphics (`BitmapFont`, `GlyphLayout`),
-term (`Pty`, `PipedProcess`), and the `start` of nvim's `NvimClient` and
+term (`Pty`, `PipedProcess`), data's JSON and msgpack (`JsonError`, sqcart and
+sqdrive's copies included), and the `start` of nvim's `NvimClient` and
 code's `LspClient` and `NvimMode`, which return term's `PtyResult`: starting
 one is starting a process.
 

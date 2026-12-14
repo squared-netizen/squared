@@ -73,6 +73,15 @@ This module already does what the framework rules ask for and the GUI does not:
 `parse_json` and `write_json` are `noexcept` and return a result carrying a
 `JsonError`. There is nothing here on the `-fno-exceptions` blocking list.
 
+The results are sq.errors' `Result` ([errors.md](errors.md)), so `JsonError`
+is 12 bytes: the code, yyjson's own code in `system`, and the byte the
+problem is at in `at`. It used to own a message, a path and a line and
+column; the message was always the code's fixed text, and the line and
+column follow from the byte, so `json_place(text, at)` works them out for
+whoever reports one. A failed parse no longer allocates. msgpack's reader
+and `MsgpackRpc::feed` report the same way (`NotRpc` for bytes that are
+not msgpack-RPC).
+
 Accessors are the `*_if()` pointer form rather than a throwing `as<T>()`, so
 reading a value of the wrong type is a null check rather than an exception.
 
