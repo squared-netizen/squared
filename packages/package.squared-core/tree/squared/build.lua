@@ -66,6 +66,10 @@ local warn = {"-Wall", "-Wextra", "-Wpedantic"}
 local sqconsole = exe{name = "sqconsole", srcs = {root .. "/console/client/sqconsole.cpp"},
                       deps = {squared.console}, flags = warn}
 
+-- dap_test's program: debug information, no optimisation (code/test).
+local dap_debuggee = exe{name = "code/dap_debuggee", srcs = {root .. "/code/test/dap_debuggee.cpp"},
+                         flags = {warn, "-g", "-O0"}}
+
 -- dexgen, the shim dex's writer (tools/dexgen.sh), and its self-test: the
 -- same source twice, so the self-test's is a source of its own.
 local dexgen = exe{name = "dexgen", srcs = {root .. "/tools/dexgen/dexgen.cpp"}, flags = warn}
@@ -187,6 +191,8 @@ local tests = {
   {"nvim", "nvim_keys_test", {"nvim", "keys"}},
   {"code", "code_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys"}},
   {"code", "nvim_mode_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys"}},
+  {"code", "dap_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys"}, needs = {dap_debuggee},
+   flags = {"-DDAP_DEBUGGEE=\"" .. here .. "/" .. dap_debuggee .. "\""}},
   {"term", "pty_test", {"term"}},
   {"term", "piped_process_test", {"term"}},
   {"term", "key_test", {"term"}},

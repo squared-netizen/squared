@@ -645,6 +645,92 @@ void language_server()
     std::this_thread::sleep_for( std::chrono::milliseconds( 800 ) );
 }
 
+void debug_adapter()
+{
+    const auto parse = []( std::string_view json ) { return *data::parse_json( json ); };
+    // The stream's frames are LSP's: one framing for both clients.
+    std::string bytes = code::JsonStream::frame( parse( R"({"seq": 1})" ) ) + "Content-Length: 9";
+    CHECK( code::JsonStream::unframe( bytes ).size() == 1 && bytes == "Content-Length: 9" );
+
+    code::DapClient client;
+    CHECK( client.state() == code::DapClient::State::idle );
+    // Breakpoints kept until the adapter is ready, then sent (seq 1), then
+    // configurationDone (seq 2); lines 0 first here, 1 first to it.
+    const std::array<std::uint32_t, 2> lines{ 4, 9 };
+    client.set_breakpoints( "/w/a.cpp", lines );
+    CHECK( client.breakpoints( "/w/a.cpp" ).size() == 2 &&
+           !client.breakpoints( "/w/a.cpp" )[0].verified &&
+           client.breakpoints( "/w/b.cpp" ).empty() );
+    std::uint64_t seen = client.version();
+    client.handle( parse( R"({"seq": 1, "type": "event", "event": "initialized"})" ) );
+    client.handle( parse( R"({"seq": 2, "type": "response", "request_seq": 1, "success": true,
+        "command": "setBreakpoints", "body": {"breakpoints": [{"verified": true, "line": 5},
+        {"verified": true, "line": 11}]}})" ) );
+    CHECK( client.version() != seen );
+    CHECK( client.breakpoints( "/w/a.cpp" )[0].verified &&
+           client.breakpoints( "/w/a.cpp" )[0].line == 4 &&
+           client.breakpoints( "/w/a.cpp" )[1].line == 10 ); // moved to where code is
+
+    // Stopped: the stack asked for (seq 3), then the innermost frame's
+    // scopes (seq 4), then its locals (seq 5).
+    client.handle( parse( R"({"seq": 3, "type": "event", "event": "stopped",
+        "body": {"reason": "breakpoint", "threadId": 7}})" ) );
+    CHECK( client.state() == code::DapClient::State::stopped &&
+           client.stop_reason() == "breakpoint" && client.stopped_thread() == 7 );
+    client.handle( parse( R"({"seq": 4, "type": "response", "request_seq": 3, "success": true,
+        "command": "stackTrace", "body": {"stackFrames": [
+        {"id": 100, "name": "main", "source": {"path": "/w/a.cpp"}, "line": 5},
+        {"id": 101, "name": "__libc_start_main", "line": 0}]}})" ) );
+    CHECK( client.frames().size() == 2 && client.frames()[0].path == "/w/a.cpp" &&
+           client.frames()[0].line == 4 && client.frames()[1].path.empty() &&
+           client.frames()[1].line == 0 && client.frame() == 0 );
+    client.handle( parse( R"({"seq": 5, "type": "response", "request_seq": 4, "success": true,
+        "command": "scopes", "body": {"scopes": [{"name": "Arguments", "variablesReference": 5},
+        {"name": "Locals", "presentationHint": "locals", "variablesReference": 6}]}})" ) );
+    client.handle( parse( R"({"seq": 6, "type": "response", "request_seq": 5, "success": true,
+        "command": "variables", "body": {"variables": [
+        {"name": "x", "value": "3", "type": "int", "variablesReference": 0},
+        {"name": "v", "value": "size=2", "type": "std::vector<int>", "variablesReference": 9}]}})" ) );
+    CHECK( client.locals().size() == 2 && client.locals()[0].name == "x" &&
+           client.locals()[0].value == "3" && client.locals()[1].children == 9 );
+    // A member list asked for (seq 6) and kept by its reference.
+    client.expand( 9 );
+    client.handle( parse( R"({"seq": 7, "type": "response", "request_seq": 6, "success": true,
+        "command": "variables", "body": {"variables": [{"name": "[0]", "value": "1"},
+        {"name": "[1]", "value": "2"}]}})" ) );
+    CHECK( client.children( 9 ).size() == 2 && client.children( 9 )[1].value == "2" &&
+           client.children( 8 ).empty() );
+
+    // A step (seq 7): running at once, what was shown forgotten; a late
+    // answer for a stop that is gone changes nothing.
+    client.step_over();
+    CHECK( client.state() == code::DapClient::State::running && client.frames().empty() &&
+           client.locals().empty() && client.children( 9 ).empty() );
+    client.handle( parse( R"({"seq": 8, "type": "response", "request_seq": 5, "success": true,
+        "command": "variables", "body": {"variables": [{"name": "late"}]}})" ) );
+    CHECK( client.locals().empty() );
+    client.step_in(); // not stopped: nothing asked
+    client.handle( parse( R"({"seq": 9, "type": "response", "request_seq": 7, "success": false,
+        "command": "next", "message": "invalid thread"})" ) );
+    CHECK( client.refused() == "invalid thread" );
+
+    // Output kept, its newest part only; the end of it.
+    client.handle( parse( R"({"seq": 10, "type": "event", "event": "output",
+        "body": {"category": "stdout", "output": "hello\n"}})" ) );
+    client.handle( parse( R"({"seq": 11, "type": "event", "event": "output",
+        "body": {"category": "telemetry", "output": "{}"}})" ) );
+    CHECK( client.output() == "hello\n" );
+    client.handle(
+        parse( R"({"seq": 12, "type": "event", "event": "exited", "body": {"exitCode": 3}})" ) );
+    client.handle( parse( R"({"seq": 13, "type": "event", "event": "terminated"})" ) );
+    CHECK( client.state() == code::DapClient::State::ended && client.exit_code() == 3 );
+    // A reverse request is answered, refused; an unknown answer is ignored.
+    client.handle( parse( R"({"seq": 14, "type": "request", "command": "runInTerminal"})" ) );
+    client.handle(
+        parse( R"({"seq": 15, "type": "response", "request_seq": 999, "success": true})" ) );
+    code::DapClient::stop_later( nullptr ); // nothing to stop
+}
+
 /// The platform's clipboard, held here.
 class Clipboard final : public app::ClipboardService
 {
@@ -1498,6 +1584,7 @@ int main()
     typing_steps();
     lexed();
     language_server();
+    debug_adapter();
     replaced_all();
     typed_line_ends();
     words_and_indent();
