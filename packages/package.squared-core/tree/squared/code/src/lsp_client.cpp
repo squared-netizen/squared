@@ -202,9 +202,9 @@ std::optional<std::string> LspClient::start( const Options &options )
     config.arguments = arguments;
     config.environment = environment;
     config.directory = options.root;
-    if( const term::PtyError error = process_.spawn( config ) ) {
+    if( const term::PtyResult started = process_.spawn( config ); !started ) {
         return options.program + " could not be started (errno " +
-               std::to_string( error.system_error ) + ")";
+               std::to_string( started.error().system ) + ")";
     }
     stopping_ = false;
     ready_ = false;

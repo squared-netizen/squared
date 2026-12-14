@@ -52,7 +52,7 @@ void cat_echoes()
     PipedProcess p;
     PtyConfig config;
     config.program = "cat";
-    CHECK( !p.spawn( config ) && p.pid() > 0 );
+    CHECK( p.spawn( config ) && p.pid() > 0 );
     CHECK( p.write( std::string_view( "hello\n" ) ) == 6 );
     const std::string got =
         read_while( p, false, []( const std::string &s ) { return s.size() >= 6; } );
@@ -68,7 +68,7 @@ void stderr_and_exit_code()
     config.program = "sh";
     const std::array<std::string_view, 2> args{ "-c", "echo oops >&2; exit 3" };
     config.arguments = args;
-    CHECK( !p.spawn( config ) );
+    CHECK( p.spawn( config ) );
     const std::string err =
         read_while( p, true, []( const std::string &s ) { return s == "oops\n"; } );
     CHECK( err == "oops\n" );
@@ -81,7 +81,7 @@ void missing_program()
     PipedProcess p;
     PtyConfig config;
     config.program = "no-such-program-here";
-    CHECK( !p.spawn( config ) );
+    CHECK( p.spawn( config ) );
     const std::string err =
         read_while( p, true, []( const std::string &s ) { return s.ends_with( "\n" ); } );
     CHECK( err.find( "no-such-program-here" ) != std::string::npos );
@@ -96,7 +96,7 @@ void end_stops_one_that_will_not()
     config.program = "sleep";
     const std::array<std::string_view, 1> args{ "30" };
     config.arguments = args;
-    CHECK( !p.spawn( config ) );
+    CHECK( p.spawn( config ) );
     const auto started = std::chrono::steady_clock::now();
     p.end();
     CHECK( std::chrono::steady_clock::now() - started < std::chrono::seconds( 2 ) );

@@ -45,8 +45,8 @@ Developer counterpart: [../developer/term.md](../developer/term.md)
 ```cpp
 sq::term::Terminal terminal{ { .columns = 80, .rows = 24 } };
 sq::term::Pty shell;
-if( const auto error = shell.spawn( { .program = "/system/bin/sh" } ) ) {
-    report( error.what() );
+if( const auto started = shell.spawn( { .program = "/system/bin/sh" } ); !started ) {
+    report( started.error().what() );
 }
 std::array<std::byte, 4096> buffer;
 terminal.feed( { buffer.data(), shell.read( buffer ) } );   // any piece of the stream
@@ -129,9 +129,10 @@ reach the program.
 ```cpp
 sq::term::Pty shell;
 const std::array<std::string_view, 2> environment{ "TERM=sqterm", "HOME=/data/..." };
-if( const auto error = shell.spawn( { .program = "/system/bin/sh", .environment = environment,
-                                      .columns = 80, .rows = 24 } ) ) {
-    report( error.what(), error.system_error );
+if( const auto started = shell.spawn( { .program = "/system/bin/sh", .environment = environment,
+                                        .columns = 80, .rows = 24 } );
+    !started ) {
+    report( started.error().what(), started.error().system );
 }
 shell.write( "ls\r" );                         // keys: Enter is \r, Ctrl-C is \x03
 if( shell.wait_readable( 16 ) ) {
@@ -143,7 +144,7 @@ if( const auto exit = shell.poll_exit() ) { /* exit->code, or exit->signal */ }
 
 | Call | Does |
 |---|---|
-| `spawn(config)` | starts `config.program` (a path such as `/system/bin/sh` or `./run.sh`, or a name such as `zsh`, looked up on PATH as a shell does: the given environment's PATH, else this process's) with `config.arguments` after its name, in a new session with the pty as its terminal, sized `columns` x `rows`. `environment` empty: this process's own; `directory` empty: this process's. An error (true) when it could not |
+| `spawn(config)` | starts `config.program` (a path such as `/system/bin/sh` or `./run.sh`, or a name such as `zsh`, looked up on PATH as a shell does: the given environment's PATH, else this process's) with `config.arguments` after its name, in a new session with the pty as its terminal, sized `columns` x `rows`. `environment` empty: this process's own; `directory` empty: this process's. `PtyResult`: true when it started, else why not |
 | `read(into)` | what the program wrote, up to `into.size()` bytes; 0 when nothing waits. Never blocks |
 | `write(bytes, timeout_ms)`, `write(text, timeout_ms)` | sends keys or a paste; waits for room up to `timeout_ms` (1000) in all and returns how many bytes went |
 | `resize(columns, rows)` | the new size; the program gets SIGWINCH |
@@ -153,10 +154,11 @@ if( const auto exit = shell.poll_exit() ) { /* exit->code, or exit->signal */ }
 | `hang_up()` | ends the program: SIGHUP to its process group, SIGKILL after 200 ms if it is still there; closes the pty. The destructor does it |
 | `fd()`, `pid()` | the pty, to wait on with poll alongside other things; the program's process |
 
-Failure modes, returned by `spawn` (`PtyError::code`): `already_running`
+`PtyError` is `sq::errors::Error<PtyErrorCode>` ([errors.md](errors.md)).
+Failure modes, in `spawn`'s `.error().code`: `already_running`
 (this `Pty` has a program that has not ended), `no_program` (empty),
 `open_master`, `open_slave`, `fork`, each with its `errno` in
-`system_error`; `what()` says it in words. A program that cannot be run (or
+`.error().system`; `what()` says it in words. A program that cannot be run (or
 a name not on PATH) is not one of them: the process was made, so it writes
 `pty: cannot run <program>: <why>` to the terminal and exits with 127. On
 Android 10 and later the "why" for a program in an app's own folder is

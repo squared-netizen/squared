@@ -28,8 +28,8 @@ std::optional<std::string> NvimClient::start( const Options &options )
     config.arguments = arguments;
     config.environment = environment;
     config.directory = options.directory;
-    if( const term::PtyError error = process_.spawn( config ) ) {
-        return "nvim could not be started (errno " + std::to_string( error.system_error ) + ")";
+    if( const term::PtyResult started = process_.spawn( config ); !started ) {
+        return "nvim could not be started (errno " + std::to_string( started.error().system ) + ")";
     }
     stopping_ = false;
     ended_ = false;
