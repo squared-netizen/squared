@@ -500,11 +500,11 @@ bool Stage::Drawing::bake_font( files::FileSystem &files, float pixels_per_unit 
     const float wanted = static_cast<float>( sized.info().size ) * pixels_per_unit;
     const auto pixels = static_cast<std::uint16_t>( std::clamp( std::lround( wanted ), 6L, 256L ) );
     font::Face face;
-    if( face.open_memory( *ttf ) ) {
+    if( !face.open_memory( *ttf ) ) {
         return false;
     }
     font::FontSet fonts;
-    if( fonts.add( std::move( face ) ) ) {
+    if( !fonts.add( std::move( face ) ) ) {
         return false;
     }
     static_cast<void>( fonts.add_system_fallbacks() );
