@@ -1,6 +1,6 @@
 # sqcart's 3.0 library, copied by tools/vendor_sqcart.sh.
 # Do not edit: change it in sqcart, then copy it again.
-from: sqcart d1c9bc6338b1ff12560dcf7518ca2de6b144099b
+from: sqcart 2a65b34c330bdd9e292a97d10567ad20215a9a9c
 copied: 2026-12-14
 30b9d9a79963301fd22527d5574d7aa4c46a1f1169caf6c37dc37ff77a6675e7  v3/build.lua
 ca7b239e521f42c1d0b9361bbf9ab99e4b395e836d2e4f5920902a0111576c40  v3/src/archive.cppm
@@ -14,5 +14,5 @@ ae2ed6e3737ac01c52bda5682ad90fcc682769247f7b671e20b9dc066d6652b6  v3/src/fold.cp
 926f2dd4a8b98d050780396b1ee5758d0411ff2514e3f9ca41994c0015df85fa  v3/src/nfc.inc
 f337afb6daf177f74fdbf0e5014afc5e1570382f6e23501caa1a6c847b83a3aa  v3/src/sha256.cppm
 137499d0b61b381ee1be4ce92a26933f159d499bc89c3aaa91724a99fe141479  v3/src/sq.cart.cppm
-17afc2d23ca96b4fa974244a180b5685500c9b22b0a1452841732e005ecd83da  v3/src/write.cppm
+6e3215d8a4e64d1c369d1e937d4397c7c093013244912b2c8d540f8d7a9a8d61  v3/src/write.cppm
 8d515d9e04a551af0b0999334e4ffa6ad0999b1b5513096fd5399d75727c4d25  v3/src/zstd.cppm

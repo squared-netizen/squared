@@ -1,5 +1,5 @@
 # sqdrive's library, copied by tools/vendor_sqdrive.sh (with its sqcart: ../sqcart/PINNED).
 # Do not edit: change it in sqdrive, then copy it again.
-from: sqdrive 170af6cb0d1f83a6d830c7d450485a0bbb14f20b
+from: sqdrive b9378bd17215c4b01111bf9ea8798b8a06aad784
 copied: 2026-12-14
 65cda28bb91558adb2cd2970628855f448cb5698abbe1c0513e5a8ce5eae1e26  src/drive.cppm
