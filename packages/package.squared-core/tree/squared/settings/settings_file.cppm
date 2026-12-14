@@ -3,6 +3,7 @@ export module sq.settings:settings_file;
 import std;
 import sq.stage;
 import :settings;
+export import :settings_error;
 
 export namespace sq
 {
@@ -27,17 +28,17 @@ export namespace sq
  * section of its own for those.
  * ```cpp
  * static const auto file = sq::SettingsFile::parse( text );  // the asset's text
- * if( file ) { file->add_to( settings ); }
+ * if( file.has_value() ) { file->add_to( settings ); }
  * ```
  */
 class SettingsFile final
 {
     public:
         /**
-         * @brief Read `json`; on a mistake, what and where (the section's
-         * and the entry's numbers, from 1) instead.
+         * @brief Read `json`; on a mistake, what and where instead
+         * (settings_place gives the section's and the entry's numbers).
          */
-        [[nodiscard]] static std::expected<SettingsFile, std::string>
+        [[nodiscard]] static errors::Result<SettingsFile, SettingsErrorCode>
         parse( std::string_view json );
 
         /** @brief The sections, in the file's order. */
@@ -70,10 +71,10 @@ inline constexpr std::string_view settings_file_path = "settings.json";
  * ```
  * Null when the preferences did not open (no files: squared's defaults); a
  * second call gives the first's. `file_error` (when given) says why the
- * file's sections were left out.
+ * file's sections were left out (`None` when they were not).
  */
 Settings *start_settings( Stage &stage, std::string_view app_id,
                           StandardSettings standard = StandardSettings::all,
-                          std::string *file_error = nullptr );
+                          SettingsError *file_error = nullptr );
 
 } // namespace sq

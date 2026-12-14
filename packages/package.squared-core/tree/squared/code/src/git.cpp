@@ -103,6 +103,7 @@ GitStatus read_git_status( std::string_view output )
         } else if( ( kind == '?' || kind == '!' ) && record.size() > 2 ) {
             status.changes.push_back(
                 { .path = std::string( record.substr( 2 ) ),
+                  .from = {},
                   .staged = kind,
                   .unstaged = kind,
                   .kind = kind == '?' ? GitChangeKind::untracked : GitChangeKind::ignored } );

@@ -5,21 +5,52 @@
 
 export module sq.data:zstd;
 
+export import sq.errors;
 import std;
 
 export namespace sq::data
 {
 
-/** @brief What compress or decompress made, or why it could not. */
-struct ZstdResult
-{
-        /** @brief The bytes made; empty when it failed. */
-        std::vector<std::byte> bytes;
-        /** @brief Why it failed (zstd's own words); empty when it did not. */
-        std::string error;
-
-        [[nodiscard]] explicit operator bool() const noexcept { return error.empty(); }
+/** @brief Why compress or decompress failed; `None` when it did not. */
+enum class ZstdErrorCode : std::uint8_t {
+    None,
+    /// No memory for zstd's context or the output.
+    OutOfMemory,
+    /// zstd refused: `system` holds its error code (ZSTD_ErrorCode), `at` the input byte.
+    Refused,
+    /// More than the limit: `at` is the limit (saturated to 32 bits).
+    TooLarge,
+    /// The input ends inside a frame: `at` is its length.
+    Truncated,
+    /// zstd took no input and made no output: `at` is the input byte.
+    Stalled,
 };
+
+/** @brief Fixed text for `code` (what `ZstdError::what()` gives). */
+[[nodiscard]] constexpr const char *describe( ZstdErrorCode code ) noexcept
+{
+    switch( code ) {
+        case ZstdErrorCode::None:
+            return "no error";
+        case ZstdErrorCode::OutOfMemory:
+            return "zstd: out of memory";
+        case ZstdErrorCode::Refused:
+            return "zstd: not a valid frame, or the frame is damaged";
+        case ZstdErrorCode::TooLarge:
+            return "zstd: it decompresses to more than the limit";
+        case ZstdErrorCode::Truncated:
+            return "zstd: the frame ends early";
+        case ZstdErrorCode::Stalled:
+            return "zstd: no progress";
+    }
+    return "zstd: unknown error";
+}
+
+/** @brief What went wrong: sq.errors' shape (12 bytes, owns nothing). */
+using ZstdError = errors::Error<ZstdErrorCode>;
+
+/** @brief The bytes made, or the ZstdError that says why not. */
+using ZstdResult = errors::Result<std::vector<std::byte>, ZstdErrorCode>;
 
 /** @brief zstd's own default: quick, and most of the gain. */
 inline constexpr int default_zstd_level = 3;

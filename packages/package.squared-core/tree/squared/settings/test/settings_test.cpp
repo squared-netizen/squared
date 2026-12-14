@@ -228,20 +228,30 @@ int main()
     }
     // Mistakes say where.
     {
-        CHECK( !sq::SettingsFile::parse( "nope" ).has_value() );
-        CHECK( !sq::SettingsFile::parse( R"({"sections": 3})" ).has_value() );
+        const auto nope = sq::SettingsFile::parse( "nope" );
+        CHECK( !nope.has_value() && nope.error().code == sq::SettingsErrorCode::NotJson &&
+               nope.error().system != 0 );
+        const auto three = sq::SettingsFile::parse( R"({"sections": 3})" );
+        CHECK( !three.has_value() && three.error().code == sq::SettingsErrorCode::NoSections );
         const auto bad = sq::SettingsFile::parse(
             R"({"sections": [{"title": "A", "entries": [
                 {"type": "toggle", "key": "a.b", "label": "B"},
                 {"type": "slider", "key": "a.c", "label": "C"}]}]})" );
-        CHECK( !bad && bad.error().find( "section 1, entry 2" ) != std::string::npos &&
-               bad.error().find( "slider" ) != std::string::npos );
+        CHECK( !bad.has_value() && bad.error().code == sq::SettingsErrorCode::UnknownType );
+        CHECK( sq::settings_place( bad.error() ).section == 1 &&
+               sq::settings_place( bad.error() ).entry == 2 );
         const auto range = sq::SettingsFile::parse(
             R"({"sections": [{"entries": [{"type": "number", "key": "n", "least": 5, "most": 1}]}]})" );
-        CHECK( !range && range.error().find( "least" ) != std::string::npos );
+        CHECK( !range.has_value() && range.error().code == sq::SettingsErrorCode::NumberRange );
         const auto keyless = sq::SettingsFile::parse(
             R"({"sections": [{"entries": [{"type": "toggle", "label": "K"}]}]})" );
-        CHECK( !keyless && keyless.error().find( "key" ) != std::string::npos );
+        CHECK( !keyless.has_value() && keyless.error().code == sq::SettingsErrorCode::NoKey &&
+               std::string_view( keyless.error().what() ).find( "key" ) != std::string_view::npos );
+        const auto bare = sq::SettingsFile::parse( R"({"sections": [{}, {"title": "B"}]})" );
+        CHECK( !bare.has_value() && bare.error().code == sq::SettingsErrorCode::NoEntries &&
+               sq::settings_place( bare.error() ).section == 1 &&
+               sq::settings_place( bare.error() ).entry == 0 );
+        static_assert( sizeof( sq::SettingsError ) == 12 );
     }
 
     // start_settings: with no files (no window's runtime), no Settings.
