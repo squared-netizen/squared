@@ -278,6 +278,19 @@ void LspClient::stop() noexcept
     ready_ = false;
 }
 
+void LspClient::stop_later( std::unique_ptr<LspClient> client ) noexcept
+{
+    if( client == nullptr ) {
+        return;
+    }
+    {
+        const std::lock_guard lock( client->mutex_ );
+        client->stopping_ = true;
+    }
+    client->wake_.notify_all();
+    std::thread( [held = std::move( client )]() mutable { held.reset(); } ).detach();
+}
+
 void LspClient::send( JsonValue message )
 {
     if( !ready_ ) {
