@@ -617,6 +617,17 @@ std::span<const LspDiagnostic> LspClient::diagnostics( std::string_view path ) c
     return found == diagnostics_.end() ? std::span<const LspDiagnostic>() : found->second;
 }
 
+std::vector<std::string_view> LspClient::diagnosed() const
+{
+    std::vector<std::string_view> paths;
+    for( const auto &[path, found] : diagnostics_ ) {
+        if( !found.empty() ) {
+            paths.emplace_back( path ); // a file cleared (an empty list) has none
+        }
+    }
+    return paths;
+}
+
 void LspClient::read_loop()
 {
     std::array<std::byte, 16384> buffer{};

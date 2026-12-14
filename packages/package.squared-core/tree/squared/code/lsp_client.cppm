@@ -121,6 +121,8 @@ class LspClient final
         void handle( const data::JsonValue &message );
 
         [[nodiscard]] std::span<const LspDiagnostic> diagnostics( std::string_view path ) const;
+        /** @brief The files that have diagnostics now, in path order (a Problems list's). */
+        [[nodiscard]] std::vector<std::string_view> diagnosed() const;
         /** @brief Moves on whenever any file's diagnostics do. */
         [[nodiscard]] std::uint64_t diagnostics_version() const noexcept
         {
