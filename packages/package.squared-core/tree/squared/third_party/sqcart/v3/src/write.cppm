@@ -24,7 +24,6 @@ module;
 #include <zdict.h>
 
 #include <cerrno>
-#include <cstring>
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/file.h>
@@ -42,11 +41,6 @@ import sq.cart;
 
 namespace sq::cart {
 
-[[nodiscard]] inline std::unexpected<Error> fail(Code code, std::string message,
-                                                 std::optional<std::string> entry = std::nullopt) {
-    return std::unexpected(Error{code, std::move(message), std::move(entry)});
-}
-
 constexpr std::uint64_t header_bytes = 8192;
 constexpr std::uint64_t slot_a_at = 64;
 constexpr std::uint64_t slot_b_at = 4096;
@@ -58,10 +52,6 @@ constexpr std::uint64_t fat32_limit = (std::uint64_t{4} << 30) - 1;
 
 void le(std::span<std::byte> out, std::size_t at, std::uint64_t v, int n) {
     for (int i = 0; i < n; ++i) out[at + static_cast<std::size_t>(i)] = static_cast<std::byte>(v >> (8 * i));
-}
-
-std::string errno_text(std::string_view what, const std::filesystem::path& path) {
-    return std::format("{} {}: {}", what, path.string(), std::strerror(errno));
 }
 
 /// Media types whose content is compressed already (§4.3: stored).
@@ -151,15 +141,15 @@ public:
         path += ".lock";
         if (mode == LockMode::automatic) {
             const int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
-            if (fd < 0) return fail(Code::io, errno_text("cannot open the lock", path));
+            if (fd < 0) return fail(Code::lock_open_failed, 0, errno);
             if (::flock(fd, LOCK_EX | LOCK_NB) == 0) return Lock(fd, {});
             const int why = errno;
             ::close(fd);
             if (why == EWOULDBLOCK) {
-                return fail(Code::busy, std::format("{} is being written by another process ({} is locked)", cartridge.string(), path.string()));
+                return fail(Code::busy);
             }
             if (why != EINVAL && why != ENOSYS && why != EOPNOTSUPP && why != ENOLCK) {
-                return fail(Code::io, std::format("cannot lock {}: {}", path.string(), std::strerror(why)));
+                return fail(Code::lock_failed, 0, why);
             }
         }
         auto owner = path;
@@ -173,25 +163,24 @@ public:
                 ::close(fd);
                 if (!written) {
                     ::unlink(owner.c_str());
-                    return fail(Code::io, errno_text("cannot write the lock", owner));
+                    return fail(Code::lock_write_failed, 0, errno);
                 }
                 return Lock(-1, owner);
             }
-            if (errno != EEXIST) return fail(Code::io, errno_text("cannot create the lock", owner));
+            if (errno != EEXIST) return fail(Code::lock_create_failed, 0, errno);
             std::ifstream in(owner);
             const std::string held{std::istreambuf_iterator<char>(in), {}};
             const auto holder = Holder::parse(held);
             if (holder && holder->host != me.host) {
-                return fail(Code::busy, std::format("{} is held by a process on {} ({}): only that host can say it is gone", cartridge.string(),
-                                                  holder->host, owner.string()));
+                return fail(Code::busy_other_host);
             }
             if (holder && holder->alive_here()) {
-                return fail(Code::busy, std::format("{} is being written by process {} ({})", cartridge.string(), holder->pid, owner.string()));
+                return fail(Code::busy, static_cast<std::uint64_t>(holder->pid));
             }
             // A holder gone from this host (or a lock never finished): take it over, once.
             if (attempt == 0) ::unlink(owner.c_str());
         }
-        return fail(Code::io, std::format("cannot take the lock {}", owner.string()));
+        return fail(Code::lock_take_failed);
     }
     Lock(Lock&& other) noexcept : fd_(std::exchange(other.fd_, -1)), owner_(std::exchange(other.owner_, {})) {}
     Lock& operator=(Lock&& other) noexcept {
@@ -222,7 +211,7 @@ public:
     static Result<Appender> open(const std::filesystem::path& path, bool create) {
         const int flags = O_RDWR | O_CLOEXEC | (create ? O_CREAT | O_EXCL : 0);
         const int fd = ::open(path.c_str(), flags, 0644);
-        if (fd < 0) return fail(Code::io, errno_text(create ? "cannot create" : "cannot open", path));
+        if (fd < 0) return fail(create ? Code::create_failed : Code::open_failed, 0, errno);
         struct stat st{};
         ::fstat(fd, &st);
         return Appender(fd, path, static_cast<std::uint64_t>(st.st_size));
@@ -249,7 +238,7 @@ public:
         while (done < bytes.size()) {
             const ssize_t n = ::pwrite(fd_, bytes.data() + done, bytes.size() - done, static_cast<off_t>(at + done));
             if (n < 0 && errno == EINTR) continue;
-            if (n <= 0) return fail(Code::io, errno_text("cannot write", path_));
+            if (n <= 0) return fail(Code::write_failed, at + done, errno);
             done += static_cast<std::size_t>(n);
         }
         size_ = std::max(size_, at + bytes.size());
@@ -263,7 +252,7 @@ public:
         return append(zero);
     }
     Result<void> truncate(std::uint64_t length) {
-        if (::ftruncate(fd_, static_cast<off_t>(length)) != 0) return fail(Code::io, errno_text("cannot truncate", path_));
+        if (::ftruncate(fd_, static_cast<off_t>(length)) != 0) return fail(Code::truncate_failed, length, errno);
         size_ = length;
         return {};
     }
@@ -273,7 +262,7 @@ public:
 #if defined(__APPLE__)
         if (::fcntl(fd_, F_FULLFSYNC) == 0) return {};
 #endif
-        if (::fsync(fd_) != 0) return fail(Code::io, errno_text("cannot flush", path_));
+        if (::fsync(fd_) != 0) return fail(Code::flush_failed, 0, errno);
         return {};
     }
     Result<std::vector<std::byte>> read(std::uint64_t at, std::uint64_t n) const {
@@ -282,7 +271,7 @@ public:
         while (done < out.size()) {
             const ssize_t got = ::pread(fd_, out.data() + done, out.size() - done, static_cast<off_t>(at + done));
             if (got < 0 && errno == EINTR) continue;
-            if (got <= 0) return fail(Code::io, errno_text("cannot read", path_));
+            if (got <= 0) return fail(Code::read_failed, at + done, got < 0 ? errno : 0);
             done += static_cast<std::size_t>(got);
         }
         return out;
@@ -310,10 +299,10 @@ Result<void> flush_folder(const std::filesystem::path& file) {
     auto dir = file.parent_path();
     if (dir.empty()) dir = ".";
     const int fd = ::open(dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (fd < 0) return fail(Code::io, errno_text("cannot open the folder", dir));
+    if (fd < 0) return fail(Code::folder_open_failed, 0, errno);
     const int r = ::fsync(fd);
     ::close(fd);
-    if (r != 0 && errno != EINVAL) return fail(Code::io, errno_text("cannot flush the folder", dir));
+    if (r != 0 && errno != EINVAL) return fail(Code::folder_flush_failed, 0, errno);
     return {};
 }
 
@@ -321,18 +310,18 @@ Result<void> flush_folder(const std::filesystem::path& file) {
 /// frame header, §4.3).
 Result<std::vector<std::byte>> zstd_dict_frame(std::span<const std::byte> content, std::span<const std::byte> dictionary, int level) {
     std::unique_ptr<ZSTD_CCtx, decltype(&ZSTD_freeCCtx)> ctx(ZSTD_createCCtx(), ZSTD_freeCCtx);
-    if (!ctx) return fail(Code::io, "out of memory for a zstd compressor");
+    if (!ctx) return fail(Code::out_of_memory);
     ZSTD_CCtx_setParameter(ctx.get(), ZSTD_c_compressionLevel, level);
     ZSTD_CCtx_setParameter(ctx.get(), ZSTD_c_contentSizeFlag, 1);
     ZSTD_CCtx_setParameter(ctx.get(), ZSTD_c_checksumFlag, 0);
     ZSTD_CCtx_setParameter(ctx.get(), ZSTD_c_dictIDFlag, 1);
     ZSTD_CCtx_setParameter(ctx.get(), ZSTD_c_nbWorkers, 0);
     if (const std::size_t r = ZSTD_CCtx_loadDictionary(ctx.get(), dictionary.data(), dictionary.size()); ZSTD_isError(r)) {
-        return fail(Code::malformed, std::format("an unusable zstd dictionary: {}", ZSTD_getErrorName(r)));
+        return fail(Code::zstd_bad_dictionary);
     }
     std::vector<std::byte> out(ZSTD_compressBound(content.size()));
     const std::size_t n = ZSTD_compress2(ctx.get(), out.data(), out.size(), content.data(), content.size());
-    if (ZSTD_isError(n)) return fail(Code::io, std::format("zstd: {}", ZSTD_getErrorName(n)));
+    if (ZSTD_isError(n)) return fail(Code::compress_failed);
     out.resize(n);
     return out;
 }
@@ -342,7 +331,7 @@ Result<std::vector<std::byte>> zstd_dict_frame(std::span<const std::byte> conten
 /// same bytes every time).
 Result<std::vector<std::byte>> zstd_frame(std::span<const std::byte> content, int level, std::uint32_t window_log) {
     std::unique_ptr<ZSTD_CCtx, decltype(&ZSTD_freeCCtx)> ctx(ZSTD_createCCtx(), ZSTD_freeCCtx);
-    if (!ctx) return fail(Code::io, "out of memory for a zstd compressor");
+    if (!ctx) return fail(Code::out_of_memory);
     ZSTD_CCtx_setParameter(ctx.get(), ZSTD_c_compressionLevel, level);
     ZSTD_CCtx_setParameter(ctx.get(), ZSTD_c_contentSizeFlag, 1);
     ZSTD_CCtx_setParameter(ctx.get(), ZSTD_c_checksumFlag, 0);
@@ -353,7 +342,7 @@ Result<std::vector<std::byte>> zstd_frame(std::span<const std::byte> content, in
     }
     std::vector<std::byte> out(ZSTD_compressBound(content.size()));
     const std::size_t n = ZSTD_compress2(ctx.get(), out.data(), out.size(), content.data(), content.size());
-    if (ZSTD_isError(n)) return fail(Code::io, std::format("zstd: {}", ZSTD_getErrorName(n)));
+    if (ZSTD_isError(n)) return fail(Code::compress_failed);
     out.resize(n);
     return out;
 }
@@ -414,18 +403,18 @@ public:
     /// A new cartridge; refuses a file that is there already.
     [[nodiscard]] static Result<Writer> create(const std::filesystem::path& path, WriteOptions options = {}) {
         auto lock = Lock::take(path, options.lock);
-        if (!lock) return std::unexpected(lock.error());
+        if (!lock.has_value()) return std::unexpected(lock.error());
         auto file = Appender::open(path, true);
-        if (!file) return std::unexpected(file.error());
+        if (!file.has_value()) return std::unexpected(file.error());
         std::vector<std::byte> header(header_bytes);
         for (std::size_t i = 0; i < magic.size(); ++i) header[i] = static_cast<std::byte>(magic[i]);
         le(header, 8, major_version, 2);
         le(header, 10, 0, 2);
         le(header, 12, header_bytes, 4);
-        if (auto r = file->append(header); !r) return std::unexpected(r.error());
+        if (auto r = file->append(header); !r.has_value()) return std::unexpected(r.error());
         if (options.sync) {
-            if (auto r = file->flush(); !r) return std::unexpected(r.error());
-            if (auto r = flush_folder(path); !r) return std::unexpected(r.error());
+            if (auto r = file->flush(); !r.has_value()) return std::unexpected(r.error());
+            if (auto r = flush_folder(path); !r.has_value()) return std::unexpected(r.error());
         }
         return Writer(std::move(*lock), std::move(*file), std::move(options));
     }
@@ -433,23 +422,23 @@ public:
     /// An existing cartridge: its lock taken, trailing bytes truncated (§10.3).
     [[nodiscard]] static Result<Writer> open(const std::filesystem::path& path, WriteOptions options = {}) {
         auto lock = Lock::take(path, options.lock);
-        if (!lock) return std::unexpected(lock.error());
+        if (!lock.has_value()) return std::unexpected(lock.error());
         auto archive = Archive::open(path, ReadOptions{options.limits});
-        if (!archive) return std::unexpected(archive.error());
+        if (!archive.has_value()) return std::unexpected(archive.error());
         auto file = Appender::open(path, false);
-        if (!file) return std::unexpected(file.error());
+        if (!file.has_value()) return std::unexpected(file.error());
         Writer w(std::move(*lock), std::move(*file), std::move(options));
-        if (auto r = w.adopt(*archive); !r) return std::unexpected(r.error());
+        if (auto r = w.adopt(*archive); !r.has_value()) return std::unexpected(r.error());
         if (const std::uint64_t end = archive->commit().offset + commit_record; w.file_.size() != end) {
-            if (auto r = w.file_.truncate(end); !r) return std::unexpected(r.error());
+            if (auto r = w.file_.truncate(end); !r.has_value()) return std::unexpected(r.error());
         }
         return w;
     }
 
     /// Put an entry: its whole content, replacing any entry at that path.
     Result<void> put(std::string path, std::span<const std::byte> content, PutOptions options = {}) {
-        if (auto problem = path_problem(path, options_.limits.max_path_bytes)) return fail(Code::path, *problem, path);
-        if (auto r = check_metadata(path, options); !r) return r;
+        if (auto problem = path_problem(path, options_.limits.max_path_bytes)) return fail(*problem);
+        if (auto r = check_metadata(options); !r.has_value()) return r;
         Staged s;
         s.kind = Staged::Kind::put;
         s.content.assign(content.begin(), content.end());
@@ -462,10 +451,10 @@ public:
     /// past 64 MiB (or with Store::chunked) without ever holding it whole.
     /// The file must stay as it is until the commit.
     Result<void> put_file(std::string path, std::filesystem::path file, PutOptions options = {}) {
-        if (auto problem = path_problem(path, options_.limits.max_path_bytes)) return fail(Code::path, *problem, path);
-        if (auto r = check_metadata(path, options); !r) return r;
+        if (auto problem = path_problem(path, options_.limits.max_path_bytes)) return fail(*problem);
+        if (auto r = check_metadata(options); !r.has_value()) return r;
         std::error_code ec;
-        if (!std::filesystem::is_regular_file(file, ec)) return fail(Code::io, file.string() + " is not a regular file", path);
+        if (!std::filesystem::is_regular_file(file, ec)) return fail(Code::not_a_file);
         Staged s;
         s.kind = Staged::Kind::put;
         s.file = std::move(file);
@@ -476,7 +465,7 @@ public:
 
     /// Remove an entry (a tombstone, §3.5).
     Result<void> remove(std::string_view path) {
-        if (!exists(path)) return fail(Code::not_found, "no such entry", std::string(path));
+        if (!exists(path)) return fail(Code::not_found);
         Staged s;
         s.kind = live_.contains(path) ? Staged::Kind::remove : Staged::Kind::forget;
         staged_.insert_or_assign(std::string(path), std::move(s));
@@ -488,24 +477,24 @@ public:
     /// what is staged for it moves with it.
     Result<void> rename(std::string_view from_path, std::string to) {
         const std::string from(from_path);
-        if (from == to) return exists(from) ? Result<void>{} : fail(Code::not_found, "no such entry", from);
-        if (auto problem = path_problem(to, options_.limits.max_path_bytes)) return fail(Code::path, *problem, to);
+        if (from == to) return exists(from) ? Result<void>{} : fail(Code::not_found);
+        if (auto problem = path_problem(to, options_.limits.max_path_bytes)) return fail(*problem);
         for (const std::string& p : {from, to}) {
             if (p == "SQ-INF/manifest.json" || p.starts_with("SQ-INF/dictionaries/")) {
-                return fail(Code::path, "the manifest and dictionaries keep their paths (§4.1, §4.3)", p);
+                return fail(Code::path_kept);
             }
         }
         Staged moved;
         if (auto it = staged_.find(from); it != staged_.end()) {
             if (it->second.kind == Staged::Kind::remove || it->second.kind == Staged::Kind::forget) {
-                return fail(Code::not_found, "no such entry", from);
+                return fail(Code::not_found);
             }
             moved = std::move(it->second);
         } else if (live_.contains(from)) {
             moved.kind = Staged::Kind::edit;
             moved.source = from;
         } else {
-            return fail(Code::not_found, "no such entry", from);
+            return fail(Code::not_found);
         }
         Staged gone;
         gone.kind = live_.contains(from) ? Staged::Kind::remove : Staged::Kind::forget;
@@ -518,7 +507,7 @@ public:
     /// written again (§3.6). store and dictionary are ignored: an entry put
     /// in this commit keeps the ones it was put with.
     Result<void> set_metadata(std::string_view path, PutOptions options) {
-        if (auto r = check_metadata(path, options); !r) return r;
+        if (auto r = check_metadata(options); !r.has_value()) return r;
         if (auto it = staged_.find(path); it != staged_.end()) {
             Staged& s = it->second;
             if (s.kind == Staged::Kind::put) {
@@ -532,9 +521,9 @@ public:
                 s.metadata = true;
                 return {};
             }
-            return fail(Code::not_found, "no such entry", std::string(path));
+            return fail(Code::not_found);
         }
-        if (!live_.contains(path)) return fail(Code::not_found, "no such entry (stage its content with put)", std::string(path));
+        if (!live_.contains(path)) return fail(Code::not_staged);
         Staged s;
         s.kind = Staged::Kind::edit;
         s.source = std::string(path);
@@ -550,10 +539,10 @@ public:
     /// resizes may be staged for one entry, and apply in the order given.
     /// An entry put in this commit (not with put_file) takes them at once.
     Result<void> put_range(std::string_view path, std::uint64_t offset, std::span<const std::byte> bytes) {
-        auto s = editable(path, "put_range");
-        if (!s) return std::unexpected(s.error());
+        auto s = editable(path);
+        if (!s.has_value()) return std::unexpected(s.error());
         if (offset > options_.limits.max_entry_size || bytes.size() > options_.limits.max_entry_size - offset) {
-            return fail(Code::limit, "the entry would grow past the size limit", std::string(path));
+            return fail(Code::entry_too_large);
         }
         if ((*s)->kind == Staged::Kind::put) {
             auto& c = (*s)->content;
@@ -577,14 +566,14 @@ public:
                                 std::uint64_t length) {
         std::error_code ec;
         const std::uint64_t have = std::filesystem::file_size(file, ec);
-        if (ec) return fail(Code::io, std::format("cannot read {}: {}", file.string(), ec.message()), std::string(path));
+        if (ec) return fail(Code::size_unreadable, 0, ec.value());
         if (file_offset > have || length > have - file_offset) {
-            return fail(Code::io, std::format("{} holds {} bytes, not {} from {}", file.string(), have, length, file_offset), std::string(path));
+            return fail(Code::source_too_short, have);
         }
-        auto s = editable(path, "put_range_file");
-        if (!s) return std::unexpected(s.error());
+        auto s = editable(path);
+        if (!s.has_value()) return std::unexpected(s.error());
         if (offset > options_.limits.max_entry_size || length > options_.limits.max_entry_size - offset) {
-            return fail(Code::limit, "the entry would grow past the size limit", std::string(path));
+            return fail(Code::entry_too_large);
         }
         Staged::Op op;
         op.kind = Staged::Op::Kind::write;
@@ -606,9 +595,9 @@ public:
     /// entry keeps every chunk below the cut as it is; any other entry is
     /// read and put again (it is at most 64 MiB).
     Result<void> resize(std::string_view path, std::uint64_t size) {
-        if (size > options_.limits.max_entry_size) return fail(Code::limit, "past the entry size limit", std::string(path));
-        auto s = editable(path, "resize");
-        if (!s) return std::unexpected(s.error());
+        if (size > options_.limits.max_entry_size) return fail(Code::entry_too_large);
+        auto s = editable(path);
+        if (!s.has_value()) return std::unexpected(s.error());
         if ((*s)->kind == Staged::Kind::put) {
             (*s)->content.resize(static_cast<std::size_t>(size));
             return {};
@@ -624,18 +613,18 @@ public:
     [[nodiscard]] Result<std::uint64_t> size(std::string_view path) const {
         if (auto it = staged_.find(path); it != staged_.end()) {
             const Staged& s = it->second;
-            if (s.kind == Staged::Kind::remove || s.kind == Staged::Kind::forget) return fail(Code::not_found, "no such entry", std::string(path));
+            if (s.kind == Staged::Kind::remove || s.kind == Staged::Kind::forget) return fail(Code::not_found);
             if (s.kind == Staged::Kind::put) {
                 if (!s.file) return std::uint64_t{s.content.size()};
                 std::error_code ec;
                 const auto n = std::filesystem::file_size(*s.file, ec);
-                if (ec) return fail(Code::io, std::format("cannot read {}: {}", s.file->string(), ec.message()), std::string(path));
+                if (ec) return fail(Code::size_unreadable, 0, ec.value());
                 return std::uint64_t{n};
             }
             return s.size_after(live_.at(s.source).size);
         }
         if (auto it = live_.find(path); it != live_.end()) return it->second.size;
-        return fail(Code::not_found, "no such entry", std::string(path));
+        return fail(Code::not_found);
     }
 
     /// Drop everything staged, as if none of it had been asked for.
@@ -658,7 +647,7 @@ public:
             for (std::size_t i = 0; i < 8; ++i) n[i] = static_cast<std::byte>(std::uint64_t{sample.size()} >> (8 * i));
             h.update(n);
         }
-        if (samples.size() < 8) return fail(Code::malformed, "too few samples to train a dictionary on (8 at least; hundreds is better)");
+        if (samples.size() < 8) return fail(Code::too_few_samples, samples.size());
         const Digest d = h.finish();
         std::uint32_t id = 0;
         for (std::size_t i = 0; i < 4; ++i) id = id << 8 | std::to_integer<std::uint32_t>(d[i]);
@@ -677,11 +666,11 @@ public:
         std::vector<std::byte> dictionary(max_size);
         const std::size_t n = ZDICT_trainFromBuffer_fastCover(dictionary.data(), dictionary.size(), joined.data(), sizes.data(),
                                                               static_cast<unsigned>(sizes.size()), params);
-        if (ZDICT_isError(n)) return fail(Code::malformed, std::format("zstd could not train a dictionary: {}", ZDICT_getErrorName(n)));
+        if (ZDICT_isError(n)) return fail(Code::training_failed);
         dictionary.resize(n);
-        if (ZDICT_getDictID(dictionary.data(), dictionary.size()) != id) return fail(Code::malformed, "zstd trained a dictionary with another ID");
+        if (ZDICT_getDictID(dictionary.data(), dictionary.size()) != id) return fail(Code::trained_wrong_id);
         const std::string path = std::format("SQ-INF/dictionaries/{}.zdict", id);
-        if (auto r = put(path, dictionary, {.flags = flag::dictionary, .store = Store::zstd}); !r) return std::unexpected(r.error());
+        if (auto r = put(path, dictionary, {.flags = flag::dictionary, .store = Store::zstd}); !r.has_value()) return std::unexpected(r.error());
         dictionaries_.emplace(id, std::move(dictionary));
         return id;
     }
@@ -732,7 +721,7 @@ private:
                 in.seekg(static_cast<std::streamoff>(file_offset + at));
                 in.read(reinterpret_cast<char*>(out.data()), static_cast<std::streamsize>(out.size()));
                 if (!in || static_cast<std::size_t>(in.gcount()) != out.size()) {
-                    return fail(Code::io, std::format("cannot read {} bytes of {} at {} (did it change?)", out.size(), file->string(), file_offset + at));
+                    return fail(Code::source_changed, file_offset + at);
                 }
                 return {};
             }
@@ -782,28 +771,28 @@ private:
     /// The staged change that ranges and resizes of `path` go to: an edit
     /// of a chunked entry, or a put whose content is in memory. An entry
     /// that is not chunked is read and staged as a put of its content.
-    Result<Staged*> editable(std::string_view path, std::string_view what) {
+    Result<Staged*> editable(std::string_view path) {
         auto it = staged_.find(path);
         if (it == staged_.end()) {
-            if (!live_.contains(path)) return fail(Code::not_found, "no such entry", std::string(path));
+            if (!live_.contains(path)) return fail(Code::not_found);
             Staged s;
             s.kind = Staged::Kind::edit;
             s.source = std::string(path);
             it = staged_.emplace(std::string(path), std::move(s)).first;
         }
         Staged& s = it->second;
-        if (s.kind == Staged::Kind::remove || s.kind == Staged::Kind::forget) return fail(Code::not_found, "no such entry", std::string(path));
+        if (s.kind == Staged::Kind::remove || s.kind == Staged::Kind::forget) return fail(Code::not_found);
         if (s.kind == Staged::Kind::put) {
-            if (s.file) return fail(Code::malformed, std::format("{} of an entry put from a file: commit it first", what), std::string(path));
+            if (s.file) return fail(Code::file_entry_edit);
             return &s;
         }
         const Entry& base = live_.at(s.source);
         if (base.codec == Codec::chunked) return &s;
         // Not chunked: at most 64 MiB, so read it, and put it again.
         auto a = Archive::open(file_.path(), ReadOptions{options_.limits});
-        if (!a) return std::unexpected(a.error());
+        if (!a.has_value()) return std::unexpected(a.error());
         auto bytes = a->read(base);
-        if (!bytes) return std::unexpected(bytes.error());
+        if (!bytes.has_value()) return std::unexpected(bytes.error());
         Staged put;
         put.kind = Staged::Kind::put;
         put.content = std::move(*bytes);
@@ -814,7 +803,7 @@ private:
                 put.content.resize(static_cast<std::size_t>(op.offset));
             } else {
                 if (op.offset + op.length() > put.content.size()) put.content.resize(static_cast<std::size_t>(op.offset + op.length()));
-                if (auto r = op.copy(0, std::span(put.content).subspan(static_cast<std::size_t>(op.offset), static_cast<std::size_t>(op.length()))); !r) {
+                if (auto r = op.copy(0, std::span(put.content).subspan(static_cast<std::size_t>(op.offset), static_cast<std::size_t>(op.length()))); !r.has_value()) {
                     return std::unexpected(r.error());
                 }
             }
@@ -830,7 +819,7 @@ private:
     /// entries(), §3.5).
     Result<void> adopt(const Archive& a) {
         auto live = a.entries();
-        if (!live) return std::unexpected(live.error());
+        if (!live.has_value()) return std::unexpected(live.error());
         live_.clear();
         for (const Entry& e : *live) live_.emplace(e.path, e);
         current_ = a.commit();
@@ -842,28 +831,28 @@ private:
     Result<const std::vector<std::byte>*> dictionary_bytes(std::uint32_t id) {
         if (auto it = dictionaries_.find(id); it != dictionaries_.end()) return &it->second;
         const std::string path = std::format("SQ-INF/dictionaries/{}.zdict", id);
-        if (!live_.contains(path)) return fail(Code::not_found, std::format("no dictionary {}", id));
+        if (!live_.contains(path)) return fail(Code::no_dictionary, id);
         auto a = Archive::open(file_.path(), ReadOptions{options_.limits});
-        if (!a) return std::unexpected(a.error());
+        if (!a.has_value()) return std::unexpected(a.error());
         auto e = a->find(path);
-        if (!e) return std::unexpected(e.error());
+        if (!e.has_value()) return std::unexpected(e.error());
         auto bytes = a->read(*e);
-        if (!bytes) return std::unexpected(bytes.error());
+        if (!bytes.has_value()) return std::unexpected(bytes.error());
         return &dictionaries_.emplace(id, std::move(*bytes)).first->second;
     }
 
-    Result<void> check_metadata(std::string_view path, const PutOptions& o) const {
+    Result<void> check_metadata(const PutOptions& o) const {
         if ((o.flags & ~(flag::r | flag::w | flag::x | flag::mappable | flag::dictionary)) != 0) {
-            return fail(Code::malformed, "flags a writer may not set", std::string(path));
+            return fail(Code::flags_not_writable);
         }
         if (o.attributes) {
             auto canonical = canonical_json(*o.attributes, options_.limits.max_json_depth);
-            if (!canonical) return std::unexpected(Error{canonical.error().code, canonical.error().message, std::string(path)});
-            if (*canonical != *o.attributes) return fail(Code::json, "attributes must be stored in canonical (RFC 8785) form: " + *canonical, std::string(path));
+            if (!canonical.has_value()) return std::unexpected(canonical.error());
+            if (*canonical != *o.attributes) return fail(Code::attributes_not_canonical);
         }
         constexpr std::int64_t exact = (std::int64_t{1} << 53) - 1;
         if (o.created < -exact || o.created > exact || o.updated < -exact || o.updated > exact) {
-            return fail(Code::json, "a created or updated time beyond ±(2^53 − 1) ms", std::string(path));
+            return fail(Code::time_range);
         }
         return {};
     }
@@ -937,7 +926,7 @@ Result<NextSlot> next_slot(const Appender& file, const std::optional<Commit>& cu
     if (!current) return NextSlot{};
     auto a = file.read(slot_a_at, 64);
     auto b = file.read(slot_b_at, 64);
-    if (!a || !b) return std::unexpected(a ? b.error() : a.error());
+    if (!a.has_value() || !b.has_value()) return std::unexpected(a.has_value() ? b.error() : a.error());
     const auto seq = [](const std::vector<std::byte>& s) {
         std::uint64_t v = 0;
         for (int i = 7; i >= 0; --i) v = v << 8 | std::to_integer<std::uint64_t>(s[static_cast<std::size_t>(i)]);
@@ -989,7 +978,7 @@ Result<Commit> seal(Appender& file, const WriteOptions& options, std::vector<Ent
     };
     std::vector<std::array<std::uint32_t, 5>> refs;
     for (const Entry& e : records) refs.push_back({str(e.path), str(e.title), str(e.author), str(e.media_type), str(e.attributes)});
-    if (auto r = file.pad_to(64); !r) return std::unexpected(r.error());
+    if (auto r = file.pad_to(64); !r.has_value()) return std::unexpected(r.error());
     const std::uint64_t index_offset = file.size();
     const std::uint64_t strings_offset = index_offset + records.size() * entry_record;
     const std::uint64_t chunks_offset = strings_offset + strings.size();
@@ -1030,13 +1019,13 @@ Result<Commit> seal(Appender& file, const WriteOptions& options, std::vector<Ent
         index.insert(index.end(), r.begin(), r.end());
     }
     for (const auto* part : {&index, &strings, &tables}) {
-        if (auto r = file.append(*part); !r) return std::unexpected(r.error());
+        if (auto r = file.append(*part); !r.has_value()) return std::unexpected(r.error());
     }
     // The new state: its digest, features and manifest.
     std::vector<Entry> state;
     for (const auto& [path, e] : live) state.push_back(e);
     auto digest = content_digest(state);
-    if (!digest) return std::unexpected(digest.error());
+    if (!digest.has_value()) return std::unexpected(digest.error());
     std::uint64_t features = 0;
     for (const Entry& e : state) {
         if (e.codec == Codec::zstd_dict) features |= feature::zstd_dictionaries;
@@ -1052,7 +1041,7 @@ Result<Commit> seal(Appender& file, const WriteOptions& options, std::vector<Ent
         if (auto m = live.find("SQ-INF/manifest.json"); m != live.end()) {
             auto bytes = file.read(m->second.offset, m->second.stored_size);
             // The manifest is stored (a writer stores it so, below).
-            if (bytes) {
+            if (bytes.has_value()) {
                 auto parsed = data::parse_json(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()));
                 if (parsed.has_value()) {
                     if (const auto* v = parsed->find("id"); v && v->string_if()) id = *v->string_if();
@@ -1060,7 +1049,7 @@ Result<Commit> seal(Appender& file, const WriteOptions& options, std::vector<Ent
                 }
             }
         }
-        if (id.empty() || version.empty()) return fail(Code::malformed, "signing needs a manifest with an id and a version");
+        if (id.empty() || version.empty()) return fail(Code::signing_needs_manifest);
         const auto put = [&](std::uint64_t v, int n) {
             for (int i = 0; i < n; ++i) block.push_back(static_cast<std::byte>(v >> (8 * i)));
         };
@@ -1081,11 +1070,11 @@ Result<Commit> seal(Appender& file, const WriteOptions& options, std::vector<Ent
     }
     const std::uint64_t signatures_offset = block.empty() ? 0 : file.size();
     if (!block.empty()) {
-        if (auto r = file.append(block); !r) return std::unexpected(r.error());
+        if (auto r = file.append(block); !r.has_value()) return std::unexpected(r.error());
     }
     // The record.
     auto slot_for = next_slot(file, previous);
-    if (!slot_for) return std::unexpected(slot_for.error());
+    if (!slot_for.has_value()) return std::unexpected(slot_for.error());
     Commit c;
     c.offset = file.size();
     c.sequence = slot_for->sequence;
@@ -1123,13 +1112,13 @@ Result<Commit> seal(Appender& file, const WriteOptions& options, std::vector<Ent
     le(rec, 160, c.signatures_length, 8);
     const Digest seal_hash = sha256(std::span(rec).first(192));
     std::ranges::copy(seal_hash, rec.begin() + 192);
-    if (auto r = file.append(rec); !r) return std::unexpected(r.error());
+    if (auto r = file.append(rec); !r.has_value()) return std::unexpected(r.error());
     if (file.on_fat() && file.size() > fat32_limit) {
-        return fail(Code::limit, "the cartridge would pass 4 GiB on a FAT file system (§10.6): keep it on internal storage");
+        return fail(Code::fat_4gib);
     }
     // Flush, point the spare slot at it, flush (§10.3).
     if (options.sync) {
-        if (auto r = file.flush(); !r) return std::unexpected(r.error());
+        if (auto r = file.flush(); !r.has_value()) return std::unexpected(r.error());
     }
     std::array<std::byte, 64> slot{};
     le(slot, 0, c.sequence, 8);
@@ -1138,9 +1127,9 @@ Result<Commit> seal(Appender& file, const WriteOptions& options, std::vector<Ent
     le(slot, 24, c.offset + commit_record, 8);
     const Digest sh = sha256(std::span(slot).first(56));
     std::copy(sh.begin(), sh.begin() + 8, slot.begin() + 56);
-    if (auto r = file.write_at(slot_for->at, slot); !r) return std::unexpected(r.error());
+    if (auto r = file.write_at(slot_for->at, slot); !r.has_value()) return std::unexpected(r.error());
     if (options.sync) {
-        if (auto r = file.flush(); !r) return std::unexpected(r.error());
+        if (auto r = file.flush(); !r.has_value()) return std::unexpected(r.error());
     }
     return c;
 }
@@ -1158,9 +1147,9 @@ Result<void> write_run(Appender& file, Entry& e, std::span<const std::byte> cont
     if (dictionary_id != 0 && store != Store::stored && !(e.flags & flag::mappable)) {
         // Codec 2 when it shrinks the entry 5%, else what follows decides.
         auto f = zstd_dict_frame(content, dictionary, o.level);
-        if (!f) return std::unexpected(f.error());
+        if (!f.has_value()) return std::unexpected(f.error());
         if (store == Store::zstd || f->size() * 100 <= content.size() * 95) {
-            if (auto r = file.pad_to(64); !r) return r;
+            if (auto r = file.pad_to(64); !r.has_value()) return r;
             e.offset = file.size();
             e.codec = Codec::zstd_dict;
             e.dictionary = dictionary_id;
@@ -1172,7 +1161,7 @@ Result<void> write_run(Appender& file, Entry& e, std::span<const std::byte> cont
     bool use_zstd = store == Store::zstd;
     if (store == Store::automatic && !(e.flags & flag::mappable) && !compressed_already(e.media_type)) {
         auto f = zstd_frame(content, o.level, o.window_log);
-        if (!f) return std::unexpected(f.error());
+        if (!f.has_value()) return std::unexpected(f.error());
         // Stored unless it shrinks by at least 5% (§4.3).
         if (f->size() * 100 <= content.size() * 95) {
             frame = std::move(*f);
@@ -1180,10 +1169,10 @@ Result<void> write_run(Appender& file, Entry& e, std::span<const std::byte> cont
         }
     } else if (use_zstd) {
         auto f = zstd_frame(content, o.level, o.window_log);
-        if (!f) return std::unexpected(f.error());
+        if (!f.has_value()) return std::unexpected(f.error());
         frame = std::move(*f);
     }
-    if (auto r = file.pad_to((e.flags & flag::mappable) ? mappable_align : 64); !r) return r;
+    if (auto r = file.pad_to((e.flags & flag::mappable) ? mappable_align : 64); !r.has_value()) return r;
     e.offset = file.size();
     e.codec = use_zstd ? Codec::zstd : Codec::stored;
     const std::span<const std::byte> run = use_zstd ? std::span<const std::byte>(frame) : content;
@@ -1197,14 +1186,14 @@ Result<Chunk> write_chunk(Appender& file, std::span<const std::byte> piece, cons
     c.size = static_cast<std::uint32_t>(piece.size());
     c.sha256 = sha256(piece);
     auto f = zstd_frame(piece, o.level, o.window_log);
-    if (!f) return std::unexpected(f.error());
+    if (!f.has_value()) return std::unexpected(f.error());
     const bool use_zstd = f->size() * 100 <= piece.size() * 95;
-    if (auto r = file.pad_to(64); !r) return std::unexpected(r.error());
+    if (auto r = file.pad_to(64); !r.has_value()) return std::unexpected(r.error());
     c.offset = file.size();
     c.codec = use_zstd ? Codec::zstd : Codec::stored;
     const std::span<const std::byte> run = use_zstd ? std::span<const std::byte>(*f) : piece;
     c.stored_size = static_cast<std::uint32_t>(run.size());
-    if (auto r = file.append(run); !r) return std::unexpected(r.error());
+    if (auto r = file.append(run); !r.has_value()) return std::unexpected(r.error());
     return c;
 }
 
@@ -1248,7 +1237,7 @@ Result<void> Writer::apply_ops(const Archive& before, const Entry& base, std::sp
         std::vector<std::byte> piece(static_cast<std::size_t>(hi - lo));
         if (const std::uint64_t keep = std::min({base.size, floor, hi}); lo < keep) {
             auto bytes = before.read_range(base, lo, keep - lo);
-            if (!bytes) return std::unexpected(bytes.error());
+            if (!bytes.has_value()) return std::unexpected(bytes.error());
             std::ranges::copy(*bytes, piece.begin());
         }
         for (const Op& op : ops) {
@@ -1259,11 +1248,11 @@ Result<void> Writer::apply_ops(const Archive& before, const Entry& base, std::sp
             const std::uint64_t from = std::max(lo, op.offset), to = std::min(hi, op.offset + op.length());
             if (from < to) {
                 auto into = std::span(piece).subspan(static_cast<std::size_t>(from - lo), static_cast<std::size_t>(to - from));
-                if (auto r = op.copy(from - op.offset, into); !r) return std::unexpected(Error{r.error().code, r.error().message, base.path});
+                if (auto r = op.copy(from - op.offset, into); !r.has_value()) return std::unexpected(r.error());
             }
         }
         auto c = write_chunk(file_, piece, options_);
-        if (!c) return std::unexpected(c.error());
+        if (!c.has_value()) return std::unexpected(c.error());
         out.push_back(*c);
         leaves.push_back(c->sha256);
     }
@@ -1275,7 +1264,7 @@ Result<void> Writer::apply_ops(const Archive& before, const Entry& base, std::sp
 /// A chunked entry read from a file 1 MiB at a time, never held whole.
 Result<std::vector<Chunk>> Writer::put_streamed(const std::filesystem::path& source, Entry& e) {
     std::ifstream in(source, std::ios::binary);
-    if (!in) return fail(Code::io, "cannot open " + source.string());
+    if (!in) return fail(Code::open_failed);
     std::vector<std::byte> piece(chunk_size);
     std::vector<Chunk> list;
     std::vector<Digest> leaves;
@@ -1285,15 +1274,15 @@ Result<std::vector<Chunk>> Writer::put_streamed(const std::filesystem::path& sou
         const auto got = static_cast<std::size_t>(in.gcount());
         if (got == 0) break;
         auto c = write_chunk(file_, std::span(piece).first(got), options_);
-        if (!c) return std::unexpected(c.error());
+        if (!c.has_value()) return std::unexpected(c.error());
         list.push_back(*c);
         leaves.push_back(c->sha256);
         size += got;
         if (got < piece.size()) break;
     }
-    if (in.bad()) return fail(Code::io, "cannot read " + source.string());
-    if (size == 0) return fail(Code::malformed, "an empty entry cannot be chunked");
-    if (size > options_.limits.max_entry_size) return fail(Code::limit, "past the entry size limit (did the file grow?)");
+    if (in.bad()) return fail(Code::read_failed, size);
+    if (size == 0) return fail(Code::empty_chunked);
+    if (size > options_.limits.max_entry_size) return fail(Code::entry_too_large);
     e.codec = Codec::chunked;
     e.size = size;
     e.dictionary = 0;
@@ -1307,21 +1296,25 @@ Result<Commit> Writer::commit() {
     const std::uint64_t start = file_.size();
     sealed_ = false;
     auto c = commit_staged();
-    if (!c && !sealed_) static_cast<void>(file_.truncate(start));
+    if (!c.has_value() && !sealed_) static_cast<void>(file_.truncate(start));
     return c;
 }
 
 Result<Commit> Writer::commit_staged() {
-    if (staged_.empty()) return fail(Code::malformed, "nothing staged to commit");
+    if (staged_.empty()) return fail(Code::nothing_staged);
     // The live state after this commit, and the records this commit writes.
     auto live = live_;
     std::vector<Entry> records;
     std::map<std::string, std::vector<Chunk>, std::less<>> chunks;
     const std::uint64_t data_offset = (file_.size() + 63) / 64 * 64;
-    if (auto r = file_.pad_to(64); !r) return std::unexpected(r.error());
+    if (auto r = file_.pad_to(64); !r.has_value()) return std::unexpected(r.error());
     // The archive as it is, for reading chunks put_range keeps or changes.
     std::optional<Archive> before;
+    // A failure of one entry is at its place among those staged (sorted by
+    // path).
+    std::uint64_t next_place = 0;
     for (auto& [path, s] : staged_) {
+        const std::uint64_t place = next_place++;
         if (s.kind == Staged::Kind::forget) continue;
         if (s.kind == Staged::Kind::remove) {
             Entry t;
@@ -1343,14 +1336,14 @@ Result<Commit> Writer::commit_staged() {
             if (base.codec == Codec::chunked) {
                 if (!before) {
                     auto a = Archive::open(file_.path(), ReadOptions{options_.limits});
-                    if (!a) return std::unexpected(a.error());
+                    if (!a.has_value()) return std::unexpected(a.error());
                     before = std::move(*a);
                 }
                 auto old = before->chunks(base);
-                if (!old) return std::unexpected(old.error());
+                if (!old.has_value()) return std::unexpected(old.error());
                 if (s.ops.empty()) {
                     chunks.emplace(path, std::move(*old));  // named again, not written again (§3.6)
-                } else if (auto r = apply_ops(*before, base, s.ops, *old, e, chunks[path]); !r) {
+                } else if (auto r = apply_ops(*before, base, s.ops, *old, e, chunks[path]); !r.has_value()) {
                     return std::unexpected(r.error());
                 }
                 if (e.codec != Codec::chunked) chunks.erase(path);
@@ -1368,13 +1361,13 @@ Result<Commit> Writer::commit_staged() {
         if (s.file) {
             std::error_code ec;
             const std::uint64_t n = std::filesystem::file_size(*s.file, ec);
-            if (ec) return fail(Code::io, std::format("cannot read {}: {}", s.file->string(), ec.message()), path);
-            if (n > options_.limits.max_entry_size) return fail(Code::limit, "past the entry size limit", path);
+            if (ec) return fail(Code::size_unreadable, place, ec.value());
+            if (n > options_.limits.max_entry_size) return fail(Code::entry_too_large, place);
             const bool stream = o.store == Store::chunked ||
                                 (o.store == Store::automatic && n > options_.limits.max_unchunked_size && !(o.flags & flag::mappable));
             if (stream) {
                 auto list = put_streamed(*s.file, e);
-                if (!list) return std::unexpected(Error{list.error().code, list.error().message, path});
+                if (!list.has_value()) return fail(list.error().code, place, list.error().system);
                 chunks.emplace(path, std::move(*list));
                 records.push_back(e);
                 live.insert_or_assign(path, e);
@@ -1384,7 +1377,7 @@ Result<Commit> Writer::commit_staged() {
             std::ifstream in(*s.file, std::ios::binary);
             s.content.resize(static_cast<std::size_t>(n));
             if (!in.read(reinterpret_cast<char*>(s.content.data()), static_cast<std::streamsize>(n))) {
-                return fail(Code::io, "cannot read " + s.file->string(), path);
+                return fail(Code::read_failed, place);
             }
             s.file.reset();
         }
@@ -1393,34 +1386,34 @@ Result<Commit> Writer::commit_staged() {
         if (path == "SQ-INF/manifest.json") {
             // Stored, so a signer (and anyone) can read it without decoding.
             auto json = check_ijson(std::string_view(reinterpret_cast<const char*>(s.content.data()), s.content.size()));
-            if (!json) return std::unexpected(Error{json.error().code, json.error().message, path});
-            if (auto r = write_run(file_, e, s.content, Store::stored, options_); !r) return std::unexpected(r.error());
+            if (!json.has_value()) return std::unexpected(json.error());
+            if (auto r = write_run(file_, e, s.content, Store::stored, options_); !r.has_value()) return std::unexpected(r.error());
         } else if (chunk) {
-            if (s.content.empty()) return fail(Code::malformed, "an empty entry cannot be chunked", path);
+            if (s.content.empty()) return fail(Code::empty_chunked, place);
             e.codec = Codec::chunked;
             e.size = s.content.size();
             e.digest = tree_hash(s.content);
             std::vector<Chunk> list;
             for (std::size_t at = 0; at < s.content.size(); at += chunk_size) {
                 auto c = write_chunk(file_, std::span(s.content).subspan(at, std::min<std::size_t>(chunk_size, s.content.size() - at)), options_);
-                if (!c) return std::unexpected(c.error());
+                if (!c.has_value()) return std::unexpected(c.error());
                 list.push_back(*c);
             }
             chunks.emplace(path, std::move(list));
         } else {
-            if (s.content.size() > options_.limits.max_unchunked_size) return fail(Code::limit, "past 64 MiB an entry must be chunked", path);
+            if (s.content.size() > options_.limits.max_unchunked_size) return fail(Code::unchunked_limit, place);
             std::span<const std::byte> dictionary;
             if (o.dictionary != 0) {
                 auto d = dictionary_bytes(o.dictionary);
-                if (!d) return std::unexpected(Error{d.error().code, d.error().message, path});
+                if (!d.has_value()) return std::unexpected(d.error());
                 dictionary = **d;
             }
-            if (auto r = write_run(file_, e, s.content, o.store, options_, o.dictionary, dictionary); !r) return std::unexpected(r.error());
+            if (auto r = write_run(file_, e, s.content, o.store, options_, o.dictionary, dictionary); !r.has_value()) return std::unexpected(r.error());
         }
         records.push_back(e);
         live.insert_or_assign(path, e);
     }
-    if (!live.contains("SQ-INF/manifest.json")) return fail(Code::malformed, "a cartridge needs SQ-INF/manifest.json (§4.1)");
+    if (!live.contains("SQ-INF/manifest.json")) return fail(Code::manifest_required);
     // Case collisions (§4.1), before anything is sealed; none to look for
     // when the manifest committed says case_sensitive.
     bool case_sensitive = false;
@@ -1430,16 +1423,18 @@ Result<Commit> Writer::commit_staged() {
     } else if (has_commit_) {
         if (!before) {
             auto a = Archive::open(file_.path(), ReadOptions{options_.limits});
-            if (!a) return std::unexpected(a.error());
+            if (!a.has_value()) return std::unexpected(a.error());
             before = std::move(*a);
         }
         case_sensitive = before->manifest().case_sensitive;
     }
-    std::map<std::u32string, std::string_view> keys;
+    // A collision is at the later entry's place in the live state.
+    std::set<std::u32string> keys;
+    std::uint64_t place = 0;
     for (const auto& [path, e] : live) {
         if (case_sensitive) break;
-        auto [it, fresh] = keys.try_emplace(collision_key(path), path);
-        if (!fresh) return fail(Code::path, std::format("collides with \"{}\" on a case-insensitive file system", it->second), path);
+        if (!keys.insert(collision_key(path)).second) return fail(Code::case_collision, place);
+        ++place;
     }
     // A full index first, and before the chain would pass its limit; else a delta.
     const bool full = !has_commit_ || current_.chain_length + 1 > options_.limits.max_delta_chain;
@@ -1450,11 +1445,11 @@ Result<Commit> Writer::commit_staged() {
             if (e.codec == Codec::chunked && !chunks.contains(path)) {
                 if (!before) {
                     auto a = Archive::open(file_.path(), ReadOptions{options_.limits});
-                    if (!a) return std::unexpected(a.error());
+                    if (!a.has_value()) return std::unexpected(a.error());
                     before = std::move(*a);
                 }
                 auto old = before->chunks(e);
-                if (!old) return std::unexpected(old.error());
+                if (!old.has_value()) return std::unexpected(old.error());
                 chunks.emplace(path, std::move(*old));
             }
         }
@@ -1462,11 +1457,11 @@ Result<Commit> Writer::commit_staged() {
     sealed_ = true;  // from here a slot may name it: a failure keeps what was written
     auto c = seal(file_, options_, std::move(records), std::move(chunks), live, data_offset,
                   has_commit_ ? std::optional<Commit>(current_) : std::nullopt, full, keys_);
-    if (!c) return std::unexpected(c.error());
+    if (!c.has_value()) return std::unexpected(c.error());
     // Read back what was written, as any reader would: the state must open.
     auto check = Archive::open(file_.path(), ReadOptions{options_.limits});
-    if (!check) return std::unexpected(Error{check.error().code, "the commit does not read back: " + check.error().message, check.error().entry});
-    if (auto r = adopt(*check); !r) return std::unexpected(r.error());
+    if (!check.has_value()) return std::unexpected(check.error());
+    if (auto r = adopt(*check); !r.has_value()) return std::unexpected(r.error());
     staged_.clear();
     return *c;
 }
@@ -1485,7 +1480,7 @@ std::optional<std::vector<std::byte>> read_file(const std::filesystem::path& p) 
 /// One record of SQ-INF/entries.json as PutOptions.
 Result<PutOptions> exploded_options(const data::JsonValue& v, const std::string& path) {
     auto e = exploded_record(v, path);
-    if (!e) return std::unexpected(e.error());
+    if (!e.has_value()) return std::unexpected(e.error());
     PutOptions o;
     o.title = std::move(e->title);
     o.author = std::move(e->author);
@@ -1505,37 +1500,40 @@ Result<Commit> pack(const std::filesystem::path& folder, const std::filesystem::
     namespace fs = std::filesystem;
     std::error_code ec;
     if (!fs::is_regular_file(fs::symlink_status(folder / "SQ-INF" / "manifest.json", ec))) {
-        return fail(Code::malformed, folder.string() + " is not a cartridge: no SQ-INF/manifest.json");
+        return fail(Code::folder_not_cartridge);
     }
     // The metadata the file system cannot hold.
     std::map<std::string, PutOptions, std::less<>> metadata;
     if (const auto ej = folder / "SQ-INF" / "entries.json"; fs::exists(fs::symlink_status(ej, ec))) {
-        if (!fs::is_regular_file(fs::symlink_status(ej, ec))) return fail(Code::path, "SQ-INF/entries.json is not a regular file");
+        if (!fs::is_regular_file(fs::symlink_status(ej, ec))) return fail(Code::not_a_file);
         auto bytes = read_file(ej);
-        if (!bytes) return fail(Code::io, "cannot read SQ-INF/entries.json");
+        if (!bytes) return fail(Code::read_failed);
         auto parsed = data::parse_json(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()),
                                        {.maximum_depth = options.limits.max_json_depth, .ijson = true});
-        if (!parsed.has_value()) return fail(Code::json, std::string("SQ-INF/entries.json: ") + parsed.error().what());
-        if (parsed->object_if() == nullptr) return fail(Code::json, "SQ-INF/entries.json is not an object");
+        if (!parsed.has_value()) return fail(Code::json, parsed.error().at, static_cast<int>(std::to_underlying(parsed.error().code)));
+        if (parsed->object_if() == nullptr) return fail(Code::entries_not_object);
         for (const auto& [path, v] : *parsed->object_if()) {
             auto o = exploded_options(v, path);
-            if (!o) return std::unexpected(o.error());
-            if (!valid_utf8(path)) return fail(Code::path, "a name in SQ-INF/entries.json that is not UTF-8");
+            if (!o.has_value()) return std::unexpected(o.error());
+            if (!valid_utf8(path)) return fail(Code::path_not_utf8);
             metadata.emplace(nfc(path), std::move(*o));
         }
     }
     // The kept dot folders: each a name at the top, and there.
-    for (const std::string& k : pack_options.keep) {
+    // A bad keep or leave_out is at its place in its list.
+    for (std::size_t k_at = 0; k_at < pack_options.keep.size(); ++k_at) {
+        const std::string& k = pack_options.keep[k_at];
         if (!k.starts_with(".") || k == "." || k == ".." || k.find('/') != std::string::npos)
-            return fail(Code::path, "keep: a top-level folder named with a dot (.git), not " + k);
-        if (!fs::is_directory(fs::symlink_status(folder / k, ec))) return fail(Code::path, "keep: no folder " + k + " at the top");
+            return fail(Code::keep_dot_folder, k_at);
+        if (!fs::is_directory(fs::symlink_status(folder / k, ec))) return fail(Code::keep_no_folder, k_at);
     }
     // What is left out: relative paths in the folder, and not SQ-INF.
-    for (const std::string& l : pack_options.leave_out) {
+    for (std::size_t l_at = 0; l_at < pack_options.leave_out.size(); ++l_at) {
+        const std::string& l = pack_options.leave_out[l_at];
         const fs::path lp(l);
         if (l.empty() || lp.is_absolute() || std::ranges::any_of(lp, [](const fs::path& part) { return part == ".."; }) ||
             l == "SQ-INF" || l.starts_with("SQ-INF/"))
-            return fail(Code::path, "leave_out: a path in the folder, outside SQ-INF, not " + l);
+            return fail(Code::leave_out_outside, l_at);
     }
     auto left_out = [&](std::string_view name) {
         return std::ranges::any_of(pack_options.leave_out, [&](const std::string& l) {
@@ -1550,21 +1548,21 @@ Result<Commit> pack(const std::filesystem::path& folder, const std::filesystem::
     std::vector<std::pair<std::string, fs::path>> files;
     std::set<std::string, std::less<>> executable;
     fs::recursive_directory_iterator it(folder, fs::directory_options::none, ec), end;
-    if (ec) return fail(Code::io, std::format("cannot read {}: {}", folder.string(), ec.message()));
+    if (ec) return fail(Code::folder_read_failed, 0, ec.value());
     for (; it != end; it.increment(ec)) {
-        if (ec) return fail(Code::io, std::format("cannot read {}: {}", folder.string(), ec.message()));
+        if (ec) return fail(Code::folder_read_failed, files.size(), ec.value());
         const fs::path rel = it->path().lexically_relative(folder);
         std::string name = rel.generic_string();
         // Names as the file system gives them; macOS decomposes them (NFD),
         // and every path is NFC (§4.1, §6).
-        if (!valid_utf8(name)) return fail(Code::path, "a name that is not UTF-8", name);
+        if (!valid_utf8(name)) return fail(Code::path_not_utf8, files.size());
         name = nfc(name);
         const auto status = it->symlink_status(ec);
         if (left_out(name)) {  // before the link check: a left-out link is not looked at
             if (fs::is_directory(status)) it.disable_recursion_pending();
             continue;
         }
-        if (fs::is_symlink(status)) return fail(Code::path, "a symbolic link: refused, not followed (§6)", name);
+        if (fs::is_symlink(status)) return fail(Code::symbolic_link, files.size());
         // A top-level folder named with a dot: a tool's working state
         // (.git/, and any consumer's), left out unless kept by name (§6).
         if (it.depth() == 0 && fs::is_directory(status) && name.starts_with(".") && !kept(name)) {
@@ -1573,7 +1571,7 @@ Result<Commit> pack(const std::filesystem::path& folder, const std::filesystem::
         }
         if (!fs::is_regular_file(status) || name == "SQ-INF/entries.json") continue;
         if (!files.empty() && std::ranges::any_of(files, [&](const auto& f) { return f.first == name; })) {
-            return fail(Code::path, "two names in the folder that are one in NFC", name);
+            return fail(Code::nfc_collision, files.size());
         }
         files.emplace_back(name, it->path());
         if (kept(name) && (status.permissions() & fs::perms::owner_exec) != fs::perms::none) executable.insert(name);
@@ -1581,13 +1579,16 @@ Result<Commit> pack(const std::filesystem::path& folder, const std::filesystem::
     std::ranges::sort(files);
     std::set<std::string, std::less<>> present;
     for (const auto& [name, p] : files) present.insert(name);
+    // An orphan is at its record's place in SQ-INF/entries.json, by path.
+    std::uint64_t orphan_at = 0;
     for (const auto& [path, o] : metadata) {
         if (!present.contains(path) && !pack_options.drop_orphans) {
-            return fail(Code::malformed, "a record in SQ-INF/entries.json for a file that is not there (an orphan, §6)", path);
+            return fail(Code::orphan_record, orphan_at);
         }
+        ++orphan_at;
     }
     auto w = Writer::create(out, options);
-    if (!w) return std::unexpected(w.error());
+    if (!w.has_value()) return std::unexpected(w.error());
     if (key) w->sign_with(std::move(*key));
     for (const auto& [name, p] : files) {
         PutOptions o;
@@ -1595,7 +1596,7 @@ Result<Commit> pack(const std::filesystem::path& folder, const std::filesystem::
         else if (executable.contains(name)) o.flags = flag::r | flag::x;
         // Read at the commit, 1 MiB at a time: a file is never held whole
         // (chunked past 64 MiB), so a large asset packs on a phone too.
-        if (auto r = w->put_file(name, p, o); !r) return std::unexpected(r.error());
+        if (auto r = w->put_file(name, p, o); !r.has_value()) return std::unexpected(r.error());
     }
     return w->commit();
 }
@@ -1605,29 +1606,29 @@ namespace {
 /// compact(), its lock already held.
 Result<Commit> compact_locked(const std::filesystem::path& path, const WriteOptions& options) {
     auto old = Archive::open(path, ReadOptions{options.limits});
-    if (!old) return std::unexpected(old.error());
+    if (!old.has_value()) return std::unexpected(old.error());
     auto source = Appender::open(path, false);
-    if (!source) return std::unexpected(source.error());
+    if (!source.has_value()) return std::unexpected(source.error());
     auto temporary = path;
     temporary += ".compact";
     std::error_code ignore;
     std::filesystem::remove(temporary, ignore);
     auto out = Appender::open(temporary, true);
-    if (!out) return std::unexpected(out.error());
+    if (!out.has_value()) return std::unexpected(out.error());
     std::vector<std::byte> header(header_bytes);
     for (std::size_t i = 0; i < magic.size(); ++i) header[i] = static_cast<std::byte>(magic[i]);
     le(header, 8, major_version, 2);
     le(header, 12, header_bytes, 4);
-    if (auto r = out->append(header); !r) return std::unexpected(r.error());
+    if (auto r = out->append(header); !r.has_value()) return std::unexpected(r.error());
     // Dictionaries no live entry uses are dropped.
     std::set<std::uint32_t> used;
     auto old_live = old->entries();
-    if (!old_live) return std::unexpected(old_live.error());
+    if (!old_live.has_value()) return std::unexpected(old_live.error());
     for (const Entry& e : *old_live) {
         if (e.codec == Codec::zstd_dict) used.insert(e.dictionary);
         if (e.codec == Codec::chunked) {
             auto cs = old->chunks(e);
-            if (!cs) return std::unexpected(cs.error());
+            if (!cs.has_value()) return std::unexpected(cs.error());
             for (const Chunk& c : *cs) {
                 if (c.codec == Codec::zstd_dict) used.insert(c.dictionary);
             }
@@ -1638,11 +1639,11 @@ Result<Commit> compact_locked(const std::filesystem::path& path, const WriteOpti
     std::map<std::string, std::vector<Chunk>, std::less<>> chunks;
     const auto copy_run = [&](std::uint64_t at, std::uint64_t n, std::uint64_t align) -> Result<std::uint64_t> {
         if (n == 0) return std::uint64_t{0};
-        if (auto r = out->pad_to(align); !r) return std::unexpected(r.error());
+        if (auto r = out->pad_to(align); !r.has_value()) return std::unexpected(r.error());
         auto bytes = source->read(at, n);
-        if (!bytes) return std::unexpected(bytes.error());
+        if (!bytes.has_value()) return std::unexpected(bytes.error());
         const std::uint64_t where = out->size();
-        if (auto r = out->append(*bytes); !r) return std::unexpected(r.error());
+        if (auto r = out->append(*bytes); !r.has_value()) return std::unexpected(r.error());
         return where;
     };
     for (Entry e : *old_live) {
@@ -1654,16 +1655,16 @@ Result<Commit> compact_locked(const std::filesystem::path& path, const WriteOpti
         }
         if (e.codec == Codec::chunked) {
             auto cs = old->chunks(e);
-            if (!cs) return std::unexpected(cs.error());
+            if (!cs.has_value()) return std::unexpected(cs.error());
             for (Chunk& c : *cs) {
                 auto where = copy_run(c.offset, c.stored_size, 64);
-                if (!where) return std::unexpected(where.error());
+                if (!where.has_value()) return std::unexpected(where.error());
                 c.offset = *where;
             }
             chunks.emplace(e.path, std::move(*cs));
         } else {
             auto where = copy_run(e.offset, e.stored_size, (e.flags & flag::mappable) ? mappable_align : 64);
-            if (!where) return std::unexpected(where.error());
+            if (!where.has_value()) return std::unexpected(where.error());
             e.offset = *where;
         }
         live.emplace(e.path, e);
@@ -1676,21 +1677,21 @@ Result<Commit> compact_locked(const std::filesystem::path& path, const WriteOpti
     const bool same_state = live.size() == old_live->size();
     if (same_state && old->commit().signatures_length != 0) {
         auto block = source->read(old->commit().signatures_offset, old->commit().signatures_length);
-        if (!block) return std::unexpected(block.error());
+        if (!block.has_value()) return std::unexpected(block.error());
         signatures = std::move(*block);
     }
     auto c = seal(*out, options, std::move(records), std::move(chunks), live, data_offset, std::nullopt, true, {}, std::move(signatures));
-    if (!c) return std::unexpected(c.error());
+    if (!c.has_value()) return std::unexpected(c.error());
     // Check it (§10.4), then rename it over the old file and flush the folder.
     auto check = Archive::open(temporary, ReadOptions{options.limits});
-    if (!check) return fail(Code::malformed, "the compacted file does not open: " + check.error().message);
+    if (!check.has_value()) return fail(check.error());
     if (same_state && c->content_digest != old->commit().content_digest) {
-        return fail(Code::integrity, "compaction changed the content digest");
+        return fail(Code::compaction_digest);
     }
     std::filesystem::rename(temporary, path, ignore);
-    if (ignore) return fail(Code::io, std::format("cannot rename {} over {}: {}", temporary.string(), path.string(), ignore.message()));
+    if (ignore) return fail(Code::rename_failed, 0, ignore.value());
     if (options.sync) {
-        if (auto r = flush_folder(path); !r) return std::unexpected(r.error());
+        if (auto r = flush_folder(path); !r.has_value()) return std::unexpected(r.error());
     }
     return *c;
 }
@@ -1699,24 +1700,24 @@ Result<Commit> compact_locked(const std::filesystem::path& path, const WriteOpti
 
 Result<void> compact(const std::filesystem::path& path, WriteOptions options) {
     auto lock = Lock::take(path, options.lock);
-    if (!lock) return std::unexpected(lock.error());
+    if (!lock.has_value()) return std::unexpected(lock.error());
     auto c = compact_locked(path, options);
-    if (!c) return std::unexpected(c.error());
+    if (!c.has_value()) return std::unexpected(c.error());
     return {};
 }
 
 Result<Commit> Writer::compact() {
-    if (!staged_.empty()) return fail(Code::malformed, "commit or discard what is staged before compacting");
+    if (!staged_.empty()) return fail(Code::staged_before_compact);
     const std::filesystem::path path = file_.path();
     auto c = compact_locked(path, options_);
-    if (!c) return std::unexpected(c.error());
+    if (!c.has_value()) return std::unexpected(c.error());
     // The compacted file is a new one at the same path: write to it from now on.
     auto f = Appender::open(path, false);
-    if (!f) return std::unexpected(f.error());
+    if (!f.has_value()) return std::unexpected(f.error());
     file_ = std::move(*f);
     auto a = Archive::open(path, ReadOptions{options_.limits});
-    if (!a) return std::unexpected(a.error());
-    if (auto r = adopt(*a); !r) return std::unexpected(r.error());
+    if (!a.has_value()) return std::unexpected(a.error());
+    if (auto r = adopt(*a); !r.has_value()) return std::unexpected(r.error());
     return *c;
 }
 

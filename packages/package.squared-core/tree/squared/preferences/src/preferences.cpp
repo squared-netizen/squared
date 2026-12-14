@@ -51,7 +51,7 @@ std::span<const std::byte> bytes_of( std::string_view text )
 
 PreferencesError cart_error( std::string_view doing, const cart::Error &error )
 {
-    return { PreferencesErrorCode::cartridge, std::string( doing ) + ": " + error.message };
+    return { PreferencesErrorCode::cartridge, std::string( doing ) + ": " + error.what() };
 }
 
 PreferencesError fs_error( std::string_view doing, const std::filesystem::path &path,
@@ -365,7 +365,7 @@ PreferencesError Preferences::export_to( const std::filesystem::path &cartridge 
     part += ".part";
     std::error_code ec;
     std::filesystem::remove( part, ec );
-    if( const auto packed = drive::pack( root, part ); !packed ) {
+    if( const auto packed = drive::pack( root, part ); !packed.has_value() ) {
         std::filesystem::remove( part, ec );
         return cart_error( "packing " + cartridge.string(), packed.error() );
     }
@@ -393,7 +393,7 @@ PreferencesError Preferences::import_from( const std::filesystem::path &cartridg
         return { PreferencesErrorCode::io, "cannot clear " + staging.string() };
     }
     const auto discard = [&staging] { static_cast<void>( clear( staging ) ); };
-    if( const auto exploded = drive::explode( cartridge, staging ); !exploded ) {
+    if( const auto exploded = drive::explode( cartridge, staging ); !exploded.has_value() ) {
         discard();
         return cart_error( "reading " + cartridge.string(), exploded.error() );
     }

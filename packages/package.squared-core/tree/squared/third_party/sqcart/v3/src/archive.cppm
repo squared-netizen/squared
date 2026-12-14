@@ -209,7 +209,7 @@ struct Chunk {
     data::JsonValue::Object meta;
     if (e.attributes) {
         auto attributes = parse_ijson(*e.attributes, 64);
-        if (!attributes) return std::unexpected(attributes.error());
+        if (!attributes.has_value()) return std::unexpected(attributes.error());
         meta.emplace("attributes", std::move(*attributes));
     }
     if (e.author) meta.emplace("author", *e.author);
@@ -240,11 +240,7 @@ struct Chunk {
     h.update(count);
     for (const Entry& e : live) {
         auto meta = metadata_json(e);
-        if (!meta) {
-            auto err = meta.error();
-            err.entry = e.path;
-            return std::unexpected(err);
-        }
+        if (!meta.has_value()) return std::unexpected(meta.error());
         field(std::as_bytes(std::span(e.path)));
         field(e.digest);
         field(std::as_bytes(std::span(*meta)));
@@ -256,29 +252,24 @@ struct Chunk {
 /// format_version 3, an id, a version and a kind. What a reader needs of
 /// it; the rest is its consumers'. For a packed cartridge and a folder.
 [[nodiscard]] Result<Manifest> parse_manifest(std::string_view text, std::uint32_t max_json_depth = 64) {
-    constexpr std::string_view at = "SQ-INF/manifest.json";
     auto json = parse_ijson(text, max_json_depth);
-    if (!json) {
-        auto err = json.error();
-        err.entry = std::string(at);
-        return std::unexpected(err);
-    }
-    if (json->object_if() == nullptr) return fail(Code::malformed, "the manifest is not a JSON object", std::string(at));
+    if (!json.has_value()) return std::unexpected(json.error());
+    if (json->object_if() == nullptr) return fail(Code::manifest_not_object);
     const data::JsonValue* format_version = json->find("format_version");
     const bool three = format_version != nullptr &&
                        ((format_version->unsigned_integer_if() && *format_version->unsigned_integer_if() == 3) ||
                         (format_version->signed_integer_if() && *format_version->signed_integer_if() == 3));
     if (json_string_member(*json, "format") != "squared-cartridge") {
-        return fail(Code::malformed, "the manifest's format is not squared-cartridge", std::string(at));
+        return fail(Code::manifest_format);
     }
-    if (!three) return fail(Code::unsupported, "the manifest's format_version is not 3", std::string(at));
+    if (!three) return fail(Code::manifest_version);
     auto id = json_string_member(*json, "id");
     auto version = json_string_member(*json, "version");
     auto kind = json_string_member(*json, "kind");
-    if (!id || !version || !kind) return fail(Code::malformed, "the manifest has no id, version or kind", std::string(at));
+    if (!id || !version || !kind) return fail(Code::manifest_fields);
     Manifest m{std::move(*id), std::move(*version), std::move(*kind), std::string(text)};
     if (const data::JsonValue* cs = json->find("case_sensitive")) {
-        if (cs->boolean_if() == nullptr) return fail(Code::malformed, "the manifest's case_sensitive is not true or false", std::string(at));
+        if (cs->boolean_if() == nullptr) return fail(Code::manifest_case_sensitive);
         m.case_sensitive = *cs->boolean_if();
     }
     return m;
@@ -287,26 +278,26 @@ struct Chunk {
 /// Whether a path follows §4.1 (as 2.0 §3.3): relative, '/'-separated, no
 /// '.', '..' or empty segment, no NUL, backslash, ':' or control character,
 /// within `max_bytes`, valid UTF-8. The reason when it does not.
-[[nodiscard]] std::optional<std::string> path_problem(std::string_view path, std::uint32_t max_bytes) {
-    if (path.empty()) return "an empty path";
-    if (path.size() > max_bytes) return std::format("a path of {} bytes, past {}", path.size(), max_bytes);
-    if (!valid_utf8(path)) return "a path that is not valid UTF-8";
-    if (!is_nfc(path)) return "a path not in Normalization Form C (a Mac's decomposed names: pack converts them)";
-    if (path.front() == '/') return "an absolute path";
+[[nodiscard]] std::optional<Code> path_problem(std::string_view path, std::uint32_t max_bytes) {
+    if (path.empty()) return Code::path_empty;
+    if (path.size() > max_bytes) return Code::path_too_long;
+    if (!valid_utf8(path)) return Code::path_not_utf8;
+    if (!is_nfc(path)) return Code::path_not_nfc;
+    if (path.front() == '/') return Code::path_absolute;
     for (std::size_t i = 0; i < path.size(); ++i) {
         const auto c = static_cast<unsigned char>(path[i]);
-        if (c < 0x20 || c == 0x7f) return "a control character in a path";
-        if (c == '\\' || c == ':') return std::format("'{}' in a path", static_cast<char>(c));
+        if (c < 0x20 || c == 0x7f) return Code::path_control;
+        if (c == '\\' || c == ':') return Code::path_reserved_character;
         // C1 controls: U+0080..U+009F, UTF-8 C2 80..C2 9F.
         if (c == 0xc2 && i + 1 < path.size() && static_cast<unsigned char>(path[i + 1]) <= 0x9f) {
-            return "a control character in a path";
+            return Code::path_control;
         }
     }
     for (std::size_t at = 0; at <= path.size();) {
         std::size_t slash = path.find('/', at);
         if (slash == std::string_view::npos) slash = path.size();
         const std::string_view segment = path.substr(at, slash - at);
-        if (segment.empty() || segment == "." || segment == "..") return "an empty, '.' or '..' segment in a path";
+        if (segment.empty() || segment == "." || segment == "..") return Code::path_segment;
         at = slash + 1;
     }
     return std::nullopt;
@@ -334,7 +325,6 @@ struct Slot {
 
 struct Region {
     std::uint64_t offset, length;
-    std::string_view name;
 };
 
 /// One commit as the reader walks it: its record, and its index and string
@@ -382,14 +372,13 @@ struct CommitRegion {
 /// satisfy against its predecessor is checked as the chain is walked.
 [[nodiscard]] Result<Commit> read_commit(const Source& source, std::uint64_t offset, const Limits& limits) {
     auto bytes = source.read(offset, commit_size);
-    if (!bytes) return std::unexpected(bytes.error());
+    if (!bytes.has_value()) return std::unexpected(bytes.error());
     const std::byte* p = bytes->data();
-    const std::string at = std::format("the commit record at {}", offset);
-    if (!std::equal(p, p + 8, reinterpret_cast<const std::byte*>("SQCOMMIT"))) {
-        return fail(Code::malformed, at + " has no SQCOMMIT magic");
-    }
+    // Each failure here is at the commit record's offset.
+    const std::uint64_t at = offset;
+    if (!std::equal(p, p + 8, reinterpret_cast<const std::byte*>("SQCOMMIT"))) return fail(Code::commit_no_magic, at);
     const Digest sum = sha256(std::span(p, 192));
-    if (!std::equal(sum.begin(), sum.end(), p + 192)) return fail(Code::malformed, at + " fails its SHA-256");
+    if (!std::equal(sum.begin(), sum.end(), p + 192)) return fail(Code::commit_hash, at);
     Commit c;
     c.offset = offset;
     c.sequence = u64(p + 8);
@@ -406,41 +395,40 @@ struct CommitRegion {
     std::copy(p + 120, p + 152, c.content_digest.begin());
     c.signatures_offset = u64(p + 152), c.signatures_length = u64(p + 160);
 
-    if (kind > 1) return fail(Code::malformed, std::format("{} has index kind {}", at, kind));
+    if (kind > 1) return fail(Code::index_kind, at);
     c.index_kind = static_cast<IndexKind>(kind);
-    if (c.index_kind == IndexKind::full && c.chain_length != 0) return fail(Code::malformed, at + ": a full index with a delta chain length");
-    if (c.index_kind == IndexKind::delta && c.chain_length == 0) return fail(Code::malformed, at + ": a delta index with no chain length");
+    if (c.index_kind == IndexKind::full && c.chain_length != 0) return fail(Code::full_index_with_chain, at);
+    if (c.index_kind == IndexKind::delta && c.chain_length == 0) return fail(Code::delta_without_chain, at);
     if (c.chain_length > limits.max_delta_chain) {
-        return fail(Code::limit, std::format("{}: a delta chain of {}, past {}", at, c.chain_length, limits.max_delta_chain));
+        return fail(Code::delta_chain_too_long, at);
     }
-    if (c.index_kind == IndexKind::delta && c.previous == 0) return fail(Code::malformed, at + ": a delta index with no previous commit");
-    if (c.index_count > limits.max_entries_per_index) return fail(Code::limit, std::format("{}: {} entries in one index", at, c.index_count));
+    if (c.index_kind == IndexKind::delta && c.previous == 0) return fail(Code::delta_without_previous, at);
+    if (c.index_count > limits.max_entries_per_index) return fail(Code::too_many_entries, at);
     if (const std::uint64_t unknown = c.features & 0xffffffffu & ~feature::known; unknown != 0) {
-        return fail(Code::unsupported, std::format("{} requires features this reader lacks (bits {:#x})", at, unknown));
+        return fail(Code::unknown_features, at);
     }
     if ((c.features & feature::zstd_window_27) && limits.max_window_log < 27) {
-        return fail(Code::unsupported, at + " needs zstd windows up to 2^27 (zstd-window-27); this reader allows 2^" +
-                                           std::to_string(limits.max_window_log));
+        return fail(Code::window_27, at);
     }
 
     // Regions: after the previous record (or the header), before this one,
     // and apart from each other.
     const std::uint64_t floor = c.previous == 0 ? header_size : c.previous + commit_size;
     if (c.previous != 0 && (c.previous < header_size || c.previous + commit_size > offset)) {
-        return fail(Code::malformed, at + "'s previous commit is not before it");
+        return fail(Code::previous_not_before, at);
     }
     const auto index_bytes = mul(c.index_count, record_size);
-    if (!index_bytes) return fail(Code::malformed, at + ": an index too large to address");
-    std::vector<Region> regions{{c.data_offset, c.data_length, "data"},
-                                {c.index_offset, *index_bytes, "index"},
-                                {c.strings_offset, c.strings_length, "string table"},
-                                {c.chunks_offset, c.chunks_length, "chunk tables"},
-                                {c.signatures_offset, c.signatures_length, "signature block"}};
+    if (!index_bytes) return fail(Code::index_unaddressable, at);
+    const std::array<Region, 5> regions{{{c.data_offset, c.data_length},
+                                         {c.index_offset, *index_bytes},
+                                         {c.strings_offset, c.strings_length},
+                                         {c.chunks_offset, c.chunks_length},
+                                         {c.signatures_offset, c.signatures_length}}};
     for (const Region& r : regions) {
         if (r.length == 0) continue;
         const auto end = add(r.offset, r.length);
         if (r.offset < floor || !end || *end > offset) {
-            return fail(Code::malformed, std::format("{}: its {} lies outside the commit", at, r.name));
+            return fail(Code::region_outside_commit, at);
         }
     }
     for (std::size_t i = 0; i < regions.size(); ++i) {
@@ -449,23 +437,24 @@ struct CommitRegion {
             const Region& b = regions[j];
             if (a.length == 0 || b.length == 0) continue;
             if (a.offset < b.offset + b.length && b.offset < a.offset + a.length) {
-                return fail(Code::malformed, std::format("{}: its {} and {} overlap", at, a.name, b.name));
+                return fail(Code::regions_overlap, at);
             }
         }
     }
     return c;
 }
 
+/// A string of the table, for entry `entry` of the index.
 [[nodiscard]] Result<std::optional<std::string>> string_at(const Loaded& l, std::uint32_t offset, std::uint32_t max_bytes,
-                                                           std::string_view what) {
+                                                           std::uint64_t entry) {
     if (offset == no_string) return std::optional<std::string>{};
     const auto& t = l.strings;
-    if (std::uint64_t{offset} + 4 > t.size()) return fail(Code::malformed, std::format("a {} outside its string table", what));
+    if (std::uint64_t{offset} + 4 > t.size()) return fail(Code::string_outside_table, entry);
     const std::uint32_t n = u32(t.data() + offset);
-    if (n > max_bytes) return fail(Code::limit, std::format("a {} of {} bytes", what, n));
-    if (std::uint64_t{offset} + 4 + n > t.size()) return fail(Code::malformed, std::format("a {} running past its string table", what));
+    if (n > max_bytes) return fail(Code::string_too_long, entry);
+    if (std::uint64_t{offset} + 4 + n > t.size()) return fail(Code::string_past_table, entry);
     std::string s(reinterpret_cast<const char*>(t.data() + offset + 4), n);
-    if (!valid_utf8(s)) return fail(Code::malformed, std::format("a {} that is not valid UTF-8", what));
+    if (!valid_utf8(s)) return fail(Code::string_not_utf8, entry);
     return std::optional<std::string>(std::move(s));
 }
 
@@ -474,24 +463,20 @@ struct CommitRegion {
 [[nodiscard]] Result<Entry> entry_at(const Loaded& l, std::uint64_t i, const Limits& limits) {
     const std::byte* p = l.index.data() + i * record_size;
     Entry e;
-    auto path = string_at(l, u32(p), limits.max_path_bytes, "path");
-    if (!path) return std::unexpected(path.error());
-    if (!*path) return fail(Code::malformed, std::format("entry {} of commit {} has no path", i, l.commit.sequence));
+    auto path = string_at(l, u32(p), limits.max_path_bytes, i);
+    if (!path.has_value()) return std::unexpected(path.error());
+    if (!*path) return fail(Code::entry_no_path, i);
     e.path = std::move(**path);
-    const auto field = [&](std::uint32_t at, std::optional<std::string>& into, std::string_view what) -> Result<void> {
-        auto s = string_at(l, at, limits.max_string_bytes, what);
-        if (!s) {
-            auto err = s.error();
-            err.entry = e.path;
-            return std::unexpected(err);
-        }
+    const auto field = [&](std::uint32_t at, std::optional<std::string>& into) -> Result<void> {
+        auto s = string_at(l, at, limits.max_string_bytes, i);
+        if (!s.has_value()) return std::unexpected(s.error());
         into = std::move(*s);
         return {};
     };
-    if (auto r = field(u32(p + 4), e.title, "title"); !r) return std::unexpected(r.error());
-    if (auto r = field(u32(p + 8), e.author, "author"); !r) return std::unexpected(r.error());
-    if (auto r = field(u32(p + 12), e.media_type, "media type"); !r) return std::unexpected(r.error());
-    if (auto r = field(u32(p + 16), e.attributes, "attributes object"); !r) return std::unexpected(r.error());
+    if (auto r = field(u32(p + 4), e.title); !r.has_value()) return std::unexpected(r.error());
+    if (auto r = field(u32(p + 8), e.author); !r.has_value()) return std::unexpected(r.error());
+    if (auto r = field(u32(p + 12), e.media_type); !r.has_value()) return std::unexpected(r.error());
+    if (auto r = field(u32(p + 16), e.attributes); !r.has_value()) return std::unexpected(r.error());
     e.flags = u16(p + 20);
     const std::uint16_t codec = u16(p + 22);
     e.dictionary = u32(p + 24);
@@ -503,46 +488,43 @@ struct CommitRegion {
     std::copy(p + 72, p + 104, e.digest.begin());
     e.commit = l.commit.sequence;
 
-    const auto bad = [&](std::string why) { return fail(Code::malformed, std::move(why), e.path); };
-    if (auto problem = path_problem(e.path, limits.max_path_bytes)) return fail(Code::path, *problem, e.path);
-    if ((e.flags & ~flag::known) != 0) return bad(std::format("reserved flag bits set ({:#x})", e.flags));
-    if (codec > 3) return fail(Code::unsupported, std::format("codec {}", codec), e.path);
+    // Each failure here is at the entry's place in the index.
+    const auto bad = [&](Code code) { return fail(code, i); };
+    if (auto problem = path_problem(e.path, limits.max_path_bytes)) return bad(*problem);
+    if ((e.flags & ~flag::known) != 0) return bad(Code::reserved_flags);
+    if (codec > 3) return bad(Code::codec_unknown);
     e.codec = static_cast<Codec>(codec);
     if (e.deleted()) {
         if (e.title || e.author || e.media_type || e.attributes || codec != 0 || e.offset != 0 || e.size != 0 ||
             e.stored_size != 0 || e.dictionary != 0 || !all_zero(e.digest)) {
-            return bad("a tombstone with content or metadata");
+            return bad(Code::tombstone_with_content);
         }
         return e;
     }
-    if (e.size > limits.max_entry_size) return fail(Code::limit, std::format("an entry of {} bytes", e.size), e.path);
-    if (e.size == 0 && (e.codec != Codec::stored || e.offset != 0 || e.stored_size != 0)) {
-        return bad("an empty entry with a run");
-    }
-    if (e.codec != Codec::zstd_dict && e.dictionary != 0) return bad("a dictionary ID on an entry that uses none");
-    if (e.codec == Codec::zstd_dict && e.dictionary == 0) return bad("codec 2 with no dictionary ID");
-    if (e.codec == Codec::stored && e.stored_size != e.size) return bad("a stored entry whose stored size is not its size");
-    if (e.codec != Codec::chunked && e.size > limits.max_unchunked_size) {
-        return bad(std::format("an unchunked entry of {} bytes (past {}, it must be chunked)", e.size, limits.max_unchunked_size));
-    }
+    if (e.size > limits.max_entry_size) return bad(Code::entry_too_large);
+    if (e.size == 0 && (e.codec != Codec::stored || e.offset != 0 || e.stored_size != 0)) return bad(Code::empty_with_run);
+    if (e.codec != Codec::zstd_dict && e.dictionary != 0) return bad(Code::dictionary_id_unused);
+    if (e.codec == Codec::zstd_dict && e.dictionary == 0) return bad(Code::dictionary_id_missing);
+    if (e.codec == Codec::stored && e.stored_size != e.size) return bad(Code::stored_size_mismatch);
+    if (e.codec != Codec::chunked && e.size > limits.max_unchunked_size) return bad(Code::unchunked_too_large);
     if (e.codec == Codec::chunked) {
         const std::uint64_t chunks = (e.size + chunk_size - 1) / chunk_size;
-        if (e.size == 0 || e.stored_size != chunks * chunk_record) return bad("a chunk table of the wrong size");
+        if (e.size == 0 || e.stored_size != chunks * chunk_record) return bad(Code::chunk_table_size);
     }
     if ((e.flags & flag::mappable) && (e.codec != Codec::stored || e.offset % mappable_alignment != 0)) {
-        return bad("a mappable entry that is not stored at a 16384-byte boundary");
+        return bad(Code::mappable_unaligned);
     }
     if (e.flags & flag::dictionary) {
         if ((e.flags & flag::r) || (e.codec != Codec::stored && e.codec != Codec::zstd)) {
-            return bad("a dictionary entry that is readable, or not stored or zstd");
+            return bad(Code::dictionary_entry_form);
         }
         if (!e.path.starts_with(dictionary_dir) || !e.path.ends_with(".zdict")) {
-            return bad("a dictionary outside SQ-INF/dictionaries/<id>.zdict");
+            return bad(Code::dictionary_entry_path);
         }
     }
     if (e.codec != Codec::stored && e.codec != Codec::chunked && e.size > 0) {
         // A frame is never much larger than what it holds: zstd's bound.
-        if (e.stored_size > e.size + e.size / 128 + 1024) return bad("a zstd run larger than its content could need");
+        if (e.stored_size > e.size + e.size / 128 + 1024) return bad(Code::zstd_run_too_large);
     }
     return e;
 }
@@ -574,7 +556,7 @@ class Archive {
 public:
     [[nodiscard]] static Result<Archive> open(const std::filesystem::path& path, const ReadOptions& options = {}) {
         auto source = FileSource::open(path);
-        if (!source) return std::unexpected(source.error());
+        if (!source.has_value()) return std::unexpected(source.error());
         return open_source(std::move(*source), options);
     }
     /// The span must outlive the Archive.
@@ -606,12 +588,12 @@ public:
                 const std::string_view p = path_view(l, mid);
                 if (p == path) {
                     auto e = entry_at(l, mid, options_.limits);
-                    if (!e) return e;
+                    if (!e.has_value()) return e;
                     if (e->deleted()) {
-                        if (l.commit.index_kind == IndexKind::full) return fail(Code::malformed, "a tombstone in a full index", e->path);
-                        return fail(Code::not_found, "deleted", std::string(path));
+                        if (l.commit.index_kind == IndexKind::full) return fail(Code::tombstone_in_full_index, mid);
+                        return fail(Code::deleted);
                     }
-                    if (auto r = check_run(*e); !r) return std::unexpected(r.error());
+                    if (auto r = check_run(*e); !r.has_value()) return std::unexpected(r.error());
                     return e;
                 }
                 if (p < path) {
@@ -621,14 +603,14 @@ public:
                 }
             }
         }
-        return fail(Code::not_found, "no such entry", std::string(path));
+        return fail(Code::not_found);
     }
 
     /// Every live entry, sorted by path: the whole state, checked the first
     /// time it is asked for (§3.5, §4.1, §3.9), then kept.
     [[nodiscard]] Result<std::span<const Entry>> entries() const {
         std::call_once(lazy_->live_once, [this] { lazy_->live = load_live(); });
-        if (!lazy_->live) return std::unexpected(lazy_->live.error());
+        if (!lazy_->live.has_value()) return std::unexpected(lazy_->live.error());
         return std::span<const Entry>(*lazy_->live);
     }
 
@@ -640,28 +622,28 @@ public:
     /// chunked entry's chunk table is checked against the digest and each
     /// chunk read against its hash; anything else is read and checked whole.
     [[nodiscard]] Result<std::vector<std::byte>> read_range(const Entry& e, std::uint64_t offset, std::uint64_t length) const {
-        if (e.deleted()) return fail(Code::not_found, "a deleted entry", e.path);
+        if (e.deleted()) return fail(Code::deleted);
         const auto end = add(offset, length);
-        if (!end || *end > e.size) return fail(Code::not_found, "a range past the end of the entry", e.path);
+        if (!end || *end > e.size) return fail(Code::range_past_end, offset);
         if (e.codec != Codec::chunked) {
-            auto all = decode_run(e.offset, e.stored_size, e.size, e.codec, e.dictionary, e.path);
-            if (!all) return all;
-            if (tree_hash(*all) != e.digest) return fail(Code::integrity, "the content does not match its digest", e.path);
+            auto all = decode_run(e.offset, e.stored_size, e.size, e.codec, e.dictionary, 0);
+            if (!all.has_value()) return all;
+            if (tree_hash(*all) != e.digest) return fail(Code::digest_mismatch);
             if (offset == 0 && length == e.size) return all;
             return std::vector<std::byte>(all->begin() + static_cast<std::ptrdiff_t>(offset),
                                           all->begin() + static_cast<std::ptrdiff_t>(offset + length));
         }
         auto chunks = chunk_table(e);
-        if (!chunks) return std::unexpected(chunks.error());
+        if (!chunks.has_value()) return std::unexpected(chunks.error());
         std::vector<std::byte> out;
         out.reserve(static_cast<std::size_t>(length));
         for (std::uint64_t at = offset; at < offset + length;) {
             const std::uint64_t i = at / chunk_size;
             const Chunk& c = (*chunks)[static_cast<std::size_t>(i)];
-            const std::string what = std::format("{} (chunk {})", e.path, i);
-            auto bytes = decode_run(c.offset, c.stored_size, c.size, c.codec, c.dictionary, what);
-            if (!bytes) return bytes;
-            if (sha256(*bytes) != c.sha256) return fail(Code::integrity, std::format("chunk {} does not match its hash", i), e.path);
+            // A chunk's failures are at its number.
+            auto bytes = decode_run(c.offset, c.stored_size, c.size, c.codec, c.dictionary, i);
+            if (!bytes.has_value()) return bytes;
+            if (sha256(*bytes) != c.sha256) return fail(Code::chunk_hash_mismatch, i);
             const std::uint64_t from = at - i * chunk_size;
             const std::uint64_t take = std::min<std::uint64_t>(c.size - from, offset + length - at);
             out.insert(out.end(), bytes->begin() + static_cast<std::ptrdiff_t>(from),
@@ -675,13 +657,13 @@ public:
     /// (§9.2): compare with commit().content_digest.
     [[nodiscard]] Result<Digest> compute_content_digest() const {
         auto live = entries();
-        if (!live) return std::unexpected(live.error());
+        if (!live.has_value()) return std::unexpected(live.error());
         return content_digest(*live);
     }
 
     /// A chunked entry's chunks (§4.5), its table checked against its digest.
     [[nodiscard]] Result<std::vector<Chunk>> chunks(const Entry& e) const {
-        if (e.codec != Codec::chunked) return fail(Code::malformed, "not a chunked entry", e.path);
+        if (e.codec != Codec::chunked) return fail(Code::not_chunked);
         return chunk_table(e);
     }
 
@@ -692,7 +674,7 @@ public:
         const Commit& c = commit();
         if (c.signatures_length == 0) return out;
         auto block = source_->read(c.signatures_offset, c.signatures_length);
-        if (!block) return std::unexpected(block.error());
+        if (!block.has_value()) return std::unexpected(block.error());
         std::span<const std::byte> b(*block);
         const auto take = [&](std::size_t n) -> std::optional<std::span<const std::byte>> {
             if (b.size() < n) return std::nullopt;
@@ -700,12 +682,14 @@ public:
             b = b.subspan(n);
             return head;
         };
-        const auto truncated = [] { return fail(Code::malformed, "a truncated signature block"); };
+        // A block's failures are at the signature they reached.
+        std::uint32_t i = 0;
+        const auto truncated = [&] { return fail(Code::signature_truncated, i); };
         auto count = take(4);
         if (!count) return truncated();
         const std::uint32_t n = u32(count->data());
-        if (n > options_.limits.max_signatures) return fail(Code::limit, std::format("{} signatures in one block", n));
-        for (std::uint32_t i = 0; i < n; ++i) {
+        if (n > options_.limits.max_signatures) return fail(Code::too_many_signatures, n);
+        for (; i < n; ++i) {
             SignatureCheck s;
             auto head = take(4);
             if (!head) return truncated();
@@ -716,7 +700,7 @@ public:
             auto name_length = id ? take(4) : std::nullopt;
             if (!name_length) return truncated();
             const std::uint32_t nl = u32(name_length->data());
-            if (nl > options_.limits.max_string_bytes) return fail(Code::limit, "a signer name too long");
+            if (nl > options_.limits.max_string_bytes) return fail(Code::signer_name_too_long, i);
             auto name = take(nl);
             auto sig_length = name ? take(2) : std::nullopt;
             if (!sig_length) return truncated();
@@ -729,7 +713,7 @@ public:
             verify(s);
             out.push_back(std::move(s));
         }
-        if (!b.empty()) return fail(Code::malformed, "bytes after the last signature in its block");
+        if (!b.empty()) return fail(Code::signature_trailing_bytes, n);
         return out;
     }
 
@@ -743,21 +727,21 @@ private:
         Archive a;
         a.source_ = std::move(source);
         a.options_ = options;
-        if (auto r = a.load(); !r) return std::unexpected(r.error());
+        if (auto r = a.load(); !r.has_value()) return std::unexpected(r.error());
         return a;
     }
 
     Result<void> load() {
         const Limits& limits = options_.limits;
         // 1. The header (§3.2).
-        if (source_->size() < header_size) return fail(Code::malformed, "shorter than a 3.0 header");
+        if (source_->size() < header_size) return fail(Code::header_too_short, source_->size());
         auto header = source_->read(0, header_size);
-        if (!header) return std::unexpected(header.error());
+        if (!header.has_value()) return std::unexpected(header.error());
         header_ = std::move(*header);
-        if (!is_v3(header_)) return fail(Code::malformed, "not a 3.0 cartridge (no magic)");
+        if (!is_v3(header_)) return fail(Code::no_magic);
         const std::uint16_t major = u16(header_.data() + 8);
-        if (major != major_version) return fail(Code::unsupported, std::format("format major version {}", major));
-        if (u32(header_.data() + 12) != header_size) return fail(Code::malformed, "a header size other than 8192");
+        if (major != major_version) return fail(Code::major_version, major);
+        if (u32(header_.data() + 12) != header_size) return fail(Code::header_size, u32(header_.data() + 12));
 
         // 2. The superblocks; the newer valid one, else the other (§3.3).
         slots_ = {read_slot(header_, slot_a, source_->size()), read_slot(header_, slot_b, source_->size())};
@@ -766,12 +750,10 @@ private:
             if (s.valid) order.push_back(&s);
         }
         std::ranges::sort(order, std::greater{}, &Slot::sequence);
-        std::string why = std::format("slot A: {}; slot B: {}", slots_[0].valid ? "valid" : slots_[0].why,
-                                      slots_[1].valid ? "valid" : slots_[1].why);
         std::optional<Commit> current;
         for (const Slot* s : order) {
             auto c = read_commit(*source_, s->record, limits);
-            if (c && c->sequence == s->sequence) {
+            if (c.has_value() && c->sequence == s->sequence) {
                 current = *c;
                 break;
             }
@@ -779,11 +761,12 @@ private:
             // may not read (a feature it lacks, a limit) is refused as it
             // is: reading the older one instead would show a state the
             // cartridge has replaced.
-            if (!c && (c.error().code == Code::unsupported || c.error().code == Code::limit)) return std::unexpected(c.error());
-            why += std::format("; the commit slot {} names: {}", s == &slots_[0] ? 'A' : 'B',
-                               c ? "its sequence number differs" : c.error().message);
+            if (!c.has_value() && (kind(c.error().code) == Kind::unsupported || kind(c.error().code) == Kind::limit)) {
+                return std::unexpected(c.error());
+            }
         }
-        if (!current) return fail(Code::malformed, "no superblock names a valid commit (" + why + ")");
+        // check() reports why each slot failed.
+        if (!current) return fail(Code::no_valid_commit);
 
         // 3. The chain, newest first, down to a full index (§3.5): records,
         // and their indexes and string tables in place.
@@ -791,14 +774,14 @@ private:
         while (true) {
             Loaded l;
             l.commit = *c;
-            if (auto r = map_index(l); !r) return r;
+            if (auto r = map_index(l); !r.has_value()) return r;
             chain_.push_back(std::move(l));
             if (c->index_kind == IndexKind::full) break;
             auto prev = read_commit(*source_, c->previous, limits);
-            if (!prev) return std::unexpected(prev.error());
-            if (prev->sequence >= c->sequence) return fail(Code::malformed, "a commit whose predecessor does not come before it");
+            if (!prev.has_value()) return std::unexpected(prev.error());
+            if (prev->sequence >= c->sequence) return fail(Code::previous_not_before, c->offset);
             const std::uint32_t expected = prev->index_kind == IndexKind::full ? 1 : prev->chain_length + 1;
-            if (c->chain_length != expected) return fail(Code::malformed, "a delta chain length that does not follow its predecessor's");
+            if (c->chain_length != expected) return fail(Code::chain_length_mismatch, c->offset);
             c = *prev;
         }
 
@@ -813,38 +796,37 @@ private:
         const Limits& limits = options_.limits;
         std::map<std::string, Entry, std::less<>> live;
         for (auto it = chain_.rbegin(); it != chain_.rend(); ++it) {
-            if (auto r = check_order(*it); !r) return std::unexpected(r.error());
+            if (auto r = check_order(*it); !r.has_value()) return std::unexpected(r.error());
             for (std::uint64_t i = 0; i < it->commit.index_count; ++i) {
                 auto e = entry_at(*it, i, limits);
-                if (!e) return std::unexpected(e.error());
-                if (it->commit.index_kind == IndexKind::full && e->deleted()) return fail(Code::malformed, "a tombstone in a full index", e->path);
+                if (!e.has_value()) return std::unexpected(e.error());
+                if (it->commit.index_kind == IndexKind::full && e->deleted()) return fail(Code::tombstone_in_full_index, i);
                 if (e->deleted()) {
                     live.erase(e->path);
                 } else {
-                    if (auto r = check_run(*e); !r) return std::unexpected(r.error());
+                    if (auto r = check_run(*e); !r.has_value()) return std::unexpected(r.error());
                     live.insert_or_assign(e->path, std::move(*e));
                 }
             }
         }
         const Commit& current = commit();
         if (live.size() != current.live_count) {
-            return fail(Code::malformed, std::format("{} live entries, where the commit says {}", live.size(), current.live_count));
+            return fail(Code::live_count_mismatch, live.size());
         }
         std::vector<Entry> out;
         out.reserve(live.size());
         for (auto& [path, e] : live) out.push_back(std::move(e));
-        std::map<std::u32string, std::string_view> keys;
-        for (const Entry& e : out) {
-            if (manifest_.case_sensitive) break;
-            auto [it, fresh] = keys.try_emplace(collision_key(e.path), e.path);
-            if (!fresh) return fail(Code::path, std::format("collides with \"{}\" on a case-insensitive file system", it->second), e.path);
+        // A collision is at the later entry's place among the live ones.
+        std::set<std::u32string> keys;
+        for (std::size_t i = 0; i < out.size() && !manifest_.case_sensitive; ++i) {
+            if (!keys.insert(collision_key(out[i].path)).second) return fail(Code::case_collision, i);
         }
         std::uint64_t uses = 0;
         for (const Entry& e : out) {
             if (e.codec == Codec::zstd_dict) uses |= feature::zstd_dictionaries;
             if (e.codec == Codec::chunked) uses |= feature::chunked;
         }
-        if ((uses & ~current.features & 0x3) != 0) return fail(Code::malformed, "the state uses a feature its commit does not declare");
+        if ((uses & ~current.features & 0x3) != 0) return fail(Code::undeclared_feature);
         return out;
     }
 
@@ -856,7 +838,7 @@ private:
             l.index = *v;
         } else {
             auto index = source_->read(c.index_offset, index_bytes);
-            if (!index) return std::unexpected(index.error());
+            if (!index.has_value()) return std::unexpected(index.error());
             l.owned_index = std::move(*index);
             l.index = l.owned_index;
         }
@@ -864,7 +846,7 @@ private:
             l.strings = *v;
         } else {
             auto strings = source_->read(c.strings_offset, c.strings_length);
-            if (!strings) return std::unexpected(strings.error());
+            if (!strings.has_value()) return std::unexpected(strings.error());
             l.owned_strings = std::move(*strings);
             l.strings = l.owned_strings;
         }
@@ -876,11 +858,8 @@ private:
         std::string_view last;
         for (std::uint64_t i = 0; i < l.commit.index_count; ++i) {
             const std::string_view p = path_view(l, i);
-            if (p.empty()) return fail(Code::malformed, std::format("entry {} of commit {} has no readable path", i, l.commit.sequence));
-            if (i > 0 && !(last < p)) {
-                return fail(Code::malformed, std::format("the index of commit {} is not sorted, or names a path twice", l.commit.sequence),
-                            std::string(p));
-            }
+            if (p.empty()) return fail(Code::entry_unreadable_path, i);
+            if (i > 0 && !(last < p)) return fail(Code::index_unsorted, i);
             last = p;
         }
         return {};
@@ -900,12 +879,12 @@ private:
                 if (c->previous == 0) break;
                 if (++steps > (std::uint64_t{1} << 32)) break;
                 auto prev = read_commit(*source_, c->previous, options_.limits);
-                if (!prev) {
+                if (!prev.has_value()) {
                     lazy_->regions_error = prev.error();
                     return;
                 }
                 if (prev->sequence >= c->sequence) {
-                    lazy_->regions_error = Error{Code::malformed, "a commit whose predecessor does not come before it", std::nullopt};
+                    lazy_->regions_error = fail(Code::previous_not_before, c->offset).error();
                     return;
                 }
                 c = *prev;
@@ -930,33 +909,32 @@ private:
     }
 
     Result<void> check_run(const Entry& e) const {
-        if (auto r = walk_regions(); !r) return std::unexpected(Error{r.error().code, r.error().message, e.path});
+        if (auto r = walk_regions(); !r.has_value()) return r;
         const bool ok = e.codec == Codec::chunked ? inside(lazy_->chunk_regions, e.offset, e.stored_size, e.commit)
                                                   : inside(lazy_->data_regions, e.offset, e.stored_size, e.commit);
-        if (!ok) return fail(Code::malformed, e.codec == Codec::chunked ? "its chunk table lies outside the chunk-table regions"
-                                                                        : "its run lies outside the data regions", e.path);
+        if (!ok) return fail(e.codec == Codec::chunked ? Code::chunk_table_outside_regions : Code::run_outside_regions);
         return {};
     }
 
     Result<void> load_manifest() {
         const auto e = find(manifest_path);
-        if (!e) {
-            if (e.error().code == Code::not_found) return fail(Code::malformed, "no live SQ-INF/manifest.json");
+        if (!e.has_value()) {
+            if (kind(e.error().code) == Kind::not_found) return fail(Code::no_manifest);
             return std::unexpected(e.error());
         }
         auto bytes = read(*e);
-        if (!bytes) return std::unexpected(bytes.error());
+        if (!bytes.has_value()) return std::unexpected(bytes.error());
         auto m = parse_manifest(std::string_view(reinterpret_cast<const char*>(bytes->data()), bytes->size()), options_.limits.max_json_depth);
-        if (!m) return std::unexpected(m.error());
+        if (!m.has_value()) return std::unexpected(m.error());
         manifest_ = std::move(*m);
         return {};
     }
 
     /// A chunked entry's chunk table, read and checked against its digest.
     Result<std::vector<Chunk>> chunk_table(const Entry& e) const {
-        if (auto r = check_run(e); !r) return std::unexpected(r.error());
+        if (auto r = check_run(e); !r.has_value()) return std::unexpected(r.error());
         auto table = source_->read(e.offset, e.stored_size);
-        if (!table) return std::unexpected(table.error());
+        if (!table.has_value()) return std::unexpected(table.error());
         const std::uint64_t n = e.stored_size / chunk_record;
         std::vector<Chunk> chunks;
         std::vector<Digest> leaves;
@@ -971,37 +949,35 @@ private:
             std::copy(p + 32, p + 64, c.sha256.begin());
             c.reserved_clear = all_zero(std::span(p + 18, 2)) && all_zero(std::span(p + 24, 8));
             const std::uint64_t want = i + 1 < n ? chunk_size : e.size - (n - 1) * chunk_size;
-            if (c.size != want) return fail(Code::malformed, std::format("chunk {} holds {} bytes, not {}", i, c.size, want), e.path);
-            if (codec > 2) return fail(Code::malformed, std::format("chunk {} has codec {}", i, codec), e.path);
+            // A chunk's failures are at its number.
+            if (c.size != want) return fail(Code::chunk_size, i);
+            if (codec > 2) return fail(Code::chunk_codec, i);
             c.codec = static_cast<Codec>(codec);
-            if ((c.codec == Codec::zstd_dict) != (c.dictionary != 0)) return fail(Code::malformed, std::format("chunk {}'s dictionary ID does not fit its codec", i), e.path);
-            if (c.codec == Codec::stored && c.stored_size != c.size) return fail(Code::malformed, std::format("stored chunk {} is not its size", i), e.path);
-            if (!inside(lazy_->data_regions, c.offset, c.stored_size, e.commit)) {
-                return fail(Code::malformed, std::format("chunk {} lies outside the data regions", i), e.path);
-            }
+            if ((c.codec == Codec::zstd_dict) != (c.dictionary != 0)) return fail(Code::chunk_dictionary, i);
+            if (c.codec == Codec::stored && c.stored_size != c.size) return fail(Code::stored_chunk_size, i);
+            if (!inside(lazy_->data_regions, c.offset, c.stored_size, e.commit)) return fail(Code::chunk_outside_regions, i);
             leaves.push_back(c.sha256);
             chunks.push_back(c);
         }
         const Digest whole = e.size <= chunk_size ? leaves.front() : tree_hash_from_leaves(leaves, e.size);
-        if (whole != e.digest) return fail(Code::integrity, "the chunk table does not match the entry's digest", e.path);
+        if (whole != e.digest) return fail(Code::chunk_table_digest);
         return chunks;
     }
 
     /// One run, decoded: stored, zstd, or zstd with its dictionary.
     Result<std::vector<std::byte>> decode_run(std::uint64_t offset, std::uint64_t stored, std::uint64_t size, Codec codec,
-                                              std::uint32_t dictionary, const std::string& what) const {
+                                              std::uint32_t dictionary, std::uint64_t at) const {
         auto run = source_->read(offset, stored);
-        if (!run) return std::unexpected(Error{run.error().code, run.error().message, what});
-        if (codec == Codec::stored) return run;
+        if (!run.has_value() || codec == Codec::stored) return run;
         const std::uint32_t max_window = options_.limits.max_window_log;
-        if (auto info = check_frame(*run, size, dictionary, max_window, what); !info) return std::unexpected(info.error());
+        if (auto info = check_frame(*run, size, dictionary, max_window, at); !info.has_value()) return std::unexpected(info.error());
         std::shared_ptr<const std::vector<std::byte>> dict;
         if (codec == Codec::zstd_dict) {
             auto d = load_dictionary(dictionary);
-            if (!d) return std::unexpected(Error{d.error().code, d.error().message, what});
+            if (!d.has_value()) return std::unexpected(d.error());
             dict = *d;
         }
-        return zstd_decode(*run, size, dict ? std::span<const std::byte>(*dict) : std::span<const std::byte>(), max_window, what);
+        return zstd_decode(*run, size, dict ? std::span<const std::byte>(*dict) : std::span<const std::byte>(), max_window, at);
     }
 
     /// A dictionary by ID: SQ-INF/dictionaries/<id>.zdict, flagged as one,
@@ -1013,15 +989,16 @@ private:
         }
         const std::string path = std::format("{}{}.zdict", dictionary_dir, id);
         const auto e = find(path);
-        if (!e) {
-            if (e.error().code == Code::not_found) return fail(Code::malformed, std::format("no dictionary {} ({})", id, path));
+        if (!e.has_value()) {
+            // A dictionary's failures are at its ID.
+            if (kind(e.error().code) == Kind::not_found) return fail(Code::dictionary_missing, id);
             return std::unexpected(e.error());
         }
-        if (!(e->flags & flag::dictionary)) return fail(Code::malformed, path + " is not flagged as a dictionary");
-        if (e->codec == Codec::zstd_dict || e->codec == Codec::chunked) return fail(Code::malformed, path + " is not stored or zstd");
+        if (!(e->flags & flag::dictionary)) return fail(Code::dictionary_not_flagged, id);
+        if (e->codec == Codec::zstd_dict || e->codec == Codec::chunked) return fail(Code::dictionary_codec, id);
         auto bytes = read(*e);
-        if (!bytes) return std::unexpected(bytes.error());
-        if (dictionary_id_of(*bytes) != id) return fail(Code::malformed, path + "'s own header names another dictionary ID");
+        if (!bytes.has_value()) return std::unexpected(bytes.error());
+        if (dictionary_id_of(*bytes) != id) return fail(Code::dictionary_id_mismatch, id);
         auto shared = std::make_shared<const std::vector<std::byte>>(std::move(*bytes));
         std::lock_guard lock(lazy_->mutex);
         lazy_->dictionaries.emplace(id, shared);
@@ -1096,6 +1073,13 @@ CheckReport check_archive(const Archive& a, CheckReport r) {
     const auto warning = [&](std::string m, std::optional<std::string> e = {}) {
         add_finding(Finding::Severity::warning, Code::malformed, std::move(m), std::move(e));
     };
+    // An error a call returned: its fixed text, and the number it is at
+    // when there is one.
+    const auto failed = [&](const Error& err, std::optional<std::string> e = {}) {
+        std::string m = err.what();
+        if (err.at != 0) m += std::format(" (at {})", err.at);
+        error(err.code, std::move(m), std::move(e));
+    };
     r.commit = a.commit();
 
     // What a reader ignores (§9.4, §12): trailing bytes, the slot not in
@@ -1114,7 +1098,7 @@ CheckReport check_archive(const Archive& a, CheckReport r) {
         warning("non-zero reserved bytes in the header");
     }
     for (const Loaded& l : a.chain_) {
-        if (auto rec = a.source_->read(l.commit.offset, commit_size); rec && !all_zero(std::span(*rec).subspan(168, 24))) {
+        if (auto rec = a.source_->read(l.commit.offset, commit_size); rec.has_value() && !all_zero(std::span(*rec).subspan(168, 24))) {
             warning(std::format("non-zero reserved bytes in commit {}'s record", l.commit.sequence));
         }
         for (std::uint64_t i = 0; i < l.commit.index_count; ++i) {
@@ -1128,8 +1112,8 @@ CheckReport check_archive(const Archive& a, CheckReport r) {
     // The whole state (§3.5, §4.1); every live entry, read and verified;
     // its metadata looked at.
     auto state = a.entries();
-    if (!state) {
-        error(state.error().code, state.error().message, state.error().entry);
+    if (!state.has_value()) {
+        failed(state.error());
         return r;
     }
     struct Run {
@@ -1143,8 +1127,8 @@ CheckReport check_archive(const Archive& a, CheckReport r) {
         if (e.codec == Codec::zstd_dict) dictionaries_used.insert(e.dictionary);
         if (e.codec == Codec::chunked) {
             auto chunks = a.chunk_table(e);
-            if (!chunks) {
-                error(chunks.error().code, chunks.error().message, e.path);
+            if (!chunks.has_value()) {
+                failed(chunks.error(), e.path);
                 continue;
             }
             runs.push_back({e.offset, e.stored_size, e.path + " (chunk table)"});
@@ -1154,18 +1138,18 @@ CheckReport check_archive(const Archive& a, CheckReport r) {
                 if (!c.reserved_clear) warning(std::format("non-zero reserved bytes in chunk {}'s record", i), e.path);
                 runs.push_back({c.offset, c.stored_size, std::format("{} (chunk {})", e.path, i)});
                 auto bytes = a.read_range(e, i * chunk_size, c.size);
-                if (!bytes) error(bytes.error().code, bytes.error().message, e.path);
+                if (!bytes.has_value()) failed(bytes.error(), e.path);
             }
         } else {
             runs.push_back({e.offset, e.stored_size, e.path});
-            if (auto bytes = a.read(e); !bytes) error(bytes.error().code, bytes.error().message, e.path);
+            if (auto bytes = a.read(e); !bytes.has_value()) failed(bytes.error(), e.path);
         }
         if (e.attributes) {
             auto canonical = canonical_json(*e.attributes, a.options_.limits.max_json_depth);
-            if (!canonical) {
-                error(Code::json, "its attributes: " + canonical.error().message, e.path);
+            if (!canonical.has_value()) {
+                failed(canonical.error(), e.path);
             } else if (*canonical != *e.attributes) {
-                warning("its attributes are not in canonical (RFC 8785) form", e.path);
+                warning(describe(Code::attributes_not_canonical), e.path);
             }
         }
         for (const auto* text : {&e.title, &e.author}) {
@@ -1173,7 +1157,7 @@ CheckReport check_archive(const Archive& a, CheckReport r) {
         }
         constexpr std::int64_t exact = (std::int64_t{1} << 53) - 1;
         if (e.created < -exact || e.created > exact || e.updated < -exact || e.updated > exact) {
-            error(Code::json, "a created or updated time beyond ±(2^53 − 1) ms, which the content digest cannot hold", e.path);
+            error(Code::time_range, describe(Code::time_range), e.path);
         }
     }
     for (const Entry& e : *state) {
@@ -1196,18 +1180,18 @@ CheckReport check_archive(const Archive& a, CheckReport r) {
         if (p.length == 0 || q.length == 0) continue;
         if (p.offset == q.offset && p.length == q.length) continue;
         if (q.offset < p.offset + p.length) {
-            error(Code::malformed, std::format("its bytes partly overlap {}'s", p.owner), q.owner);
+            error(Code::regions_overlap, std::format("its bytes partly overlap {}'s", p.owner), q.owner);
         }
     }
 
     // The content digest, and the signatures over it.
-    if (auto digest = a.compute_content_digest(); !digest) {
-        error(digest.error().code, digest.error().message, digest.error().entry);
+    if (auto digest = a.compute_content_digest(); !digest.has_value()) {
+        failed(digest.error());
     } else if (*digest != a.commit().content_digest) {
-        error(Code::integrity, std::format("the content digest is {}, the commit says {}", to_hex(*digest), to_hex(a.commit().content_digest)));
+        error(Code::content_digest_mismatch, std::format("the content digest is {}, the commit says {}", to_hex(*digest), to_hex(a.commit().content_digest)));
     }
-    if (auto sigs = a.signatures(); !sigs) {
-        error(sigs.error().code, sigs.error().message);
+    if (auto sigs = a.signatures(); !sigs.has_value()) {
+        failed(sigs.error());
     } else {
         for (const SignatureCheck& s : *sigs) {
             if (s.state == SignatureState::valid) {
@@ -1215,7 +1199,7 @@ CheckReport check_archive(const Archive& a, CheckReport r) {
             } else if (s.state == SignatureState::unknown_algorithm) {
                 warning("a signature this reader cannot verify: " + s.why);
             } else {
-                error(Code::integrity, std::format("a signature by key {} that is invalid: {}", to_hex(s.signature.key_id), s.why));
+                error(Code::signature_invalid, std::format("a signature by key {} that is invalid: {}", to_hex(s.signature.key_id), s.why));
             }
         }
     }
@@ -1231,13 +1215,13 @@ export namespace sq::cart {
 /// report what a reader may ignore.
 [[nodiscard]] CheckReport check(const std::filesystem::path& path, const ReadOptions& options = {}) {
     auto a = Archive::open(path, options);
-    if (!a) return CheckReport{{{Finding::Severity::error, a.error().code, a.error().message, a.error().entry}}, {}, 0, 0};
+    if (!a.has_value()) return CheckReport{{{Finding::Severity::error, a.error().code, a.error().what(), {}}}, {}, 0, 0};
     return check_archive(*a, {});
 }
 
 [[nodiscard]] CheckReport check_memory(std::span<const std::byte> bytes, const ReadOptions& options = {}) {
     auto a = Archive::open_memory(bytes, options);
-    if (!a) return CheckReport{{{Finding::Severity::error, a.error().code, a.error().message, a.error().entry}}, {}, 0, 0};
+    if (!a.has_value()) return CheckReport{{{Finding::Severity::error, a.error().code, a.error().what(), {}}}, {}, 0, 0};
     return check_archive(*a, {});
 }
 

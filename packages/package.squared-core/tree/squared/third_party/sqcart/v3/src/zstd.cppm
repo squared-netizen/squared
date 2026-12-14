@@ -31,28 +31,25 @@ struct FrameInfo {
 /// (0: none).
 [[nodiscard]] Result<FrameInfo> check_frame(std::span<const std::byte> run, std::uint64_t size,
                                             std::uint32_t dictionary_id, std::uint32_t max_window_log,
-                                            const std::string& what) {
+                                            std::uint64_t at) {
     ZSTD_frameHeader h{};
     const std::size_t r = ZSTD_getFrameHeader(&h, run.data(), run.size());
-    if (r != 0) return fail(Code::malformed, "not a zstd frame, or a truncated one", what);
-    if (h.frameType != ZSTD_frame) return fail(Code::malformed, "a skippable zstd frame where content belongs", what);
+    if (r != 0) return fail(Code::zstd_not_frame, at);
+    if (h.frameType != ZSTD_frame) return fail(Code::zstd_skippable, at);
     if (h.frameContentSize == ZSTD_CONTENTSIZE_UNKNOWN) {
-        return fail(Code::malformed, "a zstd frame that does not give its content size", what);
+        return fail(Code::zstd_no_size, at);
     }
     if (h.frameContentSize != size) {
-        return fail(Code::malformed, std::format("a zstd frame of {} bytes for an entry of {}", h.frameContentSize, size), what);
+        return fail(Code::zstd_size_mismatch, at);
     }
     const std::size_t frame = ZSTD_findFrameCompressedSize(run.data(), run.size());
-    if (ZSTD_isError(frame)) return fail(Code::malformed, std::format("a broken zstd frame: {}", ZSTD_getErrorName(frame)), what);
-    if (frame != run.size()) return fail(Code::malformed, "bytes after the zstd frame in its run", what);
+    if (ZSTD_isError(frame)) return fail(Code::zstd_broken, at);
+    if (frame != run.size()) return fail(Code::zstd_trailing_bytes, at);
     if (h.windowSize > (std::uint64_t{1} << max_window_log)) {
-        return fail(Code::unsupported, std::format("a zstd window of {} bytes, past this reader's 2^{}", h.windowSize, max_window_log), what);
+        return fail(Code::zstd_window, at);
     }
     if (h.dictID != dictionary_id) {
-        return fail(Code::malformed,
-                    dictionary_id == 0 ? std::format("a zstd frame that wants dictionary {}", h.dictID)
-                                       : std::format("a zstd frame for dictionary {}, where the record names {}", h.dictID, dictionary_id),
-                    what);
+        return fail(dictionary_id == 0 ? Code::zstd_unwanted_dictionary : Code::zstd_wrong_dictionary, at);
     }
     return FrameInfo{h.frameContentSize, h.windowSize, h.dictID};
 }
@@ -60,20 +57,20 @@ struct FrameInfo {
 /// Decode a checked run into exactly `size` bytes.
 [[nodiscard]] Result<std::vector<std::byte>> zstd_decode(std::span<const std::byte> run, std::uint64_t size,
                                                          std::span<const std::byte> dictionary,
-                                                         std::uint32_t max_window_log, const std::string& what) {
+                                                         std::uint32_t max_window_log, std::uint64_t at) {
     std::unique_ptr<ZSTD_DCtx, decltype(&ZSTD_freeDCtx)> ctx(ZSTD_createDCtx(), ZSTD_freeDCtx);
-    if (!ctx) return fail(Code::io, "out of memory for a zstd decoder", what);
+    if (!ctx) return fail(Code::out_of_memory, at);
     ZSTD_DCtx_setParameter(ctx.get(), ZSTD_d_windowLogMax, static_cast<int>(max_window_log));
     if (!dictionary.empty()) {
         const std::size_t r = ZSTD_DCtx_loadDictionary(ctx.get(), dictionary.data(), dictionary.size());
-        if (ZSTD_isError(r)) return fail(Code::malformed, std::format("an unusable zstd dictionary: {}", ZSTD_getErrorName(r)), what);
+        if (ZSTD_isError(r)) return fail(Code::zstd_bad_dictionary, at);
     }
     std::vector<std::byte> out(static_cast<std::size_t>(size));
     // The output buffer is exactly the declared size: a frame that would
     // decode to more fails here, and one that decodes to less is caught below.
     const std::size_t got = ZSTD_decompressDCtx(ctx.get(), out.data(), out.size(), run.data(), run.size());
-    if (ZSTD_isError(got)) return fail(Code::malformed, std::format("zstd: {}", ZSTD_getErrorName(got)), what);
-    if (got != size) return fail(Code::malformed, std::format("a zstd frame that decoded to {} bytes, not {}", got, size), what);
+    if (ZSTD_isError(got)) return fail(Code::zstd_decode_failed, at);
+    if (got != size) return fail(Code::zstd_decoded_size, at);
     return out;
 }
 

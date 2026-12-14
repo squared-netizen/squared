@@ -8,7 +8,6 @@
 module;
 
 #include <cerrno>
-#include <cstring>
 #include <fcntl.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -68,9 +67,9 @@ public:
 
     [[nodiscard]] Result<std::vector<std::byte>> read(std::uint64_t offset, std::uint64_t n) const {
         const auto end = add(offset, n);
-        if (!end || *end > size_) return fail(Code::malformed, "a read past the end of the cartridge");
+        if (!end || *end > size_) return fail(Code::read_past_end, offset);
         std::vector<std::byte> out(static_cast<std::size_t>(n));
-        if (auto r = read(offset, out); !r) return std::unexpected(r.error());
+        if (auto r = read(offset, out); !r.has_value()) return std::unexpected(r.error());
         return out;
     }
 
@@ -83,7 +82,7 @@ public:
     explicit MemorySource(std::span<const std::byte> bytes) : bytes_(bytes) { size_ = bytes.size(); }
     Result<void> read(std::uint64_t offset, std::span<std::byte> out) const override {
         const auto end = add(offset, out.size());
-        if (!end || *end > size_) return fail(Code::malformed, "a read past the end of the cartridge");
+        if (!end || *end > size_) return fail(Code::read_past_end, offset);
         std::ranges::copy(bytes_.subspan(static_cast<std::size_t>(offset), out.size()), out.begin());
         return {};
     }
@@ -101,11 +100,11 @@ class FileSource final : public Source {
 public:
     static Result<std::unique_ptr<Source>> open(const std::filesystem::path& path) {
         const int fd = ::open(path.c_str(), O_RDONLY | O_CLOEXEC);
-        if (fd < 0) return fail(Code::io, std::format("cannot open {}: {}", path.string(), std::strerror(errno)));
+        if (fd < 0) return fail(Code::open_failed, 0, errno);
         struct stat st{};
         if (::fstat(fd, &st) != 0 || !S_ISREG(st.st_mode)) {
             ::close(fd);
-            return fail(Code::io, std::format("{} is not a regular file", path.string()));
+            return fail(Code::not_regular_file);
         }
         return std::unique_ptr<Source>(new FileSource(fd, static_cast<std::uint64_t>(st.st_size)));
     }
@@ -127,14 +126,13 @@ public:
 
     Result<void> read(std::uint64_t offset, std::span<std::byte> out) const override {
         const auto end = add(offset, out.size());
-        if (!end || *end > size_) return fail(Code::malformed, "a read past the end of the cartridge");
+        if (!end || *end > size_) return fail(Code::read_past_end, offset);
         std::size_t done = 0;
         while (done < out.size()) {
             const ssize_t got = ::pread(fd_, out.data() + done, out.size() - done, static_cast<off_t>(offset + done));
             if (got < 0 && errno == EINTR) continue;
             if (got <= 0) {
-                return fail(Code::io, got < 0 ? std::format("cannot read the cartridge: {}", std::strerror(errno))
-                                              : std::string("the cartridge shrank while it was read"));
+                return fail(got < 0 ? Code::read_failed : Code::shrank, offset + done, got < 0 ? errno : 0);
             }
             done += static_cast<std::size_t>(got);
         }

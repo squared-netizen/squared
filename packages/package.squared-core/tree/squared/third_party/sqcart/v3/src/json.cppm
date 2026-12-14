@@ -51,7 +51,7 @@ namespace sq::cart {
     options.maximum_depth = max_depth;
     options.ijson = true;
     auto parsed = data::parse_json(json, options);
-    if (!parsed.has_value()) return fail(Code::json, std::string("not I-JSON: ") + parsed.error().what());
+    if (!parsed.has_value()) return fail(Code::json, parsed.error().at, static_cast<int>(std::to_underlying(parsed.error().code)));
     return std::move(*parsed);
 }
 
@@ -59,7 +59,7 @@ namespace sq::cart {
     data::JsonWriteOptions options;
     options.canonical = true;
     auto written = data::write_json(value, options);
-    if (!written.has_value()) return fail(Code::json, written.error().what());
+    if (!written.has_value()) return fail(Code::json_unwritable, written.error().at, static_cast<int>(std::to_underlying(written.error().code)));
     return std::move(*written);
 }
 
@@ -79,13 +79,13 @@ export namespace sq::cart {
 /// object, no integer beyond ±(2^53 − 1), nesting within `max_depth`.
 [[nodiscard]] Result<std::string> canonical_json(std::string_view json, std::uint32_t max_depth = 64) {
     auto value = parse_ijson(json, max_depth);
-    if (!value) return std::unexpected(value.error());
+    if (!value.has_value()) return std::unexpected(value.error());
     return write_canonical(*value);
 }
 
 /// Whether `json` is I-JSON (§5).
 [[nodiscard]] Result<void> check_ijson(std::string_view json, std::uint32_t max_depth = 64) {
-    if (auto r = parse_ijson(json, max_depth); !r) return std::unexpected(r.error());
+    if (auto r = parse_ijson(json, max_depth); !r.has_value()) return std::unexpected(r.error());
     return {};
 }
 
