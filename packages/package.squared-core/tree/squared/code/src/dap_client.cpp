@@ -82,7 +82,7 @@ term::PtyResult DapClient::start( const Options &options )
     if( term::PtyResult started = stream_.start( { .program = options.adapter,
                                                    .arguments = options.adapter_arguments,
                                                    .directory = options.directory,
-                                                   .environment = {} } );
+                                                   .environment = options.adapter_environment } );
         !started.has_value() ) {
         return started;
     }

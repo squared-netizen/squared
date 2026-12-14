@@ -70,6 +70,9 @@ class DapClient final
         {
                 std::string adapter = "lldb-dap";
                 std::vector<std::string> adapter_arguments;
+                /// The adapter's, as NAME=VALUE (empty: this process's own). On
+                /// Android an app's own has no TMPDIR, which lldb writes to.
+                std::vector<std::string> adapter_environment;
                 /// The program to debug, and what it is given.
                 std::string program;
                 std::vector<std::string> arguments;
