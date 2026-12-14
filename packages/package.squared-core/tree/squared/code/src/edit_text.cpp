@@ -618,6 +618,13 @@ bool EditText::save( const std::string &path, std::string &why )
         if( ::fsync( out.fd ) != 0 ) {
             return fail( beside + ": the disk would not keep it" );
         }
+        // Cut short on the disk while open: the lines not edited read as
+        // zeros, and would be written so. The file stays as the disk has it.
+        if( file_->cut_short() ) {
+            why = target + " was cut short on the disk while open: reload it before saving";
+            static_cast<void>( ::unlink( beside.c_str() ) );
+            return false;
+        }
     }
     if( ::rename( beside.c_str(), target.c_str() ) != 0 ) {
         why = said( target );
