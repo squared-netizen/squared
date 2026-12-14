@@ -73,6 +73,23 @@ void mapped()
     CHECK( many.line( 65 ) == "line 65" && many.line( 63 ) == "line 63" );
     CHECK( many.line( 5'000 ) == "line 5000" && many.line( 10'000 ).empty() );
     CHECK( many.longest() == 9 );
+
+    // Lines its writer knows: indexed at once, the same lines.
+    code::MappedText::KnownLines known;
+    for( std::size_t mark = 0; mark * code::MappedText::lines_per_mark < 10'001; ++mark ) {
+        known.marks.push_back( text.find( "line " + std::to_string( mark * 64 ) + '\n' ) );
+    }
+    known.lines = 10'001;
+    known.longest = 9;
+    code::MappedText told( held( text ), known );
+    CHECK( told.indexed() && told.line_count() == 10'001 && told.longest() == 9 );
+    CHECK( told.line( 9'999 ) == "line 9999" && told.line( 64 ) == "line 64" );
+    CHECK( told.line( 10'000 ).empty() && told.line( 5'000 ) == "line 5000" );
+    // Marks that cannot be the file's: its lines found as any file's are.
+    known.marks.pop_back();
+    code::MappedText found( held( text ), known );
+    found.wait();
+    CHECK( found.line_count() == 10'001 && found.line( 9'999 ) == "line 9999" );
 }
 
 /// This process's anonymous memory (heap, stacks), from /proc; 0 where
@@ -200,6 +217,26 @@ void edited()
     std::ifstream through( path, std::ios::binary );
     CHECK( through.get() == 'L' );
     CHECK( !fs::exists( path + ".sqsave" ) );
+    // Saved, it reads from what it wrote (indexed at once), and undo keeps its steps.
+    CHECK( edit.file().indexed() && edit.file().size() == fs::file_size( path ) );
+    CHECK( edit.line( 0 ).starts_with( "LP" ) && edit.line_count() == edit.file().line_count() );
+    CHECK( edit.undo() && edit.line( 0 ).starts_with( "P" ) && edit.modified() );
+    CHECK( edit.redo() && edit.line( 0 ).starts_with( "LP" ) && !edit.modified() );
+    // A file with a second hard link is written in place: both names have it.
+    const std::string hard = "code_test_saved_hard.txt";
+    fs::remove( hard, error );
+    fs::create_hard_link( path, hard, error );
+    CHECK( !error );
+    static_cast<void>( edit.insert( { 0, 0 }, "H" ) );
+    const std::string before = edit.range( { 0, 0 }, { edit.line_count(), 0 } );
+    CHECK( edit.save( path, why ) && !edit.modified() );
+    CHECK( fs::equivalent( path, hard ) && fs::hard_link_count( path ) == 2 );
+    std::ifstream hard_in( hard, std::ios::binary );
+    CHECK( hard_in.get() == 'H' );
+    CHECK( !fs::exists( path + ".sqsave" ) );
+    CHECK( edit.range( { 0, 0 }, { edit.line_count(), 0 } ) == before );
+    CHECK( edit.file().size() == fs::file_size( hard ) );
+    fs::remove( hard );
     // A folder that is not there: false, and why.
     CHECK( !edit.save( "code_test_no_such_folder/x.txt", why ) && !why.empty() );
     fs::remove( link, error );

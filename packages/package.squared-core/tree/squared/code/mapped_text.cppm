@@ -36,6 +36,21 @@ class MappedText final : public gui::TextModel
         MappedText();
         /** @brief `file`'s lines, found from now on (`indexed` once all are). */
         explicit MappedText( files::MappedFile file );
+
+        /** @brief A file's lines as the one who wrote it knows them (EditText::save). */
+        struct KnownLines
+        {
+                /// Where line k * lines_per_mark starts, for each k up to the last line's.
+                std::vector<std::size_t> marks;
+                std::size_t lines = 1;
+                std::size_t longest = 0;
+        };
+        /**
+         * @brief `file`'s lines as `known` says, indexed at once, with no
+         * thread. Found by a thread as the other constructor does when
+         * `known` cannot be the file's (its marks are not one per 64 lines).
+         */
+        MappedText( files::MappedFile file, const KnownLines &known );
         ~MappedText() override;
         MappedText( const MappedText & ) = delete;
         MappedText &operator=( const MappedText & ) = delete;
@@ -63,6 +78,8 @@ class MappedText final : public gui::TextModel
         void wait() const noexcept;
 
     private:
+        /// The marks made room for and the thread started (or, empty, indexed).
+        void find_lines();
         void index( const std::stop_token &stop ) noexcept;
 
         files::MappedFile file_;

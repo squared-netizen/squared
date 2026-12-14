@@ -44,6 +44,11 @@ MappedText::MappedText( files::MappedFile file )
 {
     const std::span<const std::byte> bytes = file_.bytes();
     text_ = { reinterpret_cast<const char *>( bytes.data() ), bytes.size() };
+    find_lines();
+}
+
+void MappedText::find_lines()
+{
     // A file of n bytes has n + 1 lines at most: one mark each 64 of them.
     const std::size_t most = ( text_.size() / lines_per_mark ) + 2;
     // Not cleared: the pages are the system's only as the marks reach them.
@@ -55,6 +60,26 @@ MappedText::MappedText( files::MappedFile file )
         return;
     }
     indexer_ = std::jthread( [this]( const std::stop_token &stop ) { index( stop ); } );
+}
+
+MappedText::MappedText( files::MappedFile file, const KnownLines &known )
+{
+    const std::size_t want = known.lines == 0 ? 0 : ( ( known.lines - 1 ) / lines_per_mark ) + 1;
+    const bool fits = known.lines > 0 && known.marks.size() == want && known.marks.front() == 0 &&
+                      known.marks.back() <= file.bytes().size();
+    file_ = std::move( file );
+    const std::span<const std::byte> bytes = file_.bytes();
+    text_ = { reinterpret_cast<const char *>( bytes.data() ), bytes.size() };
+    if( !fits ) {
+        find_lines(); // not the file's: found as any file's lines are
+        return;
+    }
+    starts_ = std::make_unique_for_overwrite<std::size_t[]>( known.marks.size() );
+    std::ranges::copy( known.marks, starts_.get() );
+    marks_.store( known.marks.size(), std::memory_order_release );
+    longest_.store( known.longest, std::memory_order_relaxed );
+    lines_.store( known.lines, std::memory_order_release );
+    indexed_.store( true, std::memory_order_release );
 }
 
 MappedText::~MappedText() = default;

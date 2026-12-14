@@ -8,6 +8,7 @@ module;
 
 module sq.code;
 
+import sq.files;
 import sq.gui;
 import std;
 
@@ -572,29 +573,41 @@ bool EditText::save( const std::string &path, std::string &why )
     // is the old one or the new one whatever happens, never half of each.
     // The rename leaves the mapping this text reads from as it was.
     const std::string beside = target + ".sqsave";
+    const Descriptor out( ::open( beside.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, mode ) );
+    if( out.fd < 0 ) {
+        why = said( beside + " cannot be written" );
+        return false;
+    }
+    const auto fail = [&]( const std::string &what ) {
+        why = said( what );
+        static_cast<void>( ::unlink( beside.c_str() ) );
+        return false;
+    };
+    // The open's mode passed the umask; the file's own bits are wanted.
+    if( existed && ::fchmod( out.fd, mode ) != 0 ) {
+        return fail( beside + ": its permissions cannot be set" );
+    }
+    // Where the lines start as they are written: the file is read from
+    // afterwards without a thread finding them again.
+    MappedText::KnownLines known;
+    known.marks.reserve( ( line_count() / MappedText::lines_per_mark ) + 1 );
     {
-        const Descriptor out(
-            ::open( beside.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode ) );
-        if( out.fd < 0 ) {
-            why = said( beside + " cannot be written" );
-            return false;
-        }
-        const auto fail = [&]( const std::string &what ) {
-            why = said( what );
-            static_cast<void>( ::unlink( beside.c_str() ) );
-            return false;
-        };
-        // The open's mode passed the umask; the file's own bits are wanted.
-        if( existed && ::fchmod( out.fd, mode ) != 0 ) {
-            return fail( beside + ": its permissions cannot be set" );
-        }
         // In blocks: one write per line would be a system call per line.
         constexpr std::size_t block = std::size_t{ 64 } << 10U;
         std::string pending;
         pending.reserve( block + 256 );
         const std::size_t count = line_count();
+        std::size_t offset = 0;
         for( std::size_t i = 0; i < count; ++i ) {
             const std::string_view text = line( i );
+            if( i % MappedText::lines_per_mark == 0 ) {
+                known.marks.push_back( offset );
+            }
+            const bool last = i + 1 == count;
+            // As MappedText counts it: a CRLF line's '\r' is in its length.
+            known.longest =
+                std::max( known.longest, text.size() + ( last ? 0 : ending.size() - 1 ) );
+            offset += text.size() + ( last ? 0 : ending.size() );
             if( pending.size() + text.size() > block && !pending.empty() ) {
                 if( !write_all( out.fd, pending ) ) {
                     return fail( beside + ": the disk would not take it all" );
@@ -608,9 +621,13 @@ bool EditText::save( const std::string &path, std::string &why )
             } else {
                 pending.append( text );
             }
-            if( i + 1 < count ) {
+            if( !last ) {
                 pending.append( ending );
             }
+        }
+        known.lines = std::max<std::size_t>( count, 1 );
+        if( known.marks.empty() ) {
+            known.marks.push_back( 0 );
         }
         if( !write_all( out.fd, pending ) ) {
             return fail( beside + ": the disk would not take it all" );
@@ -618,13 +635,37 @@ bool EditText::save( const std::string &path, std::string &why )
         if( ::fsync( out.fd ) != 0 ) {
             return fail( beside + ": the disk would not keep it" );
         }
-        // Cut short on the disk while open: the lines not edited read as
-        // zeros, and would be written so. The file stays as the disk has it.
-        if( file_->cut_short() ) {
-            why = target + " was cut short on the disk while open: reload it before saving";
-            static_cast<void>( ::unlink( beside.c_str() ) );
+    }
+    // Cut short on the disk while open: the lines not edited read as
+    // zeros, and would be written so. The file stays as the disk has it.
+    if( file_->cut_short() ) {
+        why = target + " was cut short on the disk while open: reload it before saving";
+        static_cast<void>( ::unlink( beside.c_str() ) );
+        return false;
+    }
+    // What was written, mapped: the text reads from it from now on, so the
+    // typed lines and the old file are let go of. Null when it cannot be
+    // mapped: the text reads as it did.
+    std::unique_ptr<MappedText> written;
+    if( files::MapResult mapped = files::map_descriptor( out.fd ); mapped.has_value() ) {
+        written = std::make_unique<MappedText>( std::move( *mapped ), known );
+    }
+
+    // A file with more than one hard link is written in place, so every
+    // name keeps it; the text reads from the copy beside it first, as the
+    // file changes under the old mapping. The copy goes once the file is
+    // written and kept.
+    if( existed && was.st_nlink > 1 && written != nullptr ) {
+        read_from( std::move( written ) );
+        const Descriptor in_place( ::open( target.c_str(), O_WRONLY | O_TRUNC | O_CLOEXEC ) );
+        const std::string_view bytes = file_->raw();
+        if( in_place.fd < 0 || !write_all( in_place.fd, bytes ) || ::fsync( in_place.fd ) != 0 ) {
+            why = said( target ) + " (what was being saved is in " + beside + ")";
             return false;
         }
+        static_cast<void>( ::unlink( beside.c_str() ) );
+        mark_saved();
+        return true;
     }
     if( ::rename( beside.c_str(), target.c_str() ) != 0 ) {
         why = said( target );
@@ -638,8 +679,20 @@ bool EditText::save( const std::string &path, std::string &why )
         dir.fd >= 0 ) {
         static_cast<void>( ::fsync( dir.fd ) );
     }
+    if( written != nullptr ) {
+        read_from( std::move( written ) );
+    }
     mark_saved();
     return true;
+}
+
+void EditText::read_from( std::unique_ptr<MappedText> file ) noexcept
+{
+    // The same lines, from the file: edits keep their place, and undo its
+    // steps (they hold their own text).
+    file_ = std::move( file );
+    settle();
+    typed_ = {};
 }
 
 } // namespace sq::code

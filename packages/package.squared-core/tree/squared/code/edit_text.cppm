@@ -32,7 +32,10 @@ struct TextEdit
  * good, and a crash or a power cut leaves the old file or the new, never
  * half of one. The file keeps its permissions (a script stays executable),
  * and a symbolic link stays a link: its target is written. A file with more
- * than one hard link gets a name of its own. Lines are written with the
+ * than one hard link is written in place from the copy beside it, so every
+ * name keeps it (not all at once: a crash midway leaves the copy). Once
+ * saved, the text reads from what was written: the typed lines and the old
+ * file are let go of, and undo keeps its steps. Lines are written with the
  * ending the file's first line had ("\r\n" or "\n"). A file cut short on
  * the disk while open (`file().cut_short()`) is not saved: its unedited
  * lines read as zeros; reload it first.
@@ -125,8 +128,9 @@ class EditText final : public gui::TextModel
         }
         /**
          * @brief Written to `path` (beside it, flushed, then renamed over
-         * it; a link's target, with its permissions); false, with `why`,
-         * when not.
+         * it; a link's target, with its permissions; in place when it has
+         * more than one hard link), then read from; false, with `why`, when
+         * not.
          */
         bool save( const std::string &path, std::string &why );
 
@@ -171,6 +175,8 @@ class EditText final : public gui::TextModel
                                                std::string_view text ) const noexcept;
         /// The file found whole: one segment of all its lines.
         void settle() noexcept;
+        /// `file`, the same lines as the text (as saved), read from now on.
+        void read_from( std::unique_ptr<MappedText> file ) noexcept;
 
         std::unique_ptr<MappedText> file_;
         bool settled_ = false;
