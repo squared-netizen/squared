@@ -75,7 +75,7 @@ int main()
                                  .local_root = dir.string(),
                                  .external_root = dir.string() } );
     files::MapResult mapped = fs.map( files::FileType::Absolute, file.string() );
-    CHECK( mapped );
+    CHECK( mapped.has_value() );
     auto lines = std::make_unique<code::MappedText>( std::move( *mapped ) );
     lines->wait();
     code::EditText text( std::move( lines ) );
@@ -87,7 +87,7 @@ int main()
     options.arguments = { "--clean", "-n" };
     options.directory = dir.string();
     options.path = file.string();
-    CHECK( !mode.start( options, text ) );
+    CHECK( mode.start( options, text ).has_value() );
     view.set_key_sink( &mode );
     // Told where the cursor is, normal mode's block.
     CHECK( until( mode, view, [&] { return mode.grid().mode() == "normal"; } ) );

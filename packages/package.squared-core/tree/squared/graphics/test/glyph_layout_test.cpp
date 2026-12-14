@@ -29,7 +29,7 @@ std::uint64_t allocations_for( sq::graphics::GlyphLayout &layout,
                                const sq::graphics::BitmapFont &font, std::string_view text )
 {
     sq::dev::frame_begin();
-    const bool laid_out = !layout.set_text( font, text );
+    const bool laid_out = layout.set_text( font, text ).has_value();
     const sq::dev::FrameAllocations used = sq::dev::frame_end();
     assert( laid_out );
     static_cast<void>( laid_out );
@@ -41,7 +41,7 @@ std::uint64_t allocations_for( sq::graphics::GlyphLayout &layout,
 int main()
 {
     sq::graphics::BitmapFont font;
-    const bool loaded = !font.load( k_font );
+    const bool loaded = font.load( k_font ).has_value();
     assert( loaded );
     static_cast<void>( loaded );
 
@@ -72,12 +72,13 @@ int main()
     strict.reject_invalid_utf8 = true;
     const float width = layout.width();
     const std::size_t count = layout.glyphs().size();
-    const sq::graphics::BitmapFontError error = layout.set_text( font, "A\xff", strict );
-    assert( error.code == sq::graphics::BitmapFontErrorCode::invalid_utf8 );
+    const sq::graphics::BitmapFontResult laid = layout.set_text( font, "A\xff", strict );
+    assert( !laid.has_value() &&
+            laid.error().code == sq::graphics::BitmapFontErrorCode::invalid_utf8 );
     assert( layout.width() == width && layout.glyphs().size() == count );
 
     // Kerning between A and B still applies: B starts one unit closer.
-    assert( !layout.set_text( font, "AB" ) );
+    assert( layout.set_text( font, "AB" ).has_value() );
     assert( layout.glyphs()[1].x == 9.0F - 1.0F + 1.0F );
 
     std::printf( "glyph layout: all assertions passed  sizeof(GlyphLayout)=%zu\n",

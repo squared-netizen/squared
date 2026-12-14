@@ -27,7 +27,7 @@ export namespace sq::font
  *
  * @code
  * sq::font::Face face;
- * if( const auto error = face.open_file( "fonts/JetBrainsMono-Regular.ttf" ) ) { report( error.what() ); }
+ * if( const auto opened = face.open_file( "fonts/JetBrainsMono-Regular.ttf" ); !opened ) { report( opened.error().what() ); }
  * face.set_pixel_size( 32 );
  * const auto cells = face.metrics();          // cell_width, cell_height, ascender ...
  * if( const auto glyph = face.render( U'A' ) ) { upload( *glyph ); }
@@ -44,16 +44,16 @@ class Face final
         ~Face();
 
         /** The face `index` of the font file at `path` (0 for a .ttf; a .ttc holds several). */
-        [[nodiscard]] FaceError open_file( std::string_view path, int index = 0 );
+        [[nodiscard]] FaceResult open_file( std::string_view path, int index = 0 );
 
         /**
          * The same from the file's bytes, which are not copied: they must
          * outlive the face (an asset mapped from the APK, say).
          */
-        [[nodiscard]] FaceError open_memory( std::span<const std::byte> file, int index = 0 );
+        [[nodiscard]] FaceResult open_memory( std::span<const std::byte> file, int index = 0 );
 
         /** Glyphs `pixels` high (the em size: about the height of a line); the metrics follow. */
-        [[nodiscard]] FaceError set_pixel_size( std::uint16_t pixels );
+        [[nodiscard]] FaceResult set_pixel_size( std::uint16_t pixels );
 
         [[nodiscard]] bool is_open() const noexcept { return face_ != nullptr; }
         [[nodiscard]] FontMetrics metrics() const noexcept { return metrics_; }
@@ -79,7 +79,7 @@ class Face final
 
     private:
         void close() noexcept;
-        [[nodiscard]] FaceError opened( int error, int index ) noexcept;
+        [[nodiscard]] FaceResult opened( int error, int index ) noexcept;
 
         // FreeType's FT_Library and FT_Face; their types stay out of the
         // interface (src/face.cpp).

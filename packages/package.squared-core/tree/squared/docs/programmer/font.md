@@ -26,8 +26,8 @@ Developer counterpart: [../developer/font.md](../developer/font.md)
 
 ```cpp
 sq::font::Face face;
-if( const auto error = face.open_file( "fonts/JetBrainsMono-Regular.ttf" ) ) {
-    report( error.what() );
+if( const auto opened = face.open_file( "fonts/JetBrainsMono-Regular.ttf" ); !opened.has_value() ) {
+    report( opened.error().what() );
 }
 (void)face.set_pixel_size( 32 );
 const sq::font::FontMetrics cell = face.metrics();     // 19 x 43 for JetBrains Mono at 32
@@ -53,8 +53,10 @@ if( const auto glyph = face.render( U'A' ) ) {
 Opening again closes what was open. Moved, not copied. One thread at a time
 uses a face; faces on different threads are independent.
 
-Failure modes (`FaceError::code`, with FreeType's own error in
-`freetype_error`): `library` (FreeType could not start: out of memory),
+Calls that can fail return `FaceResult` (`std::expected<void, FaceError>`,
+true when they worked); `FaceError` is `sq::errors::Error<FaceErrorCode>`
+([errors.md](errors.md)). Failure modes (`.error().code`, with FreeType's own
+error in `.error().system`): `library` (FreeType could not start: out of memory),
 `open` (missing, or not a font FreeType reads), `no_such_face` (no face of
 that index), `size` (0, or a size a bitmap-only font lacks), `not_open`,
 `set_full` (a `FontSet` already holds `max_faces`).

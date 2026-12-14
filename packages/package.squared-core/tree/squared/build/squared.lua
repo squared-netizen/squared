@@ -134,7 +134,7 @@ libs.files = library{name = "squared_files",
                      flags = {cxx, "-I" .. root .. "/files/src"}, public = {flags = shared}}
 listed[#listed + 1] = "files"
 module("assets", {"errors", "files"})
-module("graphics", {"dev", "math", "files", stb}, glob(root .. "/graphics/src/" .. graphics .. "/*.cpp"))
+module("graphics", {"dev", "errors", "math", "files", stb}, glob(root .. "/graphics/src/" .. graphics .. "/*.cpp"))
 if graphics == "gles" then module("gles", {"graphics"}) end
 module("keys", {})
 module("app", {"keys", "graphics", "files", "assets"})
@@ -142,8 +142,8 @@ module("messaging", {"time"})
 module("gui", {"app", "graphics", "math", "data", "dev", "files", "messaging"})
 module("console", {"app", "dev", "messaging", "time"},
        only(graphics == "gles", glob(root .. "/console/src/gles/*.cpp")))
-module("term", {"keys"})
-module("font", {freetype}, {}, {flags = freetype_includes})
+module("term", {"errors", "keys"})
+module("font", {"errors", freetype}, {}, {flags = freetype_includes})
 -- The stage bakes its skin's font (default.ttf) with sq.font.
 module("stage", {"app", "gui", "graphics", "assets", "dev", "files", "messaging", "data", "time", "math",
                  "font"})

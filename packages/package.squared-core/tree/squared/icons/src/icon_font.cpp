@@ -53,21 +53,18 @@ IconFont::IconFont()
 
 IconFont::~IconFont() = default;
 
-font::FaceError IconFont::open( std::span<const std::byte> ttf )
+font::FaceResult IconFont::open( std::span<const std::byte> ttf )
 {
     bytes_.assign( ttf.begin(), ttf.end() );
     font::Face face;
-    if( const font::FaceError e = face.open_memory( bytes_ );
-        e.code != font::FaceErrorCode::none ) {
-        return e;
+    if( font::FaceResult opened = face.open_memory( bytes_ ); !opened.has_value() ) {
+        return opened;
     }
-    if( const font::FaceError e = fonts_.add( std::move( face ) );
-        e.code != font::FaceErrorCode::none ) {
-        return e;
+    if( font::FaceResult added = fonts_.add( std::move( face ) ); !added.has_value() ) {
+        return added;
     }
-    if( const font::FaceError e = fonts_.set_pixel_size( render_pixels );
-        e.code != font::FaceErrorCode::none ) {
-        return e;
+    if( font::FaceResult sized = fonts_.set_pixel_size( render_pixels ); !sized.has_value() ) {
+        return sized;
     }
     atlas_.clear();
     open_ = true;

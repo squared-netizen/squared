@@ -49,8 +49,11 @@ class NvimClient final
         NvimClient &operator=( const NvimClient & ) = delete;
         ~NvimClient();
 
-        /** Starts nvim; why not, when it could not. */
-        [[nodiscard]] std::optional<std::string> start( const Options &options );
+        /**
+         * Starts nvim; true when it did, else why not (sq.term's `PtyError`:
+         * `already_running`, or the step of starting that failed and its errno).
+         */
+        [[nodiscard]] term::PtyResult start( const Options &options );
 
         /**
          * @brief Attach as its UI, `columns` by `rows` (`ext_linegrid`, RGB

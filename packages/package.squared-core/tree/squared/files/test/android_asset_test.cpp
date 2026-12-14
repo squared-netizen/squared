@@ -40,7 +40,7 @@ int main()
         assert( atlas.length() == 25 );
 
         auto text = atlas.read_string();
-        assert( text );
+        assert( text.has_value() );
         assert( text->find( "uiskin.png" ) != std::string::npos );
 
         assert( !fs.internal( "skin/missing.png" ).exists() );
@@ -52,7 +52,7 @@ int main()
     {
         assetstub::short_read_bytes = 100;
         auto bytes = fs.internal( "skin/uiskin.png" ).read_bytes();
-        assert( bytes );
+        assert( bytes.has_value() );
         assert( bytes->size() == 4096 ); // not 100
         assetstub::short_read_bytes = 0;
     }
@@ -63,7 +63,7 @@ int main()
         assetstub::add( "fonts/mono.ttf.z", "packed" );
         {
             MapResult font = fs.internal( "fonts/mono.ttf" ).map();
-            assert( font && font->valid() && font->in_place() );
+            assert( font.has_value() && font->valid() && font->in_place() );
             assert( font->bytes().size() == 6 );
             assert( static_cast<char>( font->bytes()[0] ) == 'g' );
             MappedFile moved = std::move( *font );
@@ -73,10 +73,10 @@ int main()
             assert( !moved.valid() && moved.bytes().empty() );
         }
         MapResult packed = fs.internal( "fonts/mono.ttf.z" ).map();
-        assert( packed && !packed->in_place() );
+        assert( packed.has_value() && !packed->in_place() );
         assert( fs.internal( "fonts/none.ttf" ).map().error().code == FileErrorCode::NotFound );
         assert( fs.internal( "../escape" ).map().error().code == FileErrorCode::NotSupported );
-        assert( !FileHandle{}.map() );
+        assert( !FileHandle{}.map().has_value() );
     }
 
     // --- Internal is a directory when it has entries ----------------------
@@ -85,7 +85,7 @@ int main()
         assert( fs.internal( "skin" ).exists() );
 
         std::vector<FileHandle> entries;
-        assert( fs.internal( "skin" ).list( entries ) );
+        assert( fs.internal( "skin" ).list( entries ).has_value() );
         assert( entries.size() == 3 );
         for( const FileHandle &entry : entries ) {
             assert( entry.path().rfind( "skin/", 0 ) == 0 );
@@ -112,11 +112,11 @@ int main()
     // --- Local is ordinary storage, writable, no permission ---------------
     {
         FileHandle save = fs.local( "saves/slot1.json" );
-        assert( save.write_string( "{\"level\":3}" ) );
+        assert( save.write_string( "{\"level\":3}" ).has_value() );
         assert( save.exists() );
         assert( *save.read_string() == "{\"level\":3}" );
         // Saved whole or not at all, as on a desktop: the storage is the same.
-        assert( save.write_atomically( "{\"level\":4}" ) );
+        assert( save.write_atomically( "{\"level\":4}" ).has_value() );
         assert( *save.read_string() == "{\"level\":4}" );
         assert( !fs.local( "saves/slot1.json.new" ).exists() );
         assert( fs.internal( "skin/new.png" ).write_atomically( "x" ).error().code ==
@@ -125,12 +125,12 @@ int main()
         assert( !fs.resolve_platform_path( FileType::Local, "saves" ).empty() );
 
         std::vector<FileHandle> saves;
-        assert( fs.local( "saves" ).list( saves ) );
+        assert( fs.local( "saves" ).list( saves ).has_value() );
         assert( saves.size() == 1 );
 
-        assert( save.remove() );
-        assert( fs.local( "saves" ).remove() );
-        assert( fs.local( "" ).remove() );
+        assert( save.remove().has_value() );
+        assert( fs.local( "saves" ).remove().has_value() );
+        assert( fs.local( "" ).remove().has_value() );
     }
 
     // --- External unset fails cleanly rather than resolving somewhere -----
@@ -166,7 +166,7 @@ int main()
 
         // listing returns subdirectories, not only files
         std::vector<FileHandle> top;
-        assert( fs.internal( "" ).list( top ) );
+        assert( fs.internal( "" ).list( top ).has_value() );
         std::vector<std::string> names;
         for( const auto &entry : top ) {
             names.emplace_back( entry.name() );
@@ -184,11 +184,11 @@ int main()
         assert( names.size() == 3 ); // no duplicates from shared prefixes
 
         std::vector<FileHandle> skins;
-        assert( fs.internal( "skins" ).list( skins ) );
+        assert( fs.internal( "skins" ).list( skins ).has_value() );
         assert( skins.size() == 1 && skins[0].name() == "default" );
 
         std::vector<FileHandle> leaf;
-        assert( fs.internal( "skins/default/skin" ).list( leaf ) );
+        assert( fs.internal( "skins/default/skin" ).list( leaf ).has_value() );
         assert( leaf.size() == 3 );
 
         // deep reads are unaffected by the index
@@ -204,7 +204,7 @@ int main()
         assetstub::add( "icon.png", "i" );
 
         std::vector<FileHandle> root;
-        assert( fs.internal( "" ).list( root ) );
+        assert( fs.internal( "" ).list( root ).has_value() );
         assert( root.size() == 1 && root[0].name() == "icon.png" );
 
         // files still read at any depth

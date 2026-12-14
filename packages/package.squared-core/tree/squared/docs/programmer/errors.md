@@ -19,15 +19,32 @@ It owns nothing: 12 bytes, copied as bytes, returned in registers. What you
 already have (the path you asked for) is not copied into it, and a line and
 column are worked out from `at` only when shown.
 
-A call that can fail returns `sq::errors::Result<T, Code>`
-(`std::expected<T, Error<Code>>`), so every failure is read the same way:
+A call that can fail returns `sq::errors::Result<T, Code>`, so every
+failure is read the same way:
 
 ```cpp
-if (auto r = f(); !r) { log(r.error().what()); return; }
+if (auto r = f(); !r.has_value()) { log(r.error().what()); return; }
 ```
 
+`Result` is a `std::expected<T, Error<Code>>` with one thing taken away: it
+does not turn into `bool`. Ask `has_value()`; `if (r)`, `!r`, `assert(r)`
+and `static_cast<bool>(r)` do not build. Everything else is `std::expected`'s
+own (`*r`, `r->`, `error()`, `value_or`, `and_then`, `transform`), and what
+`transform` and the like hand back turns into a `Result` again. Same size
+and layout as the `std::expected`; nothing is added at run time.
+
 Modules move to this shape one at a time; until a module has, its own
-`XError` stays as it is.
+`XError` stays as it is. Moved so far: files, assets, font, graphics (`BitmapFont`, `GlyphLayout`),
+term (`Pty`, `PipedProcess`), and the `start` of nvim's `NvimClient` and
+code's `LspClient` and `NvimMode`, which return term's `PtyResult`: starting
+one is starting a process.
+
+Why no `bool`: before a module moved, its calls returned an error that read
+as true on failure, so `if( face.open_file( path ) ) { fail(); }` meant "it
+failed". On a result that turned into `bool` the same line would still
+build and mean "it worked", flipping without a word. It does not build
+instead: the compiler lists each old test, and each is rewritten with
+`has_value()` (`if( !face.open_file( path ).has_value() ) { fail(); }`).
 
 ## The map guard
 

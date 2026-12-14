@@ -75,8 +75,8 @@ glyphs.update( dirty.x, dirty.y, dirty.width, dirty.height,
 | `BitmapFontInfo` | `squared/graphics/src/bitmap_font_info.cppm` | Portable BMFont face metadata |
 | `BitmapFontPage` | `squared/graphics/src/bitmap_font_page.cppm` | One texture-page dependency declared by a BMFont |
 | `BitmapFontParseLimits` | `squared/graphics/src/bitmap_font_parse_limits.cppm` | Explicit resource limits for one text BMFont descriptor |
-| `BitmapFontError` | `squared/graphics/src/bitmap_font_error.cppm` | What `BitmapFont::load` or `GlyphLayout::set_text` returns: true when something failed |
-| `BitmapFontErrorCode` | `squared/graphics/src/bitmap_font_error_code.cppm` | Stable failure categories for BMFont parsing and glyph layout |
+| `BitmapFontError`, `BitmapFontResult` | `squared/graphics/src/bitmap_font_error.cppm` | Why `BitmapFont::load` or `GlyphLayout::set_text` failed; what they return, true when they worked |
+| `BitmapFontErrorCode`, `BitmapFontErrorKind` | `squared/graphics/src/bitmap_font_error_code.cppm` | Exactly what failed, and its broad kind |
 | `BitmapGlyph` | `squared/graphics/src/bitmap_glyph.cppm` | One Unicode scalar's source rectangle and layout metrics |
 | `BitmapKerning` | `squared/graphics/src/bitmap_kerning.cppm` | Pair-specific horizontal advance adjustment in source pixels |
 | `GlyphLayout` | `squared/graphics/glyph_layout.cppm` | Reusable value-semantic layout of UTF-8 text into glyph quads |
@@ -108,41 +108,80 @@ previous layout as it was.
 
 ### Errors
 
-`BitmapFont::load()` and `GlyphLayout::set_text()` return a `BitmapFontError`.
-It is empty on success and true when something failed, so the failure path
-reads as one line:
+`BitmapFont::load()` and `GlyphLayout::set_text()` return a `BitmapFontResult`
+(`std::expected<void, BitmapFontError>`), true when they worked, as every
+moved module does ([errors.md](errors.md)):
 
 ```cpp
 sq::graphics::BitmapFont font;
-if (const auto error = font.load(descriptor_text)) {
-    std::printf("font: line %u: %s %s\n", error.line, error.message, error.field);
+if (const auto loaded = font.load(descriptor_text); !loaded.has_value()) {
+    const std::string_view field = sq::graphics::bitmap_font_field(loaded.error());
+    std::printf("font: line %u: %s %.*s\n", loaded.error().at, loaded.error().what(),
+                static_cast<int>(field.size()), field.data());
 }
 ```
 
 A failed `load()` leaves the font as it was; a failed `set_text()` leaves the
 layout as it was. Nothing is thrown.
 
-| Field | Meaning |
-|---|---|
-| `code` | The category, a `BitmapFontErrorCode`; `none` on success |
-| `message` | What failed, in words, such as `"missing required field"`. Never null; empty on success |
-| `field` | The descriptor field involved, such as `"lineHeight"`; empty when none is |
-| `line` | The descriptor line, counted from 1; 0 when the failure is not about one line |
-| `byte` | For `invalid_utf8`: the offset of the first bad byte in the text; 0 otherwise |
+`BitmapFontError` is `sq::errors::Error<BitmapFontErrorCode>`, 12 bytes:
 
-| Code | Returned by | When |
+| Member | Meaning |
+|---|---|
+| `code` | Exactly what failed, a `BitmapFontErrorCode`; `kind( code )` gives the broad `BitmapFontErrorKind` |
+| `what()` | `code` in words, such as `"missing required field"`. Fixed text, never null |
+| `at` | For `load`: the descriptor line, counted from 1 (0 when the failure is not about one line). For `set_text`'s `invalid_utf8`: the offset of the first bad byte |
+| `system` | For `missing_field` and `not_an_integer`: the field, read with `bitmap_font_field( error )` (such as `"lineHeight"`); 0 otherwise |
+
+The kinds: `invalid_argument` (a zero parse limit, an invalid font, options out
+of range), `limit_exceeded` (over a parse limit, text past 2^24 glyphs, out of
+memory), `malformed`, `unsupported`, `duplicate`, `missing_required`, and
+`invalid_utf8` (`set_text` with `reject_invalid_utf8`, the default).
+
+| Code | Kind | Text |
 |---|---|---|
-| `invalid_argument` | both | The parse limits include a zero; or the font is not valid, or the options are out of range |
-| `limit_exceeded` | both | The descriptor, a line, a name or a count is over its parse limit; the text expands past 2^24 glyphs; out of memory |
-| `malformed` | `load` | A record or field cannot be read, or the records disagree |
-| `unsupported` | `load` | A record BMFont text does not define; `line` says which |
-| `duplicate` | `load` | A record, page, glyph or kerning pair appears twice |
-| `missing_required` | `load` | A required record or field is absent; `field` names a missing field |
-| `invalid_utf8` | `set_text` | The text is not valid UTF-8 and `reject_invalid_utf8` is set, which is the default; `byte` says where |
+| `limits_not_positive` | `invalid_argument` | all parse limits must be positive |
+| `bad_layout_options` | `invalid_argument` | invalid font or glyph-layout options |
+| `too_many_bytes` | `limit_exceeded` | descriptor exceeds maximum_bytes |
+| `line_too_long` | `limit_exceeded` | line exceeds maximum_line_bytes |
+| `face_name_too_long` | `limit_exceeded` | font face exceeds maximum_name_bytes |
+| `too_many_pages` | `limit_exceeded` | page count exceeds maximum_pages |
+| `too_many_glyphs` | `limit_exceeded` | glyph count exceeds maximum_glyphs |
+| `glyph_count_out_of_range` | `limit_exceeded` | glyph count is zero or exceeds maximum_glyphs |
+| `too_many_kernings` | `limit_exceeded` | kerning count exceeds maximum_kernings |
+| `out_of_memory_parsing` | `limit_exceeded` | out of memory while parsing |
+| `out_of_memory_laying_out` | `limit_exceeded` | out of memory while laying out |
+| `text_too_long` | `limit_exceeded` | text expands too far |
+| `expected_key_value` | `malformed` | expected key=value field |
+| `unterminated_quote` | `malformed` | unterminated quoted value |
+| `data_after_quote` | `malformed` | unexpected data after quoted value |
+| `empty_field_name` | `malformed` | empty field name |
+| `not_an_integer` | `malformed` | invalid integer field |
+| `common_metrics_not_positive` | `malformed` | common metrics must be positive |
+| `page_count_mismatch` | `malformed` | declared page count does not match descriptor contents |
+| `page_ids_not_contiguous` | `malformed` | page ids must be contiguous from zero |
+| `bad_page` | `malformed` | page requires a nonnegative id and safe relative file |
+| `undeclared_page` | `malformed` | glyph references an undeclared page |
+| `bad_glyph` | `malformed` | invalid glyph scalar, page, or metrics |
+| `bad_kerning_count` | `malformed` | kerning count must be nonnegative or libGDX -1 |
+| `bad_kerning_pair` | `malformed` | kerning pair contains an invalid scalar |
+| `not_parsed` | `malformed` | descriptor could not be parsed |
+| `not_laid_out` | `malformed` | text could not be laid out |
+| `unsupported_record` | `unsupported` | unsupported BMFont record |
+| `duplicate_field` | `duplicate` | duplicate field in record |
+| `duplicate_info` | `duplicate` | duplicate info record |
+| `duplicate_common` | `duplicate` | duplicate common record |
+| `duplicate_chars` | `duplicate` | duplicate chars record |
+| `duplicate_kernings` | `duplicate` | duplicate kernings record |
+| `duplicate_page` | `duplicate` | duplicate page id |
+| `duplicate_glyph` | `duplicate` | duplicate glyph id |
+| `duplicate_kerning` | `duplicate` | duplicate kerning pair |
+| `missing_field` | `missing_required` | missing required field |
+| `missing_face` | `missing_required` | missing font face |
+| `missing_records` | `missing_required` | descriptor is missing required records |
+| `invalid_utf8` | `invalid_utf8` | invalid UTF-8 |
 
 The error owns nothing, so making, copying and returning one never allocates.
-The texts in `message` and `field` live in the library for the life of the
-program; keep the pointers or print them, but don't free them.
 
 ## Creating a context
 

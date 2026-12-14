@@ -27,8 +27,8 @@ export namespace sq::term
  *
  * @code
  * sq::term::Pty pty;
- * if( const auto error = pty.spawn( { .program = "/system/bin/sh" } ) ) {
- *     log( error.what() );
+ * if( const auto started = pty.spawn( { .program = "/system/bin/sh" } ); !started ) {
+ *     log( started.error().what() );
  * }
  * pty.write( "ls\r" );
  * std::array<std::byte, 4096> buffer;
@@ -45,8 +45,8 @@ class Pty final
         Pty &operator=( Pty &&other ) noexcept;
         ~Pty();
 
-        /** Starts `config.program`; an error (true) when it could not. */
-        [[nodiscard]] PtyError spawn( const PtyConfig &config );
+        /** Starts `config.program`; true when it did, else why not. */
+        [[nodiscard]] PtyResult spawn( const PtyConfig &config );
 
         /** What the program wrote, up to `into.size()` bytes; 0 when nothing waits (or it is closed). */
         [[nodiscard]] std::size_t read( std::span<std::byte> into ) noexcept;

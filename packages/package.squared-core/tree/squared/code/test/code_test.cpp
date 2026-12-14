@@ -177,7 +177,7 @@ void cut_short()
     files::PosixFileSystem disk(
         { .internal_root = folder, .local_root = folder, .external_root = folder } );
     files::MapResult mapped = disk.map( files::FileType::Absolute, path.string() );
-    CHECK( mapped && mapped->in_place() );
+    CHECK( mapped.has_value() && mapped->in_place() );
     code::EditText edit( std::make_unique<code::MappedText>( std::move( *mapped ) ) );
     edit.file().wait();
     CHECK( edit.line_count() == 2001 && !edit.file().cut_short() );
@@ -485,7 +485,7 @@ void language_server()
     code::LspClient::Options options;
     options.program = "sh";
     options.arguments = { "-c", R"(printf "%s" "$1"; cat > /dev/null)", "sh", said };
-    CHECK( !server.start( options ) );
+    CHECK( server.start( options ).has_value() );
     for( int i = 0; i < 200 && server.diagnostics( "/x.cpp" ).empty(); ++i ) {
         std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
         server.poll();

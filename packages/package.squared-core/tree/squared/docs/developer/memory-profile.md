@@ -53,7 +53,7 @@ Regenerate with ``sqmake sizes``.
 | `graphics::TextureRegion` | 40 | 8 |
 | `graphics::BitmapGlyph` | 48 | 8 |
 | `graphics::GlyphPlacement` | 56 | 8 |
-| `graphics::BitmapFontError` | 32 | 8 |
+| `graphics::BitmapFontError` | 12 | 4 |
 | `app::Event` | 88 | 8 |
 | `files::FileHandle` | 48 | 8 |
 | `files::PosixFileSystem` | 104 | 8 |

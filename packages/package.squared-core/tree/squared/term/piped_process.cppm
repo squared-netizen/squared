@@ -28,8 +28,8 @@ class PipedProcess final
         PipedProcess &operator=( PipedProcess &&other ) noexcept;
         ~PipedProcess();
 
-        /** Starts `config.program`; an error (true) when it could not. */
-        [[nodiscard]] PtyError spawn( const PtyConfig &config );
+        /** Starts `config.program`; true when it did, else why not. */
+        [[nodiscard]] PtyResult spawn( const PtyConfig &config );
 
         /** What the program wrote to stdout, up to `into.size()` bytes; 0 when nothing waits. */
         [[nodiscard]] std::size_t read( std::span<std::byte> into ) noexcept;

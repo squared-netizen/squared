@@ -18,17 +18,16 @@ constexpr std::size_t glyph_bound_limit = std::size_t{ 1 } << 24U;
 
 } // namespace
 
-BitmapFontError GlyphLayout::set_text( const BitmapFont &font, std::string_view text,
-                                       const GlyphLayoutOptions &options ) noexcept
+BitmapFontResult GlyphLayout::set_text( const BitmapFont &font, std::string_view text,
+                                        const GlyphLayoutOptions &options ) noexcept
 {
     BitmapFontError error;
     if( !font.valid() || !std::isfinite( options.scale ) || options.scale <= 0.0F ||
         !std::isfinite( options.target_width ) || options.target_width < 0.0F ||
         options.tab_spaces == 0 ||
         ( options.replacement != 0 && !valid_scalar( options.replacement ) ) ) {
-        fail( error, BitmapFontErrorCode::invalid_argument, 0,
-              "invalid font or glyph-layout options" );
-        return error;
+        fail( error, BitmapFontErrorCode::bad_layout_options, 0 );
+        return std::unexpected( error );
     }
 
     try {
@@ -53,9 +52,8 @@ BitmapFontError GlyphLayout::set_text( const BitmapFont &font, std::string_view 
             bool fits = true;
             if( !decoded ) {
                 if( options.reject_invalid_utf8 ) {
-                    fail( error, BitmapFontErrorCode::invalid_utf8, 0, "invalid UTF-8" );
-                    error.byte = static_cast<std::uint32_t>( byte_offset );
-                    return error;
+                    fail( error, BitmapFontErrorCode::invalid_utf8, byte_offset );
+                    return std::unexpected( error );
                 }
                 fits = options.replacement == 0 || add_glyphs( 1 );
             } else if( *decoded == U'\r' ) {
@@ -71,8 +69,8 @@ BitmapFontError GlyphLayout::set_text( const BitmapFont &font, std::string_view 
                 fits = add_glyphs( 1 );
             }
             if( !fits ) {
-                fail( error, BitmapFontErrorCode::limit_exceeded, 0, "text expands too far" );
-                return error;
+                fail( error, BitmapFontErrorCode::text_too_long, 0 );
+                return std::unexpected( error );
             }
         }
         glyphs_.reserve( glyph_bound );
@@ -174,11 +172,11 @@ BitmapFontError GlyphLayout::set_text( const BitmapFont &font, std::string_view 
         height_ = static_cast<float>( lines_.size() ) * line_height_;
         return {};
     } catch( const std::bad_alloc & ) {
-        fail( error, BitmapFontErrorCode::limit_exceeded, 0, "out of memory while laying out" );
-        return error;
+        fail( error, BitmapFontErrorCode::out_of_memory_laying_out, 0 );
+        return std::unexpected( error );
     } catch( ... ) {
-        fail( error, BitmapFontErrorCode::malformed, 0, "text could not be laid out" );
-        return error;
+        fail( error, BitmapFontErrorCode::not_laid_out, 0 );
+        return std::unexpected( error );
     }
 }
 

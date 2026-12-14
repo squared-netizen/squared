@@ -1,6 +1,7 @@
 export module sq.term:pty_error;
 
 import std;
+export import sq.errors;
 
 export namespace sq::term
 {
@@ -20,39 +21,36 @@ enum class PtyErrorCode : std::uint8_t {
     fork,
 };
 
-/**
- * @brief Why `Pty::spawn` failed: true when it did.
- *
- * Owns no memory: the text is fixed, `system_error` is the `errno` of the
- * call that failed. A program that cannot be run is not one of these: the
- * process was made, and it says so in the terminal and exits with 127.
- */
-struct PtyError
+/** @brief The step that failed, in a few words: fixed text, never null. */
+[[nodiscard]] constexpr const char *describe( PtyErrorCode code ) noexcept
 {
-        PtyErrorCode code = PtyErrorCode::none;
-        int system_error = 0;
+    switch( code ) {
+        case PtyErrorCode::none:
+            return "no error";
+        case PtyErrorCode::already_running:
+            return "a program is running in this pty already";
+        case PtyErrorCode::no_program:
+            return "no program given";
+        case PtyErrorCode::open_master:
+            return "could not make a pseudo-terminal";
+        case PtyErrorCode::open_slave:
+            return "could not open the pseudo-terminal's other end";
+        case PtyErrorCode::fork:
+            return "could not make a process";
+    }
+    return "unknown";
+}
 
-        [[nodiscard]] explicit operator bool() const noexcept { return code != PtyErrorCode::none; }
+/**
+ * @brief Why `spawn` failed: `code`, and in `system` the `errno` of the call
+ * that failed (`sq::errors::Error`, 12 bytes, owns nothing).
+ *
+ * A program that cannot be run is not one of these: the process was made, and
+ * it says so in the terminal and exits with 127.
+ */
+using PtyError = errors::Error<PtyErrorCode>;
 
-        /** The step that failed, in a few words. */
-        [[nodiscard]] constexpr std::string_view what() const noexcept
-        {
-            switch( code ) {
-                case PtyErrorCode::none:
-                    return "no error";
-                case PtyErrorCode::already_running:
-                    return "a program is running in this pty already";
-                case PtyErrorCode::no_program:
-                    return "no program given";
-                case PtyErrorCode::open_master:
-                    return "could not make a pseudo-terminal";
-                case PtyErrorCode::open_slave:
-                    return "could not open the pseudo-terminal's other end";
-                case PtyErrorCode::fork:
-                    return "could not make a process";
-            }
-            return "unknown";
-        }
-};
+/** @brief What `spawn` returns: true when the program started. */
+using PtyResult = errors::Result<void, PtyErrorCode>;
 
 } // namespace sq::term

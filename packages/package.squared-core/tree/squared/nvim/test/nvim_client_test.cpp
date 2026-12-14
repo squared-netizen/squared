@@ -73,7 +73,7 @@ void a_session()
     NvimClient nvim;
     NvimClient::Options options;
     options.arguments = { "--clean", "-n" };
-    CHECK( !nvim.start( options ) && nvim.running() );
+    CHECK( nvim.start( options ).has_value() && nvim.running() );
     const std::uint32_t attached = nvim.attach(
         40, 8, { .tabline = true, .popupmenu = true, .cmdline = true, .messages = true } );
     const auto answered = [attached]( const std::vector<RpcMessage> &seen ) {
@@ -167,7 +167,7 @@ void not_there()
     NvimClient nvim;
     NvimClient::Options options;
     options.program = "no-such-nvim-here";
-    CHECK( !nvim.start( options ) ); // started: the child says why, and exits 127
+    CHECK( nvim.start( options ).has_value() ); // started: the child says why, and exits 127
     for( int i = 0; i < 200 && nvim.running(); ++i ) {
         std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
     }

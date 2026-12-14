@@ -110,7 +110,7 @@ NvimMode::~NvimMode()
     nvim_.stop();
 }
 
-std::optional<std::string> NvimMode::start( const Options &options, EditText &text )
+term::PtyResult NvimMode::start( const Options &options, EditText &text )
 {
     nvim::NvimClient::Options o;
     o.program = options.program;
@@ -118,8 +118,8 @@ std::optional<std::string> NvimMode::start( const Options &options, EditText &te
     o.arguments.push_back( options.path );
     o.environment = options.environment;
     o.directory = options.directory;
-    if( auto why = nvim_.start( o ) ) {
-        return why;
+    if( term::PtyResult started = nvim_.start( o ); !started.has_value() ) {
+        return started;
     }
     text_ = &text;
     path_ = absolute( options.directory, options.path );
@@ -130,7 +130,7 @@ std::optional<std::string> NvimMode::start( const Options &options, EditText &te
     // Our channel's id first: the Lua tells it.
     channel_asked_ = nvim_.request( "nvim_get_api_info", {} );
     attached_ = false;
-    return std::nullopt;
+    return {};
 }
 
 void NvimMode::follow( std::string path, EditText &text ) noexcept

@@ -141,7 +141,7 @@ FileReadResult FileHandle::read_bytes() const
 FileTextResult FileHandle::read_string() const
 {
     const FileReadResult raw = read_bytes();
-    if( !raw ) {
+    if( !raw.has_value() ) {
         return std::unexpected( raw.error() );
     }
     std::string text( raw->size(), '\0' );
@@ -163,7 +163,7 @@ FileResult FileHandle::write_bytes( std::span<const std::byte> bytes, bool appen
     // allocates nothing beyond the resolved path.
     const FileHandle directory = parent();
     if( !directory.path().empty() ) {
-        if( FileResult made = directory.make_directories(); !made ) {
+        if( FileResult made = directory.make_directories(); !made.has_value() ) {
             return made;
         }
     }
@@ -184,7 +184,7 @@ FileResult FileHandle::write_atomically( std::span<const std::byte> bytes ) cons
     }
     const FileHandle directory = parent();
     if( !directory.path().empty() ) {
-        if( FileResult made = directory.make_directories(); !made ) {
+        if( FileResult made = directory.make_directories(); !made.has_value() ) {
             return made;
         }
     }
@@ -205,7 +205,7 @@ FileResult FileHandle::list( std::vector<FileHandle> &entries ) const
     }
 
     std::vector<std::string> names;
-    if( FileResult listed = system_->list( type_, path_, names ); !listed ) {
+    if( FileResult listed = system_->list( type_, path_, names ); !listed.has_value() ) {
         return listed;
     }
 

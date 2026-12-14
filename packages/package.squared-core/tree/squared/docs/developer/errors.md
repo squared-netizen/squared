@@ -22,6 +22,22 @@ of them, in the order of squared's priorities:
 Exceptions stay off (squared builds toward `-fno-exceptions`): `std::expected`
 is the standard's way without them, and nothing here imitates unwinding.
 
+## Why `Result` is not plain `std::expected`
+
+`Result<T, Code>` derives from `std::expected<T, Error<Code>>`, takes its
+constructors, adds one from a plain `std::expected` (what `transform` and
+`and_then` give back), and deletes `explicit operator bool`. That is all.
+
+The old errors read as true on failure (`if( face.open_file( p ) )` meant
+"it failed"); a `std::expected` reads as true on success. With the
+conversion left in, an old caller in an app built on squared (sqterm,
+sqIDE) would keep building and silently mean the opposite. With it deleted
+the old line is a compile error at each place it stands, and the fix is
+always the same spelling, `has_value()`, so every module's failures read
+alike. The price is a longer `if`; there is none at run time: no field, no
+virtual, same size and layout (`errors_test.cpp` checks the size and that
+`bool` is refused).
+
 ## The map guard
 
 `MapGuard` keeps a fixed table of 64 watched ranges (`errors/src/map_guard.cpp`,
