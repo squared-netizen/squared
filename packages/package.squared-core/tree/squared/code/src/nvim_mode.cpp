@@ -18,15 +18,79 @@ namespace
 // as on_lines says them changed: from `first`, `old_last` lines then,
 // `lines` now. The cursor: line and byte (0-based), the mode, and visual
 // mode's other end.
+//
+// nvim's screen is the view's (`fit`): the current window takes all of it,
+// the others shrink to nothing (their status lines), so a command that opens
+// a window (:help, :split, :copen) has room for it, and the page keys move
+// as far as the view shows.
 constexpr std::string_view lua = R"lua(
 local chan = ...
+vim.o.winminheight = 0
+vim.o.winminwidth = 0
+vim.o.helpheight = 0
+vim.o.equalalways = false
+vim.o.laststatus = 0
+vim.o.showtabline = 0
 local group = vim.api.nvim_create_augroup('sq_code', { clear = true })
+-- The current window takes the screen, the others shrinking to their status
+-- lines, once a command that opens one is done (:copen and :pedit size
+-- theirs; 'winheight' would do it too, but :ball and :all then want that
+-- much room for each window and stop with E36).
+vim.api.nvim_create_autocmd({ 'WinEnter', 'BufWinEnter', 'VimResized' }, { group = group,
+  callback = function()
+    vim.schedule(function()
+      if vim.fn.winnr('$') > 1 then pcall(vim.cmd, 'resize | vertical resize') end
+    end)
+  end })
 local attached = {}
+-- A buffer's name for the app: its file, else nvim://<its number> when it
+-- has none (a quickfix or location list, :new, a terminal, a folder).
+local function key_of(buf)
+  local name = vim.api.nvim_buf_get_name(buf)
+  local kind = vim.bo[buf].buftype
+  if name == '' or (kind ~= '' and kind ~= 'help') or name:match('^%a[%w+.-]*://')
+      or vim.fn.isdirectory(name) == 1 then
+    return 'nvim://' .. buf
+  end
+  return name
+end
+local function title_of(buf)
+  local info = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1]
+  if info and info.bufnr == buf and info.quickfix == 1 then
+    return info.loclist == 1 and 'Location list' or 'Quickfix list'
+  end
+  if vim.bo[buf].buftype == 'terminal' then return 'Terminal' end
+  local name = vim.api.nvim_buf_get_name(buf)
+  if name == '' then return '[No Name]' end
+  local tail = vim.fn.fnamemodify((name:gsub('/+$', '')), ':t')
+  if tail == '' then tail = name end
+  if vim.fn.isdirectory(name) == 1 then return tail .. '/' end
+  return tail
+end
+-- Told once the command that showed it is done: a quickfix list, a
+-- terminal and help are named and typed only after they are entered.
+local function shown(buf)
+  vim.schedule(function()
+    if vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_get_current_buf() == buf then
+      vim.rpcnotify(chan, 'sq_buffer', key_of(buf), title_of(buf))
+    end
+  end)
+end
+package.loaded['sq_code'] = {
+  -- A buffer with no file, followed: all its lines (there is no file to read).
+  whole = function(buf)
+    if vim.api.nvim_buf_is_valid(buf) then
+      vim.rpcnotify(chan, 'sq_lines', 'nvim://' .. buf, 0, -1,
+        vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+    end
+  end,
+}
 local function cursor()
   local at = vim.api.nvim_win_get_cursor(0)
   local mode = vim.api.nvim_get_mode().mode
   local other = vim.fn.getpos('v')
-  vim.rpcnotify(chan, 'sq_cursor', at[1] - 1, at[2], mode, other[2] - 1, math.max(other[3] - 1, 0))
+  vim.rpcnotify(chan, 'sq_cursor', at[1] - 1, at[2], mode, other[2] - 1, math.max(other[3] - 1, 0),
+    vim.fn.line('w0') - 1)
 end
 local function attach(buf)
   if attached[buf] then return end
@@ -34,18 +98,28 @@ local function attach(buf)
   vim.api.nvim_buf_attach(buf, false, {
     on_lines = function(_, b, _, first, old_last, new_last)
       local lines = vim.api.nvim_buf_get_lines(b, first, new_last, false)
-      vim.rpcnotify(chan, 'sq_lines', vim.api.nvim_buf_get_name(b), first, old_last - first, lines)
+      vim.rpcnotify(chan, 'sq_lines', key_of(b), first, old_last - first, lines)
     end,
     on_detach = function(_, b) attached[b] = nil end,
   })
 end
 vim.api.nvim_create_autocmd('BufEnter', { group = group, callback = function(a)
   attach(a.buf)
-  vim.rpcnotify(chan, 'sq_buffer', vim.api.nvim_buf_get_name(a.buf))
+  shown(a.buf)
   cursor()
 end })
-vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI', 'ModeChanged' },
+vim.api.nvim_create_autocmd('BufFilePost', { group = group, callback = function(a)
+  if not key_of(a.buf):match('^nvim://') then
+    vim.rpcnotify(chan, 'sq_gone', 'nvim://' .. a.buf) -- :w name, :file name: a file now
+  end
+  shown(a.buf)
+end })
+vim.api.nvim_create_autocmd('BufWipeout', { group = group, callback = function(a)
+  if key_of(a.buf):match('^nvim://') then vim.rpcnotify(chan, 'sq_gone', 'nvim://' .. a.buf) end
+end })
+vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI', 'ModeChanged', 'WinScrolled' },
   { group = group, callback = cursor })
+vim.api.nvim_create_autocmd('User', { group = group, pattern = 'SqCodeCursor', callback = cursor })
 vim.api.nvim_create_autocmd('BufWritePost', { group = group, callback = function(a)
   vim.rpcnotify(chan, 'sq_written', vim.api.nvim_buf_get_name(a.buf))
 end })
@@ -64,7 +138,8 @@ end
 )lua";
 
 // Buffers closed (`...`: their paths, then whether to write their edits
-// first): the paths of those that could not be written, which stay.
+// first): the paths of those that could not be written, which stay. A
+// buffer with no file (nvim://<number>) has nothing to write: it is wiped.
 constexpr std::string_view close_lua = R"lua(
 local paths, save = ...
 local wanted = {}
@@ -72,9 +147,10 @@ for _, path in ipairs(paths) do wanted[path] = true end
 local stayed = {}
 for _, buf in ipairs(vim.api.nvim_list_bufs()) do
   local name = vim.api.nvim_buf_get_name(buf)
-  if wanted[name] then
+  local no_file = wanted['nvim://' .. buf]
+  if wanted[name] or no_file then
     local ok, err = true, nil
-    if save and vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].modified then
+    if save and not no_file and vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].modified then
       ok, err = pcall(vim.api.nvim_buf_call, buf, function() vim.cmd('update') end)
     end
     if ok then
@@ -112,6 +188,71 @@ for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     for _, win in ipairs(vim.fn.win_findbuf(buf)) do vim.api.nvim_win_set_buf(win, moved) end
     pcall(vim.api.nvim_buf_delete, buf, { force = true })
   end
+end
+)lua";
+
+// A buffer shown (`...`: its file, or nvim://<number>), as the app's tab
+// was: any error told after this notification has gone.
+constexpr std::string_view show_lua = R"lua(
+local path = ...
+local buf = path:match('^nvim://(%d+)$')
+local ok, err
+if buf then
+  ok, err = pcall(vim.api.nvim_set_current_buf, tonumber(buf))
+else
+  ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(path))
+end
+if not ok then
+  local said = tostring(err):match('E%d+: [^\n]*') or tostring(err)
+  vim.schedule(function() vim.api.nvim_echo({ { said, 'ErrorMsg' } }, true, {}) end)
+end
+)lua";
+
+// The view scrolled by touch (`...`: its top line, 0-based): nvim's window
+// scrolled the same way, its cursor brought inside it (as a mouse wheel
+// does), so the page keys go on from what is shown.
+constexpr std::string_view scroll_lua = R"lua(
+local top = ...
+local last = vim.api.nvim_buf_line_count(0)
+top = math.min(math.max(top + 1, 1), last)
+local height = vim.api.nvim_win_get_height(0)
+local off = math.min(vim.fn.eval('&scrolloff'), math.floor((height - 1) / 2))
+local line = vim.api.nvim_win_get_cursor(0)[1]
+local low = top == 1 and 1 or top + off
+local high = math.min(top + height - 1 - off, last)
+line = math.min(math.max(line, low), math.max(high, low))
+vim.fn.winrestview({ topline = top, lnum = line })
+)lua";
+
+// A tap (`...`: line and byte column, 0-based): nvim's cursor put there.
+// In help, a tap on a link follows it, as Ctrl-] does there: a |tag| or an
+// 'option' that nvim has. The cursor goes onto the link first, since Ctrl-]
+// takes the keyword under it, and help's keywords are whole tags. A tag
+// that isn't found is told after this notification has gone (an error
+// written during one would hold nvim at a press-Enter prompt).
+constexpr std::string_view tap_lua = R"lua(
+local line, col = ...
+local last = vim.api.nvim_buf_line_count(0)
+line = math.min(line + 1, last)
+vim.api.nvim_win_set_cursor(0, { line, col })
+if vim.bo.buftype ~= 'help' then return end
+local text = vim.api.nvim_buf_get_lines(0, line - 1, line, false)[1] or ''
+local at = col + 1
+local start = nil
+for s, _, e in text:gmatch('()|([^|%s]+)|()') do
+  if at >= s and at < e then start = s break end
+end
+if start == nil then
+  for s, name, e in text:gmatch("()'(%l%l+)'()") do
+    if at >= s and at < e and vim.fn.exists('+' .. name) == 1 then start = s break end
+  end
+end
+if start == nil then return end
+vim.api.nvim_win_set_cursor(0, { line, start })
+local ok, err = pcall(vim.cmd, 'exe "normal! \\<C-]>"')
+if not ok then
+  local said = tostring(err):match('E%d+: [^\n]*') or tostring(err)
+  vim.schedule(function() vim.api.nvim_echo({ { said, 'ErrorMsg' } }, true, {}) end)
 end
 )lua";
 
@@ -185,20 +326,119 @@ term::PtyResult NvimMode::start( const Options &options, EditText &text )
     }
     text_ = &text;
     path_ = absolute( options.directory, options.path );
-    // Small: its cells are not drawn; the command line, messages and the
-    // completion menu come as events of their own.
+    // Its cells are not drawn, so none are kept: the command line, messages
+    // and the completion menu come as events of their own. The view's size
+    // once it has one (`fit`).
+    nvim_.grid().keep_cells( false );
+    columns_ = 80;
+    rows_ = 24;
+    top_.reset();
     static_cast<void>( nvim_.attach(
-        80, 4, { .tabline = false, .popupmenu = true, .cmdline = true, .messages = true } ) );
+        columns_, rows_,
+        { .tabline = false, .popupmenu = true, .cmdline = true, .messages = true } ) );
     // Our channel's id first: the Lua tells it.
     channel_asked_ = nvim_.request( "nvim_get_api_info", {} );
     attached_ = false;
     return {};
 }
 
-void NvimMode::follow( std::string path, EditText &text ) noexcept
+void NvimMode::follow( std::string path, EditText &text )
 {
     path_ = std::move( path );
     text_ = &text;
+    top_.reset(); // another buffer: its top told anew
+    if( !attached_ ) {
+        return;
+    }
+    if( const std::optional<std::int64_t> buffer = buffer_number( path_ ) ) {
+        // No file for the app to read: nvim sends all its lines.
+        nvim_.notify( "nvim_exec_lua", { JsonValue( "require('sq_code').whole(...)" ),
+                                         JsonValue( JsonValue::Array{ JsonValue( *buffer ) } ) } );
+    }
+    nvim_.notify( "nvim_exec_autocmds",
+                  { JsonValue( "User" ), JsonValue( JsonValue::Object{
+                                             { "pattern", JsonValue( "SqCodeCursor" ) } } ) } );
+}
+
+void NvimMode::show( std::string_view path )
+{
+    nvim_.notify( "nvim_exec_lua",
+                  { JsonValue( show_lua ), JsonValue( JsonValue::Array{ JsonValue( path ) } ) } );
+}
+
+std::optional<std::int64_t> NvimMode::buffer_number( std::string_view path ) noexcept
+{
+    constexpr std::string_view scheme = "nvim://";
+    if( !path.starts_with( scheme ) || path.size() == scheme.size() ) {
+        return std::nullopt;
+    }
+    std::int64_t number = 0;
+    const char *first = path.data() + scheme.size();
+    const char *last = path.data() + path.size();
+    const auto [end, error] = std::from_chars( first, last, number );
+    if( error != std::errc{} || end != last || number <= 0 ) {
+        return std::nullopt;
+    }
+    return number;
+}
+
+void NvimMode::take_output()
+{
+    const nvim::NvimGrid &grid = nvim_.grid();
+    if( grid.messages_version() == messages_seen_ ) {
+        return;
+    }
+    messages_seen_ = grid.messages_version();
+    const std::span<const nvim::NvimMessage> shown = grid.messages();
+    const bool prompt = !shown.empty() && shown.back().kind == "return_prompt";
+    std::string printed;
+    for( const nvim::NvimMessage &m : shown ) {
+        if( m.kind == "return_prompt" ) {
+            continue;
+        }
+        if( !printed.empty() && printed.back() != '\n' ) {
+            printed += '\n';
+        }
+        printed += m.text;
+    }
+    const std::size_t first = printed.find_first_not_of( "\r\n" );
+    const std::size_t last = printed.find_last_not_of( "\r\n" );
+    printed =
+        first == std::string::npos ? std::string() : printed.substr( first, last - first + 1 );
+    if( !printed.empty() && ( prompt || printed.find( '\n' ) != std::string::npos ) ) {
+        if( printed != output_ ) {
+            output_ = std::move( printed );
+            ++output_version_;
+        }
+    }
+    if( prompt ) {
+        nvim_.input( "<Esc>" );
+    }
+}
+
+void NvimMode::fit( CodeView &view )
+{
+    const std::size_t rows = view.rows_shown();
+    const std::size_t columns = view.columns_shown();
+    if( rows == 0 || columns == 0 ) {
+        return; // not laid out yet
+    }
+    // Two rows at least, so a second window has a status line and a row.
+    const auto r = static_cast<std::uint16_t>( std::clamp<std::size_t>( rows, 2, 1000 ) );
+    const auto c = static_cast<std::uint16_t>( std::clamp<std::size_t>( columns, 10, 1000 ) );
+    if( r != rows_ || c != columns_ ) {
+        rows_ = r;
+        columns_ = c;
+        nvim_.resize( c, r );
+    }
+    // Scrolled by touch and let go: nvim's window scrolled to match.
+    if( attached_ && top_ && !view.held() && !view.flinging() && view.top_line() != *top_ ) {
+        top_ = view.top_line();
+        nvim_.notify(
+            "nvim_exec_lua",
+            { JsonValue( scroll_lua ),
+              JsonValue( JsonValue::Array{ JsonValue( static_cast<std::int64_t>( *top_ ) ) } ) } );
+    }
 }
 
 EditText *NvimMode::text_of( std::string_view name ) const noexcept
@@ -363,10 +603,15 @@ void NvimMode::poll( CodeView &view )
                     lines.push_back( string_of( l ) );
                 }
             }
+            const std::int64_t old = integer_of( ( *args )[2] );
+            // -1: all its lines (a buffer with no file, followed).
             lines_text->replace_lines(
                 static_cast<std::size_t>( std::max<std::int64_t>( 0, integer_of( ( *args )[1] ) ) ),
-                static_cast<std::size_t>( std::max<std::int64_t>( 0, integer_of( ( *args )[2] ) ) ),
+                old < 0 ? lines_text->line_count() : static_cast<std::size_t>( old ),
                 std::move( lines ) );
+            if( no_file( string_of( ( *args )[0] ) ) ) {
+                lines_text->mark_saved(); // nothing to save it to
+            }
         } else if( m.method == "sq_cursor" && args->size() >= 5 ) {
             const std::string mode = string_of( ( *args )[2] );
             // Visual modes (v, V, ^V): a selection from the other end; V the
@@ -389,6 +634,15 @@ void NvimMode::poll( CodeView &view )
                 }
                 anchor = other;
             }
+            // nvim's window scrolled (Ctrl-D, zt, a jump): the view the same.
+            if( args->size() >= 6 ) {
+                const auto top = static_cast<std::size_t>(
+                    std::max<std::int64_t>( 0, integer_of( ( *args )[5] ) ) );
+                if( top != top_ ) {
+                    top_ = top;
+                    view.show_top_line( top );
+                }
+            }
             view.show_cursor( at, anchor );
             view.set_caret_shape( mode.starts_with( 'i' )   ? CaretShape::bar
                                   : mode.starts_with( 'R' ) ? CaretShape::underline
@@ -402,12 +656,18 @@ void NvimMode::poll( CodeView &view )
         } else if( m.method == "sq_command" && !args->empty() ) {
             commanded_.push_back( string_of( ( *args )[0] ) );
         } else if( m.method == "sq_buffer" && !args->empty() ) {
-            const std::string name = string_of( ( *args )[0] );
+            std::string name = string_of( ( *args )[0] );
             if( !name.empty() && name != path_ ) {
-                switched_ = name;
+                switched_ =
+                    Shown{ .path = std::move( name ),
+                           .title = args->size() >= 2 ? string_of( ( *args )[1] ) : std::string() };
             }
+        } else if( m.method == "sq_gone" && !args->empty() ) {
+            gone_.push_back( string_of( ( *args )[0] ) );
         }
     }
+    take_output();
+    fit( view );
 }
 
 bool NvimMode::key( app::Key key, app::KeyModifiers modifiers )
@@ -441,9 +701,9 @@ bool NvimMode::cut()
 void NvimMode::tapped( gui::TextPosition at )
 {
     nvim_.notify(
-        "nvim_win_set_cursor",
-        { JsonValue( std::int64_t{ 0 } ),
-          JsonValue( JsonValue::Array{ JsonValue( static_cast<std::int64_t>( at.line + 1 ) ),
+        "nvim_exec_lua",
+        { JsonValue( std::string( tap_lua ) ),
+          JsonValue( JsonValue::Array{ JsonValue( static_cast<std::int64_t>( at.line ) ),
                                        JsonValue( static_cast<std::int64_t>( at.column ) ) } ) } );
 }
 

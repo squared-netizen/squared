@@ -131,7 +131,8 @@ class NvimGrid final
         /**
          * @brief The messages shown now (`ext_messages`), oldest first: nvim
          * keeps no room for them and clears them itself (`msg_clear`). The
-         * 20 newest at most.
+         * 20 newest at most. `:messages` shows the history in their place
+         * (`msg_history_show`), each entry one of them.
          */
         [[nodiscard]] std::span<const NvimMessage> messages() const noexcept { return messages_; }
         /** @brief `showmode`'s (`-- INSERT --`, `recording @q`), empty when none. */
@@ -142,6 +143,17 @@ class NvimGrid final
         [[nodiscard]] std::string_view ruler() const noexcept { return ruler_; }
         /** @brief Moves on each time any of the four change. */
         [[nodiscard]] std::uint32_t messages_version() const noexcept { return messages_version_; }
+
+        /**
+         * @brief Keep the cells (on by default), or only the rest: an app that
+         * draws nvim's text itself (sq.code's NvimMode) needs no cells, so
+         * none are stored and `grid_line` and `grid_scroll` only check their
+         * shape. `rows()`, `columns()` and the cursor are kept either way;
+         * `row()` is empty and `version()` 0 without cells. Turning them on
+         * again takes effect at the next `grid_resize`.
+         */
+        void keep_cells( bool keep ) noexcept;
+        [[nodiscard]] bool keeps_cells() const noexcept { return keep_cells_; }
 
         /** @brief Whether a `flush` came since the last take: the screen is whole, to be drawn. */
         [[nodiscard]] bool take_flush() noexcept { return std::exchange( flushed_, false ); }
@@ -173,6 +185,7 @@ class NvimGrid final
         [[nodiscard]] bool popup_show( const data::JsonValue::Array &args );
         [[nodiscard]] bool cmdline_show( const data::JsonValue::Array &args );
         [[nodiscard]] bool message_show( const data::JsonValue::Array &args );
+        [[nodiscard]] bool message_history( const data::JsonValue::Array &args );
         [[nodiscard]] bool message_line( const data::JsonValue::Array &args, std::string &into );
         void touch( std::uint16_t row ) noexcept;
         [[nodiscard]] term::Cell blank() const noexcept;
@@ -205,6 +218,7 @@ class NvimGrid final
         std::uint32_t messages_version_ = 0;
         std::size_t skipped_ = 0;
         bool flushed_ = false;
+        bool keep_cells_ = true;
 };
 
 } // namespace sq::nvim

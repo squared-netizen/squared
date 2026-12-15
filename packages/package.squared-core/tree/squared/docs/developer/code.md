@@ -271,8 +271,18 @@ modes, its undo and its writes; the view only shows them.
   - `sq_written`: a buffer written; the text is marked saved, and the path
     kept for `take_written`, so the app takes that file's disk stamp afresh
     (an edit undone back to the file's text is no write).
-  - `sq_buffer`: another buffer shown (`:e`, a tag jump). The app opens that
-    file and calls `follow` to mirror it.
+  - `sq_buffer`: another buffer shown (`:e`, a tag jump), told once the
+    command that showed it is done. The app opens that file and calls
+    `follow` to mirror it (`switched` gives a `Shown`: path and title).
+  - A buffer with no file (a quickfix or location list, `:new`, `:enew`, a
+    terminal, a folder's listing) is named `nvim://<its number>`, with a
+    title ("Quickfix list", "Terminal", "[No Name]", "src/"). The app shows
+    it as a tab of its own over an empty `EditText`; `follow` has nvim send
+    all its lines, since there is no file to read, and its edits come as
+    any buffer's. Its text is always saved: there is nothing to write it
+    to. `no_file(path)` tells such a name; `show(path)` has nvim show a
+    tab's buffer, file or not. `sq_gone` tells one wiped (`take_gone`), so
+    its tab closes; `close_buffers` wipes one by its name, unwritten.
   - `sq_command`: one of the app's own commands run (below).
 - **The command line.** An app's command line is nvim's own, so one set of
   names works everywhere. `complete(line)` asks what an Ex line completes
@@ -298,10 +308,39 @@ modes, its undo and its writes; the view only shows them.
   `rename_buffers(from, to)` follows a file or folder moved on the disk: each
   buffer becomes the new file's, its edits kept. Only renaming the buffer
   would leave `:w` refusing (E13, the file is another).
-- **The rest.** The UI is attached small with `ext_cmdline`,
-  `ext_messages` and `ext_popupmenu`, so `grid()` has the command line, the
-  messages and the completion menu for the app to draw; its cells are not
-  drawn. A tap sets nvim's cursor (`nvim_win_set_cursor`).
+- **The screen.** nvim's screen is the view's: each `poll` sizes the UI
+  to the rows and columns the view shows (`rows_shown`, `columns_shown`),
+  so page keys (`Ctrl-F`, `H`, `zt`) move by what is on the glass. The
+  current window takes the room (`:resize` and `:vertical resize` once a
+  window is entered, `winminheight=0`, `laststatus=0`, no tab line), so
+  `:help`, `:split`, `:copen`, `:new`, `:ball` and `:tabnew` open where a
+  tiny screen gave E36, and the buffer being edited fills what is shown.
+  ('winheight' would do the same, but `:ball` and `:all` then want that
+  much room for every window.) `sq_cursor` also tells nvim's top line, and the
+  view shows that line at its top (`show_top_line`). A touch scroll goes
+  the other way: once the finger is up and the fling has stopped, nvim's
+  top line becomes the view's, the cursor kept inside it as `scrolloff`
+  keeps it. `follow` asks nvim to tell its cursor and top again, so a tab
+  switch doesn't push a stale scroll.
+- **The rest.** The UI is attached with `ext_cmdline`, `ext_messages` and
+  `ext_popupmenu`, so `grid()` has the command line, the messages and the
+  completion menu for the app to draw. Its cells are not drawn, so the
+  grid keeps none (`keep_cells(false)`): resizing it costs nothing.
+- **Output.** What a command prints in more than a line (`:ls`,
+  `:registers`, `:messages`, `:!make`, an error with its traceback) is kept
+  whole as `output()` (`output_version()` moves on), for the app to show
+  as the status line cannot. nvim's press-Enter prompt after it is
+  answered with `<Esc>`, which moves nothing, so nvim never waits on a key
+  the app doesn't know it wants.
+- **Every command.** `nvim_mode_test` types about ninety Ex commands of each
+  kind on a 20-row view (windows, tabs, lists, netrw, terminal, help, `:!`)
+  and checks that none fails, none leaves nvim waiting, and the current
+  window takes the room.
+- **Taps and links.** A tap sets nvim's cursor. In help, a tap on a link
+  (`|tag|`, or an `'option'` nvim has) follows it as `Ctrl-]` does there,
+  so `Ctrl-T` and `Ctrl-O` come back. By keys, the key row's Ctrl with `]`,
+  `t`, `o` or `i` sends `<C-]>`, `<C-t>`, `<C-o>` and `<C-i>`. A tag not
+  found is told after the tap's notification has gone.
 - **Cut.** The view's cut puts the selection (visual mode's) on the
   clipboard, then asks the sink's `cut`: nvim's own delete (`gvd` from normal
   mode), so the text goes into its registers and one undo brings it back.

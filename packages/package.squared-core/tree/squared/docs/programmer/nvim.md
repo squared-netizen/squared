@@ -148,7 +148,8 @@ the ones shown now, oldest first, the 20 newest at most (`NvimMessage`:
 its `kind`, `emsg` an error, `wmsg` a warning, `return_prompt` a press
 Enter, `confirm` a question, ...; its `text`, which may hold line breaks).
 nvim clears them itself (`msg_clear`), and replaces the newest when it
-says so. `showmode()`, `showcmd()` and `ruler()` are the other three
+says so. `:messages` shows the history in their place (`msg_history_show`),
+each entry one of them, the 20 newest. `showmode()`, `showcmd()` and `ruler()` are the other three
 lines nvim would draw there, empty when hidden; `messages_version()` moves
 on when any of them change. A press-Enter or a question still waits for
 its key: a UI shows it, and what is typed answers it.

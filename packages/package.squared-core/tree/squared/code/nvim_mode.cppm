@@ -24,7 +24,11 @@ export namespace sq::code
  *   sq_cursor  the cursor, the mode, and visual mode's other end;
  *   sq_written a buffer written (the text is as its file);
  *   sq_buffer  another buffer shown (`:e`, a tag jump): its file, for the
- *              app to open and `follow`;
+ *              app to open and `follow`. A buffer with no file (a quickfix
+ *              or location list, :new, a terminal, a folder) is named
+ *              nvim://<its number>, with a title: the app shows it as a tab
+ *              of its own, its lines sent whole once it is followed;
+ *   sq_gone    a buffer with no file wiped, for the app to close its tab;
  *   sq_command one of the app's own commands run (`define_commands`).
  *
  * The app's command line is nvim's: `complete` asks what a line completes
@@ -34,9 +38,15 @@ export namespace sq::code
  * across files) go to the text `set_text_for` finds for its file, so every
  * open file stays as nvim has it, not only the one shown.
  *
- * The UI is attached small with ext_cmdline, ext_messages and
- * ext_popupmenu, so `grid()` has the command line, the messages and
- * completion for the app to draw; its cells are not drawn.
+ * The UI is attached with ext_cmdline, ext_messages and ext_popupmenu, so
+ * `grid()` has the command line, the messages and completion for the app
+ * to draw; its cells are not drawn, so none are kept. nvim's screen is the
+ * view's rows and columns, its current window taking all of it (the others
+ * shrink to their status lines): a command that opens a window (:help,
+ * :split, :copen) has room, and the page keys (Ctrl-D, Ctrl-F, H, M, L)
+ * move as far as the view shows. The view follows nvim's top line as it
+ * scrolls (zt, Ctrl-E), and a touch scroll of the view, once let go,
+ * scrolls nvim's window too, its cursor brought inside as a wheel would.
  *
  * Another editor (or one of the app's own) is another KeySink: the view
  * does not know which.
@@ -78,7 +88,7 @@ class NvimMode final : public KeySink
         void stop() noexcept { nvim_.stop(); }
 
         /** @brief Mirror nvim's buffer `path` into `text` from now on (after `switched`). */
-        void follow( std::string path, EditText &text ) noexcept;
+        void follow( std::string path, EditText &text );
         /**
          * @brief The app's open text for `path`, or null when the file is not
          * open: asked as news of a buffer not shown comes, so nothing is kept
@@ -93,10 +103,37 @@ class NvimMode final : public KeySink
         }
         /** @brief nvim's news, handled: lines into the text, the cursor into `view`. Each frame. */
         void poll( CodeView &view );
-        /** @brief nvim shows another file's buffer: its path, once. */
-        [[nodiscard]] std::optional<std::string> switched() noexcept
+        /** @brief A buffer nvim shows: its file (or nvim://<number>) and a title. */
+        struct Shown
+        {
+                std::string path;
+                /// For a buffer with no file: "Quickfix list", "Terminal",
+                /// "[No Name]", a folder's name and '/'.
+                std::string title;
+        };
+        /** @brief nvim shows another buffer: which, once. */
+        [[nodiscard]] std::optional<Shown> switched() noexcept
         {
             return std::exchange( switched_, {} );
+        }
+        /**
+         * @brief nvim shows `path`'s buffer (a file, edited; or
+         * nvim://<number>), as the app's tab does: its error in nvim's
+         * messages.
+         */
+        void show( std::string_view path );
+        /** @brief Buffers with no file wiped since the last call: their tabs close. */
+        [[nodiscard]] std::vector<std::string> take_gone() noexcept
+        {
+            return std::exchange( gone_, {} );
+        }
+        /** @brief `path`'s buffer number when it names a buffer with no file (nvim://<number>). */
+        [[nodiscard]] static std::optional<std::int64_t>
+        buffer_number( std::string_view path ) noexcept;
+        /** @brief Whether `path` names a buffer with no file: nothing on the disk to read or write. */
+        [[nodiscard]] static bool no_file( std::string_view path ) noexcept
+        {
+            return buffer_number( path ).has_value();
         }
         /** @brief An Ex command (`w`, `e other.cpp`). */
         void command( std::string_view command );
@@ -106,6 +143,16 @@ class NvimMode final : public KeySink
          * ask nvim's plugins (sqIDE: nvim-sqide's actions).
          */
         std::uint32_t evaluate( std::string_view code );
+        /**
+         * @brief What the last command printed when it took more than a line
+         * (`:ls`, `:registers`, `:messages`, `:!make`, an error with its
+         * traceback), its messages joined: for the app to show whole, as the
+         * status line cannot. nvim's press-Enter prompt after it is answered
+         * here (<Esc>, which moves nothing), so nvim never waits on it.
+         */
+        [[nodiscard]] std::string_view output() const noexcept { return output_; }
+        /** @brief Moves on each time `output` changes. */
+        [[nodiscard]] std::uint32_t output_version() const noexcept { return output_version_; }
         /** @brief `evaluate`, with `arguments` as the Lua's `...`. */
         std::uint32_t evaluate( std::string_view code, data::JsonValue::Array arguments );
         /**
@@ -188,7 +235,16 @@ class NvimMode final : public KeySink
         void *text_for_context_ = nullptr;
         /** @brief The text mirroring buffer `name`: the shown one's, else the app's, else null. */
         [[nodiscard]] EditText *text_of( std::string_view name ) const noexcept;
-        std::optional<std::string> switched_;
+        std::optional<Shown> switched_;
+        /// The grid's messages as last looked at; what they printed in more
+        /// than a line (`output`).
+        std::uint32_t messages_seen_ = 0;
+        std::string output_;
+        std::uint32_t output_version_ = 0;
+        /** @brief A print of more than a line kept as `output`; a press-Enter prompt answered. */
+        void take_output();
+        /// Buffers with no file wiped since `take_gone`.
+        std::vector<std::string> gone_;
         /// Asked for our channel's id; the Lua sent once it came.
         std::uint32_t channel_asked_ = 0;
         bool attached_ = false;
@@ -199,6 +255,13 @@ class NvimMode final : public KeySink
         std::vector<std::string> commanded_;
         /// The files nvim wrote since `take_written`.
         std::vector<std::string> written_;
+        /// nvim's screen as last sized (`fit`), and its window's top line as
+        /// last told or sent (none: not known yet, for the buffer followed).
+        std::uint16_t columns_ = 0;
+        std::uint16_t rows_ = 0;
+        std::optional<std::size_t> top_;
+        /** @brief nvim's screen the view's size; a touch scroll of the view sent as nvim's. */
+        void fit( CodeView &view );
         /** @brief `command_names_` given to nvim (once attached). */
         void send_commands();
         /// `evaluate`'s ids not answered yet; answers come, kept until taken.

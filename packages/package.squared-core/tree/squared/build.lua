@@ -191,7 +191,7 @@ local tests = {
   {"nvim", "nvim_client_test", {"nvim", "term", "data"}},
   {"nvim", "nvim_keys_test", {"nvim", "keys"}},
   {"code", "code_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys"}},
-  {"code", "nvim_mode_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys"}},
+  {"code", "nvim_mode_test", {"code", "gui", "font", "graphics", "files", "term", "data", "nvim", "keys"}},
   {"code", "dap_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys"}, needs = {dap_debuggee},
    flags = {"-DDAP_DEBUGGEE=\"" .. here .. "/" .. dap_debuggee .. "\""}},
   {"term", "pty_test", {"term"}},

@@ -14,6 +14,8 @@
 import sq.code;
 import sq.data;
 import sq.files;
+import sq.font;
+import sq.graphics;
 import sq.gui;
 import sq.nvim;
 import sq.app;
@@ -78,6 +80,441 @@ bool until( code::NvimMode &mode, code::CodeView &view, Done done )
         std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
     }
     return false;
+}
+
+/// Cells 4 by 8 units at a density of 2 and a size of 10 (as code_test's).
+class Glyphs final : public code::CodeGlyphs
+{
+    public:
+        std::uint16_t pixels = 0;
+        bool prepare( std::uint16_t size ) override
+        {
+            pixels = size;
+            return true;
+        }
+        [[nodiscard]] font::FontMetrics metrics() const noexcept override
+        {
+            return { .cell_width = static_cast<std::uint16_t>( pixels * 2 / 5 ),
+                     .cell_height = static_cast<std::uint16_t>( pixels * 4 / 5 ),
+                     .ascender = 12,
+                     .descender = -4 };
+        }
+        [[nodiscard]] std::optional<font::AtlasGlyph> glyph( char32_t,
+                                                             font::GlyphStyle ) noexcept override
+        {
+            return font::AtlasGlyph{ .width = 6, .height = 10, .left = 1, .top = 10, .advance = 8 };
+        }
+        [[nodiscard]] std::uint32_t generation() const noexcept override { return 0; }
+        void upload() noexcept override {}
+        [[nodiscard]] const graphics::Texture &texture() const noexcept override
+        {
+            return texture_;
+        }
+
+    private:
+        graphics::Texture texture_;
+};
+
+/// Draws nothing.
+class Quiet final : public gui::Painter
+{
+    public:
+        [[nodiscard]] gui::Size measure_text( std::string_view text ) override
+        {
+            return { 8.0F * static_cast<float>( text.size() ), 16.0F };
+        }
+        void fill_rectangle( const gui::Rectangle &, graphics::Color ) override {}
+        void stroke_rectangle( const gui::Rectangle &, graphics::Color, float ) override {}
+        void draw_region( const graphics::TextureRegion &, const gui::Rectangle &,
+                          graphics::Color ) override
+        {}
+        void draw_text( std::string_view, float, float, graphics::Color ) override {}
+        void push_clip( const gui::Rectangle & ) override {}
+        void pop_clip() override {}
+};
+
+/// `lua`'s answer, asked of `mode` until `done` takes it (five seconds at most).
+template<typename Done>
+bool asked( code::NvimMode &mode, code::CodeView &view, gui::Ui &ui, Quiet &painter,
+            std::string_view lua, Done done )
+{
+    std::optional<std::uint32_t> id;
+    for( int i = 0; i < 500; ++i ) {
+        mode.poll( view );
+        ui.layout( painter );
+        if( !id ) {
+            id = mode.evaluate( lua );
+        }
+        if( std::optional<data::JsonValue> value = mode.answer( *id ) ) {
+            id.reset();
+            if( done( *value ) ) {
+                return true;
+            }
+        }
+        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+    }
+    return false;
+}
+
+[[nodiscard]] std::int64_t number( const data::JsonValue &value, std::size_t at )
+{
+    const data::JsonValue::Array *list = value.array_if();
+    if( list == nullptr || at >= list->size() ) {
+        return -1;
+    }
+    if( const std::int64_t *n = ( *list )[at].signed_integer_if() ) {
+        return *n;
+    }
+    if( const std::uint64_t *n = ( *list )[at].unsigned_integer_if() ) {
+        return static_cast<std::int64_t>( *n );
+    }
+    return -1;
+}
+
+/// nvim's screen is the view's: windows open in it (:split, :copen, :new,
+/// :help), the page keys move as far as the view shows, the view follows
+/// nvim's top line, and a touch scroll moves nvim's window, its cursor
+/// brought inside.
+void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
+{
+    const std::filesystem::path file = dir / "long.txt";
+    {
+        std::ofstream out( file );
+        for( int i = 1; i <= 200; ++i ) {
+            out << "line " << i << '\n';
+        }
+    }
+    files::MapResult mapped = fs.map( files::FileType::Absolute, file.string() );
+    CHECK( mapped.has_value() );
+    auto lines = std::make_unique<code::MappedText>( std::move( *mapped ) );
+    lines->wait();
+    code::EditText text( std::move( lines ) );
+    Glyphs glyphs;
+    Quiet painter;
+    // 400 by 160 units: rows of 8, so 20 rows.
+    gui::Ui ui( 400.0F, 160.0F );
+    auto made = std::make_unique<code::CodeView>();
+    code::CodeView &view = *made;
+    view.set_glyphs( &glyphs, 2.0F );
+    view.set_font_size( 10.0F );
+    view.set_text( &text );
+    ui.set_content( std::move( made ) );
+    ui.layout( painter );
+    CHECK( view.rows_shown() == 20 && view.columns_shown() > 10 );
+
+    code::NvimMode mode;
+    code::NvimMode::Options options;
+    options.arguments = { "--clean", "-n" };
+    options.directory = dir.string();
+    options.path = file.string();
+    CHECK( mode.start( options, text ).has_value() );
+    view.set_key_sink( &mode );
+    CHECK( mode.grid().row( 0 ).empty() ); // no cells kept
+    const std::int64_t columns = static_cast<std::int64_t>( view.columns_shown() );
+    CHECK( asked( mode, view, ui, painter, "return { vim.o.lines, vim.o.columns }",
+                  [&]( const data::JsonValue &v ) {
+                      return number( v, 0 ) == 20 && number( v, 1 ) == columns;
+                  } ) );
+
+    // Windows open, the current one taking the room; Code follows its buffer
+    // and :q goes back to the one before.
+    const char *windows = "return { vim.fn.winnr('$'), vim.fn.winheight(0) }";
+    for( const char *opens : { "split", "vsplit", "copen", "new", "tabnew" } ) {
+        mode.command( opens );
+        CHECK( asked( mode, view, ui, painter, windows, [&]( const data::JsonValue &v ) {
+            return number( v, 0 ) >= 2 || std::string_view( opens ) == "tabnew";
+        } ) );
+    }
+    mode.command( "tabclose" );
+    mode.command( "only!" );
+    CHECK( asked( mode, view, ui, painter, windows, []( const data::JsonValue &v ) {
+        return number( v, 0 ) == 1 && number( v, 1 ) == 20;
+    } ) );
+    mode.command( "edit " + file.string() );
+    mode.command( "split" );
+    CHECK( asked( mode, view, ui, painter, windows, []( const data::JsonValue &v ) {
+        return number( v, 0 ) == 2 && number( v, 1 ) == 19; // the other: its status line
+    } ) );
+    mode.command( "quit" );
+    CHECK( asked( mode, view, ui, painter, windows,
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 1; } ) );
+    // :help, where the runtime has its files.
+    mode.command( "if !empty(globpath(&rtp, 'doc/help.txt')) | help | endif" );
+    CHECK( asked(
+        mode, view, ui, painter,
+        "return { vim.fn.empty(vim.fn.globpath(vim.o.rtp, 'doc/help.txt')), vim.fn.winnr('$') }",
+        []( const data::JsonValue &v ) { return number( v, 0 ) == 1 || number( v, 1 ) == 2; } ) );
+    mode.command( "only!" );
+    mode.command( "buffer " + file.string() );
+    static_cast<void>( mode.switched() );
+    mode.follow( file.string(), text );
+
+    // Ctrl-F: a screen on (the view's 20 rows, less two); the view follows.
+    CHECK( asked( mode, view, ui, painter, "return { vim.fn.line('w0') }",
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 1; } ) );
+    CHECK( mode.text( "f", { .control = true } ) );
+    CHECK( asked( mode, view, ui, painter, "return { vim.fn.line('w0') }",
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 19; } ) );
+    CHECK( until( mode, view, [&] {
+        ui.layout( painter );
+        return view.top_line() == 18;
+    } ) );
+    // zt on line 50: it at the top, here too.
+    CHECK( view.text_input( "50Gzt" ) );
+    CHECK( until( mode, view, [&] {
+        ui.layout( painter );
+        return view.top_line() == 49 && view.caret().line == 49;
+    } ) );
+    // Scrolled by touch to line 100 and let go: nvim's window there, its
+    // cursor brought inside it.
+    view.set_scroll( 0.0F, 99.0F * view.line_height() );
+    CHECK( view.top_line() == 99 );
+    CHECK( asked( mode, view, ui, painter, "return { vim.fn.line('w0'), vim.fn.line('.') }",
+                  []( const data::JsonValue &v ) {
+                      return number( v, 0 ) == 100 && number( v, 1 ) == 100;
+                  } ) );
+    CHECK( until( mode, view, [&] { return view.caret().line == 99 && view.top_line() == 99; } ) );
+
+    // Buffers with no file: each told as nvim://<number> with a title, its
+    // lines sent whole once followed, its edits after; wiped, it is gone.
+    const auto switched_to = [&]( std::string_view title ) {
+        std::optional<code::NvimMode::Shown> to;
+        CHECK( until( mode, view, [&] {
+            if( std::optional<code::NvimMode::Shown> s = mode.switched() ) {
+                to = std::move( s );
+            }
+            return to.has_value() && to->title == title;
+        } ) );
+        CHECK( code::NvimMode::no_file( to->path ) );
+        return to->path;
+    };
+    static_cast<void>( mode.switched() );
+    mode.command( "cexpr ['one: first', 'two: second']" );
+    mode.command( "copen" );
+    const std::string quickfix = switched_to( "Quickfix list" );
+    code::EditText list;
+    mode.follow( quickfix, list );
+    CHECK( until( mode, view, [&] {
+        return list.line_count() == 2 && list.line( 1 ).find( "second" ) != std::string::npos;
+    } ) );
+    CHECK( !list.modified() );
+    mode.command( "only" );
+    mode.command( "enew" );
+    const std::string scratch = switched_to( "[No Name]" );
+    CHECK( scratch != quickfix );
+    code::EditText blank;
+    mode.follow( scratch, blank );
+    CHECK( view.text_input( "ihello" ) );
+    CHECK( view.key_down( app::Key::escape ) );
+    CHECK( until( mode, view, [&] { return blank.line( 0 ) == "hello"; } ) );
+    CHECK( !blank.modified() );
+    mode.show( file.string() );
+    CHECK( until( mode, view, [&] {
+        std::optional<code::NvimMode::Shown> s = mode.switched();
+        return s && s->path == file.string();
+    } ) );
+    mode.follow( file.string(), text );
+    mode.command( "bwipeout! " + scratch.substr( 7 ) );
+    std::vector<std::string> gone;
+    CHECK( until( mode, view, [&] {
+        for( std::string &g : mode.take_gone() ) {
+            gone.push_back( std::move( g ) );
+        }
+        return std::ranges::find( gone, scratch ) != gone.end();
+    } ) );
+    // A folder's listing has no file either.
+    mode.command( "edit " + dir.string() );
+    const std::string listing = switched_to( dir.filename().string() + "/" );
+    code::EditText files;
+    mode.follow( listing, files );
+    CHECK( until( mode, view, [&] { return files.line_count() > 1; } ) );
+    mode.show( file.string() );
+    CHECK( until( mode, view, [&] {
+        std::optional<code::NvimMode::Shown> s = mode.switched();
+        return s && s->path == file.string();
+    } ) );
+    mode.follow( file.string(), text );
+    // Its tab closed: the quickfix list's buffer wiped.
+    CHECK( mode.close_buffers( { quickfix }, true ) != 0 );
+    CHECK( until( mode, view, [&] {
+        for( std::string &g : mode.take_gone() ) {
+            gone.push_back( std::move( g ) );
+        }
+        return std::ranges::find( gone, quickfix ) != gone.end();
+    } ) );
+    CHECK( code::NvimMode::buffer_number( "nvim://12" ) == 12 );
+    CHECK( !code::NvimMode::no_file( "nvim://" ) && !code::NvimMode::no_file( "nvim://1x" ) &&
+           !code::NvimMode::no_file( file.string() ) );
+
+    // Help links: a tap on |sq-two| follows it, Ctrl-T comes back, and
+    // Ctrl-] on the link follows it too. A tap beside a link only moves
+    // the cursor.
+    const std::filesystem::path doc = dir / "doc";
+    std::filesystem::create_directories( doc );
+    {
+        std::ofstream out( doc / "sqhelp.txt" );
+        out << "*sqhelp.txt*\tlinks\n\n*sq-one*\nGo to |sq-two| from here.\nSee 'tabstop' too.\n";
+        for( int i = 0; i < 40; ++i ) {
+            out << '\n';
+        }
+        out << "*sq-two*\nThe second.\n";
+    }
+    mode.command( "set runtimepath+=" + dir.string() );
+    mode.command( "helptags " + doc.string() );
+    mode.command( "help sq-one" );
+    mode.command( "only" );
+    const char *where = "return { vim.fn.line('.'), vim.bo.buftype == 'help' and 1 or 0 }";
+    CHECK( asked( mode, view, ui, painter, where, []( const data::JsonValue &v ) {
+        return number( v, 0 ) == 3 && number( v, 1 ) == 1;
+    } ) );
+    mode.tapped( { .line = 3, .column = 1 } ); // "Go": no link
+    CHECK( asked(
+        mode, view, ui, painter, "return { vim.fn.line('.'), vim.fn.col('.') }",
+        []( const data::JsonValue &v ) { return number( v, 0 ) == 4 && number( v, 1 ) == 2; } ) );
+    mode.tapped( { .line = 3, .column = 9 } ); // inside |sq-two|
+    CHECK( asked( mode, view, ui, painter, where,
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 46; } ) );
+    CHECK( mode.text( "t", { .control = true } ) );
+    CHECK( asked( mode, view, ui, painter, where,
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 4; } ) );
+    CHECK( mode.text( "]", { .control = true } ) );
+    CHECK( asked( mode, view, ui, painter, where,
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 46; } ) );
+    CHECK( mode.text( "o", { .control = true } ) );
+    CHECK( asked( mode, view, ui, painter, where,
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 4; } ) );
+    // An 'option' is a link too, where the runtime has its help.
+    mode.tapped( { .line = 4, .column = 6 } );
+    CHECK( asked(
+        mode, view, ui, painter,
+        "return { vim.fn.empty(vim.fn.globpath(vim.o.rtp, 'doc/options.txt')),"
+        " vim.fn.expand('%:t') == 'options.txt' and 1 or 0 }",
+        []( const data::JsonValue &v ) { return number( v, 0 ) == 1 || number( v, 1 ) == 1; } ) );
+
+    // Ex commands of each kind, typed after ':' on Code's screen: none fails,
+    // none leaves nvim at a press-Enter prompt, and the current window takes
+    // the room. Those needing the runtime's help files only where it has them.
+    const bool docs = asked( mode, view, ui, painter,
+                             "return { vim.fn.empty(vim.fn.globpath(vim.o.rtp, 'doc/help.txt')) }",
+                             []( const data::JsonValue &v ) { return number( v, 0 ) == 0; } );
+    const std::string f = file.string();
+    std::vector<std::string> typed = { "split",
+                                       "vsplit",
+                                       "new",
+                                       "vnew",
+                                       "sview " + f,
+                                       "sfind " + f,
+                                       "copen",
+                                       "cwindow",
+                                       "cexpr ['a: b'] | copen",
+                                       "lexpr ['a: b'] | lopen",
+                                       "botright copen",
+                                       "cclose",
+                                       "topleft split",
+                                       "aboveleft vsplit",
+                                       "belowright split",
+                                       "vertical new",
+                                       "tabnew",
+                                       "tabedit " + f,
+                                       "tab split",
+                                       "badd " + ( dir / "b.txt" ).string(),
+                                       "ball",
+                                       "sball",
+                                       "all",
+                                       "sall",
+                                       "tab ball",
+                                       "sbuffer 1",
+                                       "sbnext",
+                                       "sbprevious",
+                                       "pedit " + f,
+                                       "pclose",
+                                       "diffsplit " + f,
+                                       "Explore",
+                                       "Sexplore",
+                                       "Vexplore",
+                                       "Hexplore",
+                                       "Lexplore",
+                                       "edit .",
+                                       "enew",
+                                       "file",
+                                       "wincmd s",
+                                       "wincmd v",
+                                       "wincmd n",
+                                       "wincmd o",
+                                       "resize 5",
+                                       "vertical resize 10",
+                                       "close",
+                                       "hide",
+                                       "windo echo",
+                                       "tabdo echo",
+                                       "ls",
+                                       "marks",
+                                       "registers",
+                                       "jumps",
+                                       "changes",
+                                       "messages",
+                                       "set all",
+                                       "map",
+                                       "digraphs",
+                                       "undolist",
+                                       "scriptnames",
+                                       "highlight",
+                                       "autocmd",
+                                       "oldfiles",
+                                       "history",
+                                       "command",
+                                       "function",
+                                       "syntax",
+                                       "version",
+                                       "!echo hi",
+                                       "lua print('a\\nb')",
+                                       "echo \"a\\nb\"",
+                                       "options",
+                                       "terminal" };
+    if( docs ) {
+        for( const char *more : { "help", "vertical help", "tab help", "help options", "help :help",
+                                  "helpgrep quickfix", "tag help.txt" } ) {
+            typed.emplace_back( more );
+        }
+    }
+    const char *after = "return { vim.v.errmsg, vim.api.nvim_get_mode().blocking and 1 or 0, "
+                        "vim.fn.winheight(0), vim.o.lines, vim.fn.winnr('$') }";
+    for( const std::string &line : typed ) {
+        mode.command( "silent! tabonly!" );
+        mode.command( "silent! only!" );
+        mode.command( "buffer " + f );
+        mode.command( "let v:errmsg = ''" );
+        mode.run( line );
+        std::string error;
+        const bool done = asked( mode, view, ui, painter, after, [&]( const data::JsonValue &v ) {
+            const data::JsonValue::Array *a = v.array_if();
+            if( a == nullptr || a->empty() || number( v, 1 ) != 0 ) {
+                return false;
+            }
+            if( const std::string *e = ( *a )[0].string_if() ) {
+                error = *e;
+            }
+            return number( v, 2 ) >= number( v, 3 ) - number( v, 4 );
+        } );
+        if( !done || !error.empty() ) {
+            std::fprintf( stderr, ":%s: %s\n", line.c_str(), done ? error.c_str() : "stuck" );
+        }
+        CHECK( done && error.empty() );
+    }
+    // What takes more than a line is kept whole for the app to show, and
+    // nvim's press-Enter prompt after it answered.
+    const std::uint32_t before = mode.output_version();
+    mode.command( "silent! only!" );
+    mode.run( "ls" );
+    CHECK( until( mode, view, [&] {
+        return mode.output_version() != before &&
+               mode.output().find( "long.txt" ) != std::string_view::npos;
+    } ) );
+    mode.run( "!echo hi" );
+    CHECK( until( mode, view, [&] { return mode.output().ends_with( "hi" ); } ) );
+    CHECK( asked( mode, view, ui, painter, "return { vim.api.nvim_get_mode().blocking and 1 or 0 }",
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 0; } ) );
+    mode.stop();
 }
 
 } // namespace
@@ -201,14 +638,14 @@ int main()
         },
         &first );
     mode.command( "edit " + other.string() );
-    std::optional<std::string> shown;
+    std::optional<code::NvimMode::Shown> shown;
     CHECK( until( mode, view, [&] {
         if( !shown ) {
             shown = mode.switched();
         }
         return shown.has_value();
     } ) );
-    CHECK( *shown == other.string() );
+    CHECK( shown->path == other.string() && shown->title == other.filename().string() );
     mode.follow( other.string(), other_text );
     view.set_text( &other_text );
     mode.command( "call setbufline(bufnr('" + file.string() + "'), 1, 'not shown')" );
@@ -427,6 +864,7 @@ int main()
     CHECK( mode.take_written().empty() && mode.take_commands().empty() );
 
     mode.stop();
+    screen( dir, fs );
     std::filesystem::remove_all( dir );
     std::puts( "nvim_mode_test: ok" );
     return 0;

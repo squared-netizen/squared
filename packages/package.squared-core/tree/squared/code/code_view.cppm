@@ -197,6 +197,22 @@ class CodeView final : public gui::Widget
         /** @brief Make `line` the current one, and bring it into view. */
         void set_current_line( std::size_t line ) noexcept;
 
+        /**
+         * @brief `line` at the top of the view, from the next layout on (an
+         * editor that keeps its own window, as Vim mode's nvim, scrolled).
+         */
+        void show_top_line( std::size_t line ) noexcept;
+        /**
+         * @brief The first line whose first row is wholly in view (the one
+         * `show_top_line` asked for, until the layout makes it so).
+         */
+        [[nodiscard]] std::size_t top_line() const noexcept;
+        /** @brief Whole rows the view shows, and whole columns of code beside the gutter; 0 before a layout. */
+        [[nodiscard]] std::size_t rows_shown() const noexcept;
+        [[nodiscard]] std::size_t columns_shown() const noexcept;
+        /** @brief A finger is on the view (a drag or a press, not yet let go). */
+        [[nodiscard]] bool held() const noexcept { return finger_.has_value(); }
+
         [[nodiscard]] float scroll_x() const noexcept { return scroll_x_; }
         [[nodiscard]] float scroll_y() const noexcept { return scroll_y_; }
         void set_scroll( float x, float y ) noexcept;
@@ -411,6 +427,8 @@ class CodeView final : public gui::Widget
         /// A finger down: which, where, the scroll then, and where it was
         /// lately (for the fling), on the view's clock.
         std::optional<std::int64_t> finger_;
+        /// `show_top_line`'s, until the layout puts it at the top.
+        std::optional<std::size_t> top_wanted_;
         float down_x_ = 0.0F;
         float down_y_ = 0.0F;
         float down_scroll_x_ = 0.0F;

@@ -200,6 +200,10 @@ void NvimGrid::apply( const JsonValue &events )
                 if( !message_show( *args ) ) {
                     bad();
                 }
+            } else if( *name == "msg_history_show" ) {
+                if( !message_history( *args ) ) {
+                    bad();
+                }
             } else if( *name == "msg_clear" ) {
                 if( !messages_.empty() ) {
                     messages_.clear();
@@ -227,7 +231,7 @@ void NvimGrid::apply( const JsonValue &events )
 
 std::span<const term::Cell> NvimGrid::row( std::uint16_t row ) const noexcept
 {
-    if( row >= rows_ ) {
+    if( row >= rows_ || cells_.empty() ) {
         return {};
     }
     return std::span<const term::Cell>( cells_ ).subspan( std::size_t{ row } * columns_, columns_ );
@@ -271,8 +275,24 @@ term::Cell NvimGrid::cell_of( char32_t code, std::uint64_t highlight ) const
     return cell;
 }
 
+void NvimGrid::keep_cells( bool keep ) noexcept
+{
+    keep_cells_ = keep;
+    if( !keep ) {
+        cells_ = {};
+        versions_ = {};
+    }
+}
+
 void NvimGrid::resize( std::uint16_t columns, std::uint16_t rows )
 {
+    if( !keep_cells_ ) {
+        columns_ = columns;
+        rows_ = rows;
+        cursor_.row = std::min<std::uint16_t>( cursor_.row, rows_ - 1 );
+        cursor_.column = std::min<std::uint16_t>( cursor_.column, columns_ - 1 );
+        return;
+    }
     // The cells kept where they fit; nvim redraws what it needs to.
     std::vector<term::Cell> cells( std::size_t{ columns } * rows, blank() );
     for( std::uint16_t r = 0; r < std::min( rows, rows_ ); ++r ) {
@@ -301,6 +321,9 @@ void NvimGrid::line( const Array &args )
     if( !row || !column || cells == nullptr || *row >= rows_ ) {
         ++skipped_;
         return;
+    }
+    if( !keep_cells_ ) {
+        return; // its shape checked; nothing kept
     }
     const auto r = static_cast<std::uint16_t>( *row );
     std::size_t at = static_cast<std::size_t>( *column );
@@ -351,6 +374,9 @@ void NvimGrid::scroll( const Array &args )
     if( !top || !bottom || !left || !right || !by || *bottom > rows_ || *right > columns_ ||
         *top >= *bottom || *left >= *right ) {
         ++skipped_;
+        return;
+    }
+    if( !keep_cells_ ) {
         return;
     }
     const auto move_row = [&]( std::int64_t to, std::int64_t from ) {
@@ -575,6 +601,32 @@ bool NvimGrid::message_show( const Array &args )
             messages_.erase( messages_.begin() );
         }
     }
+    ++messages_version_;
+    return true;
+}
+
+bool NvimGrid::message_history( const Array &args )
+{
+    // [entries]: each [kind, content], oldest first. Shown in place of the
+    // messages, the newest that fit.
+    const Array *entries = args.empty() ? nullptr : args[0].array_if();
+    if( entries == nullptr ) {
+        return false;
+    }
+    std::vector<NvimMessage> shown;
+    const std::size_t first = entries->size() > most_messages ? entries->size() - most_messages : 0;
+    for( std::size_t i = first; i < entries->size(); ++i ) {
+        const Array *entry = ( *entries )[i].array_if();
+        const std::string *kind =
+            entry == nullptr || entry->empty() ? nullptr : ( *entry )[0].string_if();
+        const auto text =
+            entry == nullptr || entry->size() < 2 ? std::nullopt : joined( ( *entry )[1] );
+        if( kind == nullptr || !text ) {
+            return false;
+        }
+        shown.push_back( { .kind = *kind, .text = *text } );
+    }
+    messages_ = std::move( shown );
     ++messages_version_;
     return true;
 }
