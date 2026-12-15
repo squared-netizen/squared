@@ -24,7 +24,11 @@ export namespace sq::code
  *   sq_cursor  the cursor, the mode, and visual mode's other end;
  *   sq_written a buffer written (the text is as its file);
  *   sq_buffer  another buffer shown (`:e`, a tag jump): its file, for the
- *              app to open and `follow`.
+ *              app to open and `follow`;
+ *   sq_command one of the app's own commands run (`define_commands`).
+ *
+ * The app's command line is nvim's: `complete` asks what a line completes
+ * to and `run` runs it, as ':' would.
  *
  * Lines and writes of a buffer not shown (`:wall`, `:bufdo`, a rename
  * across files) go to the text `set_text_for` finds for its file, so every
@@ -37,6 +41,14 @@ export namespace sq::code
  * Another editor (or one of the app's own) is another KeySink: the view
  * does not know which.
  */
+/**
+ * @brief `line` (an Ex command line) with `match`, one of what
+ * `NvimMode::complete` gave for it, in place of the part it completes: the
+ * longest end of `line` that `match` begins with (ignoring ASCII case), else
+ * what follows the last space, '=', '&', ':', ',', '|' or '!'.
+ */
+[[nodiscard]] std::string completed_line( std::string_view line, std::string_view match );
+
 class NvimMode final : public KeySink
 {
     public:
@@ -94,6 +106,32 @@ class NvimMode final : public KeySink
          * ask nvim's plugins (sqIDE: nvim-sqide's actions).
          */
         std::uint32_t evaluate( std::string_view code );
+        /** @brief `evaluate`, with `arguments` as the Lua's `...`. */
+        std::uint32_t evaluate( std::string_view code, data::JsonValue::Array arguments );
+        /**
+         * @brief What `line` (an Ex command line, without its ':') completes
+         * to, as Tab would complete it there (`getcompletion(line,
+         * 'cmdline')`): `answer` gives an array of strings, each to put in
+         * with `completed_line`.
+         */
+        std::uint32_t complete( std::string_view line );
+        /**
+         * @brief `line` run as if typed after ':' in Normal mode: its messages
+         * show (the grid's), and it goes into the command history.
+         */
+        void run( std::string_view line );
+        /**
+         * @brief The app's own commands as Ex commands, by `names` (each
+         * starting with a capital, as nvim's user commands must): run in nvim
+         * (`:SqBuild`), each is told back for `take_commands`. Kept, and given
+         * again to an nvim started anew; a later call replaces them.
+         */
+        void define_commands( std::vector<std::string> names );
+        /** @brief The app's commands run in nvim since the last call, oldest first. */
+        [[nodiscard]] std::vector<std::string> take_commands() noexcept
+        {
+            return std::exchange( commanded_, {} );
+        }
         /**
          * @brief What `evaluate`'s `id` returned, once it came: taken, so a
          * second call gives nothing. Null when the Lua failed.
@@ -122,6 +160,13 @@ class NvimMode final : public KeySink
         /// Asked for our channel's id; the Lua sent once it came.
         std::uint32_t channel_asked_ = 0;
         bool attached_ = false;
+        /// Our channel's id, as nvim gave it (null until it came).
+        data::JsonValue channel_;
+        /// `define_commands`' names, and the app's commands run since taken.
+        std::vector<std::string> command_names_;
+        std::vector<std::string> commanded_;
+        /** @brief `command_names_` given to nvim (once attached). */
+        void send_commands();
         /// `evaluate`'s ids not answered yet; answers come, kept until taken.
         std::vector<std::uint32_t> evaluating_;
         std::vector<std::pair<std::uint32_t, data::JsonValue>> answers_;
