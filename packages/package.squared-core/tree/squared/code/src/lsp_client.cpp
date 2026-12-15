@@ -475,11 +475,17 @@ void LspClient::handle( const JsonValue &message )
                 items = inner->array_if();
             }
         }
+        // In the server's rank (`sortText`, where it gives one), as it is shown.
+        std::vector<std::pair<std::string, std::size_t>> ranks;
         if( items != nullptr ) {
+            completions_.reserve( items->size() );
+            ranks.reserve( items->size() );
             for( const JsonValue &item : *items ) {
+                ranks.emplace_back( text_of( item.find( "sortText" ) ), ranks.size() );
                 LspCompletion c{ .label = text_of( item.find( "label" ) ),
                                  .insert = text_of( item.find( "insertText" ) ),
-                                 .detail = text_of( item.find( "detail" ) ) };
+                                 .detail = text_of( item.find( "detail" ) ),
+                                 .filter = text_of( item.find( "filterText" ) ) };
                 if( const JsonValue *edit = item.find( "textEdit" ) ) {
                     if( const std::string *text = edit->find( "newText" ) != nullptr
                                                       ? edit->find( "newText" )->string_if()
@@ -493,8 +499,20 @@ void LspClient::handle( const JsonValue &message )
                 // clangd puts a space or a bullet before a label: not the name.
                 const std::size_t start = c.label.find_first_not_of( " \xE2\x80\xA2" );
                 c.label = start == std::string::npos ? c.label : c.label.substr( start );
+                if( c.filter == c.label ) {
+                    c.filter.clear(); // the label's: not kept twice
+                }
                 completions_.push_back( std::move( c ) );
             }
+        }
+        if( std::ranges::any_of( ranks, []( const auto &r ) { return !r.first.empty(); } ) ) {
+            std::ranges::stable_sort( ranks, {}, &std::pair<std::string, std::size_t>::first );
+            std::vector<LspCompletion> ranked;
+            ranked.reserve( completions_.size() );
+            for( const auto &[rank, at] : ranks ) {
+                ranked.push_back( std::move( completions_[at] ) );
+            }
+            completions_ = std::move( ranked );
         }
         completed_id_ = answered;
         return;

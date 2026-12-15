@@ -19,13 +19,54 @@ struct LspDiagnostic
         std::string message;
 };
 
-/** @brief One of a completion's items: what it shows, what it puts in, what it is. */
+/**
+ * @brief One of a completion's items: what it shows, what it puts in, what it
+ * is, and what typed text is matched against (`filterText`; empty when it is
+ * the label, as it nearly always is).
+ */
 struct LspCompletion
 {
         std::string label;
         std::string insert;
         std::string detail;
+        std::string filter;
+        /** @brief What typed text is matched against. */
+        [[nodiscard]] std::string_view matched() const noexcept
+        {
+            return filter.empty() ? std::string_view( label ) : std::string_view( filter );
+        }
 };
+
+/**
+ * @brief Whether `typed` still picks `name` from a server's completions, as
+ * clangd's own matching does: its characters in order, any case, the first
+ * at the name's start (`vec` and `VTR` pick `vector`; `ec` does not). For
+ * what was typed after the list was asked for; the server's order is kept.
+ */
+[[nodiscard]] constexpr bool completion_matches( std::string_view typed,
+                                                 std::string_view name ) noexcept
+{
+    const auto lower = []( char c ) noexcept {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>( c - 'A' + 'a' ) : c;
+    };
+    if( typed.empty() ) {
+        return true;
+    }
+    if( name.empty() || lower( typed.front() ) != lower( name.front() ) ) {
+        return false;
+    }
+    std::size_t at = 1;
+    for( const char c : typed.substr( 1 ) ) {
+        while( at < name.size() && lower( name[at] ) != lower( c ) ) {
+            ++at;
+        }
+        if( at == name.size() ) {
+            return false;
+        }
+        ++at;
+    }
+    return true;
+}
 
 /** @brief A place in a file: a definition's. */
 struct LspLocation
