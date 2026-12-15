@@ -412,7 +412,10 @@ model's thread) and gives the output here.
 - writes told to `take_written`, an undo being none;
 - a file moved: its edit kept, `:w` writing the new file;
 - a close that saves: the file written and wiped; one that cannot be written
-  stays, told, with no press-Enter prompt; a close without saving wipes it.
+  stays, told, with no press-Enter prompt; a close without saving wipes it;
+- nvim left alone: the grid's command line, messages, menu and tab versions,
+  the mode and both texts' versions stay put, so an app that rebuilds its
+  status line or lists only when they move does no work while idle.
 
 `code/test/code_test.cpp`:
 
