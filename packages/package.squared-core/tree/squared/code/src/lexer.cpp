@@ -101,6 +101,7 @@ template<std::size_t N>
         case Language::json:
             return listed( json_keywords, word ) ? TokenKind::keyword : TokenKind::text;
         case Language::diff:
+        case Language::peg:
         case Language::plain:
             break;
     }
@@ -120,6 +121,7 @@ template<std::size_t N>
             return "#";
         case Language::json:
         case Language::diff:
+        case Language::peg:
         case Language::plain:
             break;
     }
@@ -212,6 +214,7 @@ struct LongBracket
         }
         case Language::json:
         case Language::diff:
+        case Language::peg:
         case Language::plain:
             break;
     }
@@ -253,6 +256,9 @@ Language language_for( std::string_view path ) noexcept
     if( ext == ".diff" || ext == ".patch" ) {
         return Language::diff;
     }
+    if( ext == ".peg" ) {
+        return Language::peg;
+    }
     return Language::plain;
 }
 
@@ -291,6 +297,96 @@ void lex_diff_line( std::string_view line, std::vector<TokenSpan> &out )
     }
 }
 
+/// A grammar's line (sq.text's patterns, LPeg's re): the rule it defines
+/// as a name called, its quoted literals as strings, its [sets] as
+/// numbers, its %classes and captures' names as types, <- -> and =name as
+/// keywords, and -- to the end as a comment. Nothing runs on to the next line.
+void lex_peg_line( std::string_view line, std::vector<TokenSpan> &out )
+{
+    const auto span = [&]( std::size_t begin, std::size_t end, TokenKind kind ) {
+        if( end > begin ) {
+            out.push_back(
+                { static_cast<std::uint32_t>( begin ), static_cast<std::uint32_t>( end ), kind } );
+        }
+    };
+    const auto word_end = [&line]( std::size_t at ) {
+        while( at < line.size() && word_byte( line[at] ) ) {
+            ++at;
+        }
+        return at;
+    };
+    std::size_t i = 0;
+    // name <- ...: the rule this line defines.
+    if( const std::size_t first = line.find_first_not_of( " \t" );
+        first != std::string_view::npos && word_start( line[first] ) ) {
+        const std::size_t end = word_end( first );
+        const std::size_t next = line.find_first_not_of( " \t", end );
+        if( next != std::string_view::npos && line.substr( next ).starts_with( "<-" ) ) {
+            span( first, end, TokenKind::function );
+            i = end;
+        }
+    }
+    while( i < line.size() ) {
+        const std::string_view rest = line.substr( i );
+        const char c = line[i];
+        if( rest.starts_with( "--" ) ) {
+            span( i, line.size(), TokenKind::comment );
+            return;
+        }
+        if( c == '\'' || c == '"' ) { // a literal is a literal: no escapes
+            const std::size_t close = line.find( c, i + 1 );
+            const std::size_t end = close == std::string_view::npos ? line.size() : close + 1;
+            span( i, end, TokenKind::string );
+            i = end;
+            continue;
+        }
+        if( c == '[' ) { // [^]...]: a ']' first is a member
+            std::size_t j = i + 1;
+            j += j < line.size() && line[j] == '^' ? 1 : 0;
+            j += j < line.size() && line[j] == ']' ? 1 : 0;
+            const std::size_t close = line.find( ']', j );
+            const std::size_t end = close == std::string_view::npos ? line.size() : close + 1;
+            span( i, end, TokenKind::number );
+            i = end;
+            continue;
+        }
+        if( c == '%' ) {
+            const std::size_t end = word_end( i + 1 );
+            span( i, end, TokenKind::type );
+            i = std::max( end, i + 1 );
+            continue;
+        }
+        if( rest.starts_with( "<-" ) || rest.starts_with( "->" ) ) {
+            span( i, i + 2, TokenKind::keyword );
+            i += 2;
+            continue;
+        }
+        if( c == '=' ) { // =name: a back reference
+            const std::size_t end = word_end( i + 1 );
+            span( i, end, TokenKind::keyword );
+            i = std::max( end, i + 1 );
+            continue;
+        }
+        if( rest.starts_with( "{:" ) ) { // {:name: a named capture
+            std::size_t end = word_end( i + 2 );
+            end += end < line.size() && line[end] == ':' ? 1 : 0;
+            span( i, end, TokenKind::type );
+            i = end;
+            continue;
+        }
+        if( rest.starts_with( ":}" ) || rest.starts_with( "{~" ) || rest.starts_with( "~}" ) ) {
+            span( i, i + 2, TokenKind::type );
+            i += 2;
+            continue;
+        }
+        if( word_start( c ) ) {
+            i = word_end( i ); // a rule called: text
+            continue;
+        }
+        ++i;
+    }
+}
+
 } // namespace
 
 void lex_line( Language language, std::string_view line, LexState &state,
@@ -299,6 +395,11 @@ void lex_line( Language language, std::string_view line, LexState &state,
     if( language == Language::diff ) {
         state = {}; // nothing a diff's line leaves open
         lex_diff_line( line, out );
+        return;
+    }
+    if( language == Language::peg ) {
+        state = {};
+        lex_peg_line( line, out );
         return;
     }
     const std::string_view to_end = line_comment( language );
