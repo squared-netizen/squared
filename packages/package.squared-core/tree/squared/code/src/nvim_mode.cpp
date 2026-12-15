@@ -225,6 +225,7 @@ vim.fn.winrestview({ topline = top, lnum = line })
 )lua";
 
 // A tap (`...`: line and byte column, 0-based): nvim's cursor put there.
+// In a quickfix or location list, a tap opens the entry, as Enter does.
 // In help, a tap on a link follows it, as Ctrl-] does there: a |tag| or an
 // 'option' that nvim has. The cursor goes onto the link first, since Ctrl-]
 // takes the keyword under it, and help's keywords are whole tags. A tag
@@ -235,6 +236,17 @@ local line, col = ...
 local last = vim.api.nvim_buf_line_count(0)
 line = math.min(line + 1, last)
 vim.api.nvim_win_set_cursor(0, { line, col })
+local function said(err)
+  local text = tostring(err):match('E%d+: [^\n]*') or tostring(err)
+  vim.schedule(function() vim.api.nvim_echo({ { text, 'ErrorMsg' } }, true, {}) end)
+end
+if vim.bo.buftype == 'quickfix' then
+  -- A quickfix or location list: the entry tapped opened, as Enter does.
+  local loc = vim.fn.getwininfo(vim.api.nvim_get_current_win())[1].loclist == 1
+  local ok, err = pcall(vim.cmd, line .. (loc and 'll' or 'cc'))
+  if not ok then said(err) end
+  return
+end
 if vim.bo.buftype ~= 'help' then return end
 local text = vim.api.nvim_buf_get_lines(0, line - 1, line, false)[1] or ''
 local at = col + 1
@@ -250,10 +262,7 @@ end
 if start == nil then return end
 vim.api.nvim_win_set_cursor(0, { line, start })
 local ok, err = pcall(vim.cmd, 'exe "normal! \\<C-]>"')
-if not ok then
-  local said = tostring(err):match('E%d+: [^\n]*') or tostring(err)
-  vim.schedule(function() vim.api.nvim_echo({ { said, 'ErrorMsg' } }, true, {}) end)
-end
+if not ok then said(err) end
 )lua";
 
 [[nodiscard]] std::int64_t integer_of( const JsonValue &value ) noexcept
@@ -452,6 +461,38 @@ EditText *NvimMode::text_of( std::string_view name ) const noexcept
 void NvimMode::command( std::string_view command )
 {
     nvim_.notify( "nvim_command", { JsonValue( command ) } );
+}
+
+namespace
+{
+
+// Save: `:update`, or for a buffer with no file the path asked on the
+// command line (input(), as vim.ui.input is) and `:saveas` there. A
+// special buffer (help, a list, a terminal) is never asked about.
+constexpr std::string_view save_lua = R"lua(
+local function said(err)
+  local text = tostring(err):match('E%d+: [^\n]*') or tostring(err)
+  vim.schedule(function() vim.api.nvim_echo({ { text, 'ErrorMsg' } }, true, {}) end)
+end
+if vim.bo.buftype ~= '' then return end
+if vim.api.nvim_buf_get_name(0) ~= '' then
+  local ok, err = pcall(vim.cmd, 'update')
+  if not ok then said(err) end
+  return
+end
+vim.ui.input({ prompt = 'Save as: ', default = vim.fn.getcwd() .. '/', completion = 'file' }, function(path)
+  if path == nil or path == '' or path:sub(-1) == '/' then return end
+  local ok, err = pcall(vim.cmd, 'saveas ' .. vim.fn.fnameescape(path))
+  if not ok then said(err) end
+end)
+)lua";
+
+} // namespace
+
+void NvimMode::save()
+{
+    nvim_.notify( "nvim_exec_lua",
+                  { JsonValue( std::string( save_lua ) ), JsonValue( JsonValue::Array{} ) } );
 }
 
 std::uint32_t NvimMode::evaluate( std::string_view code )
