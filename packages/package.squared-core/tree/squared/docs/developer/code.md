@@ -192,7 +192,11 @@ A language server (clangd) driven over its stdin and stdout: JSON-RPC in
     some, for a list of every file's problems.
   - **Completions** (a list, or `{ items }`) keep each item's label (without
     clangd's leading space or bullet), what it inserts (a `textEdit`'s
-    `newText` before `insertText`) and its detail, under `completed_id`.
+    `newText` before `insertText`) and its detail, under `completed_id`, in
+    the server's rank (`sortText`, stable). `filter` keeps `filterText` only
+    when it is not the label (`matched` gives either). `completion_matches`
+    is clangd's matching for what was typed since the list was asked for:
+    the characters in order, any case, the first at the name's start.
   - **A definition** (a location, a list, or links) is kept under
     `defined_id`.
   - **An outline** (`outline( path )`, `documentSymbol`) is kept under
@@ -437,7 +441,8 @@ model's thread) and gives the output here.
   without a delimiter, Lua's long strings and comments at two levels,
   Python's triple quotes, a shell's quotes with an escaped one.
 - **LspClient:** frames whole and partial, URIs both ways, diagnostics,
-  completions, a definition, an outline (nested and flat) and a symbol
+  completions (in `sortText`'s rank, `filterText` kept, `completion_matches`),
+  a definition, an outline (nested and flat) and a symbol
   search handled, and a server on pipes (`sh`
   printing an `initialize` answer and diagnostics) read and made ready.
 - **DapClient:** breakpoints kept until `initialized`, then verified and
