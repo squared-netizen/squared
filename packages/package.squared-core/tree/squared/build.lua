@@ -99,6 +99,7 @@ local tests = {
   {"errors", "errors_test", {"errors"}},
   {"text", "pattern_test", {"text"}},
   {"text", "change_test", {"text"}},
+  {"tool", "call_test", {"tool"}},
 
   {"dev", "dev_log_test", {"dev"}},
   {"dev", "frame_allocations_test", {"dev"}},

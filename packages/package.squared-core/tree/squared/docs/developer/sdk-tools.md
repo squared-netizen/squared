@@ -2,8 +2,8 @@
 
 **Status: decided 2026-11-20, draft 1.** Every tool of the squared SDK
 (sqpg, square, sqmake, sqcart, sqdrive, apkpack, pkg, sqedit, and those to
-come) follows this. No tool implements it yet; each takes it up as it is
-next changed.
+come) follows this. sqedit speaks it (0.3.0: `replace.*`; 0.4.0: `recipe.*`);
+the others take it up as each is next changed.
 
 ## The rule
 
@@ -116,6 +116,10 @@ only that tool reads it:
   members it does not know as they are.
 
 ## Where it is used first
+
+- **Calling a tool from an app**: squared's `sq.tool` (`call`), the client
+  side of this protocol, as sqIDE's Code screen asks sqedit for a recipe's
+  plan ([programmer/tool.md](../programmer/tool.md)).
 
 - **sqmake**: `build.lua` (Lua, done); `sqmake call` and `describe` (to
   come: build, explain, clean).

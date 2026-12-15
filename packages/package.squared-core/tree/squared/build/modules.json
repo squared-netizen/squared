@@ -44,6 +44,14 @@
       ]
     },
     {
+      "name": "sq.tool",
+      "summary": "the SDK's tools called: one JSON request to a tool's program, its response read",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
       "name": "sq.dev",
       "summary": "for development: the dev log, crash traces, frame allocations",
       "kinds": [
