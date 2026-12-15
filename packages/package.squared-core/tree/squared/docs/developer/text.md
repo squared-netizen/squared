@@ -35,6 +35,15 @@ of squared went from 38 million allocations to under 1 million, and from 1.2 s
 to 0.2 s). The step limit (50 million) and depth limit (100,000) turn a
 runaway pattern into an error.
 
+Two instructions come from LPeg. A repeated set (`[^*]*`, `%s+`) is one
+`Span` that reads the whole run, not a choice and a commit per character. A
+choice's alternative that must take a byte, and whose first bytes the
+compiler can work out, gets a `Test` before it: at any other byte the
+machine jumps to the next alternative without pushing a choice. Most places
+a search tries fail at the first byte, so this is where its time goes: with
+both, sqedit's scan of squared's comments and strings (cpp.peg) went from
+0.29 s to 0.14 s.
+
 ## Back references
 
 `=name` matches the text that the last closed `{:name: :}` capture matched, as

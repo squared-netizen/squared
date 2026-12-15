@@ -410,6 +410,32 @@ int main()
         }
     }
 
+    // A repeated set ([set]* or [set]+) is one instruction that reads the
+    // whole run, as LPeg's span: a comment's body is not a step per character.
+    {
+        check( first( "[a-c]*", "abcabcx" ) == "abcabc", "span: as far as the set goes" );
+        check( first( "'x' [a-c]+", "x" ) == "<none>", "span: + needs one" );
+        check( first( "'x' [a-c]+ 'y'", "xaby" ) == "xaby", "span: + then more" );
+        check( first( "[^x]* 'x'", "éàx" ) == "éàx", "span: characters past ASCII" );
+        check( first( "%s* 'a'", " \t a" ) == " \t a", "span: a class" );
+        check( first( "[^%nl]*", "ab\ncd" ) == "ab", "span: stops at the first that is not in it" );
+        // A choice's alternatives are passed by on their first byte, and
+        // still matched as before when they may start there.
+        check( first( "'ab' / 'ac' / 'x'", "zac" ) == "ac", "test: the second alternative" );
+        check( first( "'ab' / 'ac' / 'x'", "zx" ) == "x", "test: the last alternative" );
+        check( first( "'a'? 'q' / 'b'", "q" ) == "q",
+               "test: an alternative that may take nothing" );
+        check( first( "!'b' . / 'b'", "b" ) == "b", "test: a predicate first" );
+        check( first( "[é] / 'x'", "é" ) == "é", "test: a set past ASCII" );
+        check( first( "('a' / 'b') 'c'", "ac" ) == "ac" && first( "('a' / 'b') 'c'", "bc" ) == "bc",
+               "test: either alternative, then more" );
+        check( first( "'a' / 'b'", "" ) == "<none>", "test: at the end of the text" );
+        const std::string run( 1'000'000, 'a' );
+        const auto m = pat( "[a]* !." ).match( run, 0, { .steps = 100 } );
+        check( m.has_value() && m->has_value() && ( *m )->end == run.size(),
+               "span: a million characters in a few steps" );
+    }
+
     // A search allocates once, not at every place it tries: its stacks are
     // kept between places (a refactor over a whole tree tried every byte).
     {
