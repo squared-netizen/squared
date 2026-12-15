@@ -35,6 +35,16 @@ of squared went from 38 million allocations to under 1 million, and from 1.2 s
 to 0.2 s). The step limit (50 million) and depth limit (100,000) turn a
 runaway pattern into an error.
 
+It keeps no memo table. Ford's packrat parser ("Packrat Parsing", 2002)
+remembers every rule's result at every position, which makes matching linear
+but costs memory in proportion to the text times the rules. This machine
+reparses when it backtracks instead, as LPeg does: LPeg's authors found it
+faster on real grammars, and it keeps a match's memory to its two stacks,
+which suits RAM first. The cost is the worst case: a grammar that backtracks
+over the same text again and again can take exponential time, and the step
+limit is what stops it. So speed work here makes each try cheaper (below),
+not each result remembered.
+
 Two instructions come from LPeg. A repeated set (`[^*]*`, `%s+`) is one
 `Span` that reads the whole run, not a choice and a commit per character. A
 choice's alternative that must take a byte, and whose first bytes the
@@ -53,6 +63,10 @@ without it can say. The machine finds the capture among its marks, so a
 choice that backtracks past it forgets it too; a capture still open around
 the reference is not one yet, and the reference fails. A name no capture in
 the pattern or its grammars has is a compile error (NoSuchBackReference).
+
+This goes beyond PEG as Ford defined it ("Parsing Expression Grammars", 2004),
+which has no back references; it is LPeg's extension. It costs one compare of
+the captured text where `=name` is used, and nothing in a pattern without it.
 
 ## Tests
 
