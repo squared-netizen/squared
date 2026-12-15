@@ -391,6 +391,43 @@ void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
         " vim.fn.expand('%:t') == 'options.txt' and 1 or 0 }",
         []( const data::JsonValue &v ) { return number( v, 0 ) == 1 || number( v, 1 ) == 1; } ) );
 
+    // A quickfix list: a tap on an entry opens it, at its line.
+    const std::filesystem::path listed = dir / "listed.txt";
+    {
+        std::ofstream out( listed );
+        out << "one\ntwo\nthree\n";
+    }
+    mode.command( "cexpr ['" + listed.string() + ":1:1: first', '" + listed.string() +
+                  ":3:2: third'] | copen" );
+    const char *in_list = "return { vim.bo.buftype == 'quickfix' and 1 or 0 }";
+    CHECK( asked( mode, view, ui, painter, in_list,
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 1; } ) );
+    mode.tapped( { .line = 1, .column = 0 } ); // the second entry
+    CHECK( asked(
+        mode, view, ui, painter,
+        "return { vim.fn.expand('%:t') == 'listed.txt' and 1 or 0, vim.fn.line('.') }",
+        []( const data::JsonValue &v ) { return number( v, 0 ) == 1 && number( v, 1 ) == 3; } ) );
+    mode.command( "cclose" );
+
+    // Save on a buffer with no file: its path asked on the command line,
+    // and the buffer written there.
+    const std::filesystem::path saved = dir / "saved.txt";
+    mode.command( "enew" );
+    mode.command( "call setline(1, 'kept')" );
+    mode.save();
+    CHECK( until( mode, view, [&] { return mode.grid().cmdline().shown; } ) );
+    mode.client().notify( "nvim_input", { data::JsonValue( "<C-u>" + saved.string() + "<CR>" ) } );
+    CHECK( asked(
+        mode, view, ui, painter,
+        "return { vim.fn.filereadable(vim.fn.expand('%:p')), vim.bo.modified and 1 or 0 }",
+        []( const data::JsonValue &v ) { return number( v, 0 ) == 1 && number( v, 1 ) == 0; } ) );
+    {
+        std::ifstream in( saved );
+        std::string kept;
+        std::getline( in, kept );
+        CHECK( kept == "kept" );
+    }
+
     // Ex commands of each kind, typed after ':' on Code's screen: none fails,
     // none leaves nvim at a press-Enter prompt, and the current window takes
     // the room. Those needing the runtime's help files only where it has them.

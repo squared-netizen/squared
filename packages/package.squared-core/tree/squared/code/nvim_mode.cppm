@@ -138,6 +138,13 @@ class NvimMode final : public KeySink
         /** @brief An Ex command (`w`, `e other.cpp`). */
         void command( std::string_view command );
         /**
+         * @brief The shown buffer written when it has edits (`:update`). One
+         * with no file yet (`:enew`, `[No Name]`) asks for a path on nvim's
+         * command line, nvim's folder offered, and is written there
+         * (`:saveas`). A write that fails says why in nvim's messages.
+         */
+        void save();
+        /**
          * @brief Lua run in nvim (`nvim_exec_lua`, no arguments): what it
          * returns comes to `answer` with the id given here. The app's way to
          * ask nvim's plugins (sqIDE: nvim-sqide's actions).

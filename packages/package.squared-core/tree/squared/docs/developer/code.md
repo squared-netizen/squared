@@ -340,7 +340,11 @@ modes, its undo and its writes; the view only shows them.
   (`|tag|`, or an `'option'` nvim has) follows it as `Ctrl-]` does there,
   so `Ctrl-T` and `Ctrl-O` come back. By keys, the key row's Ctrl with `]`,
   `t`, `o` or `i` sends `<C-]>`, `<C-t>`, `<C-o>` and `<C-i>`. A tag not
-  found is told after the tap's notification has gone.
+  found is told after the tap's notification has gone. In a quickfix or
+  location list, a tap opens the entry tapped, as Enter does there.
+- **Save.** `save()` writes the shown buffer when it has edits; one with no
+  file yet asks for a path on nvim's command line and is written there
+  (`:saveas`).
 - **Cut.** The view's cut puts the selection (visual mode's) on the
   clipboard, then asks the sink's `cut`: nvim's own delete (`gvd` from normal
   mode), so the text goes into its registers and one undo brings it back.
