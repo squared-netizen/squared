@@ -284,6 +284,54 @@ int main()
                "text_place: past the end is the end" );
     }
 
+    // Replacements: captures by number and name, braces and escapes.
+    {
+        const auto replaced = []( std::string_view pattern, std::string_view replacement,
+                                  std::string_view subject ) -> std::string {
+            auto p = sq::text::Pattern::compile( pattern );
+            auto r = sq::text::Replacement::compile( replacement );
+            if( !p.has_value() || !r.has_value() ) {
+                return "<compile>";
+            }
+            auto m = p->find( subject, 0 );
+            if( !m.has_value() || !m->has_value() ) {
+                return "<no match>";
+            }
+            std::string out;
+            if( auto e = r->expand( subject, **m, out ); !e.has_value() ) {
+                return std::format( "<{}@{}>", static_cast<int>( e.error().code ), e.error().at );
+            }
+            return out;
+        };
+        check( replaced( "{%a+} '=' {%d+}", "{2}={1} ({0})", "x=42" ) == "42=x (x=42)",
+               "replacement: captures by number, {0} the match" );
+        check( replaced( "{:k: %a+ :} '=' {:v: %d+ :}", "{v}:{k}", "x=42" ) == "42:x",
+               "replacement: captures by name" );
+        check( replaced( "%a+", "{{{0}}}\\n\\t\\\\", "ab" ) == "{ab}\n\t\\",
+               "replacement: braces and escapes" );
+        check( replaced( "{%a+}", "{2}", "ab" ) ==
+                   std::format( "<{}@0>", static_cast<int>(
+                                              sq::text::PatternErrorCode::NoSuchCaptureNumber ) ),
+               "replacement: a number past the captures" );
+        check( replaced( "{%a+}", "x{nope}", "ab" ) ==
+                   std::format( "<{}@1>",
+                                static_cast<int>( sq::text::PatternErrorCode::NoSuchCaptureName ) ),
+               "replacement: a name not captured" );
+        const auto unclosed = sq::text::Replacement::compile( "ab{1" );
+        check( !unclosed.has_value() &&
+                   unclosed.error().code == sq::text::PatternErrorCode::UnclosedReplacementBrace &&
+                   unclosed.error().at == 2,
+               "replacement: an unclosed brace, where" );
+        const auto stray = sq::text::Replacement::compile( "a}b" );
+        check( !stray.has_value() &&
+                   stray.error().code == sq::text::PatternErrorCode::StrayReplacementBrace &&
+                   stray.error().at == 1,
+               "replacement: a stray brace, where" );
+        check( sq::text::Replacement::compile( "plain {{text}}" )->fixed() &&
+                   !sq::text::Replacement::compile( "{1}" )->fixed(),
+               "replacement: fixed when it names no capture" );
+    }
+
     // sqedit's design's patterns all parse.
     for( const std::string_view source :
          { R"("libc++: " {.*})", R"("set -euo")", R"("id = gethostid ();")",

@@ -66,7 +66,15 @@ enum class PatternErrorCode : std::uint8_t {
     NoSuchRule,
     EmptyRepetition,
     TooManySteps,
-    TooDeep
+    TooDeep,
+    /// A replacement's '{' with no '}' after it (write {{ for one).
+    UnclosedReplacementBrace,
+    /// A replacement's '}' that closes nothing (write }} for one).
+    StrayReplacementBrace,
+    /// A replacement's {n} past the match's captures.
+    NoSuchCaptureNumber,
+    /// A replacement's {name} that the match did not capture.
+    NoSuchCaptureName,
 };
 
 /** @brief Fixed text for `code` (what `PatternError::what()` gives). */
@@ -125,6 +133,14 @@ enum class PatternErrorCode : std::uint8_t {
             return "the match took too many steps: the pattern backtracks too much on this text";
         case PatternErrorCode::TooDeep:
             return "the match went too deep: a rule that calls itself before it matches anything?";
+        case PatternErrorCode::UnclosedReplacementBrace:
+            return "a '{' in the replacement that is not closed (write {{ for one)";
+        case PatternErrorCode::StrayReplacementBrace:
+            return "a '}' in the replacement that closes nothing (write }} for one)";
+        case PatternErrorCode::NoSuchCaptureNumber:
+            return "the replacement asks for a capture by a number the pattern does not have";
+        case PatternErrorCode::NoSuchCaptureName:
+            return "the replacement asks for a capture by a name the pattern does not have";
     }
     return "unknown pattern error";
 }
