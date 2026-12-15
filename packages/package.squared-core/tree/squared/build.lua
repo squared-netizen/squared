@@ -126,6 +126,7 @@ local tests = {
   {"data", "json_test", {"data"}},
   {"data", "msgpack_test", {"data"}},
   {"data", "msgpack_rpc_test", {"data"}},
+  {"data", "pattern_test", {"data"}},
 
   {"preferences", "preferences_test", {"preferences"}},
 

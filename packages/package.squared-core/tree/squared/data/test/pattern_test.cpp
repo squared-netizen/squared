@@ -1,0 +1,286 @@
+// sq.data's patterns against LPeg's documented behaviour (sqedit's tests,
+// moved with the engine): literals, sets, choice, repetition, lookahead,
+// captures, grammars, where an error is, and a pattern that backtracks
+// without end failing cleanly instead of hanging.
+
+#include <cstdio>
+
+import std;
+import sq.data;
+
+namespace
+{
+
+using sq::data::CaptureKind;
+using sq::data::Pattern;
+using sq::data::PatternCapture;
+using sq::data::PatternErrorCode;
+using sq::data::PatternGrammar;
+using sq::data::PatternOptions;
+
+int failures = 0;
+
+void check( bool ok, std::string_view what )
+{
+    if( !ok ) {
+        ++failures;
+        std::fprintf( stderr, "FAIL %.*s\n", static_cast<int>( what.size() ), what.data() );
+    }
+}
+
+Pattern pat( std::string_view source, std::span<const PatternGrammar> g = {},
+             PatternOptions o = {} )
+{
+    auto p = Pattern::compile( source, g, o );
+    if( !p.has_value() ) {
+        std::fprintf( stderr, "does not compile: %.*s: %s\n", static_cast<int>( source.size() ),
+                      source.data(), p.error().what() );
+        std::exit( 1 );
+    }
+    return std::move( *p );
+}
+
+/// The text of the first match of `source` in `subject`, or "<none>".
+std::string first( std::string_view source, std::string_view subject )
+{
+    auto m = pat( source ).find( subject );
+    if( !m.has_value() ) {
+        return std::string( "<error: " ) + m.error().what() + ">";
+    }
+    if( !m->has_value() ) {
+        return "<none>";
+    }
+    return std::string( subject.substr( ( *m )->begin, ( *m )->end - ( *m )->begin ) );
+}
+
+/// Whether `source` matches at the start of `subject`, and how far.
+std::optional<std::size_t> at_start( std::string_view source, std::string_view subject )
+{
+    auto m = pat( source ).match( subject );
+    if( !m.has_value() || !m->has_value() ) {
+        return std::nullopt;
+    }
+    return ( *m )->end;
+}
+
+std::vector<std::string> values( std::string_view source, std::string_view subject )
+{
+    std::vector<std::string> out;
+    auto m = pat( source ).find( subject );
+    if( m.has_value() && m->has_value() ) {
+        for( const PatternCapture &c : ( *m )->captures ) {
+            out.push_back( c.value );
+        }
+    }
+    return out;
+}
+
+/// "text:line:column: what", the text "pattern" or a grammar's name; or "<compiled>".
+std::string error_of( std::string_view source, std::span<const PatternGrammar> g = {} )
+{
+    auto p = Pattern::compile( source, g );
+    if( p.has_value() ) {
+        return "<compiled>";
+    }
+    const sq::data::PatternPlace place = sq::data::pattern_place( p.error(), source, g );
+    const std::string name = place.text == 0 ? "pattern" : g[place.text - 1].name;
+    return std::format( "{}:{}:{}: {}", name, place.line, place.column, p.error().what() );
+}
+
+PatternErrorCode code_of( std::string_view source )
+{
+    auto p = Pattern::compile( source );
+    return p.has_value() ? PatternErrorCode::None : p.error().code;
+}
+
+} // namespace
+
+int main()
+{
+    // Literals: quoted text means only itself.
+    check( first( R"("id = gethostid ();")", "x = 1; id = gethostid (); y" ) ==
+               "id = gethostid ();",
+           "a literal with ( ) ; and spaces" );
+    check( first( R"('a.b')", "axb a.b" ) == "a.b", "a dot in a literal is a dot" );
+    check( first( R"("libc++: ")", "libc++: 23" ) == "libc++: ", "+ in a literal is a plus" );
+
+    // Sets, any, classes.
+    check( first( "[a-z_]+", "123 abc_d 9" ) == "abc_d", "a set with a range" );
+    check( first( R"([^"]+)", R"("abc")" ) == "abc", "a negated set" );
+    check( first( "%d+", "v 42 x" ) == "42", "%d" );
+    check( first( "%w+", "  hello_x" ) == "hello", "%w is alphanumeric (LPeg's)" );
+    check( first( "%S+", "  ab  " ) == "ab", "%S, the complement of %s" );
+    check( first( "[%d_]+", "x 1_2 y" ) == "1_2", "a class inside a set" );
+    check( first( ".", "é" ) == "é", ". is one code point" );
+    check( at_start( "..", "é" ) == std::nullopt, "é is one character, not two" );
+    check( first( "[à-ÿ]+", "voilà ça" ) == "à", "a set over code points" );
+    check( at_start( ".", "\xff" ) == 1, "an invalid byte is one character" );
+
+    // Sequence, ordered choice, possessive repetition.
+    check( at_start( R"("a" / "ab")", "ab" ) == 1, "the first choice that matches wins" );
+    check( at_start( R"("a"* "a")", "aaa" ) == std::nullopt, "repetition never gives back" );
+    check( at_start( R"(("ab" / "a")* "c")", "abac" ) == 4, "repetition of a choice" );
+    check( at_start( R"("x"?)", "y" ) == 0, "? matches nothing when it must" );
+    check( at_start( R"("x"+)", "y" ) == std::nullopt, "+ needs one" );
+
+    // Lookahead.
+    check( at_start( R"(&"a" .)", "ab" ) == 1, "&p consumes nothing" );
+    check( at_start( R"(!"a" .)", "ab" ) == std::nullopt, "!p fails when p matches" );
+    check( first( R"((!"*/" .)* "*/")", "a /* b */ c" ) == "a /* b */", "!p in a loop" );
+
+    // Captures.
+    check( values( R"("libc++: " {.*})", "libc++: 23.1.0" ) == std::vector<std::string>{ "23.1.0" },
+           "pick a field" );
+    check( values( R"({%d+} "." {%d+})", "v1.25" ) == std::vector<std::string>{ "1", "25" },
+           "two captures" );
+    {
+        auto m = pat( R"({:major: %d+ :} "." {:minor: %d+})" ).find( "v3.7" );
+        const bool found = m.has_value() && m->has_value();
+        check( found && ( *m )->named( "major" ) != nullptr &&
+                   ( *m )->named( "major" )->value == "3" &&
+                   ( *m )->named( "minor" )->value == "7" &&
+                   ( *m )->named( "major" )->kind == CaptureKind::Named &&
+                   ( *m )->named( "none" ) == nullptr,
+               "named captures, both closing forms" );
+    }
+    check( values( R"({~ ("a" -> "b" / .)* ~})", "banana" ) == std::vector<std::string>{ "bbnbnb" },
+           "a substitution capture" );
+    check( values( R"(%d+ -> "<%0>")", "x 12" ) == std::vector<std::string>{ "<12>" },
+           "a replacement with %0" );
+    check( values( R"({ {"a"} "b" })", "ab" ) == std::vector<std::string>{ "ab", "a" },
+           "nested captures, outer first" );
+    check( pat( R"({"a"})" ).has_captures() && !pat( R"("a")" ).has_captures(), "has_captures" );
+
+    // Grammars.
+    const Pattern balanced = pat( R"peg(
+        -- a balanced parenthesised group
+        group <- "(" ( [^()] / group )* ")"
+    )peg" );
+    {
+        auto m = balanced.find( "f(a(b)c) d" );
+        check( m.has_value() && m->has_value() && ( *m )->begin == 1 && ( *m )->end == 8,
+               "a recursive rule matches balanced text" );
+    }
+    check( error_of( "x <- y" ) == "pattern:1:6: no rule by this name (a grammar may define it)",
+           "an undefined rule, with its place" );
+    check( code_of( "a <- 'x' a <- 'y'" ) == PatternErrorCode::RuleDefinedTwice,
+           "a rule defined twice" );
+
+    // Grammars from files: a rule from one, and where its errors are.
+    {
+        auto strings = sq::data::load_pattern_grammar(
+            "strings.peg", "-- a quoted string\nstring <- '\"' [^\"]* '\"'\n" );
+        check( strings.has_value(), "a grammar loads" );
+        const std::vector<PatternGrammar> g{ *strings };
+        auto m =
+            pat( R"('"version":' %s* {string})", g ).find( R"({"name": "x", "version": "1.2.3"})" );
+        check( m.has_value() && m->has_value() && ( *m )->captures.size() == 1 &&
+                   ( *m )->captures[0].value == "\"1.2.3\"",
+               "a rule from a grammar" );
+        check( error_of( "nothing", g ) ==
+                   "pattern:1:1: no rule by this name (a grammar may define it)",
+               "a rule a grammar lacks" );
+        auto own = pat( R"(string <- "s" )", g ); // the pattern's own rule wins
+        auto mo = own.match( "s" );
+        check( mo.has_value() && mo->has_value(),
+               "a pattern's rule replaces a grammar's of the same name" );
+
+        // An error inside a grammar is placed in the grammar, past the pattern.
+        const std::vector<PatternGrammar> broken{ PatternGrammar{ "first.peg", "a <- 'a'\n" },
+                                                  PatternGrammar{ "second.peg",
+                                                                  "b <- 'b'\nc <- d\n" } };
+        check( error_of( "a b c", broken ) ==
+                   "second.peg:2:6: no rule by this name (a grammar may define it)",
+               "an error in the second grammar names it, line and column" );
+        check( error_of( "a <- 'x'", std::vector<PatternGrammar>{ PatternGrammar{
+                                         "g.peg", "a <- 'y'" } } ) == "<compiled>",
+               "the pattern's rule wins over a grammar's" );
+        check( error_of( "x",
+                         std::vector<PatternGrammar>{ PatternGrammar{ "one.peg", "x <- 'y'" },
+                                                      PatternGrammar{ "two.peg", "x <- 'z'" } } ) ==
+                   "two.peg:1:1: another grammar defines this rule too",
+               "two grammars defining one rule" );
+    }
+    {
+        const std::string text = "x <- 'a\n";
+        auto bad = sq::data::load_pattern_grammar( "bad.peg", text );
+        const sq::data::PatternPlace place = bad.has_value()
+                                                 ? sq::data::PatternPlace{}
+                                                 : sq::data::pattern_place( bad.error(), text );
+        check( !bad.has_value() && bad.error().code == PatternErrorCode::UnclosedQuote &&
+                   place.text == 0 && place.line == 1 && place.column == 6,
+               "a grammar's own error, in its own text" );
+        check( !sq::data::load_pattern_grammar( "empty.peg", "  -- nothing\n" ).has_value(),
+               "a grammar with no rules" );
+    }
+
+    // Errors, with where they are.
+    check( error_of( R"("libc++: " {.*)" ) == "pattern:1:15: expected '}'", "an unclosed capture" );
+    check( error_of( R"(sub "id = gethostid ();)" ) == "pattern:1:5: expected a closing quote",
+           "an unclosed quote" );
+    check( code_of( "[a-" ) == PatternErrorCode::UnclosedSet, "an unclosed set" );
+    check( error_of( "%q" ) == "pattern:1:1: no such class", "an unknown class" );
+    check( code_of( R"(("a"?)*)" ) == PatternErrorCode::EmptyRepetition,
+           "a loop that could match nothing" );
+    check( error_of( R"("a" ) )" ) == "pattern:1:5: unexpected text", "a stray parenthesis" );
+    check( code_of( "[z-a]" ) == PatternErrorCode::BackwardRange, "a range backwards" );
+    check( code_of( "{}" ) == PatternErrorCode::EmptyCapture, "an empty capture" );
+    check( code_of( "'a' ->" ) == PatternErrorCode::ExpectedReplacement, "-> with nothing after" );
+    check( code_of( "<a" ) == PatternErrorCode::ExpectedCloseAngle, "an unclosed <name" );
+    check( code_of( "{~ 'a'" ) == PatternErrorCode::ExpectedCloseSubstitution,
+           "an unclosed substitution" );
+    check( code_of( "" ) == PatternErrorCode::None, "an empty pattern matches nothing at all" );
+    check( error_of( "'é' %q" ) == "pattern:1:5: no such class", "a column counts characters" );
+
+    // Bounded: a pattern that backtracks exponentially fails, it does not hang.
+    {
+        const Pattern p = pat( R"(s <- "a" s "b" / "a" s "c" / "a")" );
+        const std::string text( 40, 'a' );
+        auto m = p.match( text + "d", 0, { .steps = 1'000'000 } );
+        check( !m.has_value() && m.error().code == PatternErrorCode::TooManySteps,
+               "exponential backtracking hits the step limit" );
+        auto left = pat( "r <- r 'x' / 'x'" ).match( "xxx" );
+        check( !left.has_value() && left.error().code == PatternErrorCode::TooDeep,
+               "left recursion hits the depth limit" );
+    }
+
+    // The whole line (-x), and searching past a pattern that may match nothing.
+    check( !pat( R"("a" / "ab")", {}, { .to_end = true } ).match( "ab" ).value().has_value(),
+           "to_end does not retry a committed choice, as in LPeg" );
+    check( pat( R"("ab" / "a")", {}, { .to_end = true } ).match( "ab" ).value().has_value(),
+           "to_end: the whole line" );
+    check( !pat( R"("a")", {}, { .to_end = true } ).match( "ab" ).value().has_value(),
+           "to_end: not a prefix" );
+    check( first( R"(%s* "x")", "  x" ) == "  x", "a search does not skip a leading %s*" );
+    check( first( R"("x")", "abcx" ) == "x", "a search skips to the first byte" );
+    check( first( R"("x")", "abc" ) == "<none>", "a search that finds nothing" );
+
+    // Literal.
+    {
+        auto m =
+            Pattern::literal( R"(execve("/bin/sh", )" ).find( R"(r = execve("/bin/sh", argv);)" );
+        check( m.has_value() && m->has_value() && ( *m )->begin == 4, "a literal pattern" );
+        check( !Pattern::literal( "ab", { .to_end = true } ).match( "abc" ).value().has_value(),
+               "a literal to the end" );
+    }
+
+    // UTF-8, as the patterns read it.
+    check( sq::data::decode_utf8( "é", 0 ) == std::pair<char32_t, std::size_t>{ 0xE9, 2 },
+           "decode_utf8: two bytes" );
+    check( sq::data::decode_utf8( "\xC0\x80", 0 ).first == sq::data::invalid_code_point,
+           "decode_utf8: an overlong form is not a character" );
+
+    // sqedit's design's patterns all parse.
+    for( const std::string_view source :
+         { R"("libc++: " {.*})", R"("set -euo")", R"("id = gethostid ();")",
+           R"x("    if (setgid(getgid()) != 0)")x", R"("class " %w+)", R"("text")", R"('text')",
+           ".", "[a-z_]", R"([^"])", "%nl", "%s", "%d", "%w", R"({~ "a" -> 'new' ~})",
+           "name <- 'x' name?", R"(&"a")", R"(!"a")" } ) {
+        check( Pattern::compile( source ).has_value(), std::format( "{} parses", source ) );
+    }
+
+    if( failures == 0 ) {
+        std::puts( "pattern_test: ok" );
+    }
+    return failures == 0 ? 0 : 1;
+}
