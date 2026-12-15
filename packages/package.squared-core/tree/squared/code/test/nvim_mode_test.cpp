@@ -275,6 +275,77 @@ void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
                   } ) );
     CHECK( until( mode, view, [&] { return view.caret().line == 99 && view.top_line() == 99; } ) );
 
+    // Buffers with no file: each told as nvim://<number> with a title, its
+    // lines sent whole once followed, its edits after; wiped, it is gone.
+    const auto switched_to = [&]( std::string_view title ) {
+        std::optional<code::NvimMode::Shown> to;
+        CHECK( until( mode, view, [&] {
+            if( std::optional<code::NvimMode::Shown> s = mode.switched() ) {
+                to = std::move( s );
+            }
+            return to.has_value() && to->title == title;
+        } ) );
+        CHECK( code::NvimMode::no_file( to->path ) );
+        return to->path;
+    };
+    static_cast<void>( mode.switched() );
+    mode.command( "cexpr ['one: first', 'two: second']" );
+    mode.command( "copen" );
+    const std::string quickfix = switched_to( "Quickfix list" );
+    code::EditText list;
+    mode.follow( quickfix, list );
+    CHECK( until( mode, view, [&] {
+        return list.line_count() == 2 && list.line( 1 ).find( "second" ) != std::string::npos;
+    } ) );
+    CHECK( !list.modified() );
+    mode.command( "only" );
+    mode.command( "enew" );
+    const std::string scratch = switched_to( "[No Name]" );
+    CHECK( scratch != quickfix );
+    code::EditText blank;
+    mode.follow( scratch, blank );
+    CHECK( view.text_input( "ihello" ) );
+    CHECK( view.key_down( app::Key::escape ) );
+    CHECK( until( mode, view, [&] { return blank.line( 0 ) == "hello"; } ) );
+    CHECK( !blank.modified() );
+    mode.show( file.string() );
+    CHECK( until( mode, view, [&] {
+        std::optional<code::NvimMode::Shown> s = mode.switched();
+        return s && s->path == file.string();
+    } ) );
+    mode.follow( file.string(), text );
+    mode.command( "bwipeout! " + scratch.substr( 7 ) );
+    std::vector<std::string> gone;
+    CHECK( until( mode, view, [&] {
+        for( std::string &g : mode.take_gone() ) {
+            gone.push_back( std::move( g ) );
+        }
+        return std::ranges::find( gone, scratch ) != gone.end();
+    } ) );
+    // A folder's listing has no file either.
+    mode.command( "edit " + dir.string() );
+    const std::string listing = switched_to( dir.filename().string() + "/" );
+    code::EditText files;
+    mode.follow( listing, files );
+    CHECK( until( mode, view, [&] { return files.line_count() > 1; } ) );
+    mode.show( file.string() );
+    CHECK( until( mode, view, [&] {
+        std::optional<code::NvimMode::Shown> s = mode.switched();
+        return s && s->path == file.string();
+    } ) );
+    mode.follow( file.string(), text );
+    // Its tab closed: the quickfix list's buffer wiped.
+    CHECK( mode.close_buffers( { quickfix }, true ) != 0 );
+    CHECK( until( mode, view, [&] {
+        for( std::string &g : mode.take_gone() ) {
+            gone.push_back( std::move( g ) );
+        }
+        return std::ranges::find( gone, quickfix ) != gone.end();
+    } ) );
+    CHECK( code::NvimMode::buffer_number( "nvim://12" ) == 12 );
+    CHECK( !code::NvimMode::no_file( "nvim://" ) && !code::NvimMode::no_file( "nvim://1x" ) &&
+           !code::NvimMode::no_file( file.string() ) );
+
     // Help links: a tap on |sq-two| follows it, Ctrl-T comes back, and
     // Ctrl-] on the link follows it too. A tap beside a link only moves
     // the cursor.
@@ -443,14 +514,14 @@ int main()
         },
         &first );
     mode.command( "edit " + other.string() );
-    std::optional<std::string> shown;
+    std::optional<code::NvimMode::Shown> shown;
     CHECK( until( mode, view, [&] {
         if( !shown ) {
             shown = mode.switched();
         }
         return shown.has_value();
     } ) );
-    CHECK( *shown == other.string() );
+    CHECK( shown->path == other.string() && shown->title == other.filename().string() );
     mode.follow( other.string(), other_text );
     view.set_text( &other_text );
     mode.command( "call setbufline(bufnr('" + file.string() + "'), 1, 'not shown')" );

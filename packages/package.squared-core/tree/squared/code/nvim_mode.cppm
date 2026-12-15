@@ -24,7 +24,11 @@ export namespace sq::code
  *   sq_cursor  the cursor, the mode, and visual mode's other end;
  *   sq_written a buffer written (the text is as its file);
  *   sq_buffer  another buffer shown (`:e`, a tag jump): its file, for the
- *              app to open and `follow`;
+ *              app to open and `follow`. A buffer with no file (a quickfix
+ *              or location list, :new, a terminal, a folder) is named
+ *              nvim://<its number>, with a title: the app shows it as a tab
+ *              of its own, its lines sent whole once it is followed;
+ *   sq_gone    a buffer with no file wiped, for the app to close its tab;
  *   sq_command one of the app's own commands run (`define_commands`).
  *
  * The app's command line is nvim's: `complete` asks what a line completes
@@ -99,10 +103,37 @@ class NvimMode final : public KeySink
         }
         /** @brief nvim's news, handled: lines into the text, the cursor into `view`. Each frame. */
         void poll( CodeView &view );
-        /** @brief nvim shows another file's buffer: its path, once. */
-        [[nodiscard]] std::optional<std::string> switched() noexcept
+        /** @brief A buffer nvim shows: its file (or nvim://<number>) and a title. */
+        struct Shown
+        {
+                std::string path;
+                /// For a buffer with no file: "Quickfix list", "Terminal",
+                /// "[No Name]", a folder's name and '/'.
+                std::string title;
+        };
+        /** @brief nvim shows another buffer: which, once. */
+        [[nodiscard]] std::optional<Shown> switched() noexcept
         {
             return std::exchange( switched_, {} );
+        }
+        /**
+         * @brief nvim shows `path`'s buffer (a file, edited; or
+         * nvim://<number>), as the app's tab does: its error in nvim's
+         * messages.
+         */
+        void show( std::string_view path );
+        /** @brief Buffers with no file wiped since the last call: their tabs close. */
+        [[nodiscard]] std::vector<std::string> take_gone() noexcept
+        {
+            return std::exchange( gone_, {} );
+        }
+        /** @brief `path`'s buffer number when it names a buffer with no file (nvim://<number>). */
+        [[nodiscard]] static std::optional<std::int64_t>
+        buffer_number( std::string_view path ) noexcept;
+        /** @brief Whether `path` names a buffer with no file: nothing on the disk to read or write. */
+        [[nodiscard]] static bool no_file( std::string_view path ) noexcept
+        {
+            return buffer_number( path ).has_value();
         }
         /** @brief An Ex command (`w`, `e other.cpp`). */
         void command( std::string_view command );
@@ -194,7 +225,9 @@ class NvimMode final : public KeySink
         void *text_for_context_ = nullptr;
         /** @brief The text mirroring buffer `name`: the shown one's, else the app's, else null. */
         [[nodiscard]] EditText *text_of( std::string_view name ) const noexcept;
-        std::optional<std::string> switched_;
+        std::optional<Shown> switched_;
+        /// Buffers with no file wiped since `take_gone`.
+        std::vector<std::string> gone_;
         /// Asked for our channel's id; the Lua sent once it came.
         std::uint32_t channel_asked_ = 0;
         bool attached_ = false;

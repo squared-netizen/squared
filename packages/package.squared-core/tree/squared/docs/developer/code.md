@@ -271,8 +271,18 @@ modes, its undo and its writes; the view only shows them.
   - `sq_written`: a buffer written; the text is marked saved, and the path
     kept for `take_written`, so the app takes that file's disk stamp afresh
     (an edit undone back to the file's text is no write).
-  - `sq_buffer`: another buffer shown (`:e`, a tag jump). The app opens that
-    file and calls `follow` to mirror it.
+  - `sq_buffer`: another buffer shown (`:e`, a tag jump), told once the
+    command that showed it is done. The app opens that file and calls
+    `follow` to mirror it (`switched` gives a `Shown`: path and title).
+  - A buffer with no file (a quickfix or location list, `:new`, `:enew`, a
+    terminal, a folder's listing) is named `nvim://<its number>`, with a
+    title ("Quickfix list", "Terminal", "[No Name]", "src/"). The app shows
+    it as a tab of its own over an empty `EditText`; `follow` has nvim send
+    all its lines, since there is no file to read, and its edits come as
+    any buffer's. Its text is always saved: there is nothing to write it
+    to. `no_file(path)` tells such a name; `show(path)` has nvim show a
+    tab's buffer, file or not. `sq_gone` tells one wiped (`take_gone`), so
+    its tab closes; `close_buffers` wipes one by its name, unwritten.
   - `sq_command`: one of the app's own commands run (below).
 - **The command line.** An app's command line is nvim's own, so one set of
   names works everywhere. `complete(line)` asks what an Ex line completes
