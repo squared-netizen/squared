@@ -36,12 +36,7 @@ Sheet::Sheet()
     actions_row_ = &static_cast<Table &>( add_actor( std::make_unique<Table>() ) );
 }
 
-Sheet::~Sheet()
-{
-    if( alive_ != nullptr ) {
-        *alive_ = false; // an action is being told: its caller touches nothing more
-    }
-}
+Sheet::~Sheet() = default;
 
 Sheet *Sheet::open( std::unique_ptr<Sheet> sheet, Widget &owner, Popups::Closed closed,
                     void *context )
@@ -119,25 +114,39 @@ bool Sheet::run( std::uint32_t id )
     if( found == actions_.end() || !found->button->enabled() ) {
         return false;
     }
+    // The close is asked first and held until the action has been told:
+    // the action reads the sheet as it was, a popup it opens stays (it is
+    // opened after the close was asked), and the sheet goes after, once.
+    // Nothing of the sheet is touched once the hold is let go.
+    Popups *popups = popups_of( *this );
+    const Ran ran = id != closes ? ran_ : nullptr;
+    void *const context = context_;
     const bool stays = found->stays;
-    if( id != closes && ran_ != nullptr ) {
-        // Told while open, so its fields can be read. Should the action
-        // free the sheet anyway (closing it outside a tap, opening one in
-        // its place), nothing of it is touched after.
-        bool alive = true;
-        bool *const outer = alive_;
-        alive_ = &alive;
-        ran_( context_, *this, id );
-        if( !alive ) {
-            if( outer != nullptr ) {
-                *outer = false;
-            }
-            return true;
+    if( popups == nullptr ) {
+        if( ran != nullptr ) {
+            ran( context, *this, id );
         }
-        alive_ = outer;
+        return true;
     }
+    struct Hold
+    {
+            Popups &popups;
+            explicit Hold( Popups &held ) noexcept
+                : popups( held )
+            {
+                popups.hold_closes();
+            }
+            ~Hold() { popups.release_closes(); }
+            Hold( const Hold & ) = delete;
+            Hold &operator=( const Hold & ) = delete;
+            Hold( Hold && ) = delete;
+            Hold &operator=( Hold && ) = delete;
+    } hold( *popups );
     if( !stays ) {
         close();
+    }
+    if( ran != nullptr ) {
+        ran( context, *this, id );
     }
     return true;
 }

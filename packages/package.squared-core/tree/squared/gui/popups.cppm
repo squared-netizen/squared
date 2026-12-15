@@ -80,6 +80,16 @@ class Popups
          */
         virtual bool focus( Widget &widget ) = 0;
 
+        /**
+         * @brief Hold the closes asked from now until `release_closes`, as
+         * they are held while a tap or a key is delivered: what a Sheet does
+         * around its action, so the action can read the sheet it closed and
+         * a popup it opens stays. Pairs nest; the last release closes them.
+         */
+        virtual void hold_closes() noexcept = 0;
+        /** @brief End a `hold_closes`: the last one closes what was asked meanwhile. */
+        virtual void release_closes() = 0;
+
     protected:
         ~Popups() = default;
 };

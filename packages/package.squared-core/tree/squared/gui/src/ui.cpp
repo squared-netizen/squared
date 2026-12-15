@@ -202,6 +202,19 @@ void Ui::close( Widget &popup )
     }
 }
 
+void Ui::hold_closes() noexcept
+{
+    ++dispatching_;
+}
+
+void Ui::release_closes()
+{
+    if( dispatching_ > 0 ) {
+        --dispatching_;
+    }
+    close_waiting();
+}
+
 bool Ui::dispatch( InputEvent &event, Actor *target )
 {
     ++dispatching_;

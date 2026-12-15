@@ -512,10 +512,10 @@ so none surprises the person or the code:
   (a `TextField`, a `NumberField`) runs it, and Ctrl+Enter anywhere in it.
   Enter on a focused button presses that button; in a `TextArea` it is a
   new line.
-- An action is told while the sheet is still open, so its fields can be
-  read then. The sheet closes after, unless the action `stays` (Find's
-  Next). An action may still close or replace the sheet itself: nothing of
-  it is touched after.
+- An action is told with the sheet still there, so its fields can be read.
+  The sheet goes after, unless the action `stays` (Find's Next). A sheet
+  the action opens (the next step) stays open: the close is asked first and
+  held until the action returns (`Popups::hold_closes`), as a tap holds it.
 - It opens with its first `TextField` focused (`field()`), so the keyboard
   is up for it. Escape or Back, a tap outside it, or an action from
   `add_close` closes it, telling nothing.
@@ -618,6 +618,7 @@ if (gui::Popups* popups = gui::popups_of(*this)) {          // the Ui this widge
 }
 // ... popups->close(*card_);
 // popups->focus(field): a field in it given the focus, as a tap would (a Sheet's, on opening)
+// popups->hold_closes() ... release_closes(): closes asked between held, as during a tap
 ```
 
 `PopupPlace::below` puts it under its anchor, at least as wide; over it when

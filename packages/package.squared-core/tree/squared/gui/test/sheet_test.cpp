@@ -2,9 +2,10 @@
 // where it opens and what it focuses, that the main action runs on Enter in
 // a field and on Ctrl+Enter, and not on Enter where Enter is the widget's
 // own (a focused button), that an action is told while the sheet is open
-// (its field read then) and the sheet closes after unless the action stays,
+// (its field read then) and the sheet goes after unless the action stays,
 // that Close, Escape and a tap outside tell nothing, a disabled main action,
-// an action that frees the sheet itself, and how its room is shared.
+// an action that closes the sheet itself or opens the next step's, and how
+// its room is shared.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,6 +58,8 @@ struct Told
         std::vector<std::string> read;
         int closed = 0;
         Popups *popups = nullptr; ///< set: the action closes its sheet itself
+        Widget *owner = nullptr;  ///< set: the action opens the next step's sheet
+        Sheet *next = nullptr;    ///< that sheet
 };
 
 void acted( void *context, Sheet &sheet, std::uint32_t id )
@@ -65,7 +68,13 @@ void acted( void *context, Sheet &sheet, std::uint32_t id )
     told.acted.push_back( id );
     told.read.emplace_back( sheet.field() != nullptr ? sheet.field()->text() : "" );
     if( told.popups != nullptr ) {
-        told.popups->close( sheet ); // outside a tap: frees it now
+        told.popups->close( sheet );
+    }
+    if( told.owner != nullptr ) {
+        auto next = std::make_unique<Sheet>();
+        next->set_title( "Next step" );
+        next->add_close();
+        told.next = Sheet::open( std::move( next ), *told.owner );
     }
 }
 
@@ -275,8 +284,8 @@ void freed_by_its_action()
     Told told;
     told.popups = &ui;
 
-    // Run outside a tap, by an action that closes the sheet itself: freed
-    // while it is told, and nothing of it touched after.
+    // Run outside a tap, by an action that closes the sheet itself: the
+    // close waits until it has been told, and the sheet goes once.
     Sheet *sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
     ui.layout( painter );
     CHECK( sheet->run( rename_id ) );
@@ -290,6 +299,36 @@ void freed_by_its_action()
     std::printf( "freed by its action: nothing touched after\n" );
 }
 
+void next_step()
+{
+    Recording painter;
+    Ui ui( 400.0F, 480.0F );
+    Widget &owner = ui.set_content( std::make_unique<Space>() );
+    ui.layout( painter );
+    Told told;
+    told.owner = &owner;
+
+    // The action opens the next step's sheet: this one goes, that one stays.
+    Sheet *sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
+    ui.layout( painter );
+    CHECK( ui.key_down( Key::enter ) );
+    CHECK( told.next != nullptr && ui.count() == 1 && ui.top() == told.next );
+    CHECK( told.closed == 1 && told.next->title() == "Next step" );
+    told.next->close();
+
+    // The same from code, outside a tap or a key.
+    sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
+    told.next = nullptr;
+    CHECK( sheet->run( rename_id ) );
+    CHECK( told.next != nullptr && ui.count() == 1 && ui.top() == told.next );
+    CHECK( told.closed == 2 );
+    // An action that stays and opens one: both open, the new one on top.
+    told.next->close();
+    sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
+    CHECK( sheet->run( next_id ) && ui.count() == 2 && ui.top() == told.next );
+    std::printf( "next step: a sheet its action opens stays\n" );
+}
+
 } // namespace
 
 int main()
@@ -299,6 +338,7 @@ int main()
     keys();
     touch();
     freed_by_its_action();
+    next_step();
     std::printf( "sheet_test: passed\n" );
     return 0;
 }

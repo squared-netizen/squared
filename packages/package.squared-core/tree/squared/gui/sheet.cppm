@@ -37,8 +37,9 @@ struct SheetFlags
  * - The first action is the main one. Enter in a one-line field of the
  *   sheet (a TextField, a NumberField), or Ctrl+Enter anywhere in it, runs
  *   it, as a press would.
- * - An action is told while the sheet is still open, so its fields can be
- *   read then; the sheet closes after (unless the action `stays`).
+ * - An action is told with the sheet still there, so its fields can be
+ *   read; the sheet goes after (unless the action `stays`). A popup the
+ *   action opens (the next step) stays open.
  * - It opens with its first one-line field focused, so the keyboard is up
  *   for it; Escape or Back, or a tap outside it, closes it, telling nothing.
  *
@@ -79,9 +80,10 @@ class Sheet final : public Widget
 
         /**
          * @brief Told `context`, the sheet, and the id of the action pressed
-         * (or run by Enter). The sheet is open still: read its fields, but
-         * do not close it (it closes after, unless the action stays) or free
-         * what is in it.
+         * (or run by Enter). The sheet is there still: read its fields. It
+         * has been asked to close already (unless the action stays) and goes
+         * once this returns; a popup opened here (the next step's sheet)
+         * stays open.
          */
         using Ran = void ( * )( void *context, Sheet &sheet, std::uint32_t id );
 
@@ -136,9 +138,9 @@ class Sheet final : public Widget
         void set_on_run( Ran acted, void *context ) noexcept;
 
         /**
-         * @brief Run action `id`, as a press does: told, then closed unless
-         * it stays. False (and nothing done) when it has none such, or it is
-         * disabled.
+         * @brief Run action `id`, as a press does: told, then gone unless it
+         * stays (do not touch the sheet after). False (and nothing done)
+         * when it has none such, or it is disabled.
          */
         bool run( std::uint32_t id );
 
@@ -181,7 +183,6 @@ class Sheet final : public Widget
         std::vector<Action> actions_;
         Ran ran_ = nullptr;
         void *context_ = nullptr;
-        bool *alive_ = nullptr; ///< while an action is told: false once the sheet is gone
 };
 
 } // namespace sq::gui
