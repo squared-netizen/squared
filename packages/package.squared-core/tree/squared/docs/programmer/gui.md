@@ -341,6 +341,7 @@ own type.
 | `TreeStyle` | `squared/gui/src/tree_style.cppm` | Style data for a Tree: the chosen and pressed rows, the expander marks or drawables, the colours, the row height, the indent; `default` touch-high, `dense` for a keyboard (1.66.0) |
 | `ContextMenu`, `MenuFlags` | `squared/gui/context_menu.cppm` | What a long press offers: a short list that opens at the finger (or under a row) as a popup and closes when an item is chosen, on a tap outside, or on Escape or Back. One widget draws every item; it exists only while open. Items with a hint (a key, an ex command), disabled or danger, separators, a title; taps, a drag in a long one, keys (j, k, g, G, an item's own letter) wherever the focus is (1.67.0). See [A context menu](#a-context-menu) |
 | `MenuStyle` | `squared/gui/src/menu_style.cppm` | Style data for a ContextMenu: its background, the lit item, the colours of items, disabled, danger and hints, the line between groups, the item height; `default` touch-high, `dense` for a keyboard (1.67.0) |
+| `Sheet`, `SheetFlags` | `squared/gui/sheet.cppm` | A small task at the screen's foot (Rename to, Go to line, a note, a list): a title, a body the caller fills, a row of actions. One way everywhere: the first action is the main one, run by Enter in a one-line field or Ctrl+Enter; an action is told while the sheet is open (its fields read), then the sheet closes unless the action stays; it opens with its first field focused. A popup, freed when it closes. See [A sheet](#a-sheet) |
 | `Drawer` | `squared/gui/drawer.cppm` | A panel waiting at the left or right edge behind a small tag (an arrow button, drawn small, touched at the touch size). Closed, every other touch passes through; a tap or a pull on the tag opens it and the tag is gone; a tap beside it or a swipe toward its edge closes it. Never opened by an edge swipe, so the system's back gesture is left alone. `set_pinned( true )`: open beside the content (a tablet); `set_pin_from( WidthClass::expanded )`: pinned whenever the window is that wide, behind its tag below it (1.24.0). Put it over the content in a `Stack` (1.18.0) |
 | `DrawerStyle` | `squared/gui/src/drawer_style.cppm` | Style data for a Drawer: the panel, the shade, the tag and its arrow, the tag's drawn size (21 by 60 since 1.31.0), the panel's largest share, the slide's speed (1.18.0) |
 | `Flow` | `squared/gui/flow.cppm` | Widgets in a row that wraps to the next line (or a column that wraps to the next), each at its preferred size: tool buttons that fit any width with no code measuring the screen. Prefers one line; a row's height at a width (`height_for_width`) is the lines it wraps to there, and a widget longer than a line takes the line's width (1.20.0, 1.27.0, 1.47.0) |
@@ -500,6 +501,54 @@ stays as it was); what is typed while the menu is open goes to the menu, not
 to the editor under it. `set_enabled( id, false )` greys an item (Paste with
 nothing to paste); `set_style( "dense" )` gives it a keyboard's smaller items.
 
+### A sheet
+
+`Sheet` is a small task at the screen's foot: Rename to, Go to line, Find,
+a list of places, a note. Make one, fill its body, give it its actions and
+open it; the Ui frees it when it closes. Every sheet is used the same way,
+so none surprises the person or the code:
+
+- The first action is the main one. Enter in a one-line field of the sheet
+  (a `TextField`, a `NumberField`) runs it, and Ctrl+Enter anywhere in it.
+  Enter on a focused button presses that button; in a `TextArea` it is a
+  new line.
+- An action is told with the sheet still there, so its fields can be read.
+  The sheet goes after, unless the action `stays` (Find's Next). A sheet
+  the action opens (the next step) stays open: the close is asked first and
+  held until the action returns (`Popups::hold_closes`), as a tap holds it.
+- It opens with its first `TextField` focused (`field()`), so the keyboard
+  is up for it. Escape or Back, a tap outside it, or an action from
+  `add_close` closes it, telling nothing.
+
+Actions are told to a function with a context, the sheet and the action's
+id (no `std::function`), as a `ContextMenu`'s items are.
+
+```cpp
+enum : std::uint32_t { rename_it = 1 };
+
+void Files::ask_rename( const std::string &name )
+{
+    auto sheet = std::make_unique<sq::gui::Sheet>();
+    sheet->set_title( "Rename to" );
+    sheet->body().add( std::make_unique<sq::gui::TextField>( name ) ).fill_x().grow_x();
+    sheet->add_action( rename_it, "Rename" ); // the main one: Enter runs it
+    sheet->add_close( "Cancel" );
+    sheet->set_on_run( &Files::ran, this );   // ran( this, sheet, id )
+    sheet_ = sq::gui::Sheet::open( std::move( sheet ), tree_, &Files::forget, this );
+}
+
+static void ran( void *self, sq::gui::Sheet &sheet, std::uint32_t /*id*/ )
+{
+    static_cast<Files *>( self )->rename( sheet.field()->text() );
+}
+```
+
+Disable an action with the button `add_action` returns (Go with nothing to
+go to): Enter then runs nothing. The body is a `Table`, given the room the
+title and actions leave: a long list scrolls in what is left when the
+keyboard is up. It is drawn on the skin's "default" panel, `Sheet::margin`
+inside it.
+
 ## Accessibility: `audit`
 
 `squared/gui/audit.cppm` (1.46.0) checks what a person cannot see in a
@@ -555,7 +604,7 @@ tapped button ([stage.md](stage.md#custom-nodes)).
 ## Popups
 
 What a widget opens over everything (1.10.0): a `Choice`'s list, a help
-marker's card, a `ContextMenu` (1.67.0). Not a pane: a popup has no frame of
+marker's card, a `ContextMenu` (1.67.0), a `Sheet`. Not a pane: a popup has no frame of
 its own, belongs to the widget that opened it, and goes when a tap lands
 outside it (that tap does nothing else), on Escape (Android's Back), with the
 pane or content its owner is in, or when its owner closes it.
@@ -568,6 +617,8 @@ if (gui::Popups* popups = gui::popups_of(*this)) {          // the Ui this widge
                          &MyWidget::card_closed, this); // told (this) when it goes
 }
 // ... popups->close(*card_);
+// popups->focus(field): a field in it given the focus, as a tap would (a Sheet's, on opening)
+// popups->hold_closes() ... release_closes(): closes asked between held, as during a tap
 ```
 
 `PopupPlace::below` puts it under its anchor, at least as wide; over it when

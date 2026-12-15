@@ -20,6 +20,7 @@ export import :popups;
 export import :text_input_host;
 export import :choice;
 export import :context_menu;
+export import :sheet;
 export import :number_field;
 export import :help_marker;
 export import :layout_class;
