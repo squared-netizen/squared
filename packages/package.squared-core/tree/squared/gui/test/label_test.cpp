@@ -124,6 +124,14 @@ int main()
     cut.paint( painter, skin, 0.0F, 0.0F );
     CHECK( painter.drawn == std::vector<std::string>{ "café au lait" } );
 
+    // A cut by bytes for a list: never inside a character.
+    static_assert( cut_text( "caf\xC3\xA9", 4 ) == "caf" );
+    static_assert( cut_text( "caf\xC3\xA9", 5 ) == "caf\xC3\xA9" );
+    static_assert( cut_text( "\xE2\x82\xAC", 2 ).empty() );
+    CHECK( shortened( "caf\xC3\xA9 au lait", 4 ) == "caf..." );
+    CHECK( shortened( "caf\xC3\xA9", 5 ) == "caf\xC3\xA9" );
+    CHECK( shortened( "abcdef", 3, "\xE2\x80\xA6" ) == "abc\xE2\x80\xA6" );
+
     std::printf( "label_test: all passed  sizeof(Label)=%zu\n", sizeof( Label ) );
     return 0;
 }

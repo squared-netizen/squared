@@ -49,6 +49,12 @@ UTF-8 cursor stepping, font-path validation, and the `style_or_default`
 template. They are `inline` in `sq::gui::detail` because several
 translation units now need them. The header is not installed.
 
+**Text cut to a length** goes through `cut_text( text, most )`
+(`gui/text_cut.cppm`): at most `most` bytes, never inside a UTF-8 character,
+so a cut never draws half a glyph. `shortened( text, most, more )` adds
+`more` ("..." by default) when it cut. Menus, trees and apps' lists (sqIDE's
+Problems and History) all use it rather than a byte `resize`.
+
 `Widget` publishes `actor_interface_id` so `actor_cast<Widget>()` recovers it
 from an `Actor&` during tree traversal. `Ui`, `Widget` and `Stack` all walk
 actor trees this way; none of them uses RTTI. See

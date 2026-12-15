@@ -44,19 +44,6 @@ class Hash final
         std::uint64_t value_ = 14695981039346656037ULL;
 };
 
-/// `text` cut to at most `most` bytes, not inside a character.
-[[nodiscard]] std::string_view cut_text( std::string_view text, std::size_t most ) noexcept
-{
-    if( text.size() <= most ) {
-        return text;
-    }
-    std::size_t end = most;
-    while( end > 0 && ( static_cast<unsigned char>( text[end] ) & 0xC0U ) == 0x80U ) {
-        --end;
-    }
-    return text.substr( 0, end );
-}
-
 /// A key an item may answer to: an ASCII letter or digit.
 [[nodiscard]] bool key_letter( char key ) noexcept
 {
