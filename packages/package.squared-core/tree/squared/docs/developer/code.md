@@ -298,10 +298,23 @@ modes, its undo and its writes; the view only shows them.
   `rename_buffers(from, to)` follows a file or folder moved on the disk: each
   buffer becomes the new file's, its edits kept. Only renaming the buffer
   would leave `:w` refusing (E13, the file is another).
-- **The rest.** The UI is attached small with `ext_cmdline`,
-  `ext_messages` and `ext_popupmenu`, so `grid()` has the command line, the
-  messages and the completion menu for the app to draw; its cells are not
-  drawn. A tap sets nvim's cursor (`nvim_win_set_cursor`).
+- **The screen.** nvim's screen is the view's: each `poll` sizes the UI
+  to the rows and columns the view shows (`rows_shown`, `columns_shown`),
+  so page keys (`Ctrl-F`, `H`, `zt`) move by what is on the glass. The
+  current window takes the room (`winheight=999`, `winminheight=0`,
+  `laststatus=0`, no tab line), so `:help`, `:split`, `:copen`, `:new` and
+  `:tabnew` open where a tiny screen gave E36, and the file being edited
+  is still the one shown. `sq_cursor` also tells nvim's top line, and the
+  view shows that line at its top (`show_top_line`). A touch scroll goes
+  the other way: once the finger is up and the fling has stopped, nvim's
+  top line becomes the view's, the cursor kept inside it as `scrolloff`
+  keeps it. `follow` asks nvim to tell its cursor and top again, so a tab
+  switch doesn't push a stale scroll.
+- **The rest.** The UI is attached with `ext_cmdline`, `ext_messages` and
+  `ext_popupmenu`, so `grid()` has the command line, the messages and the
+  completion menu for the app to draw. Its cells are not drawn, so the
+  grid keeps none (`keep_cells(false)`): resizing it costs nothing. A tap
+  sets nvim's cursor (`nvim_win_set_cursor`).
 - **Cut.** The view's cut puts the selection (visual mode's) on the
   clipboard, then asks the sink's `cut`: nvim's own delete (`gvd` from normal
   mode), so the text goes into its registers and one undo brings it back.

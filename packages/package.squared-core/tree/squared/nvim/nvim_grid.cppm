@@ -143,6 +143,17 @@ class NvimGrid final
         /** @brief Moves on each time any of the four change. */
         [[nodiscard]] std::uint32_t messages_version() const noexcept { return messages_version_; }
 
+        /**
+         * @brief Keep the cells (on by default), or only the rest: an app that
+         * draws nvim's text itself (sq.code's NvimMode) needs no cells, so
+         * none are stored and `grid_line` and `grid_scroll` only check their
+         * shape. `rows()`, `columns()` and the cursor are kept either way;
+         * `row()` is empty and `version()` 0 without cells. Turning them on
+         * again takes effect at the next `grid_resize`.
+         */
+        void keep_cells( bool keep ) noexcept;
+        [[nodiscard]] bool keeps_cells() const noexcept { return keep_cells_; }
+
         /** @brief Whether a `flush` came since the last take: the screen is whole, to be drawn. */
         [[nodiscard]] bool take_flush() noexcept { return std::exchange( flushed_, false ); }
         /** @brief Events of a shape this grid does not read: a sign the peer is not nvim's UI protocol. */
@@ -205,6 +216,7 @@ class NvimGrid final
         std::uint32_t messages_version_ = 0;
         std::size_t skipped_ = 0;
         bool flushed_ = false;
+        bool keep_cells_ = true;
 };
 
 } // namespace sq::nvim

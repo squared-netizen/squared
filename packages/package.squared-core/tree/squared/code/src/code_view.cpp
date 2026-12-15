@@ -696,6 +696,41 @@ void CodeView::set_scroll( float x, float y ) noexcept
     clamp_scroll();
 }
 
+void CodeView::show_top_line( std::size_t line ) noexcept
+{
+    top_wanted_ = line;
+    velocity_x_ = 0.0F;
+    velocity_y_ = 0.0F;
+    invalidate_layout();
+}
+
+std::size_t CodeView::top_line() const noexcept
+{
+    if( top_wanted_ ) {
+        return std::min( *top_wanted_, lines() - 1 );
+    }
+    if( line_h_ <= 0.0F ) {
+        return 0;
+    }
+    const auto row = static_cast<std::size_t>(
+        std::ceil( std::max( 0.0F, scroll_y_ ) / line_h_ - ( 1.0F / 64.0F ) ) );
+    const std::size_t line = line_of_row( row );
+    // A wrapped line begun above the view: the next is the first whole one.
+    return row_of( line ) < row && line + 1 < lines() ? line + 1 : line;
+}
+
+std::size_t CodeView::rows_shown() const noexcept
+{
+    return line_h_ > 0.0F ? static_cast<std::size_t>( std::max( 0.0F, height() ) / line_h_ ) : 0;
+}
+
+std::size_t CodeView::columns_shown() const noexcept
+{
+    return cell_w_ > 0.0F
+               ? static_cast<std::size_t>( std::max( 0.0F, width() - gutter_ ) / cell_w_ )
+               : 0;
+}
+
 std::size_t CodeView::lines() const noexcept
 {
     return model_ == nullptr ? 1 : std::max<std::size_t>( 1, model_->line_count() );
@@ -950,6 +985,10 @@ void CodeView::layout( gui::Painter &painter, const gui::Skin &skin )
     if( reanchor_ ) {
         reanchor_ = false;
         anchor( pinch_column_, pinch_row_, pinch_x_, pinch_y_ );
+    }
+    if( top_wanted_ ) {
+        scroll_y_ = static_cast<float>( row_of( std::min( *top_wanted_, lines() - 1 ) ) ) * line_h_;
+        top_wanted_.reset();
     }
     if( reveal_ ) {
         reveal_ = false;

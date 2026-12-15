@@ -227,7 +227,7 @@ void NvimGrid::apply( const JsonValue &events )
 
 std::span<const term::Cell> NvimGrid::row( std::uint16_t row ) const noexcept
 {
-    if( row >= rows_ ) {
+    if( row >= rows_ || cells_.empty() ) {
         return {};
     }
     return std::span<const term::Cell>( cells_ ).subspan( std::size_t{ row } * columns_, columns_ );
@@ -271,8 +271,24 @@ term::Cell NvimGrid::cell_of( char32_t code, std::uint64_t highlight ) const
     return cell;
 }
 
+void NvimGrid::keep_cells( bool keep ) noexcept
+{
+    keep_cells_ = keep;
+    if( !keep ) {
+        cells_ = {};
+        versions_ = {};
+    }
+}
+
 void NvimGrid::resize( std::uint16_t columns, std::uint16_t rows )
 {
+    if( !keep_cells_ ) {
+        columns_ = columns;
+        rows_ = rows;
+        cursor_.row = std::min<std::uint16_t>( cursor_.row, rows_ - 1 );
+        cursor_.column = std::min<std::uint16_t>( cursor_.column, columns_ - 1 );
+        return;
+    }
     // The cells kept where they fit; nvim redraws what it needs to.
     std::vector<term::Cell> cells( std::size_t{ columns } * rows, blank() );
     for( std::uint16_t r = 0; r < std::min( rows, rows_ ); ++r ) {
@@ -301,6 +317,9 @@ void NvimGrid::line( const Array &args )
     if( !row || !column || cells == nullptr || *row >= rows_ ) {
         ++skipped_;
         return;
+    }
+    if( !keep_cells_ ) {
+        return; // its shape checked; nothing kept
     }
     const auto r = static_cast<std::uint16_t>( *row );
     std::size_t at = static_cast<std::size_t>( *column );
@@ -351,6 +370,9 @@ void NvimGrid::scroll( const Array &args )
     if( !top || !bottom || !left || !right || !by || *bottom > rows_ || *right > columns_ ||
         *top >= *bottom || *left >= *right ) {
         ++skipped_;
+        return;
+    }
+    if( !keep_cells_ ) {
         return;
     }
     const auto move_row = [&]( std::int64_t to, std::int64_t from ) {

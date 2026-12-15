@@ -18,15 +18,29 @@ namespace
 // as on_lines says them changed: from `first`, `old_last` lines then,
 // `lines` now. The cursor: line and byte (0-based), the mode, and visual
 // mode's other end.
+//
+// nvim's screen is the view's (`fit`): the current window takes all of it,
+// the others shrink to nothing (their status lines), so a command that opens
+// a window (:help, :split, :copen) has room for it, and the page keys move
+// as far as the view shows.
 constexpr std::string_view lua = R"lua(
 local chan = ...
+vim.o.winminheight = 0
+vim.o.winminwidth = 0
+vim.o.winheight = 999
+vim.o.winwidth = 999
+vim.o.helpheight = 0
+vim.o.equalalways = false
+vim.o.laststatus = 0
+vim.o.showtabline = 0
 local group = vim.api.nvim_create_augroup('sq_code', { clear = true })
 local attached = {}
 local function cursor()
   local at = vim.api.nvim_win_get_cursor(0)
   local mode = vim.api.nvim_get_mode().mode
   local other = vim.fn.getpos('v')
-  vim.rpcnotify(chan, 'sq_cursor', at[1] - 1, at[2], mode, other[2] - 1, math.max(other[3] - 1, 0))
+  vim.rpcnotify(chan, 'sq_cursor', at[1] - 1, at[2], mode, other[2] - 1, math.max(other[3] - 1, 0),
+    vim.fn.line('w0') - 1)
 end
 local function attach(buf)
   if attached[buf] then return end
@@ -44,8 +58,9 @@ vim.api.nvim_create_autocmd('BufEnter', { group = group, callback = function(a)
   vim.rpcnotify(chan, 'sq_buffer', vim.api.nvim_buf_get_name(a.buf))
   cursor()
 end })
-vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI', 'ModeChanged' },
+vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI', 'ModeChanged', 'WinScrolled' },
   { group = group, callback = cursor })
+vim.api.nvim_create_autocmd('User', { group = group, pattern = 'SqCodeCursor', callback = cursor })
 vim.api.nvim_create_autocmd('BufWritePost', { group = group, callback = function(a)
   vim.rpcnotify(chan, 'sq_written', vim.api.nvim_buf_get_name(a.buf))
 end })
@@ -113,6 +128,22 @@ for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     pcall(vim.api.nvim_buf_delete, buf, { force = true })
   end
 end
+)lua";
+
+// The view scrolled by touch (`...`: its top line, 0-based): nvim's window
+// scrolled the same way, its cursor brought inside it (as a mouse wheel
+// does), so the page keys go on from what is shown.
+constexpr std::string_view scroll_lua = R"lua(
+local top = ...
+local last = vim.api.nvim_buf_line_count(0)
+top = math.min(math.max(top + 1, 1), last)
+local height = vim.api.nvim_win_get_height(0)
+local off = math.min(vim.fn.eval('&scrolloff'), math.floor((height - 1) / 2))
+local line = vim.api.nvim_win_get_cursor(0)[1]
+local low = top == 1 and 1 or top + off
+local high = math.min(top + height - 1 - off, last)
+line = math.min(math.max(line, low), math.max(high, low))
+vim.fn.winrestview({ topline = top, lnum = line })
 )lua";
 
 [[nodiscard]] std::int64_t integer_of( const JsonValue &value ) noexcept
@@ -185,20 +216,57 @@ term::PtyResult NvimMode::start( const Options &options, EditText &text )
     }
     text_ = &text;
     path_ = absolute( options.directory, options.path );
-    // Small: its cells are not drawn; the command line, messages and the
-    // completion menu come as events of their own.
+    // Its cells are not drawn, so none are kept: the command line, messages
+    // and the completion menu come as events of their own. The view's size
+    // once it has one (`fit`).
+    nvim_.grid().keep_cells( false );
+    columns_ = 80;
+    rows_ = 24;
+    top_.reset();
     static_cast<void>( nvim_.attach(
-        80, 4, { .tabline = false, .popupmenu = true, .cmdline = true, .messages = true } ) );
+        columns_, rows_,
+        { .tabline = false, .popupmenu = true, .cmdline = true, .messages = true } ) );
     // Our channel's id first: the Lua tells it.
     channel_asked_ = nvim_.request( "nvim_get_api_info", {} );
     attached_ = false;
     return {};
 }
 
-void NvimMode::follow( std::string path, EditText &text ) noexcept
+void NvimMode::follow( std::string path, EditText &text )
 {
     path_ = std::move( path );
     text_ = &text;
+    top_.reset(); // another buffer: its top told anew
+    if( attached_ ) {
+        nvim_.notify( "nvim_exec_autocmds",
+                      { JsonValue( "User" ), JsonValue( JsonValue::Object{
+                                                 { "pattern", JsonValue( "SqCodeCursor" ) } } ) } );
+    }
+}
+
+void NvimMode::fit( CodeView &view )
+{
+    const std::size_t rows = view.rows_shown();
+    const std::size_t columns = view.columns_shown();
+    if( rows == 0 || columns == 0 ) {
+        return; // not laid out yet
+    }
+    // Two rows at least, so a second window has a status line and a row.
+    const auto r = static_cast<std::uint16_t>( std::clamp<std::size_t>( rows, 2, 1000 ) );
+    const auto c = static_cast<std::uint16_t>( std::clamp<std::size_t>( columns, 10, 1000 ) );
+    if( r != rows_ || c != columns_ ) {
+        rows_ = r;
+        columns_ = c;
+        nvim_.resize( c, r );
+    }
+    // Scrolled by touch and let go: nvim's window scrolled to match.
+    if( attached_ && top_ && !view.held() && !view.flinging() && view.top_line() != *top_ ) {
+        top_ = view.top_line();
+        nvim_.notify(
+            "nvim_exec_lua",
+            { JsonValue( scroll_lua ),
+              JsonValue( JsonValue::Array{ JsonValue( static_cast<std::int64_t>( *top_ ) ) } ) } );
+    }
 }
 
 EditText *NvimMode::text_of( std::string_view name ) const noexcept
@@ -389,6 +457,15 @@ void NvimMode::poll( CodeView &view )
                 }
                 anchor = other;
             }
+            // nvim's window scrolled (Ctrl-D, zt, a jump): the view the same.
+            if( args->size() >= 6 ) {
+                const auto top = static_cast<std::size_t>(
+                    std::max<std::int64_t>( 0, integer_of( ( *args )[5] ) ) );
+                if( top != top_ ) {
+                    top_ = top;
+                    view.show_top_line( top );
+                }
+            }
             view.show_cursor( at, anchor );
             view.set_caret_shape( mode.starts_with( 'i' )   ? CaretShape::bar
                                   : mode.starts_with( 'R' ) ? CaretShape::underline
@@ -408,6 +485,7 @@ void NvimMode::poll( CodeView &view )
             }
         }
     }
+    fit( view );
 }
 
 bool NvimMode::key( app::Key key, app::KeyModifiers modifiers )

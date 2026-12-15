@@ -34,9 +34,15 @@ export namespace sq::code
  * across files) go to the text `set_text_for` finds for its file, so every
  * open file stays as nvim has it, not only the one shown.
  *
- * The UI is attached small with ext_cmdline, ext_messages and
- * ext_popupmenu, so `grid()` has the command line, the messages and
- * completion for the app to draw; its cells are not drawn.
+ * The UI is attached with ext_cmdline, ext_messages and ext_popupmenu, so
+ * `grid()` has the command line, the messages and completion for the app
+ * to draw; its cells are not drawn, so none are kept. nvim's screen is the
+ * view's rows and columns, its current window taking all of it (the others
+ * shrink to their status lines): a command that opens a window (:help,
+ * :split, :copen) has room, and the page keys (Ctrl-D, Ctrl-F, H, M, L)
+ * move as far as the view shows. The view follows nvim's top line as it
+ * scrolls (zt, Ctrl-E), and a touch scroll of the view, once let go,
+ * scrolls nvim's window too, its cursor brought inside as a wheel would.
  *
  * Another editor (or one of the app's own) is another KeySink: the view
  * does not know which.
@@ -78,7 +84,7 @@ class NvimMode final : public KeySink
         void stop() noexcept { nvim_.stop(); }
 
         /** @brief Mirror nvim's buffer `path` into `text` from now on (after `switched`). */
-        void follow( std::string path, EditText &text ) noexcept;
+        void follow( std::string path, EditText &text );
         /**
          * @brief The app's open text for `path`, or null when the file is not
          * open: asked as news of a buffer not shown comes, so nothing is kept
@@ -199,6 +205,13 @@ class NvimMode final : public KeySink
         std::vector<std::string> commanded_;
         /// The files nvim wrote since `take_written`.
         std::vector<std::string> written_;
+        /// nvim's screen as last sized (`fit`), and its window's top line as
+        /// last told or sent (none: not known yet, for the buffer followed).
+        std::uint16_t columns_ = 0;
+        std::uint16_t rows_ = 0;
+        std::optional<std::size_t> top_;
+        /** @brief nvim's screen the view's size; a touch scroll of the view sent as nvim's. */
+        void fit( CodeView &view );
         /** @brief `command_names_` given to nvim (once attached). */
         void send_commands();
         /// `evaluate`'s ids not answered yet; answers come, kept until taken.

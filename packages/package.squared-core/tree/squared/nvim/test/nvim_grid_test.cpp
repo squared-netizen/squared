@@ -297,6 +297,28 @@ void wrong_shapes_are_counted()
     CHECK( grid.skipped() == 4 && grid.columns() == 0 && grid.row( 0 ).empty() );
 }
 
+void without_cells()
+{
+    // Cells not kept (an app that draws the text itself): the size, the
+    // cursor and the mode still kept, lines and scrolls only checked.
+    NvimGrid grid;
+    grid.keep_cells( false );
+    grid.apply( batch( {
+        event( "grid_resize", { { n( 1 ), n( 80 ), n( 40 ) } } ),
+        event( "grid_line", { { n( 1 ), n( 0 ), n( 0 ),
+                                JsonValue( A{ JsonValue( A{ JsonValue( "h" ), n( 0 ) } ) } ),
+                                JsonValue( false ) } } ),
+        event( "grid_scroll", { { n( 1 ), n( 0 ), n( 40 ), n( 0 ), n( 80 ), n( 1 ), n( 0 ) } } ),
+        event( "grid_clear", { { n( 1 ) } } ),
+        event( "grid_cursor_goto", { { n( 1 ), n( 3 ), n( 5 ) } } ),
+        event( "mode_change", { { JsonValue( "insert" ), n( 0 ) } } ),
+        event( "grid_line", { { n( 1 ), n( 99 ), n( 0 ), JsonValue( A{} ) } } ), // past the rows
+    } ) );
+    CHECK( !grid.keeps_cells() && grid.columns() == 80 && grid.rows() == 40 );
+    CHECK( grid.row( 0 ).empty() && grid.version( 0 ) == 0 && grid.skipped() == 1 );
+    CHECK( grid.cursor().row == 3 && grid.cursor().column == 5 && grid.mode() == "insert" );
+}
+
 } // namespace
 
 int main()
@@ -307,6 +329,7 @@ int main()
     cmdline();
     messages();
     wrong_shapes_are_counted();
+    without_cells();
     std::printf( "nvim_grid_test: ok (sizeof(NvimGrid) %zu)\n", sizeof( NvimGrid ) );
     return 0;
 }
