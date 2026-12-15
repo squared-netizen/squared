@@ -1,12 +1,40 @@
 // sq.text's patterns against LPeg's documented behaviour (sqedit's tests,
 // moved with the engine): literals, sets, choice, repetition, lookahead,
 // captures, grammars, where an error is, and a pattern that backtracks
-// without end failing cleanly instead of hanging.
+// without end failing cleanly instead of hanging; and how much a search
+// allocates.
 
 #include <cstdio>
+#include <cstdlib>
 
 import std;
 import sq.text;
+
+namespace
+{
+
+std::size_t allocations = 0;
+
+} // namespace
+
+// Counted, so a test can say how many allocations a search makes.
+void *operator new( std::size_t size )
+{
+    ++allocations;
+    void *p = std::malloc( size == 0 ? 1 : size ); // NOLINT(cppcoreguidelines-no-malloc)
+    if( p == nullptr ) {
+        std::abort();
+    }
+    return p;
+}
+void operator delete( void *p ) noexcept
+{
+    std::free( p ); // NOLINT(cppcoreguidelines-no-malloc)
+}
+void operator delete( void *p, std::size_t /*size*/ ) noexcept
+{
+    std::free( p ); // NOLINT(cppcoreguidelines-no-malloc)
+}
 
 namespace
 {
@@ -330,6 +358,51 @@ int main()
         check( sq::text::Replacement::compile( "plain {{text}}" )->fixed() &&
                    !sq::text::Replacement::compile( "{1}" )->fixed(),
                "replacement: fixed when it names no capture" );
+    }
+
+    // find skips ahead to a byte a match can start with, and finds the
+    // same matches as trying every place would.
+    {
+        const std::string_view head = R"(('export' %s+)? ('module' / 'import') %s+ 'a')";
+        check( first( head, "x module a" ) == "module a",
+               "first bytes: an optional head, then a choice" );
+        check( first( head, "x exports export import a" ) == "export import a",
+               "first bytes: the optional head's byte too" );
+        check( first( "[é] 'x'", "aéx" ) == "éx", "first bytes: a set past ASCII" );
+        check( first( "[^a] 'b'", "aaéb" ) == "éb", "first bytes: a negated set" );
+        check( first( "%S 'b'", "  éb" ) == "éb", "first bytes: a complemented class" );
+        check( first( "&'a' .", "ba" ) == "a", "first bytes: a predicate says nothing" );
+        check( first( "'a'?", "b" ).empty(), "first bytes: a pattern that can match nothing" );
+        auto rules = sq::text::load_pattern_grammar(
+            "kw", "kw <- 'module' / 'import'\nnest <- '(' nest? ')'" );
+        check( rules.has_value(), "first bytes: the grammar loads" );
+        if( rules.has_value() ) {
+            const std::array g{ *rules };
+            const auto found = pat( "kw ' a'", g ).find( "x import a" );
+            check( found.has_value() && found->has_value() && ( *found )->begin == 2,
+                   "first bytes: through a grammar's rule" );
+            const auto nested = pat( "nest", g ).find( "x(())" );
+            check( nested.has_value() && nested->has_value() && ( *nested )->begin == 1 &&
+                       ( *nested )->end == 5,
+                   "first bytes: a rule that calls itself" );
+        }
+    }
+
+    // A search allocates once, not at every place it tries: its stacks are
+    // kept between places (a refactor over a whole tree tried every byte).
+    {
+        std::string text;
+        for( int i = 0; i < 20'000; ++i ) {
+            text += "xe mi ";
+        }
+        text += "import a;";
+        const Pattern head = pat( R"(('export' %s+)? ('module' / 'import') %s+ 'a')" );
+        const std::size_t before = allocations;
+        const auto m = head.find( text );
+        const std::size_t made = allocations - before;
+        check( m.has_value() && m->has_value() && ( *m )->begin == text.size() - 9,
+               "a long search: the match at the end" );
+        check( made <= 8, std::format( "a long search: {} allocations, at most 8", made ) );
     }
 
     // sqedit's design's patterns all parse.

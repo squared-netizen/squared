@@ -51,7 +51,11 @@ struct Program
         std::vector<Inst> code;
         std::vector<CharSet> sets;
         std::vector<std::string> strings;
-        std::optional<unsigned char> first_byte; ///< every match starts with it
+        /// The bytes a match can start with, when they are fewer than all of them
+        /// (find skips every other byte without running the machine there).
+        std::optional<std::bitset<256>> first_bytes;
+        std::optional<unsigned char>
+            first_byte; ///< when first_bytes holds just one (memchr finds it fastest)
         bool captures = false;
 };
 

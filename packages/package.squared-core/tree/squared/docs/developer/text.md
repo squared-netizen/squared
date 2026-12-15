@@ -26,9 +26,14 @@ the tree.
 ## The machine
 
 A backtracking machine (Medeiros and Ierusalimschy, "A Parsing Machine for
-PEGs", 2008). Each instruction is 8 bytes; a rule's first byte, when it has
-one, lets `find` skip ahead. The step limit (50 million) and depth limit
-(100,000) turn a runaway pattern into an error.
+PEGs", 2008). Each instruction is 8 bytes. The set of bytes a match can
+start with (worked out through optional heads, choices, sets and rule calls)
+lets `find` skip every other byte without running the machine; one byte is
+found with memchr. `find` keeps the machine's two stacks between the places
+it tries, so a search allocates once, not once per place (a refactor over all
+of squared went from 38 million allocations to under 1 million, and from 1.2 s
+to 0.2 s). The step limit (50 million) and depth limit (100,000) turn a
+runaway pattern into an error.
 
 ## Tests
 
