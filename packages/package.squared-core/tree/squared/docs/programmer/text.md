@@ -53,5 +53,25 @@ A brace left open or one that closes nothing fails at compile; a capture the
 match does not have fails at expand. Either error's `at` is its byte in the
 replacement.
 
+## Changes planned, then made
+
+A refactor plans its changes, shows them, and makes them all or none, never
+over a text that moved on since:
+
+```cpp
+const sq::text::TextStamp stamp = sq::text::stamp_of(text);
+auto changes = sq::text::plan_changes(text, *pattern, *replacement);  // by line; {.whole = true} across lines
+// ... show them ...
+auto made = sq::text::apply_changes(text_now, stamp, *changes);
+if (!made.has_value()) { /* Changed, Overlapping or OutOfRange: nothing made */ }
+```
+
+- `TextChange` is bytes `[begin, end)` replaced by `text`; changes are in
+  order and do not overlap.
+- `stamp_of` is the text's size and a 64-bit hash: `apply_changes` refuses
+  a text whose stamp differs (`ChangeErrorCode::Changed`).
+- `plan_changes` skips empty matches; a pattern's limit or a capture the
+  replacement asks for and the match lacks is its error.
+
 Matching allocates nothing past its two stacks, which grow only when a match
 needs them. Compiling and matching use no exceptions.

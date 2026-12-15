@@ -8,3 +8,4 @@ export module sq.text;
 export import :utf8;
 export import :pattern;
 export import :replacement;
+export import :change;
