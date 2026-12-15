@@ -668,8 +668,20 @@ class Compiler
             for( const auto &[at, rule] : calls_ ) {
                 p_.code[at].a = address_[rule];
             }
-            std::vector<bool> seen( t_.rules.size(), false );
-            p_.first_byte = first_byte( root, seen );
+            rule_starts_.assign( t_.rules.size(), RuleStarts{} );
+            if( !nullable( root ) ) {
+                const auto first = starts( root );
+                if( first && !first->all() ) {
+                    p_.first_bytes = first;
+                    if( first->count() == 1 ) {
+                        for( std::size_t b = 0; b < 256; ++b ) {
+                            if( first->test( b ) ) {
+                                p_.first_byte = static_cast<unsigned char>( b );
+                            }
+                        }
+                    }
+                }
+            }
             return std::move( p_ );
         }
 
@@ -886,69 +898,108 @@ class Compiler
             }
         }
 
-        /// The byte every match of a sequence starts with, when there is one.
-        std::optional<unsigned char> sequence_first_byte( const Node &n,
-                                                          std::vector<bool> &seen ) const
+        using Bytes = std::bitset<256>;
+
+        /// The bytes a set's character can start with: its ASCII members,
+        /// and every byte from 0x80 when it may take a character past ASCII.
+        [[nodiscard]] Bytes set_starts( const CharSet &set ) const
         {
-            for( const std::uint32_t k : n.kids ) {
-                const Node &kid = t_.nodes[k];
-                if( kid.kind == K::And || kid.kind == K::Not ) {
+            Bytes b;
+            for( char32_t c = 0; c < 128; ++c ) {
+                if( set.has( c ) ) {
+                    b.set( c );
+                }
+            }
+            const bool wide =
+                set.negated || !set.ranges.empty() ||
+                std::ranges::any_of( set.classes, []( const auto &c ) { return c.second; } );
+            if( wide ) {
+                for( std::size_t c = 128; c < 256; ++c ) {
+                    b.set( c );
+                }
+            }
+            return b;
+        }
+
+        /// The bytes a match of `id` that takes any text can start with;
+        /// nothing when it cannot say (a predicate, any character, a rule
+        /// that calls itself before it takes a byte).
+        [[nodiscard]] std::optional<Bytes> starts( std::uint32_t id )
+        {
+            const Node &n = t_.nodes[id];
+            switch( n.kind ) {
+                case K::Empty:
+                    return Bytes{};
+                case K::Literal: {
+                    Bytes b;
+                    if( !n.text.empty() ) {
+                        b.set( static_cast<unsigned char>( n.text[0] ) );
+                    }
+                    return b;
+                }
+                case K::Any:
+                case K::And:
+                case K::Not:
                     return std::nullopt;
+                case K::Set:
+                    return set_starts( p_.sets[n.index] );
+                case K::Seq: {
+                    Bytes b;
+                    for( const std::uint32_t k : n.kids ) {
+                        const auto kb = starts( k );
+                        if( !kb ) {
+                            return std::nullopt;
+                        }
+                        b |= *kb;
+                        if( !nullable( k ) ) {
+                            break;
+                        }
+                    }
+                    return b;
                 }
-                if( !nullable( k ) ) {
-                    return first_byte( k, seen );
+                case K::Choice: {
+                    Bytes b;
+                    for( const std::uint32_t k : n.kids ) {
+                        const auto kb = starts( k );
+                        if( !kb ) {
+                            return std::nullopt;
+                        }
+                        b |= *kb;
+                    }
+                    return b;
                 }
-                if( kid.kind != K::Empty ) {
-                    return std::nullopt; // may match something, or nothing
+                case K::Star:
+                case K::Plus:
+                case K::Opt:
+                case K::Capture:
+                case K::Named:
+                case K::Subst:
+                case K::Replace:
+                    return starts( n.kids[0] );
+                case K::Call: {
+                    RuleStarts &r = rule_starts_[n.index];
+                    if( r.state == RuleStarts::Busy ) {
+                        return std::nullopt;
+                    }
+                    if( r.state == RuleStarts::Unknown ) {
+                        r.state = RuleStarts::Busy;
+                        r.bytes = starts( t_.rules[n.index].body );
+                        r.state = RuleStarts::Known;
+                    }
+                    return r.bytes;
                 }
             }
             return std::nullopt;
         }
 
-        std::optional<unsigned char> choice_first_byte( const Node &n,
-                                                        std::vector<bool> &seen ) const
+        /// starts() of one rule: worked out once, and a rule that reaches
+        /// itself again before it takes a byte says nothing.
+        struct RuleStarts
         {
-            std::optional<unsigned char> b;
-            for( const std::uint32_t k : n.kids ) {
-                const auto kb = nullable( k ) ? std::nullopt : first_byte( k, seen );
-                if( !kb || ( b && *b != *kb ) ) {
-                    return std::nullopt;
-                }
-                b = kb;
-            }
-            return b;
-        }
-
-        /// The byte every match of `id` starts with, when there is one.
-        std::optional<unsigned char> first_byte( std::uint32_t id, std::vector<bool> &seen ) const
-        {
-            const Node &n = t_.nodes[id];
-            switch( n.kind ) {
-                case K::Literal:
-                    if( !n.text.empty() ) {
-                        return static_cast<unsigned char>( n.text[0] );
-                    }
-                    return std::nullopt;
-                case K::Seq:
-                    return sequence_first_byte( n, seen );
-                case K::Plus:
-                case K::Capture:
-                case K::Named:
-                case K::Subst:
-                case K::Replace:
-                    return nullable( n.kids[0] ) ? std::nullopt : first_byte( n.kids[0], seen );
-                case K::Choice:
-                    return choice_first_byte( n, seen );
-                case K::Call:
-                    if( seen[n.index] || nullable_[n.index] ) {
-                        return std::nullopt;
-                    }
-                    seen[n.index] = true;
-                    return first_byte( t_.rules[n.index].body, seen );
-                default:
-                    return std::nullopt;
-            }
-        }
+                enum State : std::uint8_t { Unknown, Busy, Known };
+                State state = Unknown;
+                std::optional<Bytes> bytes;
+        };
 
         Tree &t_;
         Program p_;
@@ -957,6 +1008,7 @@ class Compiler
         std::map<std::uint32_t, std::uint32_t> address_;
         std::vector<std::uint32_t> queue_;
         std::vector<std::pair<std::uint32_t, std::uint32_t>> calls_;
+        std::vector<RuleStarts> rule_starts_;
 };
 
 std::uint32_t to_end( Tree &tree, std::uint32_t root )
@@ -1079,6 +1131,135 @@ struct Entry
         std::size_t captures;
 };
 
+/// The machine's two stacks, kept by a search between the places it tries.
+struct Stacks
+{
+        std::vector<Entry> stack;
+        std::vector<Mark> marks;
+};
+
+// The machine: one instruction a step, one switch. Split up, each case would
+// need the whole state passed to it; it reads best as the paper writes it.
+// Its two stacks are the caller's, emptied here, so a search that runs it at
+// many places keeps their room instead of allocating it at each one.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): the parsing machine's one dispatch loop
+PatternResult<std::optional<PatternMatch>> machine( const Program &program, std::string_view s,
+                                                    std::size_t at, std::uint64_t &steps,
+                                                    std::size_t depth, Stacks &stacks )
+{
+    auto &stack = stacks.stack;
+    auto &marks = stacks.marks;
+    stack.clear();
+    marks.clear();
+    std::uint32_t pc = 0;
+    std::size_t pos = at;
+    const auto &code = program.code;
+    const auto error = [at]( PatternErrorCode why ) {
+        return std::unexpected( PatternError{ why, 0, offset( at ) } );
+    };
+    while( true ) {
+        if( steps-- == 0 ) {
+            return error( PatternErrorCode::TooManySteps );
+        }
+        const Inst &in = code[pc];
+        bool failed = false;
+        switch( in.op ) {
+            case Op::End:
+                return build( program, s, at, pos, marks );
+            case Op::Byte:
+                failed = pos >= s.size() || static_cast<unsigned char>( s[pos] ) != in.a;
+                if( !failed ) {
+                    ++pos;
+                    ++pc;
+                }
+                break;
+            case Op::Any:
+                failed = pos >= s.size();
+                if( !failed ) {
+                    pos += decode_utf8( s, pos ).second;
+                    ++pc;
+                }
+                break;
+            case Op::Set: {
+                failed = pos >= s.size();
+                if( !failed ) {
+                    const auto [cp, n] = decode_utf8( s, pos );
+                    failed = !program.sets[in.a].has( cp );
+                    if( !failed ) {
+                        pos += n;
+                        ++pc;
+                    }
+                }
+                break;
+            }
+            case Op::Choice:
+                if( stack.size() >= depth ) {
+                    return error( PatternErrorCode::TooDeep );
+                }
+                stack.push_back( { in.a, false, pos, marks.size() } );
+                ++pc;
+                break;
+            case Op::Commit:
+                stack.pop_back();
+                pc = in.a;
+                break;
+            case Op::PartialCommit:
+                stack.back().pos = pos;
+                stack.back().captures = marks.size();
+                pc = in.a;
+                break;
+            case Op::BackCommit:
+                pos = stack.back().pos;
+                marks.resize( stack.back().captures );
+                stack.pop_back();
+                pc = in.a;
+                break;
+            case Op::FailTwice:
+                stack.pop_back();
+                failed = true;
+                break;
+            case Op::Fail:
+                failed = true;
+                break;
+            case Op::Call:
+                if( stack.size() >= depth ) {
+                    return error( PatternErrorCode::TooDeep );
+                }
+                stack.push_back( { pc + 1, true, 0, 0 } );
+                pc = in.a;
+                break;
+            case Op::Return:
+                pc = stack.back().next;
+                stack.pop_back();
+                break;
+            case Op::Jump:
+                pc = in.a;
+                break;
+            case Op::Open:
+                marks.push_back( { true, static_cast<CaptureKind>( in.kind ), in.a, pos } );
+                ++pc;
+                break;
+            case Op::Close:
+                marks.push_back( { false, CaptureKind::Simple, 0, pos } );
+                ++pc;
+                break;
+        }
+        if( !failed ) {
+            continue;
+        }
+        while( !stack.empty() && stack.back().call ) {
+            stack.pop_back();
+        }
+        if( stack.empty() ) {
+            return std::optional<PatternMatch>{};
+        }
+        pc = stack.back().next;
+        pos = stack.back().pos;
+        marks.resize( stack.back().captures );
+        stack.pop_back();
+    }
+}
+
 } // namespace
 
 } // namespace pattern_detail
@@ -1173,15 +1354,24 @@ PatternResult<std::optional<PatternMatch>>
 Pattern::find( std::string_view subject, std::size_t from, PatternLimits limits ) const
 {
     std::uint64_t steps = limits.steps;
+    pattern_detail::Stacks stacks;
     for( std::size_t at = from; at <= subject.size(); ) {
         if( program_.first_byte ) {
-            const std::size_t next = subject.find( static_cast<char>( *program_.first_byte ), at );
-            if( next == std::string_view::npos ) {
+            at = subject.find( static_cast<char>( *program_.first_byte ), at );
+            if( at == std::string_view::npos ) {
                 return std::optional<PatternMatch>{};
             }
-            at = next;
+        } else if( program_.first_bytes ) {
+            const auto &first = *program_.first_bytes;
+            while( at < subject.size() &&
+                   !first.test( static_cast<unsigned char>( subject[at] ) ) ) {
+                ++at;
+            }
+            if( at == subject.size() ) {
+                return std::optional<PatternMatch>{}; // a match takes a byte, and none is left
+            }
         }
-        auto m = run( subject, at, steps, limits.depth );
+        auto m = pattern_detail::machine( program_, subject, at, steps, limits.depth, stacks );
         if( !m.has_value() || m->has_value() ) {
             return m;
         }
@@ -1193,121 +1383,12 @@ Pattern::find( std::string_view subject, std::size_t from, PatternLimits limits 
     return std::optional<PatternMatch>{};
 }
 
-// The machine: one instruction a step, one switch. Split up, each case would
-// need the whole state passed to it; it reads best as the paper writes it.
-// NOLINTNEXTLINE(readability-function-cognitive-complexity): the parsing machine's one dispatch loop
-PatternResult<std::optional<PatternMatch>>
-Pattern::run( std::string_view s, std::size_t at, std::uint64_t &steps, std::size_t depth ) const
+PatternResult<std::optional<PatternMatch>> Pattern::run( std::string_view subject, std::size_t at,
+                                                         std::uint64_t &steps,
+                                                         std::size_t depth ) const
 {
-    std::vector<Entry> stack;
-    std::vector<Mark> marks;
-    std::uint32_t pc = 0;
-    std::size_t pos = at;
-    const auto &code = program_.code;
-    const auto error = [at]( PatternErrorCode why ) {
-        return std::unexpected( PatternError{ why, 0, offset( at ) } );
-    };
-    while( true ) {
-        if( steps-- == 0 ) {
-            return error( PatternErrorCode::TooManySteps );
-        }
-        const Inst &in = code[pc];
-        bool failed = false;
-        switch( in.op ) {
-            case Op::End:
-                return build( program_, s, at, pos, marks );
-            case Op::Byte:
-                failed = pos >= s.size() || static_cast<unsigned char>( s[pos] ) != in.a;
-                if( !failed ) {
-                    ++pos;
-                    ++pc;
-                }
-                break;
-            case Op::Any:
-                failed = pos >= s.size();
-                if( !failed ) {
-                    pos += decode_utf8( s, pos ).second;
-                    ++pc;
-                }
-                break;
-            case Op::Set: {
-                failed = pos >= s.size();
-                if( !failed ) {
-                    const auto [cp, n] = decode_utf8( s, pos );
-                    failed = !program_.sets[in.a].has( cp );
-                    if( !failed ) {
-                        pos += n;
-                        ++pc;
-                    }
-                }
-                break;
-            }
-            case Op::Choice:
-                if( stack.size() >= depth ) {
-                    return error( PatternErrorCode::TooDeep );
-                }
-                stack.push_back( { in.a, false, pos, marks.size() } );
-                ++pc;
-                break;
-            case Op::Commit:
-                stack.pop_back();
-                pc = in.a;
-                break;
-            case Op::PartialCommit:
-                stack.back().pos = pos;
-                stack.back().captures = marks.size();
-                pc = in.a;
-                break;
-            case Op::BackCommit:
-                pos = stack.back().pos;
-                marks.resize( stack.back().captures );
-                stack.pop_back();
-                pc = in.a;
-                break;
-            case Op::FailTwice:
-                stack.pop_back();
-                failed = true;
-                break;
-            case Op::Fail:
-                failed = true;
-                break;
-            case Op::Call:
-                if( stack.size() >= depth ) {
-                    return error( PatternErrorCode::TooDeep );
-                }
-                stack.push_back( { pc + 1, true, 0, 0 } );
-                pc = in.a;
-                break;
-            case Op::Return:
-                pc = stack.back().next;
-                stack.pop_back();
-                break;
-            case Op::Jump:
-                pc = in.a;
-                break;
-            case Op::Open:
-                marks.push_back( { true, static_cast<CaptureKind>( in.kind ), in.a, pos } );
-                ++pc;
-                break;
-            case Op::Close:
-                marks.push_back( { false, CaptureKind::Simple, 0, pos } );
-                ++pc;
-                break;
-        }
-        if( !failed ) {
-            continue;
-        }
-        while( !stack.empty() && stack.back().call ) {
-            stack.pop_back();
-        }
-        if( stack.empty() ) {
-            return std::optional<PatternMatch>{};
-        }
-        pc = stack.back().next;
-        pos = stack.back().pos;
-        marks.resize( stack.back().captures );
-        stack.pop_back();
-    }
+    pattern_detail::Stacks stacks;
+    return pattern_detail::machine( program_, subject, at, steps, depth, stacks );
 }
 
 } // namespace sq::text

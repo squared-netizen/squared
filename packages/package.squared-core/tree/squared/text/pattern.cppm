@@ -25,7 +25,8 @@
 //   -- comment      to the end of the line
 //
 // Matching allocates nothing past its two stacks, which grow only when a
-// match needs them. A pattern that backtracks without end hits a step limit
+// match needs them; a search keeps them between the places it tries, and
+// skips every byte no match can start with. A pattern that backtracks without end hits a step limit
 // and fails, as does recursion past a depth limit (a left-recursive rule),
 // rather than hanging the program that asked.
 
@@ -244,7 +245,7 @@ class Pattern
         [[nodiscard]] PatternResult<std::optional<PatternMatch>>
         match( std::string_view subject, std::size_t at = 0, PatternLimits limits = {} ) const;
 
-        /** @brief The first match at or after `from`, trying each character in turn. */
+        /** @brief The first match at or after `from`, trying each character a match can start with in turn. */
         [[nodiscard]] PatternResult<std::optional<PatternMatch>>
         find( std::string_view subject, std::size_t from = 0, PatternLimits limits = {} ) const;
 
