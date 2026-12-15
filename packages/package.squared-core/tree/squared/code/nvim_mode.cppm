@@ -173,6 +173,9 @@ class NvimMode final : public KeySink
         bool key( app::Key key, app::KeyModifiers modifiers ) override;
         bool text( std::string_view text, app::KeyModifiers modifiers ) override;
         void tapped( gui::TextPosition at ) override;
+        /** @brief nvim's own delete of the visual selection (`gvd`, from normal
+         * mode): into its registers, one undo step. */
+        bool cut() override;
 
         /** @brief The Lua that makes nvim tell (sq_lines, sq_cursor, sq_written, sq_buffer). */
         [[nodiscard]] static std::string_view telling() noexcept;

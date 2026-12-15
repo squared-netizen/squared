@@ -474,8 +474,11 @@ bool CodeView::copy()
 
 bool CodeView::cut()
 {
-    if( !editable() || sink_ != nullptr || !copy() ) {
+    if( !editable() || !copy() ) {
         return false;
+    }
+    if( sink_ != nullptr ) {
+        return sink_->cut(); // the editor that owns the text takes it out
     }
     static_cast<void>( erase_selection() );
     changed( caret_ );

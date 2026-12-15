@@ -1397,6 +1397,12 @@ void sink_selection()
             bool key( app::Key, app::KeyModifiers ) override { return true; }
             bool text( std::string_view, app::KeyModifiers ) override { return true; }
             void tapped( gui::TextPosition ) override { ++taps; }
+            bool cut() override
+            {
+                ++cuts;
+                return true;
+            }
+            int cuts = 0;
     } sink;
 
     Glyphs glyphs;
@@ -1419,6 +1425,13 @@ void sink_selection()
     static_cast<void>( ui.pointer( gui::PointerAction::up, x + 30.0F, y + 20.0F ) );
     CHECK( ( view.caret() == gui::TextPosition{ 0, 4 } ) &&
            ( view.anchor() == gui::TextPosition{ 0, 0 } ) && sink.taps == 0 );
+
+    // Cut: the selection to the clipboard, and out of the text by the
+    // editor's own delete, not the view's.
+    Clipboard clipboard;
+    view.set_clipboard( &clipboard );
+    CHECK( view.cut() && clipboard.held == "abcd" && sink.cuts == 1 &&
+           edit.line( 0 ) == "abcdefgh" );
 }
 
 void revealed()

@@ -298,6 +298,9 @@ modes, its undo and its writes; the view only shows them.
   `ext_messages` and `ext_popupmenu`, so `grid()` has the command line, the
   messages and the completion menu for the app to draw; its cells are not
   drawn. A tap sets nvim's cursor (`nvim_win_set_cursor`).
+- **Cut.** The view's cut puts the selection (visual mode's) on the
+  clipboard, then asks the sink's `cut`: nvim's own delete (`gvd` from normal
+  mode), so the text goes into its registers and one undo brings it back.
 - **Swappable.** Another editor, or one an app writes, is another
   `KeySink` with its own channel; the view doesn't know which it has.
 
@@ -409,6 +412,7 @@ model's thread) and gives the output here.
 - a tap moving nvim's cursor;
 - `u` mirrored;
 - `:w` writing the file and marking the text saved;
+- Cut over a two-byte character: on the clipboard, out by nvim's delete, back with `u`;
 - writes told to `take_written`, an undo being none;
 - a file moved: its edit kept, `:w` writing the new file;
 - a close that saves: the file written and wiped; one that cannot be written
