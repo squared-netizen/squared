@@ -95,4 +95,18 @@ struct PlanOptions
                                                        const TextStamp &planned_for,
                                                        std::span<const TextChange> changes );
 
+/**
+ * @brief `later`, changes planned over `text` with `earlier` made, and
+ * `earlier` as one list of changes to `text` itself, in order: making it
+ * gives what making `earlier` and then `later` gives. A later change that
+ * touches an earlier one (overlaps it, or meets it end to end) is one change
+ * with it, so every change keeps its place in `text`. How a refactor's steps
+ * (one replace after another, over the same file) stay one plan to show
+ * and make. `earlier` out of order or past `text`'s end, or `later` past the
+ * end of `text` with `earlier` made, is the error.
+ */
+[[nodiscard]] ChangeResult<std::vector<TextChange>>
+compose_changes( std::string_view text, std::span<const TextChange> earlier,
+                 std::span<const TextChange> later );
+
 } // namespace sq::text

@@ -72,6 +72,11 @@ if (!made.has_value()) { /* Changed, Overlapping or OutOfRange: nothing made */ 
   a text whose stamp differs (`ChangeErrorCode::Changed`).
 - `plan_changes` skips empty matches; a pattern's limit or a capture the
   replacement asks for and the match lacks is its error.
+- `compose_changes(text, earlier, later)` makes two plans one: `later` was
+  planned over `text` with `earlier` made (a refactor's second replace over
+  the same file), and the result is one plan over `text` itself that makes
+  the same. A later change that overlaps or meets an earlier one becomes one
+  change with it, so each change still has its place in `text` to show.
 
 Matching allocates nothing past its two stacks, which grow only when a match
 needs them. Compiling and matching use no exceptions.

@@ -45,6 +45,43 @@ PatternResult<void> plan_in( std::string_view subject, std::uint64_t base, const
     return {};
 }
 
+/// `changes` in order, not overlapping, inside `size` bytes: or the error that says which is not.
+ChangeResult<void> check_changes( std::uint64_t size, std::span<const TextChange> changes )
+{
+    std::uint64_t done = 0;
+    for( const TextChange &c : changes ) {
+        if( c.begin < done || c.end < c.begin ) {
+            return std::unexpected(
+                ChangeError{ ChangeErrorCode::Overlapping, 0, narrow( c.begin ) } );
+        }
+        if( c.end > size ) {
+            return std::unexpected(
+                ChangeError{ ChangeErrorCode::OutOfRange, 0, narrow( c.begin ) } );
+        }
+        done = c.end;
+    }
+    return {};
+}
+
+/// `text` with `changes` (checked) made.
+std::string made_with( std::string_view text, std::span<const TextChange> changes )
+{
+    std::uint64_t grows = 0;
+    for( const TextChange &c : changes ) {
+        grows += c.text.size();
+    }
+    std::string made;
+    made.reserve( text.size() + grows );
+    std::uint64_t done = 0;
+    for( const TextChange &c : changes ) {
+        made.append( text.substr( done, c.begin - done ) );
+        made += c.text;
+        done = c.end;
+    }
+    made.append( text.substr( done ) );
+    return made;
+}
+
 } // namespace
 
 TextStamp stamp_of( std::string_view text ) noexcept
@@ -89,30 +126,85 @@ ChangeResult<std::string> apply_changes( std::string_view text, const TextStamp 
     if( stamp_of( text ) != planned_for ) {
         return std::unexpected( ChangeError{ ChangeErrorCode::Changed, 0, 0 } );
     }
-    std::uint64_t done = 0;
-    std::uint64_t grows = 0;
-    for( const TextChange &c : changes ) {
-        if( c.begin < done || c.end < c.begin ) {
-            return std::unexpected(
-                ChangeError{ ChangeErrorCode::Overlapping, 0, narrow( c.begin ) } );
-        }
-        if( c.end > text.size() ) {
-            return std::unexpected(
-                ChangeError{ ChangeErrorCode::OutOfRange, 0, narrow( c.begin ) } );
-        }
-        done = c.end;
-        grows += c.text.size();
+    if( auto checked = check_changes( text.size(), changes ); !checked.has_value() ) {
+        return std::unexpected( checked.error() );
     }
-    std::string made;
-    made.reserve( text.size() + grows );
-    done = 0;
-    for( const TextChange &c : changes ) {
-        made.append( text.substr( done, c.begin - done ) );
-        made += c.text;
-        done = c.end;
+    return made_with( text, changes );
+}
+
+ChangeResult<std::vector<TextChange>> compose_changes( std::string_view text,
+                                                       std::span<const TextChange> earlier,
+                                                       std::span<const TextChange> later )
+{
+    if( auto checked = check_changes( text.size(), earlier ); !checked.has_value() ) {
+        return std::unexpected( checked.error() );
     }
-    made.append( text.substr( done ) );
-    return made;
+    // The text between: where `later` was planned. Each earlier change's
+    // place there, and how much the text before it grew (or shrank).
+    const std::string between = made_with( text, earlier );
+    if( auto checked = check_changes( between.size(), later ); !checked.has_value() ) {
+        return std::unexpected( checked.error() );
+    }
+    struct Span
+    {
+            std::uint64_t begin = 0; ///< in `between`
+            std::uint64_t end = 0;
+            std::int64_t grew = 0; ///< how much an earlier change grew the text
+            const TextChange *later = nullptr;
+    };
+    std::vector<Span> spans;
+    spans.reserve( earlier.size() + later.size() );
+    std::int64_t shift = 0;
+    for( const TextChange &c : earlier ) {
+        const auto begin =
+            static_cast<std::uint64_t>( static_cast<std::int64_t>( c.begin ) + shift );
+        const std::int64_t grew = static_cast<std::int64_t>( c.text.size() ) -
+                                  static_cast<std::int64_t>( c.end - c.begin );
+        spans.push_back( { .begin = begin, .end = begin + c.text.size(), .grew = grew } );
+        shift += grew;
+    }
+    for( const TextChange &c : later ) {
+        spans.push_back( { .begin = c.begin, .end = c.end, .later = &c } );
+    }
+    // In order through `between`; an earlier change before a later one at the same place.
+    std::ranges::stable_sort( spans,
+                              []( const Span &a, const Span &b ) { return a.begin < b.begin; } );
+
+    std::vector<TextChange> composed;
+    std::int64_t before = 0; // the shift of every earlier change ended before the cluster
+    for( std::size_t i = 0; i < spans.size(); ) {
+        // A cluster: spans that overlap or meet, so each change in it keeps
+        // to its place in `text`.
+        const std::uint64_t begin = spans[i].begin;
+        std::uint64_t end = spans[i].end;
+        std::int64_t grew = 0;
+        std::size_t j = i;
+        for( ; j < spans.size() && ( j == i || spans[j].begin <= end ); ++j ) {
+            end = std::max( end, spans[j].end );
+            grew += spans[j].later == nullptr ? spans[j].grew : 0;
+        }
+        TextChange change{
+            .begin = static_cast<std::uint64_t>( static_cast<std::int64_t>( begin ) - before ),
+            .end = static_cast<std::uint64_t>( static_cast<std::int64_t>( end ) - before - grew ),
+            .text = {}
+        };
+        // What the cluster's place in `between` becomes, later changes made in it.
+        std::uint64_t at = begin;
+        for( std::size_t k = i; k < j; ++k ) {
+            if( const TextChange *l = spans[k].later ) {
+                change.text.append( between, at, l->begin - at );
+                change.text += l->text;
+                at = l->end;
+            }
+        }
+        change.text.append( between, at, end - at );
+        if( change.end != change.begin || !change.text.empty() ) {
+            composed.push_back( std::move( change ) );
+        }
+        before += grew;
+        i = j;
+    }
+    return composed;
 }
 
 } // namespace sq::text
