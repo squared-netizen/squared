@@ -51,19 +51,6 @@ class Hash final
         std::uint64_t value_ = 14695981039346656037ULL;
 };
 
-/// `text` cut to at most `most` bytes, not inside a character.
-[[nodiscard]] std::string_view cut( std::string_view text, std::size_t most ) noexcept
-{
-    if( text.size() <= most ) {
-        return text;
-    }
-    std::size_t end = most;
-    while( end > 0 && ( static_cast<unsigned char>( text[end] ) & 0xC0U ) == 0x80U ) {
-        --end;
-    }
-    return text.substr( 0, end );
-}
-
 } // namespace
 
 // TreeModel: what a model need not answer.
@@ -133,7 +120,7 @@ void Tree::append( std::uint64_t id, std::string_view text, const TreeItem &item
     if( rows_.size() >= no_row - 1 ) {
         return;
     }
-    const std::string_view kept = cut( text, std::numeric_limits<std::uint16_t>::max() );
+    const std::string_view kept = cut_text( text, std::numeric_limits<std::uint16_t>::max() );
     Row row;
     row.id = id;
     row.depth = depth;
