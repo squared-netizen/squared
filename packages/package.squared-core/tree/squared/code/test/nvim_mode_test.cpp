@@ -743,8 +743,11 @@ int main()
     CHECK( code::completed_line( partial, *( *path_list )[0].string_if() ) ==
            "e " + other.string() );
 
-    mode.define_commands( { "SqHello", "SqBye" } );
-    std::vector<std::string> ran;
+    mode.define_commands(
+        { { .name = "SqHello" },
+          { .name = "SqBye" },
+          { .name = "SqThing", .takes_args = true, .first = { "module", "file", "import" } } } );
+    std::vector<code::NvimCommandRun> ran;
     const std::uint32_t mine = mode.complete( "SqH" );
     std::optional<data::JsonValue> mine_matches;
     CHECK( until( mode, view, [&] {
@@ -756,15 +759,31 @@ int main()
     const data::JsonValue::Array *mine_list = mine_matches->array_if();
     CHECK( mine_list != nullptr && mine_list->size() == 1 &&
            *( *mine_list )[0].string_if() == "SqHello" );
+    // A command's first argument completes from what it was given.
+    const std::uint32_t firsts = mode.complete( "SqThing MO" );
+    std::optional<data::JsonValue> first_matches;
+    CHECK( until( mode, view, [&] {
+        if( !first_matches ) {
+            first_matches = mode.answer( firsts );
+        }
+        return first_matches.has_value();
+    } ) );
+    const data::JsonValue::Array *first_list = first_matches->array_if();
+    CHECK( first_list != nullptr && first_list->size() == 1 &&
+           *( *first_list )[0].string_if() == "module" );
     mode.run( "SqBye" );
     mode.run( "SqHello" );
+    mode.run( "SqThing module a.b  c.d" );
     CHECK( until( mode, view, [&] {
-        for( std::string &name : mode.take_commands() ) {
-            ran.push_back( std::move( name ) );
+        for( code::NvimCommandRun &r : mode.take_commands() ) {
+            ran.push_back( std::move( r ) );
         }
-        return ran.size() >= 2;
+        return ran.size() >= 3;
     } ) );
-    CHECK( ( ran == std::vector<std::string>{ "SqBye", "SqHello" } ) );
+    CHECK( ( ran == std::vector<code::NvimCommandRun>{
+                        { .name = "SqBye" },
+                        { .name = "SqHello" },
+                        { .name = "SqThing", .args = "module a.b  c.d" } } ) );
     CHECK( mode.take_commands().empty() );
     // A line with '<' in it reaches nvim as typed (asked again until the
     // typed keys have run: input is not ordered with requests).

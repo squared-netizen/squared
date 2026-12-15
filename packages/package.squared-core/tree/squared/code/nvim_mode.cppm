@@ -59,6 +59,27 @@ export namespace sq::code
  */
 [[nodiscard]] std::string completed_line( std::string_view line, std::string_view match );
 
+/**
+ * @brief One of the app's commands as nvim's (`define_commands`): its name,
+ * and whether it takes arguments, the first completing from `first`, the
+ * rest as file names (`:SqRefactor module old new`).
+ */
+struct NvimCommand
+{
+        std::string name;
+        bool takes_args = false;
+        std::vector<std::string> first{};
+};
+
+/** @brief One of the app's commands, run in nvim: its name and its arguments as typed. */
+struct NvimCommandRun
+{
+        std::string name;
+        std::string args{};
+
+        friend bool operator==( const NvimCommandRun &, const NvimCommandRun & ) = default;
+};
+
 class NvimMode final : public KeySink
 {
     public:
@@ -175,14 +196,15 @@ class NvimMode final : public KeySink
          */
         void run( std::string_view line );
         /**
-         * @brief The app's own commands as Ex commands, by `names` (each
-         * starting with a capital, as nvim's user commands must): run in nvim
-         * (`:SqBuild`), each is told back for `take_commands`. Kept, and given
-         * again to an nvim started anew; a later call replaces them.
+         * @brief The app's own commands as Ex commands (each name starting
+         * with a capital, as nvim's user commands must): run in nvim
+         * (`:SqBuild`, `:SqRefactor module a b`), each is told back for
+         * `take_commands`, with its arguments. Kept, and given again to an
+         * nvim started anew; a later call replaces them.
          */
-        void define_commands( std::vector<std::string> names );
+        void define_commands( std::vector<NvimCommand> commands );
         /** @brief The app's commands run in nvim since the last call, oldest first. */
-        [[nodiscard]] std::vector<std::string> take_commands() noexcept
+        [[nodiscard]] std::vector<NvimCommandRun> take_commands() noexcept
         {
             return std::exchange( commanded_, {} );
         }
@@ -257,9 +279,9 @@ class NvimMode final : public KeySink
         bool attached_ = false;
         /// Our channel's id, as nvim gave it (null until it came).
         data::JsonValue channel_;
-        /// `define_commands`' names, and the app's commands run since taken.
-        std::vector<std::string> command_names_;
-        std::vector<std::string> commanded_;
+        /// `define_commands`' commands, and the app's commands run since taken.
+        std::vector<NvimCommand> commands_;
+        std::vector<NvimCommandRun> commanded_;
         /// The files nvim wrote since `take_written`.
         std::vector<std::string> written_;
         /// nvim's screen as last sized (`fit`), and its window's top line as
@@ -269,7 +291,7 @@ class NvimMode final : public KeySink
         std::optional<std::size_t> top_;
         /** @brief nvim's screen the view's size; a touch scroll of the view sent as nvim's. */
         void fit( CodeView &view );
-        /** @brief `command_names_` given to nvim (once attached). */
+        /** @brief `commands_` given to nvim (once attached). */
         void send_commands();
         /// `evaluate`'s ids not answered yet; answers come, kept until taken.
         std::vector<std::uint32_t> evaluating_;

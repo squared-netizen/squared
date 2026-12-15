@@ -290,10 +290,13 @@ modes, its undo and its writes; the view only shows them.
   answer comes to `answer` as an array of strings, and `completed_line`
   puts one into the line in place of the part it completes. `run(line)`
   types the line after ':' in Normal mode, so its messages show and it goes
-  into the history. `define_commands(names)` makes the app's commands Ex
-  commands (`:SqBuild`): run in nvim, each is told back by name for
-  `take_commands`. The names are kept and given again to an nvim started
-  anew. `evaluate(code, arguments)` runs Lua with arguments as its `...`.
+  into the history. `define_commands(commands)` makes the app's commands Ex
+  commands (`:SqBuild`): run in nvim, each is told back for
+  `take_commands` as its name and its arguments. An `NvimCommand` that
+  takes arguments (`:SqRefactor module old new`) completes its first from
+  the list it was given and the rest as file names, in the command line
+  and in the Commands sheet alike. They are kept and given again to an nvim
+  started anew. `evaluate(code, arguments)` runs Lua with arguments as its `...`.
 - **Buffers not shown.** `sq_lines` and `sq_written` for another buffer
   (`:wall`, `:bufdo`, a rename across files) go to the text the app's
   `set_text_for` finds for that file, asked as each one comes, so no
