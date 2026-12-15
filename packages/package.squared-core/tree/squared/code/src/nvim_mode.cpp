@@ -19,10 +19,12 @@ namespace
 // `lines` now. The cursor: line and byte (0-based), the mode, and visual
 // mode's other end.
 //
-// nvim's screen is the view's (`fit`): the current window takes all of it,
-// the others shrink to nothing (their status lines), so a command that opens
-// a window (:help, :split, :copen) has room for it, and the page keys move
-// as far as the view shows.
+// nvim's screen is the view's (`fit`), and one window has all of it: no
+// splits. A command that opens a window (:help, :split, :copen, :pedit, an
+// entry opened from a quickfix list) has its window alone, the others hidden
+// with their buffers kept, as each buffer is a tab of the app's. :q with
+// another buffer to show closes the buffer's tab and nvim stays, as :q in a
+// split did. The page keys move as far as the view shows.
 constexpr std::string_view lua = R"lua(
 local chan = ...
 vim.o.winminheight = 0
@@ -31,17 +33,30 @@ vim.o.helpheight = 0
 vim.o.equalalways = false
 vim.o.laststatus = 0
 vim.o.showtabline = 0
+vim.o.hidden = true
 local group = vim.api.nvim_create_augroup('sq_code', { clear = true })
--- The current window takes the screen, the others shrinking to their status
--- lines, once a command that opens one is done (:copen and :pedit size
--- theirs; 'winheight' would do it too, but :ball and :all then want that
--- much room for each window and stop with E36).
-vim.api.nvim_create_autocmd({ 'WinEnter', 'BufWinEnter', 'VimResized' }, { group = group,
-  callback = function()
-    vim.schedule(function()
-      if vim.fn.winnr('$') > 1 then pcall(vim.cmd, 'resize | vertical resize') end
-    end)
-  end })
+local function floating(win) return vim.api.nvim_win_get_config(win).relative ~= '' end
+-- A window opened has the screen alone, once the command that opened it is
+-- done: the others in its tab page hidden (their buffers kept), and it
+-- current (:pedit opens one and stays where it was). Floating windows (a
+-- popup, a hover) are no splits, and the command-line window is left be.
+local function alone(win)
+  if not vim.api.nvim_win_is_valid(win) or floating(win) or vim.fn.getcmdwintype() ~= '' then
+    return
+  end
+  local tab = vim.api.nvim_win_get_tabpage(win)
+  if tab ~= vim.api.nvim_get_current_tabpage() then return end
+  if win ~= vim.api.nvim_get_current_win() then pcall(vim.api.nvim_set_current_win, win) end
+  for _, other in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+    if other ~= win and vim.api.nvim_win_is_valid(other) and not floating(other) then
+      pcall(vim.api.nvim_win_hide, other)
+    end
+  end
+end
+vim.api.nvim_create_autocmd('WinNew', { group = group, callback = function()
+  local win = vim.api.nvim_get_current_win()
+  vim.schedule(function() alone(win) end)
+end })
 local attached = {}
 -- A buffer's name for the app: its file, else nvim://<its number> when it
 -- has none (a quickfix or location list, :new, a terminal, a folder).
@@ -116,6 +131,39 @@ vim.api.nvim_create_autocmd('BufFilePost', { group = group, callback = function(
 end })
 vim.api.nvim_create_autocmd('BufWipeout', { group = group, callback = function(a)
   if key_of(a.buf):match('^nvim://') then vim.rpcnotify(chan, 'sq_gone', 'nvim://' .. a.buf) end
+end })
+-- :q in the one window, with another buffer to show: that one shown in a
+-- window of its own first, so the :q closes this window and nvim stays; the
+-- buffer's tab closes (it is in no window). A buffer with unsaved changes
+-- is left to nvim (E37), and :q with tab pages or windows still about to
+-- nvim too.
+vim.api.nvim_create_autocmd('QuitPre', { group = group, callback = function()
+  local win = vim.api.nvim_get_current_win()
+  local buf = vim.api.nvim_win_get_buf(win)
+  if floating(win) or vim.bo[buf].modified or #vim.api.nvim_list_tabpages() > 1 then return end
+  for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if w ~= win and not floating(w) then return end
+  end
+  local next = vim.fn.bufnr('#')
+  if next < 1 or next == buf or not vim.api.nvim_buf_is_loaded(next) then
+    next = -1
+    for _, b in ipairs(vim.api.nvim_list_bufs()) do
+      if b ~= buf and vim.api.nvim_buf_is_loaded(b) and vim.bo[b].buflisted then
+        next = b
+        break
+      end
+    end
+  end
+  if next < 1 then return end
+  local key = key_of(buf)
+  vim.cmd('noautocmd aboveleft split')
+  vim.api.nvim_win_set_buf(0, next)
+  vim.api.nvim_set_current_win(win)
+  vim.schedule(function()
+    if vim.api.nvim_buf_is_valid(buf) and vim.fn.bufwinid(buf) == -1 then
+      vim.rpcnotify(chan, 'sq_gone', key)
+    end
+  end)
 end })
 vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI', 'ModeChanged', 'WinScrolled' },
   { group = group, callback = cursor })

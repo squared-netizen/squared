@@ -171,8 +171,9 @@ bool asked( code::NvimMode &mode, code::CodeView &view, gui::Ui &ui, Quiet &pain
     return -1;
 }
 
-/// nvim's screen is the view's: windows open in it (:split, :copen, :new,
-/// :help), the page keys move as far as the view shows, the view follows
+/// nvim's screen is the view's, one window at a time: a command that opens
+/// one (:split, :copen, :new, :help) has it alone, :q shows the buffer
+/// before, the page keys move as far as the view shows, the view follows
 /// nvim's top line, and a touch scroll moves nvim's window, its cursor
 /// brought inside.
 void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
@@ -216,35 +217,56 @@ void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
                       return number( v, 0 ) == 20 && number( v, 1 ) == columns;
                   } ) );
 
-    // Windows open, the current one taking the room; Code follows its buffer
-    // and :q goes back to the one before.
-    const char *windows = "return { vim.fn.winnr('$'), vim.fn.winheight(0) }";
-    for( const char *opens : { "split", "vsplit", "copen", "new", "tabnew" } ) {
+    // No splits: a window opened has the screen alone (the others hidden,
+    // their buffers kept), and it is the current one; Code follows its buffer.
+    const char *windows = "return { vim.fn.winnr('$'), vim.fn.winheight(0), "
+                          "vim.api.nvim_get_current_buf() }";
+    for( const std::string &opens :
+         { std::string( "split" ), std::string( "vsplit" ), std::string( "copen" ),
+           std::string( "new" ), "pedit " + file.string(), std::string( "tabnew" ) } ) {
         mode.command( opens );
         CHECK( asked( mode, view, ui, painter, windows, [&]( const data::JsonValue &v ) {
-            return number( v, 0 ) >= 2 || std::string_view( opens ) == "tabnew";
+            return number( v, 0 ) == 1 && number( v, 1 ) == 20;
         } ) );
     }
     mode.command( "tabclose" );
-    mode.command( "only!" );
-    CHECK( asked( mode, view, ui, painter, windows, []( const data::JsonValue &v ) {
-        return number( v, 0 ) == 1 && number( v, 1 ) == 20;
-    } ) );
+    // :q goes back to the buffer before, nvim staying, and the buffer left
+    // is told gone (its tab closes): here a :new buffer, then :help's.
     mode.command( "edit " + file.string() );
-    mode.command( "split" );
-    CHECK( asked( mode, view, ui, painter, windows, []( const data::JsonValue &v ) {
-        return number( v, 0 ) == 2 && number( v, 1 ) == 19; // the other: its status line
+    mode.command( "new" );
+    std::int64_t opened = 0;
+    CHECK( asked( mode, view, ui, painter, windows, [&]( const data::JsonValue &v ) {
+        opened = number( v, 2 );
+        return number( v, 0 ) == 1;
     } ) );
+    static_cast<void>( mode.take_gone() );
     mode.command( "quit" );
-    CHECK( asked( mode, view, ui, painter, windows,
-                  []( const data::JsonValue &v ) { return number( v, 0 ) == 1; } ) );
-    // :help, where the runtime has its files.
+    CHECK( asked(
+        mode, view, ui, painter,
+        "return { vim.fn.winnr('$'), vim.api.nvim_buf_get_name(0) == '" + file.string() +
+            "' and 1 or 0 }",
+        []( const data::JsonValue &v ) { return number( v, 0 ) == 1 && number( v, 1 ) == 1; } ) );
+    CHECK( mode.running() );
+    std::vector<std::string> left;
+    CHECK( until( mode, view, [&] {
+        for( std::string &g : mode.take_gone() ) {
+            left.push_back( std::move( g ) );
+        }
+        return std::ranges::find( left, "nvim://" + std::to_string( opened ) ) != left.end();
+    } ) );
+    // :help, where the runtime has its files: alone, and :q back again.
     mode.command( "if !empty(globpath(&rtp, 'doc/help.txt')) | help | endif" );
     CHECK( asked(
         mode, view, ui, painter,
-        "return { vim.fn.empty(vim.fn.globpath(vim.o.rtp, 'doc/help.txt')), vim.fn.winnr('$') }",
-        []( const data::JsonValue &v ) { return number( v, 0 ) == 1 || number( v, 1 ) == 2; } ) );
-    mode.command( "only!" );
+        "return { vim.fn.empty(vim.fn.globpath(vim.o.rtp, 'doc/help.txt')), vim.fn.winnr('$'), "
+        "vim.bo.buftype == 'help' and 1 or 0 }",
+        []( const data::JsonValue &v ) {
+            return number( v, 0 ) == 1 || ( number( v, 1 ) == 1 && number( v, 2 ) == 1 );
+        } ) );
+    mode.command( "quit" );
+    CHECK( asked( mode, view, ui, painter, "return { vim.bo.buftype == '' and 1 or 0 }",
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 1; } ) );
+    CHECK( mode.running() );
     mode.command( "buffer " + file.string() );
     static_cast<void>( mode.switched() );
     mode.follow( file.string(), text );
@@ -429,8 +451,7 @@ void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
     }
 
     // Ex commands of each kind, typed after ':' on Code's screen: none fails,
-    // none leaves nvim at a press-Enter prompt, and the current window takes
-    // the room. Those needing the runtime's help files only where it has them.
+    // none leaves nvim at a press-Enter prompt, and one window has the room. Those needing the runtime's help files only where it has them.
     const bool docs = asked( mode, view, ui, painter,
                              "return { vim.fn.empty(vim.fn.globpath(vim.o.rtp, 'doc/help.txt')) }",
                              []( const data::JsonValue &v ) { return number( v, 0 ) == 0; } );
@@ -531,7 +552,7 @@ void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
             if( const std::string *e = ( *a )[0].string_if() ) {
                 error = *e;
             }
-            return number( v, 2 ) >= number( v, 3 ) - number( v, 4 );
+            return number( v, 4 ) == 1 && number( v, 2 ) >= number( v, 3 ) - 1;
         } );
         if( !done || !error.empty() ) {
             std::fprintf( stderr, ":%s: %s\n", line.c_str(), done ? error.c_str() : "stuck" );
