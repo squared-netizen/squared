@@ -104,8 +104,11 @@ local function cursor()
   local at = vim.api.nvim_win_get_cursor(0)
   local mode = vim.api.nvim_get_mode().mode
   local other = vim.fn.getpos('v')
+  -- Last: whether the buffer is typed into (not help, a quickfix list, a
+  -- 'nomodifiable' one), so a tap on it brings the keyboard up.
+  local typed = (vim.bo.modifiable or vim.bo.buftype == 'terminal') and 1 or 0
   vim.rpcnotify(chan, 'sq_cursor', at[1] - 1, at[2], mode, other[2] - 1, math.max(other[3] - 1, 0),
-    vim.fn.line('w0') - 1)
+    vim.fn.line('w0') - 1, typed)
 end
 local function attach(buf)
   if attached[buf] then return end
@@ -216,7 +219,22 @@ for _, buf in ipairs(vim.api.nvim_list_bufs()) do
       ok, err = pcall(vim.api.nvim_buf_call, buf, function() vim.cmd('update') end)
     end
     if ok then
-      if buf == vim.api.nvim_get_current_buf() then vim.cmd('enew!') end
+      -- The tab closed was nvim's buffer: the one before shown (its tab), or
+      -- another open one; an empty buffer only when none is left.
+      if buf == vim.api.nvim_get_current_buf() then
+        local next = vim.fn.bufnr('#')
+        local function open(b)
+          return b > 0 and b ~= buf and vim.api.nvim_buf_is_loaded(b) and vim.bo[b].buflisted
+            and not wanted[vim.api.nvim_buf_get_name(b)] and not wanted['nvim://' .. b]
+        end
+        if not open(next) then
+          next = -1
+          for _, b in ipairs(vim.api.nvim_list_bufs()) do
+            if open(b) then next = b break end
+          end
+        end
+        if next > 0 then vim.api.nvim_set_current_buf(next) else vim.cmd('enew!') end
+      end
       pcall(vim.api.nvim_buf_delete, buf, { force = true })
     else
       local why = tostring(err)
@@ -751,6 +769,9 @@ void NvimMode::poll( CodeView &view )
                     top_ = top;
                     view.show_top_line( top );
                 }
+            }
+            if( args->size() >= 7 ) {
+                typed_ = integer_of( ( *args )[6] ) != 0;
             }
             view.show_cursor( at, anchor );
             view.set_caret_shape( mode.starts_with( 'i' )   ? CaretShape::bar

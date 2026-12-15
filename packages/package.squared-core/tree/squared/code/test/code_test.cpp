@@ -1451,6 +1451,77 @@ void sink_selection()
            edit.line( 0 ) == "abcdefgh" );
 }
 
+void keyboard_on_tap()
+{
+    // The soft keyboard: a finger down (the start of a scroll) brings none, a
+    // scroll none, a tap on the text one; a sink that types nothing there (a
+    // help page's link, a list's entry) none, its tap still the sink's.
+    struct Service final : app::TextInputService
+    {
+            bool on = false;
+            bool shown = false;
+            void start( const app::TextInputRequest &request ) override
+            {
+                on = true;
+                shown = request.keyboard;
+            }
+            void update_area( const app::TextInputArea & ) override {}
+            void stop() override { on = shown = false; }
+            [[nodiscard]] bool active() const noexcept override { return on; }
+            void show_keyboard( bool up ) override { shown = up; }
+            [[nodiscard]] bool keyboard_shown() const noexcept override { return shown; }
+    };
+    struct Sink final : code::KeySink
+    {
+            int taps = 0;
+            bool typed = false;
+            bool key( app::Key, app::KeyModifiers ) override { return true; }
+            bool text( std::string_view, app::KeyModifiers ) override { return true; }
+            void tapped( gui::TextPosition ) override { ++taps; }
+            [[nodiscard]] bool keyboard_on_tap() const noexcept override { return typed; }
+            bool cut() override { return false; }
+    };
+    std::string text;
+    for( int i = 0; i < 200; ++i ) {
+        text += "line " + std::to_string( i ) + "\n";
+    }
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    Glyphs glyphs;
+    Service keyboard;
+    gui::Ui ui( 400.0F, 320.0F );
+    ui.set_text_input_service( &keyboard );
+    auto made = std::make_unique<code::CodeView>();
+    code::CodeView &view = *made;
+    view.set_glyphs( &glyphs, 2.0F );
+    view.set_font_size( 10.0F );
+    view.set_text( &edit );
+    ui.set_content( std::move( made ) );
+    Recording painter;
+    ui.layout( painter );
+    const float x = view.gutter_width() + 20.0F;
+    static_cast<void>( ui.pointer( gui::PointerAction::down, x, 200.0F ) );
+    CHECK( keyboard.on && !keyboard.shown ); // text taken, no keyboard yet
+    static_cast<void>( ui.pointer( gui::PointerAction::move, x, 100.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, x, 100.0F ) );
+    CHECK( !keyboard.shown && view.scroll_y() > 0.0F ); // a scroll: none
+    static_cast<void>( ui.pointer( gui::PointerAction::down, x, 50.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, x, 50.0F ) );
+    CHECK( keyboard.shown ); // a tap: up
+
+    keyboard.shown = false; // put away (back)
+    Sink sink;
+    view.set_key_sink( &sink );
+    static_cast<void>( ui.pointer( gui::PointerAction::down, x, 50.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, x, 50.0F ) );
+    CHECK( !keyboard.shown && sink.taps == 1 ); // a link: followed, no keyboard
+    sink.typed = true;
+    static_cast<void>( ui.pointer( gui::PointerAction::down, x, 50.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, x, 50.0F ) );
+    CHECK( keyboard.shown && sink.taps == 2 );
+}
+
 void revealed()
 {
     // The caret brought into view across as well as down: on a long line,
@@ -1702,6 +1773,7 @@ int main()
     view();
     idle();
     sink_selection();
+    keyboard_on_tap();
     revealed();
     lexed_view();
     far_comment();

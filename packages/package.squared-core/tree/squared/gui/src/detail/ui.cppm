@@ -309,7 +309,7 @@ class Ui final : public Popups, public TextInputHost
          * takes text; text input stays on either way. For a widget whose
          * keyboard_on_focus() is false.
          */
-        void show_keyboard( bool shown );
+        void show_keyboard( bool shown ) override;
         /** @brief Up if it is away, away if it is up. */
         void toggle_keyboard();
         /** @brief Whether the soft keyboard is up, as the platform knows it. */

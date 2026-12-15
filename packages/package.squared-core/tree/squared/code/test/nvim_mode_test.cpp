@@ -263,10 +263,21 @@ void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
         []( const data::JsonValue &v ) {
             return number( v, 0 ) == 1 || ( number( v, 1 ) == 1 && number( v, 2 ) == 1 );
         } ) );
+    // A tap on help (a link) brings no keyboard; back on the file, one.
+    bool in_help = false;
+    CHECK( asked( mode, view, ui, painter, "return { vim.bo.buftype == 'help' and 1 or 0 }",
+                  [&]( const data::JsonValue &v ) {
+                      in_help = number( v, 0 ) == 1;
+                      return true;
+                  } ) );
+    if( in_help ) {
+        CHECK( until( mode, view, [&] { return !mode.keyboard_on_tap(); } ) );
+    }
     mode.command( "quit" );
     CHECK( asked( mode, view, ui, painter, "return { vim.bo.buftype == '' and 1 or 0 }",
                   []( const data::JsonValue &v ) { return number( v, 0 ) == 1; } ) );
     CHECK( mode.running() );
+    CHECK( until( mode, view, [&] { return mode.keyboard_on_tap(); } ) );
     mode.command( "buffer " + file.string() );
     static_cast<void>( mode.switched() );
     mode.follow( file.string(), text );
@@ -913,6 +924,8 @@ int main()
         return ask( "return vim.fn.bufnr(...)", { data::JsonValue( path ) } );
     };
     CHECK( is( bufnr( other.string() ), -1 ) && !is( bufnr( nowhere ), -1 ) );
+    // b.txt was shown: the file before it is now, not an empty [No Name].
+    CHECK( is( ask( "return vim.api.nvim_buf_get_name(0) ~= '' and 1 or 0", {} ), 1 ) );
     CHECK( mode.close_buffers( { nowhere }, false ) == 0 );
     CHECK( is( bufnr( nowhere ), -1 ) );
 

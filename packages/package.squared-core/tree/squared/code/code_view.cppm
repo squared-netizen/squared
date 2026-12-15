@@ -26,6 +26,12 @@ class KeySink
         /** @brief A tap at `at`: where the editor's cursor goes. */
         virtual void tapped( gui::TextPosition at ) = 0;
         /**
+         * @brief Whether a tap brings the soft keyboard up: true for text
+         * that is typed into, false where taps follow links or open entries
+         * (help, a list) and nothing is typed.
+         */
+        [[nodiscard]] virtual bool keyboard_on_tap() const noexcept { return true; }
+        /**
          * @brief The selection out of the text, the editor's own delete (the
          * view's cut has put it on the clipboard first). False when it can't.
          */
@@ -248,6 +254,12 @@ class CodeView final : public gui::Widget
         [[nodiscard]] bool focusable() const noexcept override { return enabled(); }
         [[nodiscard]] bool wants_text_input() const noexcept override { return editable(); }
         [[nodiscard]] bool focus_on_touch() const noexcept override { return true; }
+        /**
+         * @brief False: a finger down (a scroll, a fling, a long press) brings
+         * no keyboard; a tap on the text does (`KeySink::keyboard_on_tap`),
+         * not one on the gutter.
+         */
+        [[nodiscard]] bool keyboard_on_focus() const noexcept override { return false; }
 
     private:
         /// Where (`x`, `y`), the view's own, falls in the text.
