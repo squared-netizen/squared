@@ -21,9 +21,10 @@ enum class TokenKind : std::uint8_t {
  * @brief The languages the lexer knows; plain is every other file. A diff
  * (unified, as git's) is coloured whole lines: headers as types, hunk
  * places as keywords, added lines as strings, removed ones as preprocessor
- * lines, so every look already has its colours.
+ * lines, so every look already has its colours. A grammar (.peg, as sq.text
+ * and LPeg's re write them) is coloured a line at a time too.
  */
-enum class Language : std::uint8_t { plain, cpp, lua, json, python, shell, diff };
+enum class Language : std::uint8_t { plain, cpp, lua, json, python, shell, diff, peg };
 
 /** @brief A file's language, by its name's extension (and a few whole names). */
 [[nodiscard]] Language language_for( std::string_view path ) noexcept;

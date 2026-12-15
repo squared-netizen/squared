@@ -1712,6 +1712,17 @@ void git_read()
     CHECK( same( kinds( Language::diff, " same", open ), "....." ) );
     CHECK( same( kinds( Language::diff, "\\ No", open ), "cccc" ) && !open.carried() );
 
+    // A grammar: the rule a line defines, literals, sets, classes, captures, comments.
+    CHECK( code::language_for( "grammars/cpp.peg" ) == Language::peg );
+    CHECK( same( kinds( Language::peg, "name <- 'a' [^b] %s -- x", open ),
+                 "ffff.kk.sss.nnnn.tt.cccc" ) );
+    CHECK( same( kinds( Language::peg, "{:d: [^(]* :} =d", open ), "tttt.nnnn..tt.kk" ) );
+    CHECK(
+        same( kinds( Language::peg, "s <- []a] / [--x] rule", open ), "f.kk.nnnn...nnnnn....." ) );
+    CHECK( same( kinds( Language::peg, "  / '\\' . -- not an escape", open ),
+                 "....sss...cccccccccccccccc" ) &&
+           !open.carried() );
+
     const std::string_view status =
         "# branch.oid 1234abcd\0# branch.head main\0# branch.upstream origin/main\0"
         "# branch.ab +2 -1\0"
