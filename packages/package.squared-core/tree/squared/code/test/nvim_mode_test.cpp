@@ -375,6 +375,30 @@ int main()
     CHECK( mode.close_buffers( { nowhere }, false ) == 0 );
     CHECK( is( bufnr( nowhere ), -1 ) );
 
+    // Left alone, nvim moves nothing: an app that rebuilds its status line,
+    // menu or tabs only when these versions move does no work while idle.
+    CHECK( until( mode, view, [&] { return !mode.grid().cmdline().shown; } ) );
+    const auto versions = [&] {
+        const nvim::NvimGrid &grid = mode.grid();
+        return std::array<std::uint64_t, 6>{ grid.cmdline_version(), grid.messages_version(),
+                                             grid.popup_version(),   grid.tabs_version(),
+                                             text.version(),         other_text.version() };
+    };
+    for( int settle = 0; settle < 20; ++settle ) {
+        mode.poll( view );
+        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+    }
+    static_cast<void>( mode.take_written() ); // the move's :w and the close's
+    static_cast<void>( mode.take_commands() );
+    const auto before = versions();
+    const std::string mode_before( mode.grid().mode() );
+    for( int idle = 0; idle < 50; ++idle ) {
+        mode.poll( view );
+        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+    }
+    CHECK( versions() == before && mode.grid().mode() == mode_before );
+    CHECK( mode.take_written().empty() && mode.take_commands().empty() );
+
     mode.stop();
     std::filesystem::remove_all( dir );
     std::puts( "nvim_mode_test: ok" );
