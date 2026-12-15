@@ -127,13 +127,27 @@ attach(vim.api.nvim_get_current_buf())
 cursor()
 )lua";
 
-// The app's commands (`...`: our channel, then their names), each telling
-// us its name when run.
+// The app's commands (`...`: our channel, then each as {name, takes
+// arguments, what the first completes from}), each telling us its name and
+// arguments when run. Arguments after the first complete as file names.
 constexpr std::string_view commands_lua = R"lua(
-local chan, names = ...
-for _, name in ipairs(names) do
-  vim.api.nvim_create_user_command(name, function() vim.rpcnotify(chan, 'sq_command', name) end,
-    { force = true })
+local chan, commands = ...
+for _, c in ipairs(commands) do
+  local name, takes, first = c[1], c[2], c[3]
+  local opts = { force = true, nargs = takes and '*' or 0 }
+  if takes then
+    opts.complete = function(lead, line)
+      local words = #vim.split(vim.trim(line), '%s+')
+      if words - (lead == '' and 0 or 1) <= 1 then
+        local low = lead:lower()
+        return vim.tbl_filter(function(f) return f:lower():sub(1, #low) == low end, first)
+      end
+      return vim.fn.getcompletion(lead, 'file')
+    end
+  end
+  vim.api.nvim_create_user_command(name, function(o)
+    vim.rpcnotify(chan, 'sq_command', name, o.args or '')
+  end, opts)
 end
 )lua";
 
@@ -542,21 +556,27 @@ void NvimMode::run( std::string_view line )
     nvim_.input( "<C-\\><C-n>:" + nvim::text_keys( line ) + "<CR>" );
 }
 
-void NvimMode::define_commands( std::vector<std::string> names )
+void NvimMode::define_commands( std::vector<NvimCommand> commands )
 {
-    command_names_ = std::move( names );
+    commands_ = std::move( commands );
     send_commands();
 }
 
 void NvimMode::send_commands()
 {
-    if( !attached_ || command_names_.empty() ) {
+    if( !attached_ || commands_.empty() ) {
         return;
     }
     JsonValue::Array names;
-    names.reserve( command_names_.size() );
-    for( const std::string &name : command_names_ ) {
-        names.emplace_back( name );
+    names.reserve( commands_.size() );
+    for( const NvimCommand &c : commands_ ) {
+        JsonValue::Array first;
+        first.reserve( c.first.size() );
+        for( const std::string &f : c.first ) {
+            first.emplace_back( f );
+        }
+        names.emplace_back( JsonValue::Array{ JsonValue( c.name ), JsonValue( c.takes_args ),
+                                              JsonValue( std::move( first ) ) } );
     }
     static_cast<void>( nvim_.request(
         "nvim_exec_lua",
@@ -695,7 +715,9 @@ void NvimMode::poll( CodeView &view )
             }
             written_.push_back( std::move( name ) );
         } else if( m.method == "sq_command" && !args->empty() ) {
-            commanded_.push_back( string_of( ( *args )[0] ) );
+            commanded_.push_back(
+                { .name = string_of( ( *args )[0] ),
+                  .args = args->size() >= 2 ? string_of( ( *args )[1] ) : std::string() } );
         } else if( m.method == "sq_buffer" && !args->empty() ) {
             std::string name = string_of( ( *args )[0] );
             if( !name.empty() && name != path_ ) {
