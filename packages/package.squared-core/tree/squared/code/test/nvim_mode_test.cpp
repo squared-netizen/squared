@@ -48,6 +48,24 @@ using namespace sq;
     return false;
 }
 
+/// The platform's clipboard, held here.
+class Clipboard final : public app::ClipboardService
+{
+    public:
+        std::string held;
+        [[nodiscard]] std::size_t text( std::span<char> out ) override
+        {
+            const std::size_t n = std::min( out.size(), held.size() );
+            std::copy_n( held.data(), n, out.data() );
+            return held.size();
+        }
+        bool set_text( std::string_view utf8 ) override
+        {
+            held = utf8;
+            return true;
+        }
+};
+
 /// Polls until `done`, for up to five seconds.
 template<typename Done>
 bool until( code::NvimMode &mode, code::CodeView &view, Done done )
@@ -145,6 +163,15 @@ int main()
     CHECK( view.text_input( "0v" ) );
     CHECK( until( mode, view,
                   [&] { return view.has_selection() && view.selected_text() == "\xC3\xA9"; } ) );
+    // Cut: to the clipboard, and out by nvim's own delete (one undo step).
+    Clipboard clipboard;
+    view.set_clipboard( &clipboard );
+    CHECK( view.cut() && clipboard.held == "\xC3\xA9" );
+    CHECK( until( mode, view, [&] { return text.line( 0 ) == "two" && !view.has_selection(); } ) );
+    CHECK( view.text_input( "u" ) );
+    CHECK( until( mode, view, [&] { return text.line( 0 ) == "\xC3\xA9two"; } ) );
+    CHECK( view.text_input( "0v" ) );
+    CHECK( until( mode, view, [&] { return view.has_selection(); } ) );
 
     CHECK( view.key_down( app::Key::escape ) );
     CHECK( until( mode, view, [&] { return !view.has_selection(); } ) );

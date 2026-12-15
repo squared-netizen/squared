@@ -25,6 +25,11 @@ class KeySink
         virtual bool text( std::string_view text, app::KeyModifiers modifiers ) = 0;
         /** @brief A tap at `at`: where the editor's cursor goes. */
         virtual void tapped( gui::TextPosition at ) = 0;
+        /**
+         * @brief The selection out of the text, the editor's own delete (the
+         * view's cut has put it on the clipboard first). False when it can't.
+         */
+        virtual bool cut() = 0;
 };
 
 /** @brief How the caret is drawn: a bar (inserting), a block (Vim's normal mode), a line under. */
@@ -90,7 +95,8 @@ class CodeView final : public gui::Widget
         void select_all() noexcept;
         /** @brief What is selected, lines joined by '\n'. */
         [[nodiscard]] std::string selected_text() const;
-        /** @brief The selection to the clipboard (and, for cut, out of the text). */
+        /** @brief The selection to the clipboard (and, for cut, out of the text:
+         * with a key sink, by the sink's own cut). */
         bool copy();
         bool cut();
         /** @brief The clipboard's text in at the caret, over what is selected. */

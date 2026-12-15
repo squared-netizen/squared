@@ -430,6 +430,14 @@ bool NvimMode::text( std::string_view text, app::KeyModifiers modifiers )
     return true;
 }
 
+bool NvimMode::cut()
+{
+    // The selection shown is visual mode's; leaving it keeps its marks, so gv
+    // takes the same text back whatever mode nvim was in.
+    nvim_.input( "<C-\\><C-n>gvd" );
+    return true;
+}
+
 void NvimMode::tapped( gui::TextPosition at )
 {
     nvim_.notify(
