@@ -14,6 +14,8 @@
 //   (p)             grouping
 //   {p}             capture what p matched
 //   {:name: p :}    a named capture (`{:name: p}` too)
+//   =name           the text the last closed {:name: :} capture matched, again
+//                   (LPeg re's back reference: a raw string's own delimiter)
 //   {~ p ~}         a substitution capture: the match, with every capture
 //                   inside replaced by its value
 //   p -> 'text'     a capture whose value is `text` (%0 in it: p's match)
@@ -76,6 +78,8 @@ enum class PatternErrorCode : std::uint8_t {
     NoSuchCaptureNumber,
     /// A replacement's {name} that the match did not capture.
     NoSuchCaptureName,
+    /// A back reference (=name) to a named capture the pattern does not have.
+    NoSuchBackReference,
 };
 
 /** @brief Fixed text for `code` (what `PatternError::what()` gives). */
@@ -142,6 +146,8 @@ enum class PatternErrorCode : std::uint8_t {
             return "the replacement asks for a capture by a number the pattern does not have";
         case PatternErrorCode::NoSuchCaptureName:
             return "the replacement asks for a capture by a name the pattern does not have";
+        case PatternErrorCode::NoSuchBackReference:
+            return "=name refers to a named capture ({:name: ... :}) the pattern does not have";
     }
     return "unknown pattern error";
 }

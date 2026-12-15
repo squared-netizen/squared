@@ -122,7 +122,8 @@ enum class K : std::uint8_t {
     Named,
     Subst,
     Replace,
-    Call
+    Call,
+    BackReference
 };
 
 struct Node
@@ -543,6 +544,14 @@ class Parser
                 case '.':
                     ++p_;
                     return add( node( K::Any ), at );
+                case '=': {
+                    ++p_;
+                    std::string n = name();
+                    if( n.empty() ) {
+                        fail( p_, PatternErrorCode::ExpectedName );
+                    }
+                    return add( node( K::BackReference, {}, std::move( n ) ), at );
+                }
                 case '<': {
                     ++p_;
                     std::string n = name();
@@ -723,6 +732,7 @@ class Compiler
                 case K::Opt:
                 case K::And:
                 case K::Not:
+                case K::BackReference: // the capture may have matched nothing
                     return true;
                 case K::Plus:
                 case K::Capture:
@@ -886,6 +896,14 @@ class Compiler
                 case K::Named:
                     capture( n.kids[0], CaptureKind::Named, string( n.text ) );
                     break;
+                case K::BackReference:
+                    if( std::ranges::none_of( t_.nodes, [&]( const Node &k ) {
+                            return k.kind == K::Named && k.text == n.text;
+                        } ) ) {
+                        fail( n, PatternErrorCode::NoSuchBackReference );
+                    }
+                    put( { Op::BackReference, 0, string( n.text ) } );
+                    break;
                 case K::Subst:
                     capture( n.kids[0], CaptureKind::Substitution, 0 );
                     break;
@@ -940,6 +958,7 @@ class Compiler
                 case K::Any:
                 case K::And:
                 case K::Not:
+                case K::BackReference:
                     return std::nullopt;
                 case K::Set:
                     return set_starts( p_.sets[n.index] );
@@ -1131,6 +1150,31 @@ struct Entry
         std::size_t captures;
 };
 
+/// [begin, end) of the last closed named capture `name` among `marks`, for
+/// a back reference; nothing when there is none (the reference fails). A
+/// capture still open around the reference is not closed, so not counted.
+std::optional<std::pair<std::size_t, std::size_t>>
+captured( const Program &program, const std::vector<Mark> &marks, std::string_view name )
+{
+    for( std::size_t j = marks.size(); j-- > 0; ) {
+        const Mark &open = marks[j];
+        if( !open.open || open.kind != CaptureKind::Named || program.strings[open.str] != name ) {
+            continue;
+        }
+        std::size_t depth = 0;
+        for( std::size_t k = j + 1; k < marks.size(); ++k ) {
+            if( marks[k].open ) {
+                ++depth;
+            } else if( depth == 0 ) {
+                return std::pair{ open.pos, marks[k].pos };
+            } else {
+                --depth;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 /// The machine's two stacks, kept by a search between the places it tries.
 struct Stacks
 {
@@ -1243,6 +1287,16 @@ PatternResult<std::optional<PatternMatch>> machine( const Program &program, std:
                 marks.push_back( { false, CaptureKind::Simple, 0, pos } );
                 ++pc;
                 break;
+            case Op::BackReference: {
+                const auto text = captured( program, marks, program.strings[in.a] );
+                failed = !text || s.substr( pos ).substr( 0, text->second - text->first ) !=
+                                      s.substr( text->first, text->second - text->first );
+                if( !failed ) {
+                    pos += text->second - text->first;
+                    ++pc;
+                }
+                break;
+            }
         }
         if( !failed ) {
             continue;

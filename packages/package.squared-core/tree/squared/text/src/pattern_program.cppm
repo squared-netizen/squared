@@ -36,6 +36,7 @@ enum class Op : std::uint8_t {
     Jump,
     Open,
     Close,
+    BackReference,
     End
 };
 

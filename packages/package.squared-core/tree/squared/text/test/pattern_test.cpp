@@ -360,6 +360,28 @@ int main()
                "replacement: fixed when it names no capture" );
     }
 
+    // Back references (=name, as LPeg's re): a C++ raw string closes with
+    // its own delimiter, whatever it is.
+    {
+        const std::string_view raw =
+            R"x('R"' {:d: [^(%s"\]* :} '(' (!(')' =d '"') .)* ')' =d '"')x";
+        check( first( raw, R"x(s = R"lua(a)" b)lua"; t = 1;)x" ) == R"x(R"lua(a)" b)lua")x",
+               "back reference: a raw string with its own delimiter" );
+        check( first( raw, R"x(s = R"(a)";)x" ) == R"x(R"(a)")x",
+               "back reference: an empty delimiter" );
+        check( first( raw, R"x(s = R"x(a)y";)x" ) == "<none>", "back reference: the wrong close" );
+        check( first( R"({:q: ['"] :} (!=q .)* =q)", R"(x 'a"b' y)" ) == R"('a"b')",
+               "back reference: the quote that opened" );
+        check( first( "{:d: 'a' =d :}", "aa" ) == "<none>",
+               "back reference: a capture still open is not one" );
+        check( error_of( "'a' =nope" ) ==
+                   "pattern:1:5: " +
+                       std::string( sq::text::describe( PatternErrorCode::NoSuchBackReference ) ),
+               "back reference: to a name the pattern does not capture" );
+        check( code_of( "'a' =" ) == PatternErrorCode::ExpectedName,
+               "back reference: needs a name" );
+    }
+
     // find skips ahead to a byte a match can start with, and finds the
     // same matches as trying every place would.
     {
