@@ -42,5 +42,16 @@ if (auto m = p->find(line); m.has_value() && *m) {
 - A compile error's `at` counts through the pattern, then each grammar, with
   one byte between them; `pattern_place` says which text, line and column.
 
+## Replacements
+
+`Replacement::compile(text)` reads what a match is replaced with, once;
+`expand(subject, match, out)` appends it for one match. In it, `{0}` is the
+whole match, `{1}`, `{2}` the captures in order, `{name}` a named capture,
+`{{` and `}}` a brace, and `\n`, `\t`, `\\` a newline, a tab and a backslash.
+sqedit's `sub`, Code's Replace and refactor recipes all write it this way.
+A brace left open or one that closes nothing fails at compile; a capture the
+match does not have fails at expand. Either error's `at` is its byte in the
+replacement.
+
 Matching allocates nothing past its two stacks, which grow only when a match
 needs them. Compiling and matching use no exceptions.
