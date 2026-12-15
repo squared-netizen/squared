@@ -4,7 +4,10 @@
 // selection (a character of more than one byte whole), a tap moving nvim's
 // cursor, a write marking the text saved, and a buffer not shown mirrored
 // and marked saved through the app's set_text_for, and the command line:
-// completions, a line run as typed after ':', the app's own Ex commands.
+// completions, a line run as typed after ':', the app's own Ex commands;
+// nvim's writes told (an undo back to the file's text is not one), a moved
+// file's buffer that keeps its edits and writes the new file, and buffers
+// closed: written first, one that cannot be stays, or dropped.
 
 #include <stdio.h>
 
@@ -12,6 +15,7 @@ import sq.code;
 import sq.data;
 import sq.files;
 import sq.gui;
+import sq.nvim;
 import sq.app;
 import std;
 
@@ -277,6 +281,99 @@ int main()
         return !typed_value.empty();
     } ) );
     CHECK( typed_value == "<lt>x>" );
+
+    // Writes told, oldest first; an edit undone is no write (and the text
+    // stays changed: nvim's edits are counted, not compared).
+    static_cast<void>( mode.take_written() );
+    CHECK( view.text_input( "x" ) );
+    CHECK( until( mode, view, [&] { return other_text.line( 0 ) == "bee"; } ) );
+    CHECK( view.text_input( "u" ) );
+    CHECK( until( mode, view, [&] { return other_text.line( 0 ) == "xbee"; } ) );
+    CHECK( other_text.modified() && mode.take_written().empty() );
+    mode.command( "write" );
+    std::vector<std::string> wrote;
+    CHECK( until( mode, view, [&] {
+        for( std::string &name : mode.take_written() ) {
+            wrote.push_back( std::move( name ) );
+        }
+        return !wrote.empty();
+    } ) );
+    CHECK( ( wrote == std::vector<std::string>{ other.string() } ) );
+
+    // Asks nvim `lua` and waits for its answer.
+    const auto ask = [&]( std::string_view lua, data::JsonValue::Array arguments = {} ) {
+        const std::uint32_t id = mode.evaluate( lua, std::move( arguments ) );
+        std::optional<data::JsonValue> got_back;
+        CHECK( until( mode, view, [&] {
+            got_back = mode.answer( id );
+            return got_back.has_value();
+        } ) );
+        return *got_back;
+    };
+    const auto is = []( const data::JsonValue &value, std::int64_t n ) {
+        const std::int64_t *s = value.signed_integer_if();
+        const std::uint64_t *u = value.unsigned_integer_if();
+        return ( s != nullptr && *s == n ) ||
+               ( u != nullptr && n >= 0 && *u == static_cast<std::uint64_t>( n ) );
+    };
+
+    // a.txt (not shown) edited, then moved on the disk to c.txt: its buffer
+    // is c.txt's, the edit kept, and :w writes c.txt.
+    mode.command( "call setbufline(bufnr('" + file.string() + "'), 1, 'moved')" );
+    CHECK( until( mode, view, [&] { return text.line( 0 ) == "moved"; } ) );
+    const std::filesystem::path moved = dir / "c.txt";
+    std::filesystem::rename( file, moved );
+    mode.rename_buffers( file.string(), moved.string() );
+    const data::JsonValue renamed = ask(
+        "local from, to = ...; local b = vim.fn.bufnr(to); local m = vim.bo[b].modified and 1 or 0;"
+        " vim.api.nvim_buf_call(b, function() vim.cmd('write') end);"
+        " return { vim.fn.bufnr(from), m }",
+        { data::JsonValue( file.string() ), data::JsonValue( moved.string() ) } );
+    const data::JsonValue::Array *after = renamed.array_if();
+    CHECK( after != nullptr && after->size() == 2 && is( ( *after )[0], -1 ) &&
+           is( ( *after )[1], 1 ) );
+    std::ifstream moved_in( moved );
+    const std::string moved_text( ( std::istreambuf_iterator<char>( moved_in ) ),
+                                  std::istreambuf_iterator<char>() );
+    CHECK( moved_text == "moved\nthree\n" );
+
+    // Closed, saving: b.txt (shown, edited) written and gone; one in a
+    // folder that is not there cannot be written and stays, told; closed
+    // without saving, it goes.
+    CHECK( view.text_input( "x" ) );
+    CHECK( until( mode, view, [&] { return other_text.line( 0 ) == "bee"; } ) );
+    const std::string nowhere = ( dir / "none" / "d.txt" ).string();
+    static_cast<void>( ask( "local p = ...; local b = vim.fn.bufadd(p); vim.fn.bufload(b);"
+                            " vim.api.nvim_buf_set_lines(b, 0, -1, false, { 'lost?' })",
+                            { data::JsonValue( nowhere ) } ) );
+    const std::uint32_t closing = mode.close_buffers( { other.string(), nowhere }, true );
+    CHECK( closing != 0 );
+    std::optional<data::JsonValue> stayed;
+    CHECK( until( mode, view, [&] {
+        stayed = mode.answer( closing );
+        return stayed.has_value();
+    } ) );
+    const data::JsonValue::Array *left = stayed->array_if();
+    CHECK( left != nullptr && left->size() == 1 && *( *left )[0].string_if() == nowhere );
+    // Told as one line, after the answer: no press-Enter prompt holds nvim.
+    CHECK( until( mode, view, [&] {
+        return std::ranges::any_of( mode.grid().messages(), []( const nvim::NvimMessage &m ) {
+            return m.text.starts_with( "Not saved: d.txt: E212" );
+        } );
+    } ) );
+    CHECK( std::ranges::none_of( mode.grid().messages(), []( const nvim::NvimMessage &m ) {
+        return m.kind == "return_prompt";
+    } ) );
+    std::ifstream other_in( other );
+    const std::string other_written( ( std::istreambuf_iterator<char>( other_in ) ),
+                                     std::istreambuf_iterator<char>() );
+    CHECK( other_written == "bee\n" );
+    const auto bufnr = [&]( const std::string &path ) {
+        return ask( "return vim.fn.bufnr(...)", { data::JsonValue( path ) } );
+    };
+    CHECK( is( bufnr( other.string() ), -1 ) && !is( bufnr( nowhere ), -1 ) );
+    CHECK( mode.close_buffers( { nowhere }, false ) == 0 );
+    CHECK( is( bufnr( nowhere ), -1 ) );
 
     mode.stop();
     std::filesystem::remove_all( dir );

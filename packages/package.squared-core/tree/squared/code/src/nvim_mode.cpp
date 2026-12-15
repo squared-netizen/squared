@@ -63,6 +63,58 @@ for _, name in ipairs(names) do
 end
 )lua";
 
+// Buffers closed (`...`: their paths, then whether to write their edits
+// first): the paths of those that could not be written, which stay.
+constexpr std::string_view close_lua = R"lua(
+local paths, save = ...
+local wanted = {}
+for _, path in ipairs(paths) do wanted[path] = true end
+local stayed = {}
+for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+  local name = vim.api.nvim_buf_get_name(buf)
+  if wanted[name] then
+    local ok, err = true, nil
+    if save and vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].modified then
+      ok, err = pcall(vim.api.nvim_buf_call, buf, function() vim.cmd('update') end)
+    end
+    if ok then
+      if buf == vim.api.nvim_get_current_buf() then vim.cmd('enew!') end
+      pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    else
+      local why = tostring(err)
+      why = why:match('E%d+: [^\n]*') or why:match('[^\n]*')
+      local said = 'Not saved: ' .. vim.fn.fnamemodify(name, ':t') .. ': ' .. why
+      vim.schedule(function() vim.api.nvim_echo({ { said, 'ErrorMsg' } }, true, {}) end)
+      stayed[#stayed + 1] = name
+    end
+  end
+end
+return stayed
+)lua";
+
+// A file moved on the disk (`...`: from, to): its buffer, or each under it,
+// read again as the new file, its edits put back. A buffer only renamed
+// (nvim_buf_set_name) would not write: E13, the file is another.
+constexpr std::string_view rename_lua = R"lua(
+local from, to = ...
+for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+  local name = vim.api.nvim_buf_get_name(buf)
+  local rest = nil
+  if name == from then rest = ''
+  elseif name:sub(1, #from + 1) == from .. '/' then rest = name:sub(#from + 1) end
+  if rest ~= nil and vim.api.nvim_buf_is_loaded(buf) then
+    local moved = vim.fn.bufadd(to .. rest)
+    vim.fn.bufload(moved)
+    vim.bo[moved].buflisted = true
+    if vim.bo[buf].modified then
+      vim.api.nvim_buf_set_lines(moved, 0, -1, false, vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+    end
+    for _, win in ipairs(vim.fn.win_findbuf(buf)) do vim.api.nvim_win_set_buf(win, moved) end
+    pcall(vim.api.nvim_buf_delete, buf, { force = true })
+  end
+end
+)lua";
+
 [[nodiscard]] std::int64_t integer_of( const JsonValue &value ) noexcept
 {
     if( const std::int64_t *n = value.signed_integer_if() ) {
@@ -173,6 +225,30 @@ std::uint32_t NvimMode::evaluate( std::string_view code, JsonValue::Array argume
         "nvim_exec_lua", { JsonValue( code ), JsonValue( std::move( arguments ) ) } );
     evaluating_.push_back( id );
     return id;
+}
+
+std::uint32_t NvimMode::close_buffers( const std::vector<std::string> &paths, bool save )
+{
+    JsonValue::Array names;
+    names.reserve( paths.size() );
+    for( const std::string &path : paths ) {
+        names.emplace_back( path );
+    }
+    JsonValue::Array arguments{ JsonValue( std::move( names ) ), JsonValue( save ) };
+    if( !save ) {
+        // Every buffer goes: nothing to answer, so nothing is kept for one.
+        nvim_.notify( "nvim_exec_lua",
+                      { JsonValue( close_lua ), JsonValue( std::move( arguments ) ) } );
+        return 0;
+    }
+    return evaluate( close_lua, std::move( arguments ) );
+}
+
+void NvimMode::rename_buffers( std::string_view from, std::string_view to )
+{
+    nvim_.notify( "nvim_exec_lua",
+                  { JsonValue( rename_lua ),
+                    JsonValue( JsonValue::Array{ JsonValue( from ), JsonValue( to ) } ) } );
 }
 
 std::uint32_t NvimMode::complete( std::string_view line )
@@ -318,9 +394,11 @@ void NvimMode::poll( CodeView &view )
                                   : mode.starts_with( 'R' ) ? CaretShape::underline
                                                             : CaretShape::block );
         } else if( m.method == "sq_written" && !args->empty() ) {
-            if( EditText *written = text_of( string_of( ( *args )[0] ) ) ) {
+            std::string name = string_of( ( *args )[0] );
+            if( EditText *written = text_of( name ) ) {
                 written->mark_saved();
             }
+            written_.push_back( std::move( name ) );
         } else if( m.method == "sq_command" && !args->empty() ) {
             commanded_.push_back( string_of( ( *args )[0] ) );
         } else if( m.method == "sq_buffer" && !args->empty() ) {
