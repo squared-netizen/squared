@@ -1,0 +1,36 @@
+# text
+
+`sq.text`: `text/utf8.cppm` (decode_utf8, text_place) and
+`text/pattern.cppm` (Pattern), with the compiled form in
+`text/src/pattern_program.cppm` and the parser, compiler and machine in
+`text/src/pattern.cpp`.
+
+## Why a module of its own
+
+Patterns were sqedit's engine (src/peg.cppm there). They moved into squared
+so that sqedit, Code's Find and refactor recipes read a pattern the same way.
+sq.data now holds JSON, msgpack and zstd; a tool that only reads text
+(sqedit, which squared's own checks run) would carry yyjson and zstd for
+nothing. sq.text depends on sq.errors alone.
+
+## Errors without exceptions
+
+The parser keeps the first error on its `Tree` and jumps to the end of its
+text. Every rule stops at the end, so the recursive parse unwinds by its own
+paths, and each place that would read past a failure returns at once (a
+name, a class name, a quoted text, a primary). The compiler records the
+first error the same way and stops after resolving calls and after checking
+repetitions. `Pattern::compile` and `load_pattern_grammar` read the error off
+the tree.
+
+## The machine
+
+A backtracking machine (Medeiros and Ierusalimschy, "A Parsing Machine for
+PEGs", 2008). Each instruction is 8 bytes; a rule's first byte, when it has
+one, lets `find` skip ahead. The step limit (50 million) and depth limit
+(100,000) turn a runaway pattern into an error.
+
+## Tests
+
+`text/test/pattern_test.cpp`: sqedit's tests, moved with the engine, plus
+every error code and place, `decode_utf8` and `text_place`.

@@ -97,6 +97,7 @@ if tui_dir then squared.tui = squared.add_module("tui", tui_dir, {"term", "keys"
 
 local tests = {
   {"errors", "errors_test", {"errors"}},
+  {"text", "pattern_test", {"text"}},
 
   {"dev", "dev_log_test", {"dev"}},
   {"dev", "frame_allocations_test", {"dev"}},

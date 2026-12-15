@@ -36,6 +36,14 @@
       ]
     },
     {
+      "name": "sq.text",
+      "summary": "UTF-8, a byte's line and column, and patterns to find and rewrite text with",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
       "name": "sq.dev",
       "summary": "for development: the dev log, crash traces, frame allocations",
       "kinds": [

@@ -27,6 +27,7 @@ internal: for that, see [../developer/README.md](../developer/README.md).
   - [adaptive](adaptive.md) &mdash; one screen for every size: a `flow` toolbar, a `TextArea`, a pane for the phone and `when` for the tablet, worked through
 - [stage](stage.md) &mdash; the App and the Stage: `squared_main`, the model at the Telegraph's far end, the stack of screens, C++ screens and custom nodes, panes, taps, the window, and what is reported
 - [nvim](nvim.md) &mdash; neovim's UI as `nvim --embed` draws it, kept as sq.term's cells: a frontend's grid (1.38.0; sqIDE's CodeEditor, Sprint 5)
+- [text](text.md) &mdash; UTF-8, a byte's line and column, and patterns (parsing expression grammars) to find and rewrite text with
 - [term](term.md) &mdash; a terminal emulator's core: bytes from a program in, a screen of 12-byte cells out (ECMA-48 over UTF-8), and a program in a pseudo-terminal (`Pty`); sqterm's, Sprint 12
 - [messaging](messaging.md) &mdash; the Telegraph: names, addresses, keys, the 32-byte telegram and its text form, the rings, the cache, lists, both ends, and the model's thread
 - [math](math.md) &mdash; small value types used across the framework
@@ -48,6 +49,7 @@ internal: for that, see [../developer/README.md](../developer/README.md).
 | `messaging` | 15 | 7 | `import sq.messaging;` |
 | `math` | 2 | 0 | `import sq.math;` |
 | `stage` | 3 | 0 | `import sq.stage;` |
+| `text` | 2 | 1 | `import sq.text;` |
 | `nvim` | 1 | 0 | `import sq.nvim;` |
 | `term` | 15 | 9 | `import sq.term;` |
 | `time` | 5 | 0 | `import sq.time;` |
