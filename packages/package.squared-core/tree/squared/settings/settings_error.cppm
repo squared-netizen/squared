@@ -27,6 +27,8 @@ enum class SettingsErrorCode : std::uint8_t {
     UnknownType,
     /// More sections than Settings::max_sections: `at` is the first left out.
     TooManySections,
+    /// A key a section before it already declared: `at` is the second one's place.
+    DuplicateKey,
 };
 
 /** @brief Fixed text for `code` (what `SettingsError::what()` gives). */
@@ -53,6 +55,8 @@ enum class SettingsErrorCode : std::uint8_t {
             return "settings: a type is not toggle, number, choice or text";
         case SettingsErrorCode::TooManySections:
             return "settings: more sections than Settings::max_sections";
+        case SettingsErrorCode::DuplicateKey:
+            return "settings: a key is declared twice";
     }
     return "settings: unknown error";
 }
@@ -88,6 +92,7 @@ struct SettingsPlace
         case SettingsErrorCode::NumberRange:
         case SettingsErrorCode::NoChoices:
         case SettingsErrorCode::UnknownType:
+        case SettingsErrorCode::DuplicateKey:
             return { error.at >> 16U, error.at & 0xFFFFU };
         default:
             return {};

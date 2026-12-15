@@ -45,8 +45,7 @@ void text_committed( void *context, gui::TextField &field )
     Settings *settings = Settings::current();
     const auto *entry = static_cast<const SettingEntry *>( context );
     if( settings != nullptr && entry != nullptr ) {
-        static_cast<void>(
-            settings->preferences().set( entry->key, data::JsonValue( field.text() ) ) );
+        static_cast<void>( entry->set_text( settings->preferences(), field.text() ) );
     }
 }
 
@@ -56,8 +55,7 @@ void choice_changed( void *context, gui::Choice & /*choice*/, std::size_t index 
     Settings *settings = Settings::current();
     const auto *entry = static_cast<const SettingEntry *>( context );
     if( settings != nullptr && entry != nullptr && index < entry->choices.size() ) {
-        static_cast<void>(
-            settings->preferences().set( entry->key, data::JsonValue( entry->choices[index] ) ) );
+        static_cast<void>( entry->set_choice( settings->preferences(), index ) );
     }
 }
 
@@ -134,6 +132,88 @@ bool import_preferences( void * /*context*/, preferences::Preferences &preferenc
 
 } // namespace
 
+// A setting's value, read and kept: what the screen and the app both use.
+
+bool SettingEntry::get_bool( const preferences::Preferences *preferences ) const noexcept
+{
+    const bool start = fallback != 0.0;
+    return preferences != nullptr ? preferences->get_bool( key, start ) : start;
+}
+
+double SettingEntry::get_number( const preferences::Preferences *preferences ) const noexcept
+{
+    const double kept =
+        preferences != nullptr ? preferences->get_number( key, fallback ) : fallback;
+    // A kept NaN would pass through clamp: it reads as the default.
+    return std::isnan( kept ) ? fallback : std::clamp( kept, least, std::max( least, most ) );
+}
+
+std::string_view
+SettingEntry::get_choice( const preferences::Preferences *preferences ) const noexcept
+{
+    const data::JsonValue *kept = preferences != nullptr ? preferences->find( key ) : nullptr;
+    const std::string *text = kept != nullptr ? kept->string_if() : nullptr;
+    if( text != nullptr ) {
+        const auto at = std::ranges::find( choices, std::string_view( *text ) );
+        if( at != choices.end() ) {
+            return *at;
+        }
+    }
+    return text_fallback;
+}
+
+std::string SettingEntry::get_text( const preferences::Preferences *preferences ) const
+{
+    return preferences != nullptr ? preferences->get_text( key, text_fallback )
+                                  : std::string( text_fallback );
+}
+
+preferences::PreferencesResult SettingEntry::set_bool( preferences::Preferences &preferences,
+                                                       bool on ) const
+{
+    if( on == ( fallback != 0.0 ) ) {
+        return preferences.reset( key );
+    }
+    return preferences.set( key, data::JsonValue( on ) );
+}
+
+preferences::PreferencesResult SettingEntry::set_number( preferences::Preferences &preferences,
+                                                         double value ) const
+{
+    if( std::isnan( value ) ) {
+        return preferences.reset( key );
+    }
+    double kept = std::clamp( value, least, std::max( least, most ) );
+    if( step >= 1.0 ) {
+        kept = std::round( kept );
+    }
+    if( kept == fallback ) {
+        return preferences.reset( key );
+    }
+    if( step >= 1.0 ) {
+        return preferences.set( key, data::JsonValue( static_cast<std::int64_t>( kept ) ) );
+    }
+    return preferences.set( key, data::JsonValue( kept ) );
+}
+
+preferences::PreferencesResult SettingEntry::set_choice( preferences::Preferences &preferences,
+                                                         std::size_t index ) const
+{
+    if( index >= choices.size() || choices[index] == text_fallback ) {
+        return preferences.reset( key );
+    }
+    return preferences.set( key, data::JsonValue( std::string( choices[index] ) ) );
+}
+
+preferences::PreferencesResult SettingEntry::set_text( preferences::Preferences &preferences,
+                                                       std::string_view text ) const
+{
+    if( text == text_fallback ) {
+        return preferences.reset( key );
+    }
+    return preferences.set( key, data::JsonValue( std::string( text ) ) );
+}
+
 Settings::Settings( Stage &stage, preferences::Preferences &preferences,
                     StandardSettings standard ) noexcept
     : stage_( stage )
@@ -166,6 +246,18 @@ Settings::~Settings()
 Settings *Settings::current() noexcept
 {
     return the_settings;
+}
+
+const SettingEntry *Settings::find( std::string_view key ) const noexcept
+{
+    for( const SettingSection &section : sections() ) {
+        for( const SettingEntry &entry : section.entries ) {
+            if( entry.type != SettingType::action && entry.key == key ) {
+                return &entry;
+            }
+        }
+    }
+    return nullptr;
 }
 
 bool Settings::add( SettingSection section ) noexcept
@@ -318,17 +410,14 @@ std::unique_ptr<gui::Widget> Settings::make_view()
             switch( entry.type ) {
                 case SettingType::toggle: {
                     auto &box = rows.across( std::make_unique<gui::CheckBox>(
-                        std::string( entry.label ),
-                        preferences_.get_bool( entry.key, entry.fallback != 0.0 ) ) );
-                    box.set_on_change( [this, key = entry.key]( bool on ) {
-                        static_cast<void>( preferences_.set( key, data::JsonValue( on ) ) );
+                        std::string( entry.label ), entry.get_bool( &preferences_ ) ) );
+                    box.set_on_change( [this, &entry]( bool on ) {
+                        static_cast<void>( entry.set_bool( preferences_, on ) );
                     } );
                     break;
                 }
                 case SettingType::number: {
-                    const double value =
-                        std::clamp( preferences_.get_number( entry.key, entry.fallback ),
-                                    entry.least, entry.most );
+                    const double value = entry.get_number( &preferences_ );
                     auto shows = std::make_unique<gui::Label>(
                         number_text( entry.label, value, entry.step ) );
                     gui::Label *text = shows.get();
@@ -339,23 +428,18 @@ std::unique_ptr<gui::Widget> Settings::make_view()
                                                                   static_cast<float>( value ) ) );
                     slider.set_step( static_cast<float>( entry.step ) );
                     slider.set_on_change( [this, &entry, text]( float now ) {
-                        const double kept =
-                            entry.step >= 1.0 ? std::round( now ) : static_cast<double>( now );
-                        if( entry.step >= 1.0 ) {
-                            static_cast<void>( preferences_.set(
-                                entry.key, data::JsonValue( static_cast<std::int64_t>( kept ) ) ) );
-                        } else {
-                            static_cast<void>(
-                                preferences_.set( entry.key, data::JsonValue( kept ) ) );
-                        }
-                        text->set_text( number_text( entry.label, kept, entry.step ) );
+                        static_cast<void>( entry.set_number( preferences_, now ) );
+                        text->set_text( number_text( entry.label, entry.get_number( &preferences_ ),
+                                                     entry.step ) );
                     } );
                     break;
                 }
                 case SettingType::choice: {
-                    const std::string now = preferences_.get_text( entry.key, entry.text_fallback );
+                    // What the app reads: a kept value that is no longer one of
+                    // the choices shows as the default, as the app takes it.
+                    const std::string_view now = entry.get_choice( &preferences_ );
                     std::vector<std::string> items( entry.choices.begin(), entry.choices.end() );
-                    const auto at = std::ranges::find( entry.choices, std::string_view( now ) );
+                    const auto at = std::ranges::find( entry.choices, now );
                     const std::size_t index =
                         at == entry.choices.end()
                             ? gui::Choice::none
@@ -364,7 +448,8 @@ std::unique_ptr<gui::Widget> Settings::make_view()
                         rows.pair( std::make_unique<gui::Label>( std::string( entry.label ) ),
                                    std::make_unique<gui::Choice>( std::move( items ), index ) );
                     if( index == gui::Choice::none ) {
-                        box.set_placeholder( now ); // kept, though no longer one of them
+                        box.set_placeholder(
+                            std::string( now ) ); // a default that is none of the choices
                     }
                     // The callback's context is void *; choice_changed only reads the entry.
                     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
@@ -372,10 +457,9 @@ std::unique_ptr<gui::Widget> Settings::make_view()
                     break;
                 }
                 case SettingType::text: {
-                    auto &field =
-                        rows.pair( std::make_unique<gui::Label>( std::string( entry.label ) ),
-                                   std::make_unique<gui::TextField>(
-                                       preferences_.get_text( entry.key, entry.text_fallback ) ) );
+                    auto &field = rows.pair(
+                        std::make_unique<gui::Label>( std::string( entry.label ) ),
+                        std::make_unique<gui::TextField>( entry.get_text( &preferences_ ) ) );
                     // The callback's context is void *; text_committed only reads the entry.
                     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
                     field.set_on_commit( &text_committed, const_cast<SettingEntry *>( &entry ) );

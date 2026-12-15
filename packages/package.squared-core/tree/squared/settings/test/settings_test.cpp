@@ -252,6 +252,91 @@ int main()
                sq::settings_place( bare.error() ).section == 1 &&
                sq::settings_place( bare.error() ).entry == 0 );
         static_assert( sizeof( sq::SettingsError ) == 12 );
+        const auto twice = sq::SettingsFile::parse(
+            R"({"sections": [{"entries": [{"type": "toggle", "key": "a.b"}]},
+                             {"entries": [{"type": "text", "key": "c"}, {"type": "toggle", "key": "a.b"}]}]})" );
+        CHECK( !twice.has_value() && twice.error().code == sq::SettingsErrorCode::DuplicateKey &&
+               sq::settings_place( twice.error() ).section == 2 &&
+               sq::settings_place( twice.error() ).entry == 2 );
+    }
+
+    // A setting's value, read and kept through its entry: one default, one
+    // range, one list of choices, for the screen and the app alike.
+    {
+        constexpr auto vim = sq::SettingEntry::toggle( "t.vim", "Vim", true );
+        constexpr auto width = sq::SettingEntry::number( "t.width", "Width", 1.0, 8.0, 1.0, 4.0 );
+        constexpr auto scale = sq::SettingEntry::number( "t.scale", "Scale", 0.5, 2.0, 0.1, 1.0 );
+        static constexpr std::array<std::string_view, 3> bells{ "off", "flash", "vibrate" };
+        constexpr auto bell = sq::SettingEntry::choice( "t.bell", "Bell", bells, "flash" );
+        constexpr auto title = sq::SettingEntry::text( "t.title", "Title", "sq" );
+
+        // No preferences (they did not open): every default.
+        CHECK( vim.get_bool( nullptr ) && width.get_number( nullptr ) == 4.0 &&
+               bell.get_choice( nullptr ) == "flash" && title.get_text( nullptr ) == "sq" );
+
+        // Nothing kept: the defaults.
+        CHECK( vim.get_bool( &preferences ) && width.get_number( &preferences ) == 4.0 &&
+               bell.get_choice( &preferences ) == "flash" &&
+               title.get_text( &preferences ) == "sq" );
+
+        // Kept and read back; a whole step keeps a whole number.
+        CHECK( vim.set_bool( preferences, false ).has_value() && !vim.get_bool( &preferences ) );
+        CHECK( width.set_number( preferences, 6.4 ).has_value() &&
+               width.get_number( &preferences ) == 6.0 &&
+               preferences.find( "t.width" )->signed_integer_if() != nullptr );
+        CHECK( scale.set_number( preferences, 1.25 ).has_value() &&
+               scale.get_number( &preferences ) == 1.25 );
+        CHECK( bell.set_choice( preferences, 2 ).has_value() &&
+               bell.get_choice( &preferences ) == "vibrate" &&
+               bell.get_choice( &preferences ).data() == bells[2].data() ); // a view, not a copy
+        CHECK( title.set_text( preferences, "mine" ).has_value() &&
+               title.get_text( &preferences ) == "mine" );
+
+        // Held to the range, as written and as read.
+        CHECK( width.set_number( preferences, 99.0 ).has_value() &&
+               width.get_number( &preferences ) == 8.0 );
+        CHECK(
+            preferences.set( "t.width", sq::data::JsonValue( std::int64_t{ -3 } ) ).has_value() &&
+            width.get_number( &preferences ) == 1.0 );
+        CHECK( width.set_number( preferences, std::nan( "" ) ).has_value() &&
+               width.get_number( &preferences ) == 4.0 );
+
+        // A kept choice that is none of the choices reads as the default.
+        CHECK(
+            preferences.set( "t.bell", sq::data::JsonValue( std::string( "loud" ) ) ).has_value() &&
+            bell.get_choice( &preferences ) == "flash" );
+        // A kept value of another type reads as the default.
+        CHECK(
+            preferences.set( "t.vim", sq::data::JsonValue( std::string( "yes" ) ) ).has_value() &&
+            vim.get_bool( &preferences ) );
+
+        // The default is never kept: the key goes, so settings.json holds
+        // only what the person changed.
+        CHECK( vim.set_bool( preferences, true ).has_value() &&
+               preferences.find( "t.vim" ) == nullptr );
+        CHECK( width.set_number( preferences, 4.2 ).has_value() &&
+               preferences.find( "t.width" ) == nullptr );
+        CHECK( bell.set_choice( preferences, 1 ).has_value() &&
+               preferences.find( "t.bell" ) == nullptr );
+        CHECK( bell.set_choice( preferences, 9 ).has_value() &&
+               preferences.find( "t.bell" ) == nullptr );
+        CHECK( title.set_text( preferences, "sq" ).has_value() &&
+               preferences.find( "t.title" ) == nullptr );
+        CHECK( scale.set_number( preferences, 1.0 ).has_value() &&
+               preferences.find( "t.scale" ) == nullptr );
+
+        // Settings::find: an app's entry by its key, in code or from a file.
+        static constexpr std::array entries{ vim, width };
+        sq::Settings mine( sq::Settings::preview, stage, preferences );
+        CHECK( mine.add( { .title = "T", .entries = entries } ) );
+        const auto file = sq::SettingsFile::parse(
+            R"({"sections": [{"title": "G", "entries": [
+                {"type": "number", "key": "g.speed", "least": 1, "most": 10, "default": 5}]}]})" );
+        CHECK( file.has_value() && file->add_to( mine ) );
+        CHECK( mine.find( "t.width" ) == &entries[1] );
+        CHECK( mine.find( "g.speed" ) != nullptr &&
+               mine.find( "g.speed" )->get_number( &preferences ) == 5.0 );
+        CHECK( mine.find( "nope" ) == nullptr );
     }
 
     // start_settings: with no files (no window's runtime), no Settings.

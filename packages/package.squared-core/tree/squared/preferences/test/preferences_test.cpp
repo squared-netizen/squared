@@ -62,6 +62,16 @@ int main()
         assert( p->set( "ui.skin", sq::data::JsonValue( "cyberpunk" ) ).has_value() );
         assert( p->set( "ui.zoom", sq::data::JsonValue( 1.25 ) ).has_value() );
         assert( p->generation() == before + 4 );
+        // The same value again is no change: nothing written, the generation stays.
+        assert( p->set( "ui.font.size", sq::data::JsonValue( std::int64_t{ 18 } ) ).has_value() );
+        assert( p->set( "ui.skin", sq::data::JsonValue( "cyberpunk" ) ).has_value() );
+        assert( p->set( "ui.zoom", sq::data::JsonValue( 1.25 ) ).has_value() );
+        assert( p->generation() == before + 4 );
+        // Another type of the same value is a change.
+        assert( p->set( "ui.zoom.pinch", sq::data::JsonValue( "false" ) ).has_value() );
+        assert( p->generation() == before + 5 );
+        assert( p->set( "ui.zoom.pinch", sq::data::JsonValue( false ) ).has_value() );
+        assert( p->generation() == before + 6 );
         assert( p->get_integer( "ui.font.size", 14 ) == 18 );
         assert( !p->get_bool( "ui.zoom.pinch", true ) );
         assert( p->get_text( "ui.skin", "default" ) == "cyberpunk" );
