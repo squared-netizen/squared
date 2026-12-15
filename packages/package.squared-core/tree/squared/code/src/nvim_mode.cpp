@@ -53,6 +53,16 @@ attach(vim.api.nvim_get_current_buf())
 cursor()
 )lua";
 
+// The app's commands (`...`: our channel, then their names), each telling
+// us its name when run.
+constexpr std::string_view commands_lua = R"lua(
+local chan, names = ...
+for _, name in ipairs(names) do
+  vim.api.nvim_create_user_command(name, function() vim.rpcnotify(chan, 'sq_command', name) end,
+    { force = true })
+end
+)lua";
+
 [[nodiscard]] std::int64_t integer_of( const JsonValue &value ) noexcept
 {
     if( const std::int64_t *n = value.signed_integer_if() ) {
@@ -154,10 +164,65 @@ void NvimMode::command( std::string_view command )
 
 std::uint32_t NvimMode::evaluate( std::string_view code )
 {
-    const std::uint32_t id =
-        nvim_.request( "nvim_exec_lua", { JsonValue( code ), JsonValue( JsonValue::Array{} ) } );
+    return evaluate( code, {} );
+}
+
+std::uint32_t NvimMode::evaluate( std::string_view code, JsonValue::Array arguments )
+{
+    const std::uint32_t id = nvim_.request(
+        "nvim_exec_lua", { JsonValue( code ), JsonValue( std::move( arguments ) ) } );
     evaluating_.push_back( id );
     return id;
+}
+
+std::uint32_t NvimMode::complete( std::string_view line )
+{
+    return evaluate( "return vim.fn.getcompletion(..., 'cmdline')", { JsonValue( line ) } );
+}
+
+void NvimMode::run( std::string_view line )
+{
+    nvim_.input( "<C-\\><C-n>:" + nvim::text_keys( line ) + "<CR>" );
+}
+
+void NvimMode::define_commands( std::vector<std::string> names )
+{
+    command_names_ = std::move( names );
+    send_commands();
+}
+
+void NvimMode::send_commands()
+{
+    if( !attached_ || command_names_.empty() ) {
+        return;
+    }
+    JsonValue::Array names;
+    names.reserve( command_names_.size() );
+    for( const std::string &name : command_names_ ) {
+        names.emplace_back( name );
+    }
+    static_cast<void>( nvim_.request(
+        "nvim_exec_lua",
+        { JsonValue( commands_lua ),
+          JsonValue( JsonValue::Array{ channel_, JsonValue( std::move( names ) ) } ) } ) );
+}
+
+std::string completed_line( std::string_view line, std::string_view match )
+{
+    const auto lower = []( char c ) noexcept {
+        return static_cast<char>( std::tolower( static_cast<unsigned char>( c ) ) );
+    };
+    // The longest end of `line` that `match` begins with.
+    for( std::size_t from = 0; from < line.size(); ++from ) {
+        const std::string_view end = line.substr( from );
+        if( end.size() <= match.size() &&
+            std::ranges::equal( end, match.substr( 0, end.size() ), {}, lower, lower ) ) {
+            return std::string( line.substr( 0, from ) ) + std::string( match );
+        }
+    }
+    const std::size_t cut = line.find_last_of( " \t=&:,|!" );
+    const std::size_t from = cut == std::string_view::npos ? 0 : cut + 1;
+    return std::string( line.substr( 0, from ) ) + std::string( match );
 }
 
 std::optional<JsonValue> NvimMode::answer( std::uint32_t id )
@@ -181,10 +246,12 @@ void NvimMode::poll( CodeView &view )
         if( m.kind == data::RpcMessage::Kind::response && !attached_ && m.id == channel_asked_ ) {
             const JsonValue::Array *info = m.result.array_if();
             if( info != nullptr && !info->empty() ) {
+                channel_ = ( *info )[0];
                 static_cast<void>( nvim_.request(
                     "nvim_exec_lua",
-                    { JsonValue( lua ), JsonValue( JsonValue::Array{ ( *info )[0] } ) } ) );
+                    { JsonValue( lua ), JsonValue( JsonValue::Array{ channel_ } ) } ) );
                 attached_ = true;
+                send_commands();
             }
             continue;
         }
@@ -254,6 +321,8 @@ void NvimMode::poll( CodeView &view )
             if( EditText *written = text_of( string_of( ( *args )[0] ) ) ) {
                 written->mark_saved();
             }
+        } else if( m.method == "sq_command" && !args->empty() ) {
+            commanded_.push_back( string_of( ( *args )[0] ) );
         } else if( m.method == "sq_buffer" && !args->empty() ) {
             const std::string name = string_of( ( *args )[0] );
             if( !name.empty() && name != path_ ) {

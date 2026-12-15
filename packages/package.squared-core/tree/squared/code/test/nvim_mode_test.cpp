@@ -3,7 +3,8 @@
 // undo), the cursor and the caret's shape as the mode changes, visual mode's
 // selection (a character of more than one byte whole), a tap moving nvim's
 // cursor, a write marking the text saved, and a buffer not shown mirrored
-// and marked saved through the app's set_text_for.
+// and marked saved through the app's set_text_for, and the command line:
+// completions, a line run as typed after ':', the app's own Ex commands.
 
 #include <stdio.h>
 
@@ -61,6 +62,16 @@ bool until( code::NvimMode &mode, code::CodeView &view, Done done )
 
 int main()
 {
+    // A completion put into its line: the part it completes replaced.
+    CHECK( code::completed_line( "he", "help" ) == "help" );
+    CHECK( code::completed_line( "e src/ma", "src/main.cpp" ) == "e src/main.cpp" );
+    CHECK( code::completed_line( "e ", "a.txt" ) == "e a.txt" );
+    CHECK( code::completed_line( "set ft=c", "cpp" ) == "set ft=cpp" );
+    CHECK( code::completed_line( "set nonu", "number" ) == "set nonumber" );
+    CHECK( code::completed_line( "echo &tw", "textwidth" ) == "echo &textwidth" );
+    CHECK( code::completed_line( "SQP", "SqProblems" ) == "SqProblems" );
+    CHECK( code::completed_line( "", "help" ) == "help" );
+
     if( !nvim_on_path() ) {
         std::puts( "nvim_mode_test: no nvim on PATH, skipped" );
         return 0;
@@ -202,6 +213,70 @@ int main()
     CHECK( pair != nullptr && pair->size() == 2 && ( *pair )[0].string_if() != nullptr &&
            *( *pair )[0].string_if() == "Build/run" );
     CHECK( failed->is_null() && !mode.answer( asked ).has_value() );
+
+    // The command line: what a line completes to, as Tab would; a match put
+    // in; the app's own commands run as Ex commands and told back.
+    const std::uint32_t helps = mode.complete( "he" );
+    const std::string partial = "e " + dir.string() + "/b.t";
+    const std::uint32_t paths = mode.complete( partial );
+    std::optional<data::JsonValue> help_matches;
+    std::optional<data::JsonValue> path_matches;
+    CHECK( until( mode, view, [&] {
+        if( !help_matches ) {
+            help_matches = mode.answer( helps );
+        }
+        if( !path_matches ) {
+            path_matches = mode.answer( paths );
+        }
+        return help_matches.has_value() && path_matches.has_value();
+    } ) );
+    const data::JsonValue::Array *help_list = help_matches->array_if();
+    CHECK( help_list != nullptr && !help_list->empty() &&
+           ( *help_list )[0].string_if() != nullptr && *( *help_list )[0].string_if() == "help" );
+    const data::JsonValue::Array *path_list = path_matches->array_if();
+    CHECK( path_list != nullptr && path_list->size() == 1 );
+    CHECK( code::completed_line( partial, *( *path_list )[0].string_if() ) ==
+           "e " + other.string() );
+
+    mode.define_commands( { "SqHello", "SqBye" } );
+    std::vector<std::string> ran;
+    const std::uint32_t mine = mode.complete( "SqH" );
+    std::optional<data::JsonValue> mine_matches;
+    CHECK( until( mode, view, [&] {
+        if( !mine_matches ) {
+            mine_matches = mode.answer( mine );
+        }
+        return mine_matches.has_value();
+    } ) );
+    const data::JsonValue::Array *mine_list = mine_matches->array_if();
+    CHECK( mine_list != nullptr && mine_list->size() == 1 &&
+           *( *mine_list )[0].string_if() == "SqHello" );
+    mode.run( "SqBye" );
+    mode.run( "SqHello" );
+    CHECK( until( mode, view, [&] {
+        for( std::string &name : mode.take_commands() ) {
+            ran.push_back( std::move( name ) );
+        }
+        return ran.size() >= 2;
+    } ) );
+    CHECK( ( ran == std::vector<std::string>{ "SqBye", "SqHello" } ) );
+    CHECK( mode.take_commands().empty() );
+    // A line with '<' in it reaches nvim as typed (asked again until the
+    // typed keys have run: input is not ordered with requests).
+    mode.run( "let g:sq_typed = '<lt>x>'" );
+    std::optional<std::uint32_t> typed;
+    std::string typed_value;
+    CHECK( until( mode, view, [&] {
+        if( !typed ) {
+            typed = mode.evaluate( "return vim.g.sq_typed or ''" );
+        }
+        if( std::optional<data::JsonValue> value = mode.answer( *typed ) ) {
+            typed.reset();
+            typed_value = value->string_if() != nullptr ? *value->string_if() : "";
+        }
+        return !typed_value.empty();
+    } ) );
+    CHECK( typed_value == "<lt>x>" );
 
     mode.stop();
     std::filesystem::remove_all( dir );
