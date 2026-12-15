@@ -37,6 +37,8 @@ enum class Op : std::uint8_t {
     Open,
     Close,
     BackReference,
+    Span, ///< a run of the set's characters, as long as it goes: [set]*, as LPeg's ISpan
+    Test, ///< on to the next instruction if the byte here is one of a test's, else to its `next`
     End
 };
 
@@ -47,11 +49,21 @@ struct Inst
         std::uint32_t a = 0;   ///< byte, set, target, or string
 };
 
+/// A choice's alternative that cannot start with the byte here is skipped
+/// without trying it (LPeg's test instructions): its bytes, and where its
+/// next alternative is.
+struct Test
+{
+        std::bitset<256> bytes;
+        std::uint32_t next = 0;
+};
+
 struct Program
 {
         std::vector<Inst> code;
         std::vector<CharSet> sets;
         std::vector<std::string> strings;
+        std::vector<Test> tests;
         /// The bytes a match can start with, when they are fewer than all of them
         /// (find skips every other byte without running the machine there).
         std::optional<std::bitset<256>> first_bytes;

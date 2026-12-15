@@ -666,6 +666,7 @@ class Compiler
                 return {};
             }
             p_.sets = t_.sets;
+            rule_starts_.assign( t_.rules.size(), RuleStarts{} );
             emit( root );
             put( { Op::End } );
             for( std::size_t i = 0; i < queue_.size(); ++i ) {
@@ -677,7 +678,6 @@ class Compiler
             for( const auto &[at, rule] : calls_ ) {
                 p_.code[at].a = address_[rule];
             }
-            rule_starts_.assign( t_.rules.size(), RuleStarts{} );
             if( !nullable( root ) ) {
                 const auto first = starts( root );
                 if( first && !first->all() ) {
@@ -793,10 +793,24 @@ class Compiler
         {
             std::vector<std::uint32_t> commits;
             for( std::size_t i = 0; i + 1 < n.kids.size(); ++i ) {
+                // An alternative that must take a byte, and can say which it
+                // starts with, is passed by at any other byte without a choice
+                // pushed and popped: most places a search tries fail this way.
+                std::optional<std::size_t> test;
+                if( !nullable( n.kids[i] ) ) {
+                    if( const auto first = starts( n.kids[i] ); first && !first->all() ) {
+                        test = p_.tests.size();
+                        p_.tests.push_back( { *first, 0 } );
+                        put( { Op::Test, 0, static_cast<std::uint32_t>( *test ) } );
+                    }
+                }
                 const std::uint32_t choice = put( { Op::Choice } );
                 emit( n.kids[i] );
                 commits.push_back( put( { Op::Commit } ) );
                 patch( choice );
+                if( test ) {
+                    p_.tests[*test].next = here();
+                }
             }
             emit( n.kids.back() );
             for( const std::uint32_t c : commits ) {
@@ -808,6 +822,11 @@ class Compiler
         {
             if( n.kind == K::Plus ) {
                 emit( n.kids[0] );
+            }
+            if( t_.nodes[n.kids[0]].kind == K::Set ) {
+                // One instruction for the whole run, not a choice and a commit per character.
+                put( { Op::Span, 0, t_.nodes[n.kids[0]].index } );
+                return;
             }
             const std::uint32_t choice = put( { Op::Choice } );
             const std::uint32_t body = here();
@@ -1234,6 +1253,33 @@ PatternResult<std::optional<PatternMatch>> machine( const Program &program, std:
                         ++pc;
                     }
                 }
+                break;
+            }
+            case Op::Test: {
+                const Test &t = program.tests[in.a];
+                pc = pos < s.size() && t.bytes.test( static_cast<unsigned char>( s[pos] ) )
+                         ? pc + 1
+                         : t.next;
+                break;
+            }
+            case Op::Span: {
+                const CharSet &set = program.sets[in.a];
+                while( pos < s.size() ) {
+                    const auto byte = static_cast<unsigned char>( s[pos] );
+                    if( byte < 0x80U ) { // most text: no decoding
+                        if( !set.has( byte ) ) {
+                            break;
+                        }
+                        ++pos;
+                        continue;
+                    }
+                    const auto [cp, n] = decode_utf8( s, pos );
+                    if( !set.has( cp ) ) {
+                        break;
+                    }
+                    pos += n;
+                }
+                ++pc;
                 break;
             }
             case Op::Choice:
