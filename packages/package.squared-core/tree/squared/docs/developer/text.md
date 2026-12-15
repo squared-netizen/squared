@@ -35,6 +35,16 @@ of squared went from 38 million allocations to under 1 million, and from 1.2 s
 to 0.2 s). The step limit (50 million) and depth limit (100,000) turn a
 runaway pattern into an error.
 
+## Back references
+
+`=name` matches the text that the last closed `{:name: :}` capture matched, as
+LPeg's re writes it. It is the one piece a C++ raw string needs: its close is
+`)` then its own delimiter, whatever that is (`R"lua(...)lua"`), which no PEG
+without it can say. The machine finds the capture among its marks, so a
+choice that backtracks past it forgets it too; a capture still open around
+the reference is not one yet, and the reference fails. A name no capture in
+the pattern or its grammars has is a compile error (NoSuchBackReference).
+
 ## Tests
 
 `text/test/pattern_test.cpp`: sqedit's tests, moved with the engine, plus
