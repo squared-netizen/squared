@@ -274,6 +274,51 @@ void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
                       return number( v, 0 ) == 100 && number( v, 1 ) == 100;
                   } ) );
     CHECK( until( mode, view, [&] { return view.caret().line == 99 && view.top_line() == 99; } ) );
+
+    // Help links: a tap on |sq-two| follows it, Ctrl-T comes back, and
+    // Ctrl-] on the link follows it too. A tap beside a link only moves
+    // the cursor.
+    const std::filesystem::path doc = dir / "doc";
+    std::filesystem::create_directories( doc );
+    {
+        std::ofstream out( doc / "sqhelp.txt" );
+        out << "*sqhelp.txt*\tlinks\n\n*sq-one*\nGo to |sq-two| from here.\nSee 'tabstop' too.\n";
+        for( int i = 0; i < 40; ++i ) {
+            out << '\n';
+        }
+        out << "*sq-two*\nThe second.\n";
+    }
+    mode.command( "set runtimepath+=" + dir.string() );
+    mode.command( "helptags " + doc.string() );
+    mode.command( "help sq-one" );
+    mode.command( "only" );
+    const char *where = "return { vim.fn.line('.'), vim.bo.buftype == 'help' and 1 or 0 }";
+    CHECK( asked( mode, view, ui, painter, where, []( const data::JsonValue &v ) {
+        return number( v, 0 ) == 3 && number( v, 1 ) == 1;
+    } ) );
+    mode.tapped( { .line = 3, .column = 1 } ); // "Go": no link
+    CHECK( asked(
+        mode, view, ui, painter, "return { vim.fn.line('.'), vim.fn.col('.') }",
+        []( const data::JsonValue &v ) { return number( v, 0 ) == 4 && number( v, 1 ) == 2; } ) );
+    mode.tapped( { .line = 3, .column = 9 } ); // inside |sq-two|
+    CHECK( asked( mode, view, ui, painter, where,
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 46; } ) );
+    CHECK( mode.text( "t", { .control = true } ) );
+    CHECK( asked( mode, view, ui, painter, where,
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 4; } ) );
+    CHECK( mode.text( "]", { .control = true } ) );
+    CHECK( asked( mode, view, ui, painter, where,
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 46; } ) );
+    CHECK( mode.text( "o", { .control = true } ) );
+    CHECK( asked( mode, view, ui, painter, where,
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 4; } ) );
+    // An 'option' is a link too, where the runtime has its help.
+    mode.tapped( { .line = 4, .column = 6 } );
+    CHECK( asked(
+        mode, view, ui, painter,
+        "return { vim.fn.empty(vim.fn.globpath(vim.o.rtp, 'doc/options.txt')),"
+        " vim.fn.expand('%:t') == 'options.txt' and 1 or 0 }",
+        []( const data::JsonValue &v ) { return number( v, 0 ) == 1 || number( v, 1 ) == 1; } ) );
     mode.stop();
 }
 

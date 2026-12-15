@@ -146,6 +146,38 @@ line = math.min(math.max(line, low), math.max(high, low))
 vim.fn.winrestview({ topline = top, lnum = line })
 )lua";
 
+// A tap (`...`: line and byte column, 0-based): nvim's cursor put there.
+// In help, a tap on a link follows it, as Ctrl-] does there: a |tag| or an
+// 'option' that nvim has. The cursor goes onto the link first, since Ctrl-]
+// takes the keyword under it, and help's keywords are whole tags. A tag
+// that isn't found is told after this notification has gone (an error
+// written during one would hold nvim at a press-Enter prompt).
+constexpr std::string_view tap_lua = R"lua(
+local line, col = ...
+local last = vim.api.nvim_buf_line_count(0)
+line = math.min(line + 1, last)
+vim.api.nvim_win_set_cursor(0, { line, col })
+if vim.bo.buftype ~= 'help' then return end
+local text = vim.api.nvim_buf_get_lines(0, line - 1, line, false)[1] or ''
+local at = col + 1
+local start = nil
+for s, _, e in text:gmatch('()|([^|%s]+)|()') do
+  if at >= s and at < e then start = s break end
+end
+if start == nil then
+  for s, name, e in text:gmatch("()'(%l%l+)'()") do
+    if at >= s and at < e and vim.fn.exists('+' .. name) == 1 then start = s break end
+  end
+end
+if start == nil then return end
+vim.api.nvim_win_set_cursor(0, { line, start })
+local ok, err = pcall(vim.cmd, 'exe "normal! \\<C-]>"')
+if not ok then
+  local said = tostring(err):match('E%d+: [^\n]*') or tostring(err)
+  vim.schedule(function() vim.api.nvim_echo({ { said, 'ErrorMsg' } }, true, {}) end)
+end
+)lua";
+
 [[nodiscard]] std::int64_t integer_of( const JsonValue &value ) noexcept
 {
     if( const std::int64_t *n = value.signed_integer_if() ) {
@@ -519,9 +551,9 @@ bool NvimMode::cut()
 void NvimMode::tapped( gui::TextPosition at )
 {
     nvim_.notify(
-        "nvim_win_set_cursor",
-        { JsonValue( std::int64_t{ 0 } ),
-          JsonValue( JsonValue::Array{ JsonValue( static_cast<std::int64_t>( at.line + 1 ) ),
+        "nvim_exec_lua",
+        { JsonValue( std::string( tap_lua ) ),
+          JsonValue( JsonValue::Array{ JsonValue( static_cast<std::int64_t>( at.line ) ),
                                        JsonValue( static_cast<std::int64_t>( at.column ) ) } ) } );
 }
 

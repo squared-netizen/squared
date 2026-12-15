@@ -313,8 +313,12 @@ modes, its undo and its writes; the view only shows them.
 - **The rest.** The UI is attached with `ext_cmdline`, `ext_messages` and
   `ext_popupmenu`, so `grid()` has the command line, the messages and the
   completion menu for the app to draw. Its cells are not drawn, so the
-  grid keeps none (`keep_cells(false)`): resizing it costs nothing. A tap
-  sets nvim's cursor (`nvim_win_set_cursor`).
+  grid keeps none (`keep_cells(false)`): resizing it costs nothing.
+- **Taps and links.** A tap sets nvim's cursor. In help, a tap on a link
+  (`|tag|`, or an `'option'` nvim has) follows it as `Ctrl-]` does there,
+  so `Ctrl-T` and `Ctrl-O` come back. By keys, the key row's Ctrl with `]`,
+  `t`, `o` or `i` sends `<C-]>`, `<C-t>`, `<C-o>` and `<C-i>`. A tag not
+  found is told after the tap's notification has gone.
 - **Cut.** The view's cut puts the selection (visual mode's) on the
   clipboard, then asks the sink's `cut`: nvim's own delete (`gvd` from normal
   mode), so the text goes into its registers and one undo brings it back.

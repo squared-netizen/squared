@@ -70,6 +70,11 @@ void held()
     CHECK( text_keys( " ", mods( false, true, false ) ) == "<C-Space>" );
     CHECK( text_keys( "é", mods( false, true, false ) ) == "<C-é>" );
     CHECK( text_keys( "ab<", mods( false, true, false ) ) == "ab<lt>" );
+    // Help links and the jump lists, by the key row's Ctrl.
+    CHECK( text_keys( "]", mods( false, true, false ) ) == "<C-]>" );
+    CHECK( text_keys( "t", mods( false, true, false ) ) == "<C-t>" );
+    CHECK( text_keys( "o", mods( false, true, false ) ) == "<C-o>" );
+    CHECK( text_keys( "i", mods( false, true, false ) ) == "<C-i>" );
 }
 
 } // namespace
