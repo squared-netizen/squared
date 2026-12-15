@@ -264,7 +264,9 @@ modes, its undo and its writes; the view only shows them.
   - `sq_cursor`: the cursor, the mode, and visual mode's other end. The view
     shows the selection (whole lines for `V`) and the caret's shape: a block
     in normal mode, a bar inserting, a line under replacing.
-  - `sq_written`: a buffer written; the text is marked saved.
+  - `sq_written`: a buffer written; the text is marked saved, and the path
+    kept for `take_written`, so the app takes that file's disk stamp afresh
+    (an edit undone back to the file's text is no write).
   - `sq_buffer`: another buffer shown (`:e`, a tag jump). The app opens that
     file and calls `follow` to mirror it.
   - `sq_command`: one of the app's own commands run (below).
@@ -283,6 +285,15 @@ modes, its undo and its writes; the view only shows them.
   `set_text_for` finds for that file, asked as each one comes, so no
   pointer is kept for a file the app has closed. Every open file stays as
   nvim has it, and `:wall` marks each one saved.
+- **Closing and moving.** `close_buffers(paths, save)` wipes the buffers of
+  files the app closed, so one opened again is the disk's and a closed one
+  holds no memory. With `save` each buffer with edits is written first; one
+  that cannot be (a folder gone) stays, told as `Not saved: name: E…` once
+  the answer has gone (an error written during a request would hold nvim at
+  a press-Enter prompt), and `answer` lists the paths that stayed.
+  `rename_buffers(from, to)` follows a file or folder moved on the disk: each
+  buffer becomes the new file's, its edits kept. Only renaming the buffer
+  would leave `:w` refusing (E13, the file is another).
 - **The rest.** The UI is attached small with `ext_cmdline`,
   `ext_messages` and `ext_popupmenu`, so `grid()` has the command line, the
   messages and the completion menu for the app to draw; its cells are not
@@ -397,7 +408,11 @@ model's thread) and gives the output here.
 - visual mode's selection, then Escape clearing it;
 - a tap moving nvim's cursor;
 - `u` mirrored;
-- `:w` writing the file and marking the text saved.
+- `:w` writing the file and marking the text saved;
+- writes told to `take_written`, an undo being none;
+- a file moved: its edit kept, `:w` writing the new file;
+- a close that saves: the file written and wiped; one that cannot be written
+  stays, told, with no press-Enter prompt; a close without saving wipes it.
 
 `code/test/code_test.cpp`:
 

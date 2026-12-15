@@ -133,6 +133,35 @@ class NvimMode final : public KeySink
             return std::exchange( commanded_, {} );
         }
         /**
+         * @brief The files nvim wrote since the last call (`:w`, `:wall`, a
+         * close that saves), oldest first: as on the disk now, so an app
+         * takes their disk stamps afresh. Only nvim's own writes: an edit
+         * undone back to the file's text is not one.
+         */
+        [[nodiscard]] std::vector<std::string> take_written() noexcept
+        {
+            return std::exchange( written_, {} );
+        }
+        /**
+         * @brief The buffers of `paths` (absolute) closed in nvim, so a file
+         * opened again is the disk's and a closed one holds no memory: each
+         * written first when `save` and it has edits, then wiped. One that
+         * cannot be written stays, nvim's error in its messages. The one
+         * shown gives way to an empty buffer first.
+         * @return When `save`, `evaluate`'s id: `answer` gives the array of
+         * the paths whose buffers stayed (empty when all closed). Else 0:
+         * every buffer goes, and nothing is answered.
+         */
+        std::uint32_t close_buffers( const std::vector<std::string> &paths, bool save );
+        /**
+         * @brief The buffer of `from` (absolute), or each under it when it is
+         * a folder, now `to`'s: the file was moved on the disk already. Its
+         * edits are kept (still unsaved), and `:w` writes the new file (a
+         * buffer only renamed would refuse, the file being another). Its undo
+         * history goes. A window showing it shows the new one.
+         */
+        void rename_buffers( std::string_view from, std::string_view to );
+        /**
          * @brief What `evaluate`'s `id` returned, once it came: taken, so a
          * second call gives nothing. Null when the Lua failed.
          */
@@ -165,6 +194,8 @@ class NvimMode final : public KeySink
         /// `define_commands`' names, and the app's commands run since taken.
         std::vector<std::string> command_names_;
         std::vector<std::string> commanded_;
+        /// The files nvim wrote since `take_written`.
+        std::vector<std::string> written_;
         /** @brief `command_names_` given to nvim (once attached). */
         void send_commands();
         /// `evaluate`'s ids not answered yet; answers come, kept until taken.
