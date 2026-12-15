@@ -283,6 +283,22 @@ void messages()
     // No replace_last: skipped.
     grid.apply( batch( { event( "msg_show", { { JsonValue( "echo" ), content( { "x" } ) } } ) } ) );
     CHECK( grid.skipped() == 1 );
+    // :messages: the history in their place, each [kind, content], the
+    // newest 20 of it.
+    A history;
+    for( int i = 0; i < 30; ++i ) {
+        history.emplace_back(
+            A{ JsonValue( i == 29 ? "emsg" : "" ), content( { "h", std::to_string( i ) } ) } );
+    }
+    const std::uint32_t version = grid.messages_version();
+    grid.apply(
+        batch( { event( "msg_history_show", { { JsonValue( std::move( history ) ) } } ) } ) );
+    CHECK( grid.messages().size() == 20 && grid.messages()[0].text == "h10" );
+    CHECK( grid.messages().back().text == "h29" && grid.messages().back().kind == "emsg" );
+    CHECK( grid.messages_version() == version + 1 && grid.skipped() == 1 );
+    // A wrong entry: counted.
+    grid.apply( batch( { event( "msg_history_show", { { JsonValue( A{ n( 1 ) } ) } } ) } ) );
+    CHECK( grid.skipped() == 2 && grid.messages().size() == 20 ); // the shown ones kept
 }
 
 void wrong_shapes_are_counted()

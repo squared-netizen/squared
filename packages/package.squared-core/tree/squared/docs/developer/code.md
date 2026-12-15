@@ -311,10 +311,12 @@ modes, its undo and its writes; the view only shows them.
 - **The screen.** nvim's screen is the view's: each `poll` sizes the UI
   to the rows and columns the view shows (`rows_shown`, `columns_shown`),
   so page keys (`Ctrl-F`, `H`, `zt`) move by what is on the glass. The
-  current window takes the room (`winheight=999`, `winminheight=0`,
-  `laststatus=0`, no tab line), so `:help`, `:split`, `:copen`, `:new` and
-  `:tabnew` open where a tiny screen gave E36, and the file being edited
-  is still the one shown. `sq_cursor` also tells nvim's top line, and the
+  current window takes the room (`:resize` and `:vertical resize` once a
+  window is entered, `winminheight=0`, `laststatus=0`, no tab line), so
+  `:help`, `:split`, `:copen`, `:new`, `:ball` and `:tabnew` open where a
+  tiny screen gave E36, and the buffer being edited fills what is shown.
+  ('winheight' would do the same, but `:ball` and `:all` then want that
+  much room for every window.) `sq_cursor` also tells nvim's top line, and the
   view shows that line at its top (`show_top_line`). A touch scroll goes
   the other way: once the finger is up and the fling has stopped, nvim's
   top line becomes the view's, the cursor kept inside it as `scrolloff`
@@ -324,6 +326,16 @@ modes, its undo and its writes; the view only shows them.
   `ext_popupmenu`, so `grid()` has the command line, the messages and the
   completion menu for the app to draw. Its cells are not drawn, so the
   grid keeps none (`keep_cells(false)`): resizing it costs nothing.
+- **Output.** What a command prints in more than a line (`:ls`,
+  `:registers`, `:messages`, `:!make`, an error with its traceback) is kept
+  whole as `output()` (`output_version()` moves on), for the app to show
+  as the status line cannot. nvim's press-Enter prompt after it is
+  answered with `<Esc>`, which moves nothing, so nvim never waits on a key
+  the app doesn't know it wants.
+- **Every command.** `nvim_mode_test` types about ninety Ex commands of each
+  kind on a 20-row view (windows, tabs, lists, netrw, terminal, help, `:!`)
+  and checks that none fails, none leaves nvim waiting, and the current
+  window takes the room.
 - **Taps and links.** A tap sets nvim's cursor. In help, a tap on a link
   (`|tag|`, or an `'option'` nvim has) follows it as `Ctrl-]` does there,
   so `Ctrl-T` and `Ctrl-O` come back. By keys, the key row's Ctrl with `]`,

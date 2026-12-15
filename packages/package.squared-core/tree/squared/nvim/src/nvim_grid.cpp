@@ -200,6 +200,10 @@ void NvimGrid::apply( const JsonValue &events )
                 if( !message_show( *args ) ) {
                     bad();
                 }
+            } else if( *name == "msg_history_show" ) {
+                if( !message_history( *args ) ) {
+                    bad();
+                }
             } else if( *name == "msg_clear" ) {
                 if( !messages_.empty() ) {
                     messages_.clear();
@@ -597,6 +601,32 @@ bool NvimGrid::message_show( const Array &args )
             messages_.erase( messages_.begin() );
         }
     }
+    ++messages_version_;
+    return true;
+}
+
+bool NvimGrid::message_history( const Array &args )
+{
+    // [entries]: each [kind, content], oldest first. Shown in place of the
+    // messages, the newest that fit.
+    const Array *entries = args.empty() ? nullptr : args[0].array_if();
+    if( entries == nullptr ) {
+        return false;
+    }
+    std::vector<NvimMessage> shown;
+    const std::size_t first = entries->size() > most_messages ? entries->size() - most_messages : 0;
+    for( std::size_t i = first; i < entries->size(); ++i ) {
+        const Array *entry = ( *entries )[i].array_if();
+        const std::string *kind =
+            entry == nullptr || entry->empty() ? nullptr : ( *entry )[0].string_if();
+        const auto text =
+            entry == nullptr || entry->size() < 2 ? std::nullopt : joined( ( *entry )[1] );
+        if( kind == nullptr || !text ) {
+            return false;
+        }
+        shown.push_back( { .kind = *kind, .text = *text } );
+    }
+    messages_ = std::move( shown );
     ++messages_version_;
     return true;
 }

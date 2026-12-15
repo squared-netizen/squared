@@ -27,13 +27,21 @@ constexpr std::string_view lua = R"lua(
 local chan = ...
 vim.o.winminheight = 0
 vim.o.winminwidth = 0
-vim.o.winheight = 999
-vim.o.winwidth = 999
 vim.o.helpheight = 0
 vim.o.equalalways = false
 vim.o.laststatus = 0
 vim.o.showtabline = 0
 local group = vim.api.nvim_create_augroup('sq_code', { clear = true })
+-- The current window takes the screen, the others shrinking to their status
+-- lines, once a command that opens one is done (:copen and :pedit size
+-- theirs; 'winheight' would do it too, but :ball and :all then want that
+-- much room for each window and stop with E36).
+vim.api.nvim_create_autocmd({ 'WinEnter', 'BufWinEnter', 'VimResized' }, { group = group,
+  callback = function()
+    vim.schedule(function()
+      if vim.fn.winnr('$') > 1 then pcall(vim.cmd, 'resize | vertical resize') end
+    end)
+  end })
 local attached = {}
 -- A buffer's name for the app: its file, else nvim://<its number> when it
 -- has none (a quickfix or location list, :new, a terminal, a folder).
@@ -374,6 +382,40 @@ std::optional<std::int64_t> NvimMode::buffer_number( std::string_view path ) noe
     return number;
 }
 
+void NvimMode::take_output()
+{
+    const nvim::NvimGrid &grid = nvim_.grid();
+    if( grid.messages_version() == messages_seen_ ) {
+        return;
+    }
+    messages_seen_ = grid.messages_version();
+    const std::span<const nvim::NvimMessage> shown = grid.messages();
+    const bool prompt = !shown.empty() && shown.back().kind == "return_prompt";
+    std::string printed;
+    for( const nvim::NvimMessage &m : shown ) {
+        if( m.kind == "return_prompt" ) {
+            continue;
+        }
+        if( !printed.empty() && printed.back() != '\n' ) {
+            printed += '\n';
+        }
+        printed += m.text;
+    }
+    const std::size_t first = printed.find_first_not_of( "\r\n" );
+    const std::size_t last = printed.find_last_not_of( "\r\n" );
+    printed =
+        first == std::string::npos ? std::string() : printed.substr( first, last - first + 1 );
+    if( !printed.empty() && ( prompt || printed.find( '\n' ) != std::string::npos ) ) {
+        if( printed != output_ ) {
+            output_ = std::move( printed );
+            ++output_version_;
+        }
+    }
+    if( prompt ) {
+        nvim_.input( "<Esc>" );
+    }
+}
+
 void NvimMode::fit( CodeView &view )
 {
     const std::size_t rows = view.rows_shown();
@@ -624,6 +666,7 @@ void NvimMode::poll( CodeView &view )
             gone_.push_back( string_of( ( *args )[0] ) );
         }
     }
+    take_output();
     fit( view );
 }
 

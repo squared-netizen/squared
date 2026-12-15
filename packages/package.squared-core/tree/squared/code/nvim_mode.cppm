@@ -143,6 +143,16 @@ class NvimMode final : public KeySink
          * ask nvim's plugins (sqIDE: nvim-sqide's actions).
          */
         std::uint32_t evaluate( std::string_view code );
+        /**
+         * @brief What the last command printed when it took more than a line
+         * (`:ls`, `:registers`, `:messages`, `:!make`, an error with its
+         * traceback), its messages joined: for the app to show whole, as the
+         * status line cannot. nvim's press-Enter prompt after it is answered
+         * here (<Esc>, which moves nothing), so nvim never waits on it.
+         */
+        [[nodiscard]] std::string_view output() const noexcept { return output_; }
+        /** @brief Moves on each time `output` changes. */
+        [[nodiscard]] std::uint32_t output_version() const noexcept { return output_version_; }
         /** @brief `evaluate`, with `arguments` as the Lua's `...`. */
         std::uint32_t evaluate( std::string_view code, data::JsonValue::Array arguments );
         /**
@@ -226,6 +236,13 @@ class NvimMode final : public KeySink
         /** @brief The text mirroring buffer `name`: the shown one's, else the app's, else null. */
         [[nodiscard]] EditText *text_of( std::string_view name ) const noexcept;
         std::optional<Shown> switched_;
+        /// The grid's messages as last looked at; what they printed in more
+        /// than a line (`output`).
+        std::uint32_t messages_seen_ = 0;
+        std::string output_;
+        std::uint32_t output_version_ = 0;
+        /** @brief A print of more than a line kept as `output`; a press-Enter prompt answered. */
+        void take_output();
         /// Buffers with no file wiped since `take_gone`.
         std::vector<std::string> gone_;
         /// Asked for our channel's id; the Lua sent once it came.

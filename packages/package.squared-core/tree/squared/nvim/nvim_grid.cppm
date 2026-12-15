@@ -131,7 +131,8 @@ class NvimGrid final
         /**
          * @brief The messages shown now (`ext_messages`), oldest first: nvim
          * keeps no room for them and clears them itself (`msg_clear`). The
-         * 20 newest at most.
+         * 20 newest at most. `:messages` shows the history in their place
+         * (`msg_history_show`), each entry one of them.
          */
         [[nodiscard]] std::span<const NvimMessage> messages() const noexcept { return messages_; }
         /** @brief `showmode`'s (`-- INSERT --`, `recording @q`), empty when none. */
@@ -184,6 +185,7 @@ class NvimGrid final
         [[nodiscard]] bool popup_show( const data::JsonValue::Array &args );
         [[nodiscard]] bool cmdline_show( const data::JsonValue::Array &args );
         [[nodiscard]] bool message_show( const data::JsonValue::Array &args );
+        [[nodiscard]] bool message_history( const data::JsonValue::Array &args );
         [[nodiscard]] bool message_line( const data::JsonValue::Array &args, std::string &into );
         void touch( std::uint16_t row ) noexcept;
         [[nodiscard]] term::Cell blank() const noexcept;

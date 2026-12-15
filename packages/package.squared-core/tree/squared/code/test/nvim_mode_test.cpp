@@ -390,6 +390,130 @@ void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
         "return { vim.fn.empty(vim.fn.globpath(vim.o.rtp, 'doc/options.txt')),"
         " vim.fn.expand('%:t') == 'options.txt' and 1 or 0 }",
         []( const data::JsonValue &v ) { return number( v, 0 ) == 1 || number( v, 1 ) == 1; } ) );
+
+    // Ex commands of each kind, typed after ':' on Code's screen: none fails,
+    // none leaves nvim at a press-Enter prompt, and the current window takes
+    // the room. Those needing the runtime's help files only where it has them.
+    const bool docs = asked( mode, view, ui, painter,
+                             "return { vim.fn.empty(vim.fn.globpath(vim.o.rtp, 'doc/help.txt')) }",
+                             []( const data::JsonValue &v ) { return number( v, 0 ) == 0; } );
+    const std::string f = file.string();
+    std::vector<std::string> typed = { "split",
+                                       "vsplit",
+                                       "new",
+                                       "vnew",
+                                       "sview " + f,
+                                       "sfind " + f,
+                                       "copen",
+                                       "cwindow",
+                                       "cexpr ['a: b'] | copen",
+                                       "lexpr ['a: b'] | lopen",
+                                       "botright copen",
+                                       "cclose",
+                                       "topleft split",
+                                       "aboveleft vsplit",
+                                       "belowright split",
+                                       "vertical new",
+                                       "tabnew",
+                                       "tabedit " + f,
+                                       "tab split",
+                                       "badd " + ( dir / "b.txt" ).string(),
+                                       "ball",
+                                       "sball",
+                                       "all",
+                                       "sall",
+                                       "tab ball",
+                                       "sbuffer 1",
+                                       "sbnext",
+                                       "sbprevious",
+                                       "pedit " + f,
+                                       "pclose",
+                                       "diffsplit " + f,
+                                       "Explore",
+                                       "Sexplore",
+                                       "Vexplore",
+                                       "Hexplore",
+                                       "Lexplore",
+                                       "edit .",
+                                       "enew",
+                                       "file",
+                                       "wincmd s",
+                                       "wincmd v",
+                                       "wincmd n",
+                                       "wincmd o",
+                                       "resize 5",
+                                       "vertical resize 10",
+                                       "close",
+                                       "hide",
+                                       "windo echo",
+                                       "tabdo echo",
+                                       "ls",
+                                       "marks",
+                                       "registers",
+                                       "jumps",
+                                       "changes",
+                                       "messages",
+                                       "set all",
+                                       "map",
+                                       "digraphs",
+                                       "undolist",
+                                       "scriptnames",
+                                       "highlight",
+                                       "autocmd",
+                                       "oldfiles",
+                                       "history",
+                                       "command",
+                                       "function",
+                                       "syntax",
+                                       "version",
+                                       "!echo hi",
+                                       "lua print('a\\nb')",
+                                       "echo \"a\\nb\"",
+                                       "options",
+                                       "terminal" };
+    if( docs ) {
+        for( const char *more : { "help", "vertical help", "tab help", "help options", "help :help",
+                                  "helpgrep quickfix", "tag help.txt" } ) {
+            typed.emplace_back( more );
+        }
+    }
+    const char *after = "return { vim.v.errmsg, vim.api.nvim_get_mode().blocking and 1 or 0, "
+                        "vim.fn.winheight(0), vim.o.lines, vim.fn.winnr('$') }";
+    for( const std::string &line : typed ) {
+        mode.command( "silent! tabonly!" );
+        mode.command( "silent! only!" );
+        mode.command( "buffer " + f );
+        mode.command( "let v:errmsg = ''" );
+        mode.run( line );
+        std::string error;
+        const bool done = asked( mode, view, ui, painter, after, [&]( const data::JsonValue &v ) {
+            const data::JsonValue::Array *a = v.array_if();
+            if( a == nullptr || a->empty() || number( v, 1 ) != 0 ) {
+                return false;
+            }
+            if( const std::string *e = ( *a )[0].string_if() ) {
+                error = *e;
+            }
+            return number( v, 2 ) >= number( v, 3 ) - number( v, 4 );
+        } );
+        if( !done || !error.empty() ) {
+            std::fprintf( stderr, ":%s: %s\n", line.c_str(), done ? error.c_str() : "stuck" );
+        }
+        CHECK( done && error.empty() );
+    }
+    // What takes more than a line is kept whole for the app to show, and
+    // nvim's press-Enter prompt after it answered.
+    const std::uint32_t before = mode.output_version();
+    mode.command( "silent! only!" );
+    mode.run( "ls" );
+    CHECK( until( mode, view, [&] {
+        return mode.output_version() != before &&
+               mode.output().find( "long.txt" ) != std::string_view::npos;
+    } ) );
+    mode.run( "!echo hi" );
+    CHECK( until( mode, view, [&] { return mode.output().ends_with( "hi" ); } ) );
+    CHECK( asked( mode, view, ui, painter, "return { vim.api.nvim_get_mode().blocking and 1 or 0 }",
+                  []( const data::JsonValue &v ) { return number( v, 0 ) == 0; } ) );
     mode.stop();
 }
 
