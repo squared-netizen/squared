@@ -41,9 +41,10 @@ export namespace sq::code
  * The UI is attached with ext_cmdline, ext_messages and ext_popupmenu, so
  * `grid()` has the command line, the messages and completion for the app
  * to draw; its cells are not drawn, so none are kept. nvim's screen is the
- * view's rows and columns, its current window taking all of it (the others
- * shrink to their status lines): a command that opens a window (:help,
- * :split, :copen) has room, and the page keys (Ctrl-D, Ctrl-F, H, M, L)
+ * view's rows and columns, one window having all of it: no splits, as each
+ * buffer is a tab of the app's (a command that opens a window, :help,
+ * :split, :copen, has it alone, and :q shows the buffer before, telling the
+ * one left gone), and the page keys (Ctrl-D, Ctrl-F, H, M, L)
  * move as far as the view shows. The view follows nvim's top line as it
  * scrolls (zt, Ctrl-E), and a touch scroll of the view, once let go,
  * scrolls nvim's window too, its cursor brought inside as a wheel would.
@@ -143,7 +144,7 @@ class NvimMode final : public KeySink
          * messages.
          */
         void show( std::string_view path );
-        /** @brief Buffers with no file wiped since the last call: their tabs close. */
+        /** @brief Buffers wiped (with no file) or left with :q since the last call: their tabs close. */
         [[nodiscard]] std::vector<std::string> take_gone() noexcept
         {
             return std::exchange( gone_, {} );
@@ -272,7 +273,7 @@ class NvimMode final : public KeySink
         std::uint32_t output_version_ = 0;
         /** @brief A print of more than a line kept as `output`; a press-Enter prompt answered. */
         void take_output();
-        /// Buffers with no file wiped since `take_gone`.
+        /// Buffers with no file wiped, or left with :q, since `take_gone`.
         std::vector<std::string> gone_;
         /// Asked for our channel's id; the Lua sent once it came.
         std::uint32_t channel_asked_ = 0;

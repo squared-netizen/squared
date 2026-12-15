@@ -281,8 +281,9 @@ modes, its undo and its writes; the view only shows them.
     all its lines, since there is no file to read, and its edits come as
     any buffer's. Its text is always saved: there is nothing to write it
     to. `no_file(path)` tells such a name; `show(path)` has nvim show a
-    tab's buffer, file or not. `sq_gone` tells one wiped (`take_gone`), so
-    its tab closes; `close_buffers` wipes one by its name, unwritten.
+    tab's buffer, file or not. `sq_gone` tells one wiped, or one left with
+    `:q` (below), file or not (`take_gone`), so its tab closes;
+    `close_buffers` wipes one by its name, unwritten.
   - `sq_command`: one of the app's own commands run (below).
 - **The command line.** An app's command line is nvim's own, so one set of
   names works everywhere. `complete(line)` asks what an Ex line completes
@@ -313,13 +314,16 @@ modes, its undo and its writes; the view only shows them.
   would leave `:w` refusing (E13, the file is another).
 - **The screen.** nvim's screen is the view's: each `poll` sizes the UI
   to the rows and columns the view shows (`rows_shown`, `columns_shown`),
-  so page keys (`Ctrl-F`, `H`, `zt`) move by what is on the glass. The
-  current window takes the room (`:resize` and `:vertical resize` once a
-  window is entered, `winminheight=0`, `laststatus=0`, no tab line), so
-  `:help`, `:split`, `:copen`, `:new`, `:ball` and `:tabnew` open where a
-  tiny screen gave E36, and the buffer being edited fills what is shown.
-  ('winheight' would do the same, but `:ball` and `:all` then want that
-  much room for every window.) `sq_cursor` also tells nvim's top line, and the
+  so page keys (`Ctrl-F`, `H`, `zt`) move by what is on the glass. There
+  are no splits: each buffer is a tab of the app's, so a window opened
+  (`:help`, `:split`, `:copen`, `:pedit`, `:new`, `:ball`, an entry opened
+  from a quickfix list) has the screen alone once its command is done, the
+  others hidden with their buffers kept (`WinNew`; `hidden`,
+  `winminheight=0`, `laststatus=0`, no tab line). Floating windows are no
+  splits and stay. `:q` in that one window, with another buffer to show,
+  shows it and tells the buffer left gone, so its tab closes and nvim stays,
+  as `:q` in a split did (`QuitPre`); a buffer with unsaved changes is left
+  to nvim's E37. `sq_cursor` also tells nvim's top line, and the
   view shows that line at its top (`show_top_line`). A touch scroll goes
   the other way: once the finger is up and the fling has stopped, nvim's
   top line becomes the view's, the cursor kept inside it as `scrolloff`
@@ -337,8 +341,8 @@ modes, its undo and its writes; the view only shows them.
   the app doesn't know it wants.
 - **Every command.** `nvim_mode_test` types about ninety Ex commands of each
   kind on a 20-row view (windows, tabs, lists, netrw, terminal, help, `:!`)
-  and checks that none fails, none leaves nvim waiting, and the current
-  window takes the room.
+  and checks that none fails, none leaves nvim waiting, and one window
+  takes the room.
 - **Taps and links.** A tap sets nvim's cursor. In help, a tap on a link
   (`|tag|`, or an `'option'` nvim has) follows it as `Ctrl-]` does there,
   so `Ctrl-T` and `Ctrl-O` come back. By keys, the key row's Ctrl with `]`,
