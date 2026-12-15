@@ -121,6 +121,9 @@ module("math", {})
 -- errors (sq.data's and sq.files' first), and the crash handlers (sq.dev's) ask it first.
 module("errors", {})
 module("data", {"errors", yyjson, zstd})
+-- Text: UTF-8, a place in a text, and patterns (sqedit's engine): sq.errors alone,
+-- so a tool that only reads text takes it without JSON or zstd.
+module("text", {"errors"})
 libs.zstd = zstd
 module("time", {})
 module("dev", {"errors"})
@@ -190,7 +193,7 @@ libs.add_module = function(name, dir, deps) return module(name, deps, {}, {dir =
 -- The umbrella: `import squared;`, and every library in one dependency.
 local every = {}
 for _, name in ipairs({"stage", "console", "term", "font", "gui", "messaging", "time", "app",
-                       "gles", "assets", "graphics", "files", "dev", "data", "errors", "math", "keys"}) do
+                       "gles", "assets", "graphics", "files", "dev", "data", "text", "errors", "math", "keys"}) do
   if libs[name] then every[#every + 1] = libs[name] end
 end
 libs.all = library{name = "squared", srcs = {root .. "/squared.cppm"}, deps = every, flags = cxx,

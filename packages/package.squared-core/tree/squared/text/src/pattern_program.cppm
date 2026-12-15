@@ -1,12 +1,12 @@
-// sq.data's patterns, compiled: the instructions a Pattern runs, and the
-// character sets they test. Inside sq.data only (nothing here is exported):
+// sq.text's patterns, compiled: the instructions a Pattern runs, and the
+// character sets they test. Inside sq.text only (nothing here is exported):
 // Pattern keeps one as its member.
 
-export module sq.data:src.pattern_program;
+export module sq.text:src.pattern_program;
 
 import std;
 
-namespace sq::data::pattern_detail
+namespace sq::text::pattern_detail
 {
 
 /** @brief A set of characters: ASCII as a bitmap, ranges above it, and classes. */
@@ -55,4 +55,4 @@ struct Program
         bool captures = false;
 };
 
-} // namespace sq::data::pattern_detail
+} // namespace sq::text::pattern_detail

@@ -1,4 +1,4 @@
-// sq.data's patterns against LPeg's documented behaviour (sqedit's tests,
+// sq.text's patterns against LPeg's documented behaviour (sqedit's tests,
 // moved with the engine): literals, sets, choice, repetition, lookahead,
 // captures, grammars, where an error is, and a pattern that backtracks
 // without end failing cleanly instead of hanging.
@@ -6,17 +6,17 @@
 #include <cstdio>
 
 import std;
-import sq.data;
+import sq.text;
 
 namespace
 {
 
-using sq::data::CaptureKind;
-using sq::data::Pattern;
-using sq::data::PatternCapture;
-using sq::data::PatternErrorCode;
-using sq::data::PatternGrammar;
-using sq::data::PatternOptions;
+using sq::text::CaptureKind;
+using sq::text::Pattern;
+using sq::text::PatternCapture;
+using sq::text::PatternErrorCode;
+using sq::text::PatternGrammar;
+using sq::text::PatternOptions;
 
 int failures = 0;
 
@@ -82,7 +82,7 @@ std::string error_of( std::string_view source, std::span<const PatternGrammar> g
     if( p.has_value() ) {
         return "<compiled>";
     }
-    const sq::data::PatternPlace place = sq::data::pattern_place( p.error(), source, g );
+    const sq::text::PatternPlace place = sq::text::pattern_place( p.error(), source, g );
     const std::string name = place.text == 0 ? "pattern" : g[place.text - 1].name;
     return std::format( "{}:{}:{}: {}", name, place.line, place.column, p.error().what() );
 }
@@ -168,7 +168,7 @@ int main()
 
     // Grammars from files: a rule from one, and where its errors are.
     {
-        auto strings = sq::data::load_pattern_grammar(
+        auto strings = sq::text::load_pattern_grammar(
             "strings.peg", "-- a quoted string\nstring <- '\"' [^\"]* '\"'\n" );
         check( strings.has_value(), "a grammar loads" );
         const std::vector<PatternGrammar> g{ *strings };
@@ -203,14 +203,14 @@ int main()
     }
     {
         const std::string text = "x <- 'a\n";
-        auto bad = sq::data::load_pattern_grammar( "bad.peg", text );
-        const sq::data::PatternPlace place = bad.has_value()
-                                                 ? sq::data::PatternPlace{}
-                                                 : sq::data::pattern_place( bad.error(), text );
+        auto bad = sq::text::load_pattern_grammar( "bad.peg", text );
+        const sq::text::PatternPlace place = bad.has_value()
+                                                 ? sq::text::PatternPlace{}
+                                                 : sq::text::pattern_place( bad.error(), text );
         check( !bad.has_value() && bad.error().code == PatternErrorCode::UnclosedQuote &&
                    place.text == 0 && place.line == 1 && place.column == 6,
                "a grammar's own error, in its own text" );
-        check( !sq::data::load_pattern_grammar( "empty.peg", "  -- nothing\n" ).has_value(),
+        check( !sq::text::load_pattern_grammar( "empty.peg", "  -- nothing\n" ).has_value(),
                "a grammar with no rules" );
     }
 
@@ -265,10 +265,24 @@ int main()
     }
 
     // UTF-8, as the patterns read it.
-    check( sq::data::decode_utf8( "é", 0 ) == std::pair<char32_t, std::size_t>{ 0xE9, 2 },
+    check( sq::text::decode_utf8( "é", 0 ) == std::pair<char32_t, std::size_t>{ 0xE9, 2 },
            "decode_utf8: two bytes" );
-    check( sq::data::decode_utf8( "\xC0\x80", 0 ).first == sq::data::invalid_code_point,
+    check( sq::text::decode_utf8( "\xC0\x80", 0 ).first == sq::text::invalid_code_point,
            "decode_utf8: an overlong form is not a character" );
+    {
+        const auto at = []( std::string_view t, std::size_t i ) {
+            const sq::text::TextPlace p = sq::text::text_place( t, i );
+            return std::pair{ p.line, p.column };
+        };
+        check( at( "ab\ncd", 0 ) == std::pair<std::size_t, std::size_t>{ 1, 1 },
+               "text_place: the start is 1:1" );
+        check( at( "ab\ncd", 4 ) == std::pair<std::size_t, std::size_t>{ 2, 2 },
+               "text_place: after a newline, a new line" );
+        check( at( "\xC3\xA9x", 2 ) == std::pair<std::size_t, std::size_t>{ 1, 2 },
+               "text_place: a column counts characters, not bytes" );
+        check( at( "ab", 99 ) == std::pair<std::size_t, std::size_t>{ 1, 3 },
+               "text_place: past the end is the end" );
+    }
 
     // sqedit's design's patterns all parse.
     for( const std::string_view source :

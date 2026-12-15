@@ -1,13 +1,13 @@
-// sq.data's patterns: the parser, the compiler and the machine (pattern.cppm
+// sq.text's patterns: the parser, the compiler and the machine (pattern.cppm
 // says what a pattern can say). No exceptions: the first error is kept, and
 // the parser jumps to the end of its text, so every rule above it unwinds by
 // its own path; every public call returns a Result.
 
-module sq.data;
+module sq.text;
 
 import std;
 
-namespace sq::data
+namespace sq::text
 {
 
 namespace pattern_detail
@@ -1085,43 +1085,6 @@ struct Entry
 
 using namespace pattern_detail;
 
-std::pair<char32_t, std::size_t> decode_utf8( std::string_view s, std::size_t at ) noexcept
-{
-    const auto b0 = static_cast<unsigned char>( s[at] );
-    if( b0 < 0x80 ) {
-        return { b0, 1 };
-    }
-    std::size_t n = 0;
-    char32_t cp = 0;
-    if( ( b0 & 0xE0U ) == 0xC0U ) {
-        n = 2;
-        cp = b0 & 0x1FU;
-    } else if( ( b0 & 0xF0U ) == 0xE0U ) {
-        n = 3;
-        cp = b0 & 0x0FU;
-    } else if( ( b0 & 0xF8U ) == 0xF0U ) {
-        n = 4;
-        cp = b0 & 0x07U;
-    } else {
-        return { invalid_code_point, 1 };
-    }
-    if( at + n > s.size() ) {
-        return { invalid_code_point, 1 };
-    }
-    for( std::size_t i = 1; i < n; ++i ) {
-        const auto b = static_cast<unsigned char>( s[at + i] );
-        if( ( b & 0xC0U ) != 0x80U ) {
-            return { invalid_code_point, 1 };
-        }
-        cp = ( cp << 6U ) | ( b & 0x3FU );
-    }
-    constexpr std::array<char32_t, 5> least{ 0, 0, 0x80, 0x800, 0x10000 };
-    if( cp < least.at( n ) || cp > 0x10FFFF || ( cp >= 0xD800 && cp <= 0xDFFF ) ) {
-        return { invalid_code_point, 1 };
-    }
-    return { cp, n };
-}
-
 const PatternCapture *PatternMatch::named( std::string_view name ) const noexcept
 {
     const auto it = std::ranges::find_if( captures, [name]( const PatternCapture &c ) {
@@ -1146,7 +1109,7 @@ PatternPlace pattern_place( const PatternError &error, std::string_view pattern,
     }
     const std::size_t at =
         std::min<std::size_t>( error.at - std::min<std::size_t>( base, error.at ), text.size() );
-    const JsonPlace place = json_place( text, static_cast<std::uint32_t>( at ) );
+    const TextPlace place = text_place( text, at );
     return { index, place.line, place.column };
 }
 
@@ -1347,4 +1310,4 @@ Pattern::run( std::string_view s, std::size_t at, std::uint64_t &steps, std::siz
     }
 }
 
-} // namespace sq::data
+} // namespace sq::text

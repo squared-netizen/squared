@@ -1,4 +1,4 @@
-// sq.data's patterns: parsing expression grammars, as LPeg's `re` module
+// sq.text's patterns: parsing expression grammars, as LPeg's `re` module
 // writes them, compiled to a short list of instructions and run by a small
 // backtracking machine (Medeiros and Ierusalimschy, "A Parsing Machine for
 // PEGs", 2008). sqedit's engine, moved here so that every squared tool (sqedit,
@@ -29,13 +29,14 @@
 // and fails, as does recursion past a depth limit (a left-recursive rule),
 // rather than hanging the program that asked.
 
-export module sq.data:pattern;
+export module sq.text:pattern;
 
 export import sq.errors;
+export import :utf8;
 export import :src.pattern_program;
 import std;
 
-export namespace sq::data
+export namespace sq::text
 {
 
 /** @brief Why a pattern or grammar does not compile, or a match stopped. */
@@ -243,11 +244,4 @@ class Pattern
         pattern_detail::Program program_;
 };
 
-/** @brief A code point that is not one: what decode_utf8() gives for a byte that does not begin valid UTF-8. */
-inline constexpr char32_t invalid_code_point = 0x110000;
-
-/** @brief The code point at byte `at` of `text` and its length in bytes; a byte that does not begin valid UTF-8 is one character, invalid_code_point. */
-[[nodiscard]] std::pair<char32_t, std::size_t> decode_utf8( std::string_view text,
-                                                            std::size_t at ) noexcept;
-
-} // namespace sq::data
+} // namespace sq::text

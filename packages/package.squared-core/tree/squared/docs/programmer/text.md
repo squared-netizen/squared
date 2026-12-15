@@ -1,0 +1,46 @@
+# text
+
+`import sq.text;` &mdash; text as squared reads it: UTF-8 one code point at a
+time, where a byte is as a line and column, and patterns to find and rewrite
+with. It depends on sq.errors alone, so a tool that only reads text takes it
+without JSON or zstd.
+
+## UTF-8 and places
+
+- `decode_utf8(text, at)` gives the code point at byte `at` and its length.
+  A byte that does not begin valid UTF-8 is one character,
+  `invalid_code_point`.
+- `text_place(text, at)` gives the line and column (both from 1) of byte
+  `at`, for showing an error. A column counts characters, not bytes.
+
+## Patterns
+
+A pattern is a parsing expression grammar written as LPeg's `re` module
+writes it: `"text"`, `.`, `[a-z]`, `%d`, `p q`, `p / q`, `p*`, `p+`, `p?`,
+`&p`, `!p`, `{p}`, `{:name: p :}`, `{~ p ~}`, `p -> 'text'`, and rules
+(`name <- p`). `text/pattern.cppm` lists every form.
+
+```cpp
+auto p = sq::text::Pattern::compile(R"({:key: %w+ :} %s* "=")");
+if (!p.has_value()) {
+    const auto place = sq::text::pattern_place(p.error(), source);
+    log(place.line, place.column, p.error().what());
+    return;
+}
+if (auto m = p->find(line); m.has_value() && *m) {
+    use((*m)->named("key")->value);
+}
+```
+
+- `compile(source, grammars, options)` takes named rules from .peg files
+  (`load_pattern_grammar`) that the pattern may call; `literal(text)` matches
+  text exactly.
+- `match(subject, at)` matches at `at`; `find(subject, from)` looks for the
+  first match at or after `from`. Each gives an empty optional for no match,
+  and an error (`TooManySteps`, `TooDeep`) when a pattern would run without
+  end. `PatternLimits` sets both limits.
+- A compile error's `at` counts through the pattern, then each grammar, with
+  one byte between them; `pattern_place` says which text, line and column.
+
+Matching allocates nothing past its two stacks, which grow only when a match
+needs them. Compiling and matching use no exceptions.
