@@ -292,7 +292,7 @@ class Ui final : public Popups, public TextInputHost
          * one Tab could reach: not shown here, not focusable, or outside the
          * modal pane that is up.
          */
-        bool focus( Widget &widget );
+        bool focus( Widget &widget ) override;
 
         /**
      * @brief Read the focused widget.

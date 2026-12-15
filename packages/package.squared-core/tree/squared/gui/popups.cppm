@@ -71,6 +71,15 @@ class Popups
         /** @brief The one on top, or null when none is open. */
         [[nodiscard]] virtual Widget *top() noexcept = 0;
 
+        /**
+         * @brief Give `widget` (in a popup, or anywhere Tab could reach) the
+         * focus, as a tap would: what a Sheet does with its first field when
+         * it opens, so the keyboard comes up for it.
+         * @return false, and the focus left where it is, when Tab could not
+         * reach it (not shown, not focusable, outside a modal pane).
+         */
+        virtual bool focus( Widget &widget ) = 0;
+
     protected:
         ~Popups() = default;
 };
