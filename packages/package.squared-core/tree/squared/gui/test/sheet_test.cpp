@@ -329,6 +329,76 @@ void next_step()
     std::printf( "next step: a sheet its action opens stays\n" );
 }
 
+/// Told: opens the next step's sheet through the slot it is given.
+struct Slotted
+{
+        SheetSlot *slot = nullptr;
+        Widget *owner = nullptr;
+        int acted = 0;
+};
+
+void slot_acted( void *context, Sheet & /*sheet*/, std::uint32_t /*id*/ )
+{
+    auto &said = *static_cast<Slotted *>( context );
+    ++said.acted;
+    auto next = std::make_unique<Sheet>();
+    next->set_title( "Next step" );
+    next->add_close();
+    static_cast<void>( said.slot->open( std::move( next ), *said.owner ) );
+}
+
+void slot()
+{
+    Recording painter;
+    Ui ui( 400.0F, 480.0F );
+    Widget &owner = ui.set_content( std::make_unique<Space>() );
+    ui.layout( painter );
+    Told told;
+
+    {
+        SheetSlot sheets;
+        CHECK( sheets.get() == nullptr );
+        // Held while open; forgotten once it closes, by Close or from code.
+        Sheet *sheet = sheets.open( rename_sheet( told ), owner );
+        CHECK( sheet != nullptr && sheets.get() == sheet && ui.count() == 1 );
+        ui.layout( painter );
+        tap( ui, *sheet->action_at( 2 ) ); // Cancel
+        CHECK( ui.count() == 0 && sheets.get() == nullptr );
+        static_cast<void>( sheets.open( rename_sheet( told ), owner ) );
+        sheets.close();
+        CHECK( ui.count() == 0 && sheets.get() == nullptr );
+        sheets.close(); // none: nothing
+
+        // Another closes the last: one open, the new one held.
+        Sheet *first = sheets.open( rename_sheet( told ), owner );
+        Sheet *second = sheets.open( rename_sheet( told, "b.cpp" ), owner );
+        CHECK( first != second && ui.count() == 1 && ui.top() == second && sheets.get() == second );
+
+        // An action, in a tap, opens the next step's sheet through the slot:
+        // the slot holds that one once the first is freed after the tap.
+        Slotted said{ .slot = &sheets, .owner = &owner };
+        auto asks = std::make_unique<Sheet>();
+        asks->add_action( rename_id, "Go" );
+        asks->set_on_run( &slot_acted, &said );
+        Sheet *asking = sheets.open( std::move( asks ), owner );
+        ui.layout( painter );
+        tap( ui, *asking->action_at( 0 ) );
+        CHECK( said.acted == 1 && ui.count() == 1 && sheets.get() == ui.top() );
+        CHECK( sheets.get()->title() == "Next step" );
+
+        // A slot that goes closes what it holds.
+    }
+    CHECK( ui.count() == 0 );
+    {
+        // One whose sheet went already: nothing.
+        SheetSlot sheets;
+        Sheet *sheet = sheets.open( rename_sheet( told ), owner );
+        sheet->close();
+        CHECK( ui.count() == 0 && sheets.get() == nullptr );
+    }
+    std::printf( "slot: one held, forgotten when freed, the next step's kept\n" );
+}
+
 } // namespace
 
 int main()
@@ -339,6 +409,7 @@ int main()
     touch();
     freed_by_its_action();
     next_step();
+    slot();
     std::printf( "sheet_test: passed\n" );
     return 0;
 }

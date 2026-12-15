@@ -20,6 +20,7 @@ class InputEvent;
 class Painter;
 class Skin;
 struct PointerEvent;
+class SheetSlot;
 
 /** @brief What an action of a Sheet does, beside its words. */
 struct SheetFlags
@@ -183,6 +184,50 @@ class Sheet final : public Widget
         std::vector<Action> actions_;
         Ran ran_ = nullptr;
         void *context_ = nullptr;
+        SheetSlot *slot_ = nullptr; ///< the slot that holds it, told when it is freed
+
+        friend class SheetSlot;
+};
+
+/**
+ * @brief Where an owner keeps the one sheet it has open. Opening another
+ * closes the last; the slot forgets a sheet when the Ui frees it, so a
+ * sheet asked to close in a tap is held until it is gone, and the next one,
+ * opened by its action, is the one held after. Closing the owner closes it:
+ * keep the slot as a member of the widget the sheets open for.
+ *
+ * ```cpp
+ * sheets_.open( std::move( sheet ), *this );   // the last one closes
+ * if( sq::gui::Sheet *open = sheets_.get() ) { ... }
+ * ```
+ */
+class SheetSlot
+{
+    public:
+        SheetSlot() = default;
+        /** @brief Closes the sheet it holds, if its owner is still in a Ui. */
+        ~SheetSlot();
+        SheetSlot( const SheetSlot & ) = delete;
+        SheetSlot &operator=( const SheetSlot & ) = delete;
+        SheetSlot( SheetSlot && ) = delete;
+        SheetSlot &operator=( SheetSlot && ) = delete;
+
+        /**
+         * @brief Close the sheet held, then open `sheet` for `owner`
+         * (Sheet::open) and hold it.
+         * @return The sheet, now open; null when `owner` is in no Ui.
+         */
+        Sheet *open( std::unique_ptr<Sheet> sheet, Widget &owner );
+        /** @brief Close the sheet held, if any, telling nothing. */
+        void close();
+        /** @brief The sheet held: open, or asked to close and not yet freed; null: none. */
+        [[nodiscard]] Sheet *get() const noexcept { return sheet_; }
+
+    private:
+        friend class Sheet;
+
+        Sheet *sheet_ = nullptr;
+        Widget *owner_ = nullptr;
 };
 
 } // namespace sq::gui

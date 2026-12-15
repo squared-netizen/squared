@@ -341,7 +341,7 @@ own type.
 | `TreeStyle` | `squared/gui/src/tree_style.cppm` | Style data for a Tree: the chosen and pressed rows, the expander marks or drawables, the colours, the row height, the indent; `default` touch-high, `dense` for a keyboard (1.66.0) |
 | `ContextMenu`, `MenuFlags` | `squared/gui/context_menu.cppm` | What a long press offers: a short list that opens at the finger (or under a row) as a popup and closes when an item is chosen, on a tap outside, or on Escape or Back. One widget draws every item; it exists only while open. Items with a hint (a key, an ex command), disabled or danger, separators, a title; taps, a drag in a long one, keys (j, k, g, G, an item's own letter) wherever the focus is (1.67.0). See [A context menu](#a-context-menu) |
 | `MenuStyle` | `squared/gui/src/menu_style.cppm` | Style data for a ContextMenu: its background, the lit item, the colours of items, disabled, danger and hints, the line between groups, the item height; `default` touch-high, `dense` for a keyboard (1.67.0) |
-| `Sheet`, `SheetFlags` | `squared/gui/sheet.cppm` | A small task at the screen's foot (Rename to, Go to line, a note, a list): a title, a body the caller fills, a row of actions. One way everywhere: the first action is the main one, run by Enter in a one-line field or Ctrl+Enter; an action is told while the sheet is open (its fields read), then the sheet closes unless the action stays; it opens with its first field focused. A popup, freed when it closes. See [A sheet](#a-sheet) |
+| `Sheet`, `SheetFlags`, `SheetSlot` | `squared/gui/sheet.cppm` | A small task at the screen's foot (Rename to, Go to line, a note, a list): a title, a body the caller fills, a row of actions. One way everywhere: the first action is the main one, run by Enter in a one-line field or Ctrl+Enter; an action is told while the sheet is open (its fields read), then the sheet closes unless the action stays; it opens with its first field focused. A popup, freed when it closes; an owner holds its one open sheet in a `SheetSlot`. See [A sheet](#a-sheet) |
 | `Drawer` | `squared/gui/drawer.cppm` | A panel waiting at the left or right edge behind a small tag (an arrow button, drawn small, touched at the touch size). Closed, every other touch passes through; a tap or a pull on the tag opens it and the tag is gone; a tap beside it or a swipe toward its edge closes it. Never opened by an edge swipe, so the system's back gesture is left alone. `set_pinned( true )`: open beside the content (a tablet); `set_pin_from( WidthClass::expanded )`: pinned whenever the window is that wide, behind its tag below it (1.24.0). Put it over the content in a `Stack` (1.18.0) |
 | `DrawerStyle` | `squared/gui/src/drawer_style.cppm` | Style data for a Drawer: the panel, the shade, the tag and its arrow, the tag's drawn size (21 by 60 since 1.31.0), the panel's largest share, the slide's speed (1.18.0) |
 | `Flow` | `squared/gui/flow.cppm` | Widgets in a row that wraps to the next line (or a column that wraps to the next), each at its preferred size: tool buttons that fit any width with no code measuring the screen. Prefers one line; a row's height at a width (`height_for_width`) is the lines it wraps to there, and a widget longer than a line takes the line's width (1.20.0, 1.27.0, 1.47.0) |
@@ -534,7 +534,7 @@ void Files::ask_rename( const std::string &name )
     sheet->add_action( rename_it, "Rename" ); // the main one: Enter runs it
     sheet->add_close( "Cancel" );
     sheet->set_on_run( &Files::ran, this );   // ran( this, sheet, id )
-    sheet_ = sq::gui::Sheet::open( std::move( sheet ), tree_, &Files::forget, this );
+    sheets_.open( std::move( sheet ), tree_ ); // a SheetSlot: the last one closes
 }
 
 static void ran( void *self, sq::gui::Sheet &sheet, std::uint32_t /*id*/ )
@@ -542,6 +542,12 @@ static void ran( void *self, sq::gui::Sheet &sheet, std::uint32_t /*id*/ )
     static_cast<Files *>( self )->rename( sheet.field()->text() );
 }
 ```
+
+An owner keeps its open sheet in a `SheetSlot`, a member of the widget the
+sheets open for. Opening another closes the last. The slot forgets a sheet
+when the Ui frees it, not when it is asked to close: a sheet closed in a tap
+stays held until the tap is done, and the next step's sheet, opened by its
+action, is the one held after. The slot closes what it holds when it goes.
 
 Disable an action with the button `add_action` returns (Go with nothing to
 go to): Enter then runs nothing. The body is a `Table`, given the room the

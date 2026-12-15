@@ -36,7 +36,12 @@ Sheet::Sheet()
     actions_row_ = &static_cast<Table &>( add_actor( std::make_unique<Table>() ) );
 }
 
-Sheet::~Sheet() = default;
+Sheet::~Sheet()
+{
+    if( slot_ != nullptr && slot_->sheet_ == this ) {
+        slot_->sheet_ = nullptr;
+    }
+}
 
 Sheet *Sheet::open( std::unique_ptr<Sheet> sheet, Widget &owner, Popups::Closed closed,
                     void *context )
@@ -243,6 +248,46 @@ void Sheet::input_capture( InputEvent &event )
         }
     }
     Widget::input_capture( event );
+}
+
+SheetSlot::~SheetSlot()
+{
+    if( sheet_ == nullptr ) {
+        return;
+    }
+    // Let go first: a close the Ui makes later frees a sheet that no longer
+    // tells this slot.
+    sheet_->slot_ = nullptr;
+    Sheet *held = sheet_;
+    sheet_ = nullptr;
+    if( Popups *popups = owner_ != nullptr ? popups_of( *owner_ ) : nullptr ) {
+        popups->close( *held );
+    }
+}
+
+Sheet *SheetSlot::open( std::unique_ptr<Sheet> sheet, Widget &owner )
+{
+    close();
+    if( !sheet ) {
+        return nullptr;
+    }
+    sheet->slot_ = this;
+    owner_ = &owner;
+    Sheet *shown = Sheet::open( std::move( sheet ), owner );
+    if( shown != nullptr ) {
+        sheet_ = shown;
+    }
+    return shown;
+}
+
+void SheetSlot::close()
+{
+    if( sheet_ == nullptr || owner_ == nullptr ) {
+        return;
+    }
+    if( Popups *popups = popups_of( *owner_ ) ) {
+        popups->close( *sheet_ );
+    }
 }
 
 } // namespace sq::gui
