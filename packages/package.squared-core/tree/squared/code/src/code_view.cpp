@@ -1537,6 +1537,14 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
                     gutter_tapped_( gutter_context_, *this, at.line );
                     return true;
                 }
+                // The keyboard comes with a tap on text that is typed into,
+                // not a scroll (keyboard_on_focus), nor a link or a list's
+                // entry (the sink's keyboard_on_tap).
+                if( editable() && ( sink_ == nullptr || sink_->keyboard_on_tap() ) ) {
+                    if( gui::TextInputHost *host = gui::text_input_host_of( *this ) ) {
+                        host->show_keyboard( true );
+                    }
+                }
                 if( sink_ != nullptr ) {
                     sink_->tapped( at );
                 } else if( editable() ) {

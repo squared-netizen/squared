@@ -29,6 +29,14 @@ class TextInputHost
          */
         virtual void text_input_changed( Widget &widget ) = 0;
 
+        /**
+         * @brief The soft keyboard up or away for the focused widget that
+         * takes text, text input staying on: for a widget whose
+         * keyboard_on_focus() is false, which brings it up itself (a tap, not
+         * a scroll).
+         */
+        virtual void show_keyboard( bool shown ) = 0;
+
     protected:
         ~TextInputHost() = default;
 };

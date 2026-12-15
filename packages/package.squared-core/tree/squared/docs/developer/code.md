@@ -345,7 +345,10 @@ modes, its undo and its writes; the view only shows them.
   so `Ctrl-T` and `Ctrl-O` come back. By keys, the key row's Ctrl with `]`,
   `t`, `o` or `i` sends `<C-]>`, `<C-t>`, `<C-o>` and `<C-i>`. A tag not
   found is told after the tap's notification has gone. In a quickfix or
-  location list, a tap opens the entry tapped, as Enter does there.
+  location list, a tap opens the entry tapped, as Enter does there. The
+  soft keyboard comes with a tap only on a buffer that is typed into
+  (`keyboard_on_tap`: 'modifiable', or a terminal), never on help or a
+  list, so following a link brings none.
 - **Save.** `save()` writes the shown buffer when it has edits; one with no
   file yet asks for a path on nvim's command line and is written there
   (`:saveas`).
@@ -390,7 +393,10 @@ paint.
   drag's last 0.1 s (on the view's own clock, advanced by `act`) carries on
   as a fling that slows by a factor of e every 0.325 s. It stops below
   20 units a second or at either end. A finger down stops a fling. A tap
-  makes its line current. Up, Down, Page Up and Page Down move the current
+  makes its line current. The soft keyboard comes with a tap on the text
+  of a view that is edited, never with a finger down, a scroll, a fling, a
+  long press or a tap in the gutter (`keyboard_on_focus` is false; a key
+  sink's `keyboard_on_tap` can say no, as on a link). Up, Down, Page Up and Page Down move the current
   line, and the view follows.
 - **Scrolling** goes as far as the last line at the top, and across as far
   as the widest line drawn yet.
@@ -516,6 +522,8 @@ model's thread) and gives the output here.
   - a pinch: drawn 1.5 times bigger from the same glyphs, the line under the
     fingers kept under them, the font made again at twice the size when it
     ends, the new size told, and no bigger than the most;
+  - the soft keyboard: none from a finger down or a scroll, one from a
+    tap, none from a tap that a key sink says brings none;
   - editing: a tap's caret, typing, Backspace, Enter after `{` between
     braces and on a tab-indented line, Up across a tab, Home, Backspace
     joining lines, Ctrl+Z, Ctrl+S;

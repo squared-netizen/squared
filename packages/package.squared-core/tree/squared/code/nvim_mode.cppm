@@ -228,6 +228,10 @@ class NvimMode final : public KeySink
         bool key( app::Key key, app::KeyModifiers modifiers ) override;
         bool text( std::string_view text, app::KeyModifiers modifiers ) override;
         void tapped( gui::TextPosition at ) override;
+        /** @brief Whether nvim's buffer is typed into: not help, a quickfix
+         * list or another 'nomodifiable' one (a link or an entry tapped
+         * there brings no keyboard). */
+        [[nodiscard]] bool keyboard_on_tap() const noexcept override { return typed_; }
         /** @brief nvim's own delete of the visual selection (`gvd`, from normal
          * mode): into its registers, one undo step. */
         bool cut() override;
@@ -268,6 +272,8 @@ class NvimMode final : public KeySink
         std::uint16_t columns_ = 0;
         std::uint16_t rows_ = 0;
         std::optional<std::size_t> top_;
+        /// The current buffer is typed into (sq_cursor's last).
+        bool typed_ = true;
         /** @brief nvim's screen the view's size; a touch scroll of the view sent as nvim's. */
         void fit( CodeView &view );
         /** @brief `command_names_` given to nvim (once attached). */
