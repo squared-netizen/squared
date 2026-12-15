@@ -124,6 +124,8 @@ module("data", {"errors", yyjson, zstd})
 -- Text: UTF-8, a place in a text, and patterns (sqedit's engine): sq.errors alone,
 -- so a tool that only reads text takes it without JSON or zstd.
 module("text", {"errors"})
+-- The SDK's tools called (docs/developer/sdk-tools.md): sq.data for the JSON.
+module("tool", {"errors", "data"})
 libs.zstd = zstd
 module("time", {})
 module("dev", {"errors"})

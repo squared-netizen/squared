@@ -28,6 +28,7 @@ internal: for that, see [../developer/README.md](../developer/README.md).
 - [stage](stage.md) &mdash; the App and the Stage: `squared_main`, the model at the Telegraph's far end, the stack of screens, C++ screens and custom nodes, panes, taps, the window, and what is reported
 - [nvim](nvim.md) &mdash; neovim's UI as `nvim --embed` draws it, kept as sq.term's cells: a frontend's grid (1.38.0; sqIDE's CodeEditor, Sprint 5)
 - [text](text.md) &mdash; UTF-8, a byte's line and column, and patterns (parsing expression grammars) to find and rewrite text with
+- [tool](tool.md) &mdash; the SDK's tools called: one JSON request to a tool's program (`TOOL call`), its response read
 - [term](term.md) &mdash; a terminal emulator's core: bytes from a program in, a screen of 12-byte cells out (ECMA-48 over UTF-8), and a program in a pseudo-terminal (`Pty`); sqterm's, Sprint 12
 - [messaging](messaging.md) &mdash; the Telegraph: names, addresses, keys, the 32-byte telegram and its text form, the rings, the cache, lists, both ends, and the model's thread
 - [math](math.md) &mdash; small value types used across the framework
@@ -53,6 +54,7 @@ internal: for that, see [../developer/README.md](../developer/README.md).
 | `nvim` | 1 | 0 | `import sq.nvim;` |
 | `term` | 15 | 9 | `import sq.term;` |
 | `time` | 5 | 0 | `import sq.time;` |
+| `tool` | 1 | 0 | `import sq.tool;` |
 
 `import squared;` is everything an app is written against: the standard
 library (`std`), app, gui, messaging and stage. Private partitions under
