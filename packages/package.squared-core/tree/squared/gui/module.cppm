@@ -34,6 +34,7 @@ export import :instantiate;
 export import :joystick;
 export import :label;
 export import :layout;
+export import :layout_book;
 export import :layout_file;
 export import :layout_view;
 export import :layout_writer;
