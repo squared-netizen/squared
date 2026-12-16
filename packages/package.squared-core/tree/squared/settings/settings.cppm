@@ -167,11 +167,35 @@ struct LookName final
         std::string title;
 };
 
-/** @brief A section of the screen: its title and its entries, in order. */
+/**
+ * @brief A section of the screen: its title and its entries, in order. A
+ * plugin's section names the plugin (`plugin`, its id: a-z, 0-9, '.', '-',
+ * '_'), and its keys are the plugin's: each under `plugin.<id>.`, and no
+ * other section's key is. The screen gives it a Reset of its own.
+ */
 struct SettingSection final
 {
         std::string_view title;
         std::span<const SettingEntry> entries;
+        std::string_view plugin{};
+
+        /** @brief Whether `key` is this section's to keep: under its plugin's prefix, or under none. */
+        [[nodiscard]] constexpr bool owns( std::string_view key ) const noexcept
+        {
+            constexpr std::string_view root = "plugin.";
+            if( plugin.empty() ) {
+                return !key.empty() && !key.starts_with( root );
+            }
+            for( const char c : plugin ) {
+                if( !( ( c >= 'a' && c <= 'z' ) || ( c >= '0' && c <= '9' ) || c == '.' ||
+                       c == '-' || c == '_' ) ) {
+                    return false;
+                }
+            }
+            return key.size() > root.size() + plugin.size() + 1 && key.starts_with( root ) &&
+                   key.substr( root.size() ).starts_with( plugin ) &&
+                   key[root.size() + plugin.size()] == '.';
+        }
 };
 
 /**
@@ -239,6 +263,8 @@ class Settings final
         static constexpr std::string_view zoom_most = "ui.zoom.most";
         static constexpr std::string_view keyboard_on_start = "input.keyboard_on_start";
         static constexpr std::string_view look_key = "ui.look";
+        /** @brief The version of the app's settings the preferences were last kept by. */
+        static constexpr std::string_view version_key = "settings.version";
         /** @brief The preferences' folder imported look cartridges are kept in. */
         static constexpr std::string_view looks_folder = "looks";
 
@@ -269,8 +295,46 @@ class Settings final
         Settings( Settings && ) = delete;
         Settings &operator=( Settings && ) = delete;
 
-        /** @brief Add the app's section, after the ones before it; false when there are `max_sections`. */
+        /**
+         * @brief Add the app's section, after the ones before it; false when
+         * there are `max_sections`, or an entry's key is not the section's
+         * (`SettingSection::owns`: a plugin's keys under `plugin.<id>.`, and
+         * no other's there).
+         */
         bool add( SettingSection section ) noexcept;
+
+        /**
+         * @brief An app's step from an older version of its settings: the
+         * keys the preferences hold renamed, moved or dropped, `from` the
+         * version they were kept by (0 when none was). False when it could
+         * not, and the version stays.
+         */
+        using Migrate = bool ( * )( void *context, preferences::Preferences &preferences,
+                                    std::uint32_t from ) noexcept;
+
+        /**
+         * @brief The version of the app's settings (1 and up; 0, the
+         * default, keeps none) and its step from an older one. `migrate`
+         * runs it. Before `apply`.
+         */
+        void set_version( std::uint32_t version, Migrate migrate = nullptr,
+                          void *context = nullptr ) noexcept;
+
+        /**
+         * @brief Bring the preferences to the app's version: when they were
+         * kept by an older one, the app's step from it, then
+         * `version_key` set. A newer one's are left as they are (an older
+         * app reads what it knows). With no keys kept, the version is only
+         * set. At each start (`start_settings` does it) and after an import
+         * (the Settings does). False when the step failed.
+         */
+        bool migrate() noexcept;
+
+        /** @brief The version the preferences were kept by; 0 when none. */
+        [[nodiscard]] std::uint32_t kept_version() const noexcept;
+
+        /** @brief A plugin's settings back to their defaults: every key under `plugin.<id>.`. */
+        bool reset_plugin( std::string_view id ) noexcept;
 
         /**
          * @brief Apply the preferences squared's sections keep to the Stage:
@@ -377,6 +441,9 @@ class Settings final
         Transfer import_from_ = nullptr;
         void *transfer_context_ = nullptr;
         const gui::BuiltInLook *default_look_ = nullptr;
+        std::uint32_t version_ = 0;
+        Migrate migrate_ = nullptr;
+        void *migrate_context_ = nullptr;
         /// The id of the look the last apply set; empty before one.
         std::string applied_look_;
         /// The preferences' generation at the last apply; none before one

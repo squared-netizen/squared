@@ -79,6 +79,9 @@ errors::Result<SettingsFile, SettingsErrorCode> SettingsFile::parse( std::string
         if( list == nullptr || list->array_if() == nullptr ) {
             return where( SettingsErrorCode::NoEntries, 0 );
         }
+        // A plugin's section: its keys under plugin.<id>., as Settings::add keeps them.
+        const SettingSection owner{ .plugin =
+                                        storage->keep( text_of( section.find( "plugin" ) ) ) };
         std::vector<SettingEntry> &entries = storage->entries.emplace_back();
         std::size_t entry_number = 0;
         for( const data::JsonValue &item : *list->array_if() ) {
@@ -91,6 +94,9 @@ errors::Result<SettingsFile, SettingsErrorCode> SettingsFile::parse( std::string
             }
             if( std::ranges::contains( keys, key ) ) {
                 return where( SettingsErrorCode::DuplicateKey, entry_number );
+            }
+            if( !owner.owns( key ) ) {
+                return where( SettingsErrorCode::NotItsKey, entry_number );
             }
             keys.push_back( key );
             const data::JsonValue *fallback = item.find( "default" );
@@ -131,8 +137,9 @@ errors::Result<SettingsFile, SettingsErrorCode> SettingsFile::parse( std::string
                 return where( SettingsErrorCode::UnknownType, entry_number );
             }
         }
-        storage->sections.push_back(
-            { .title = storage->keep( text_of( section.find( "title" ) ) ), .entries = entries } );
+        storage->sections.push_back( { .title = storage->keep( text_of( section.find( "title" ) ) ),
+                                       .entries = entries,
+                                       .plugin = owner.plugin } );
     }
     SettingsFile file;
     file.storage_ = std::move( storage );
@@ -175,10 +182,13 @@ Settings *start_settings( Stage &stage, std::string_view app_id, const SettingsS
     if( !start.default_look.empty() ) {
         static_cast<void>( settings->set_default_look( start.default_look ) );
     }
+    settings->set_version( start.version, start.migrate, start.migrate_context );
     for( const SettingSection &section : start.sections ) {
         if( !settings->add( section ) ) {
             if( file_error != nullptr ) {
-                *file_error = { SettingsErrorCode::TooManySections };
+                *file_error = { settings->sections().size() == Settings::max_sections
+                                    ? SettingsErrorCode::TooManySections
+                                    : SettingsErrorCode::NotItsKey };
             }
             break;
         }
@@ -201,6 +211,7 @@ Settings *start_settings( Stage &stage, std::string_view app_id, const SettingsS
             *file_error = parsed.error();
         }
     }
+    static_cast<void>( settings->migrate() ); // before anything reads them
     settings->apply();
     static_cast<void>( stage.add<SettingsScreen>() ); // by its name, so Android keeps it
     return &*settings;

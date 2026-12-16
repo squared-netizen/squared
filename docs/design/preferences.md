@@ -59,9 +59,27 @@ says what failed. `PreferencesErrorCode` names the step (`SettingsWriteFailed`,
 the JSON code that step gave, and `at` sqcart's or the JSON byte.
 
 Import refuses a cartridge of another kind; one of another app's id is
-offered with a warning (a theme moves between sqterm and sqIDE). A newer
-schema than the app knows is refused; an older one is migrated by the app's
-own step (`on_migrate(from, settings)`).
+offered with a warning (a theme moves between sqterm and sqIDE).
+
+**Versions** (built 2026-12-16). An app numbers its settings (1 and up) and
+gives its step from an older version: `SettingsStart::version` and
+`migrate` (or `Settings::set_version`). The preferences keep the version
+they were last kept by in `settings.version`. At each start, before the
+first apply, and after an import, `Settings::migrate()` runs the app's step
+when they were kept by an older version (`from` is it, 0 when none was),
+then sets the key; a newer app's preferences are left as they are, for an
+older app reads only what it knows. With nothing kept only the version is
+set, and Reset all sets it again. A step that fails leaves the version, so
+it runs again at the next start.
+
+**Plugins** (built 2026-12-16). Keys under `plugin.<id>.` belong to that
+plugin. Its section names it (`SettingSection::plugin`, or `"plugin"` in a
+settings.json section); `Settings::add` refuses a plugin's section with a
+key outside its prefix, and any other section with a key under `plugin.`
+(`SettingSection::owns` is the one rule; a settings.json says
+`NotItsKey`). The screen gives a plugin's section a Reset of its own
+(`Settings::reset_plugin(id)`, through `Preferences::reset_prefix`), which
+leaves the app's and the other plugins' settings as they are.
 
 squared gets the cartridge I/O by vendoring **sqdrive** (`third_party/
 sqdrive`, as square does): sqcart is the format, sqdrive the I/O, and

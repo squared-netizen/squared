@@ -29,6 +29,8 @@ enum class SettingsErrorCode : std::uint8_t {
     TooManySections,
     /// A key a section before it already declared: `at` is the second one's place.
     DuplicateKey,
+    /// A key that is not its section's: a plugin's not under `plugin.<id>.`, or another's there (`at` is its place).
+    NotItsKey,
 };
 
 /** @brief Fixed text for `code` (what `SettingsError::what()` gives). */
@@ -57,6 +59,8 @@ enum class SettingsErrorCode : std::uint8_t {
             return "settings: more sections than Settings::max_sections";
         case SettingsErrorCode::DuplicateKey:
             return "settings: a key is declared twice";
+        case SettingsErrorCode::NotItsKey:
+            return "settings: a key is not its section's (a plugin's keys are under plugin.<id>.)";
     }
     return "settings: unknown error";
 }
@@ -93,6 +97,7 @@ struct SettingsPlace
         case SettingsErrorCode::NoChoices:
         case SettingsErrorCode::UnknownType:
         case SettingsErrorCode::DuplicateKey:
+        case SettingsErrorCode::NotItsKey:
             return { error.at >> 16U, error.at & 0xFFFFU };
         default:
             return {};

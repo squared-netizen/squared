@@ -409,6 +409,85 @@ int main()
         CHECK( mine.find( "nope" ) == nullptr );
     }
 
+    // A plugin's section: its keys under plugin.<id>., no other section's
+    // there; reset alone. The app's version: its step from an older one.
+    {
+        CHECK( preferences.reset_all().has_value() );
+        static constexpr std::array game{
+            sq::SettingEntry::number( "plugin.sqgame.speed", "Speed", 1, 10, 1, 5 ),
+            sq::SettingEntry::toggle( "plugin.sqgame.sound", "Sound", true ),
+        };
+        static constexpr std::array stray{ sq::SettingEntry::toggle( "plugin.sqgame.x", "X" ) };
+        static constexpr std::array app{ sq::SettingEntry::toggle( "app.dark", "Dark" ) };
+        constexpr sq::SettingSection game_section{ .title = "Game",
+                                                   .entries = game,
+                                                   .plugin = "sqgame" };
+        static_assert( game_section.owns( "plugin.sqgame.speed" ) &&
+                       !game_section.owns( "plugin.sqgamex.speed" ) &&
+                       !game_section.owns( "plugin.sqgame." ) && !game_section.owns( "app.x" ) );
+        static_assert( !sq::SettingSection{ .plugin = "Bad Id" }.owns( "plugin.Bad Id.x" ) );
+        sq::Settings mine( sq::Settings::preview, stage, preferences );
+        CHECK( mine.add( game_section ) );
+        CHECK( !mine.add( { .title = "Stray", .entries = stray } ) ); // the plugin's key
+        CHECK( !mine.add( { .title = "Other", .entries = app, .plugin = "other" } ) );
+        CHECK( mine.add( { .title = "App", .entries = app } ) );
+        CHECK( mine.sections().size() == 2 );
+        CHECK( game[0].set_number( preferences, 8.0 ).has_value() &&
+               game[1].set_bool( preferences, false ).has_value() &&
+               app[0].set_bool( preferences, true ).has_value() );
+        CHECK( mine.reset_plugin( "sqgame" ) );
+        CHECK( game[0].get_number( &preferences ) == 5.0 && game[1].get_bool( &preferences ) &&
+               app[0].get_bool( &preferences ) );
+        CHECK( mine.make_view() != nullptr );
+
+        const auto file = sq::SettingsFile::parse(
+            R"({"sections": [{"title": "Game", "plugin": "sqgame", "entries": [
+                {"type": "toggle", "key": "plugin.sqgame.music"}]}]})" );
+        CHECK( file.has_value() && file->sections().front().plugin == "sqgame" );
+        const auto taken = sq::SettingsFile::parse(
+            R"({"sections": [{"title": "App", "entries": [
+                {"type": "toggle", "key": "app.a"}, {"type": "toggle", "key": "plugin.sqgame.a"}]}]})" );
+        CHECK( !taken.has_value() && taken.error().code == sq::SettingsErrorCode::NotItsKey &&
+               sq::settings_place( taken.error() ).section == 1 &&
+               sq::settings_place( taken.error() ).entry == 2 );
+
+        // Versions: none kept is 0; an app with none keeps none.
+        CHECK( mine.kept_version() == 0 && mine.migrate() && mine.kept_version() == 0 );
+        static int steps = 0;
+        static std::uint32_t seen = 99;
+        constexpr sq::Settings::Migrate rename = []( void *context, sq::preferences::Preferences &p,
+                                                     std::uint32_t from ) noexcept {
+            ++steps;
+            seen = from;
+            if( context != nullptr ) {
+                return false; // the step could not
+            }
+            if( from < 2 ) { // version 2 renamed app.dark to app.theme.dark
+                if( const auto *old = p.find( "app.dark" ); old != nullptr ) {
+                    const bool on = old->boolean_if() != nullptr && *old->boolean_if();
+                    static_cast<void>( p.set( "app.theme.dark", sq::data::JsonValue( on ) ) );
+                    static_cast<void>( p.reset( "app.dark" ) );
+                }
+            }
+            return true;
+        };
+        static int refuse = 1;
+        mine.set_version( 2, rename, &refuse );
+        CHECK( !mine.migrate() && steps == 1 && seen == 0 && mine.kept_version() == 0 );
+        mine.set_version( 2, rename );
+        CHECK( mine.migrate() && steps == 2 && mine.kept_version() == 2 );
+        CHECK( preferences.find( "app.dark" ) == nullptr &&
+               preferences.get_bool( "app.theme.dark", false ) );
+        CHECK( mine.migrate() && steps == 2 ); // this version's: nothing to do
+        mine.set_version( 1, rename );         // an older app: a newer one's left as they are
+        CHECK( mine.migrate() && steps == 2 && mine.kept_version() == 2 );
+        // With nothing kept, only the version is set.
+        CHECK( preferences.reset_all().has_value() );
+        mine.set_version( 3, rename );
+        CHECK( mine.migrate() && steps == 2 && mine.kept_version() == 3 );
+        CHECK( preferences.reset_all().has_value() );
+    }
+
     // start_settings: with no files (no window's runtime), no Settings.
     CHECK( sq::start_settings( stage, "dev.squared.test" ) == nullptr );
     static constexpr std::array<sq::SettingSection, 0> none{};

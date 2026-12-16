@@ -83,6 +83,8 @@ class Preferences final
         PreferencesResult reset( std::string_view key );
         /** @brief Forget every setting; the app's other files are kept. */
         PreferencesResult reset_all();
+        /** @brief Forget every setting whose key starts with `prefix` (a plugin's); written once. */
+        PreferencesResult reset_prefix( std::string_view prefix );
 
         /**
          * @brief A file of the app's, as a Local path the file system takes;

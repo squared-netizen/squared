@@ -322,6 +322,20 @@ PreferencesResult Preferences::reset_all()
     return save();
 }
 
+PreferencesResult Preferences::reset_prefix( std::string_view prefix )
+{
+    if( prefix.empty() ) {
+        return fail( Code::InvalidKey );
+    }
+    data::JsonValue::Object *o = settings_.object_if();
+    const std::size_t before = o->size();
+    std::erase_if( *o, [prefix]( const auto &kept ) { return kept.first.starts_with( prefix ); } );
+    if( o->size() == before ) {
+        return {};
+    }
+    return save();
+}
+
 PreferencesResult Preferences::save()
 {
     ++generation_;
