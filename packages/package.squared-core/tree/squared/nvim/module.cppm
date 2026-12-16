@@ -9,9 +9,12 @@
 //              them, its redraws applied to an NvimGrid; threads of its own
 //              move the bytes, so the UI never waits on nvim
 //   key_keys   a key, and typed text (text_keys), as nvim_input reads them
+//   help_entry a tag's entry in a Vim help file, for a card (help_file_of:
+//              which file holds it, as a tags file says)
 
 export module sq.nvim;
 
 export import :nvim_client;
 export import :nvim_grid;
+export import :nvim_help;
 export import :nvim_keys;
