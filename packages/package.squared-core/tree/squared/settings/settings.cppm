@@ -206,7 +206,8 @@ struct SettingSection final
  *   (`ui.look`, kept by its cartridge id): one of the built-in looks
  *   (`look.dark`, `look.motif-light`, `look.motif-dark`), then the look
  *   cartridges the person imported (Import a look..., kept in the
- *   preferences' `tree/looks/<id>/`, since 2026-12-16).
+ *   preferences' `tree/looks/<id>/`, since 2026-12-16); and Reduce motion
+ *   (`ui.motion.reduce`): drawers open at once, scrolls do not fling.
  * - **Zoom**: the UI's zoom (the Stage's, kept as a pinch keeps it), Pinch
  *   to zoom (`ui.zoom.pinch`), and the range a pinch and the slider keep to,
  *   Least and Most (`ui.zoom.least`, `ui.zoom.most`).
@@ -263,6 +264,7 @@ class Settings final
         static constexpr std::string_view zoom_most = "ui.zoom.most";
         static constexpr std::string_view keyboard_on_start = "input.keyboard_on_start";
         static constexpr std::string_view look_key = "ui.look";
+        static constexpr std::string_view reduce_motion_key = "ui.motion.reduce";
         /** @brief The version of the app's settings the preferences were last kept by. */
         static constexpr std::string_view version_key = "settings.version";
         /** @brief The preferences' folder imported look cartridges are kept in. */

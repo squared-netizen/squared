@@ -764,7 +764,8 @@ void Stage::attach( app::Runtime &runtime )
     // 1.67.0: 2432, the skin's context menu styles (40).
     // 1.69.0, later: 2416, a close waiting for the input marked on its popup,
     // where the Ui kept an optional index (16).
-    static_assert( sizeof( Drawing ) == 2416 + tables );
+    // 2026-12-16: 2424, the skin's reduce motion (1, padded to 8).
+    static_assert( sizeof( Drawing ) == 2424 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
@@ -781,6 +782,7 @@ void Stage::attach( app::Runtime &runtime )
         return;
     }
     drawing_ = std::move( drawing );
+    drawing_->ui.skin().reduce_motion = reduce_motion_;
     drawing_->ui.set_text_input_service( text_input_ );
     resize( runtime.graphics.pixel_width(), runtime.graphics.pixel_height() );
     show_top();
@@ -803,6 +805,21 @@ void Stage::set_look( const gui::Tokens &tokens )
         content->invalidate_tree();
     }
     drawing_->redraw.whole = true;
+}
+
+void Stage::set_reduce_motion( bool on ) noexcept
+{
+    if( on == reduce_motion_ ) {
+        return;
+    }
+    reduce_motion_ = on;
+    if( drawing_ == nullptr ) {
+        return; // the next window's
+    }
+    drawing_->ui.skin().reduce_motion = on;
+    if( gui::Widget *content = drawing_->ui.content() ) {
+        content->invalidate_tree(); // laid out again, each reads it there
+    }
 }
 
 void Stage::detach() noexcept

@@ -81,6 +81,17 @@ int main()
         settings.apply();
         CHECK( stage.zoom_least() == 75 && stage.zoom_most() == 200 && !stage.pinch_zooms() );
 
+        // Reduce motion: off at first, the Stage's once kept.
+        CHECK( !stage.reduces_motion() );
+        CHECK( preferences.set( sq::Settings::reduce_motion_key, sq::data::JsonValue( true ) )
+                   .has_value() );
+        settings.apply();
+        CHECK( stage.reduces_motion() );
+        CHECK( preferences.set( sq::Settings::reduce_motion_key, sq::data::JsonValue( false ) )
+                   .has_value() );
+        settings.apply();
+        CHECK( !stage.reduces_motion() );
+
         // The look, kept by its id; sqIDE's older names still read; one
         // that names no look is the default, which an app may choose.
         CHECK( preferences.set( sq::Settings::look_key, sq::data::JsonValue( "look.motif-dark" ) )
@@ -425,7 +436,8 @@ int main()
         static_assert( game_section.owns( "plugin.sqgame.speed" ) &&
                        !game_section.owns( "plugin.sqgamex.speed" ) &&
                        !game_section.owns( "plugin.sqgame." ) && !game_section.owns( "app.x" ) );
-        static_assert( !sq::SettingSection{ .plugin = "Bad Id" }.owns( "plugin.Bad Id.x" ) );
+        static_assert( !sq::SettingSection{ .title = {}, .entries = {}, .plugin = "Bad Id" }.owns(
+            "plugin.Bad Id.x" ) );
         sq::Settings mine( sq::Settings::preview, stage, preferences );
         CHECK( mine.add( game_section ) );
         CHECK( !mine.add( { .title = "Stray", .entries = stray } ) ); // the plugin's key

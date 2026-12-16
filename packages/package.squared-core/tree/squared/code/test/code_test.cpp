@@ -1207,6 +1207,23 @@ void view()
     }
     CHECK( !view.flinging() && view.scroll_y() > 200.0F );
 
+    // Motion reduced: let go moving, it stops where the finger left it.
+    ui.skin().reduce_motion = true;
+    view.invalidate_tree();
+    ui.layout( painter );
+    view.set_scroll( 0.0F, 0.0F );
+    static_cast<void>( ui.pointer( gui::PointerAction::down, 200.0F, 300.0F ) );
+    view.act( 0.016 );
+    static_cast<void>( ui.pointer( gui::PointerAction::move, 200.0F, 250.0F ) );
+    view.act( 0.016 );
+    static_cast<void>( ui.pointer( gui::PointerAction::move, 200.0F, 200.0F ) );
+    view.act( 0.016 );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, 200.0F, 150.0F ) );
+    CHECK( !view.flinging() && view.scroll_y() == 100.0F ); // where the last move left it
+    ui.skin().reduce_motion = false;
+    view.invalidate_tree();
+    ui.layout( painter );
+
     // A finger down stops a fling; a tap makes its line current.
     view.set_scroll( 0.0F, 0.0F );
     static_cast<void>( ui.pointer( gui::PointerAction::down, 100.0F, 20.0F ) );

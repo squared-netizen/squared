@@ -2919,6 +2919,23 @@ void no_skin_draws_red()
     sq::detail::StageProbe::read_skin_from( app.stage, nullptr );
 }
 
+/// Reduce motion: asked before a window, the window's skin has it; asked
+/// after, it changes at once.
+void reduced_motion_reaches_the_skin()
+{
+    start = Start::no_model;
+    Platform platform( assets_directory() );
+    sq::App &app = the_app;
+    app.stage.set_reduce_motion( true );
+    platform.open( app );
+    CHECK( app.stage.reduces_motion() && widgets_of( app ) != nullptr &&
+           widgets_of( app )->skin().reduce_motion );
+    app.stage.set_reduce_motion( false );
+    CHECK( !widgets_of( app )->skin().reduce_motion );
+    app.quit();
+    app.dispose();
+}
+
 /// The compiled-in skin is its files, byte for byte, and all of them.
 void the_skin_is_its_files()
 {
@@ -3046,6 +3063,7 @@ int main()
     a_pinch_zooms_the_ui();
     frames_after_a_build_allocate_nothing();
     an_idle_screen_sleeps();
+    reduced_motion_reaches_the_skin();
     no_skin_draws_red();
     a_bad_layout_is_said();
     std::printf( "stage_test: ok (%zu lines reported)\n", reports.size() );

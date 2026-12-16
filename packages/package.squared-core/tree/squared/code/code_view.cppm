@@ -400,6 +400,7 @@ class CodeView final : public gui::Widget
         std::uint8_t tab_width_ = 4;
         bool auto_close_ = true;
         bool wrap_ = false;
+        bool reduce_motion_ = false; // the skin's, at layout
         /// Wrapped or folded: the rows before each line (none for a hidden
         /// line), and one more (all of them); and what they were counted for.
         mutable std::vector<std::uint32_t> row_starts_;
