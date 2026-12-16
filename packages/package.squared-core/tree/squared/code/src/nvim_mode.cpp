@@ -311,6 +311,44 @@ vim.fn.winrestview({ topline = top, lnum = line })
 // takes the keyword under it, and help's keywords are whole tags. A tag
 // that isn't found is told after this notification has gone (an error
 // written during one would hold nvim at a press-Enter prompt).
+/// A touch selection as visual mode: from (line, byte) to (line, byte),
+/// the end not in it, 0-based. The marks '< and '> on its first and last
+/// characters, and gv typed after this returns, so nvim selects them as v
+/// would (Esc after v makes the last visual mode charwise). Out of insert
+/// mode by stopinsert, out of another (visual) by <C-\><C-n> typed before
+/// gv. An empty one: normal mode, the cursor there.
+constexpr std::string_view select_lua = R"lua(
+local fl, fc, tl, tc = ...
+local mode = vim.api.nvim_get_mode().mode:sub(1, 1)
+local esc = ''
+if mode == 'i' or mode == 'R' then vim.cmd('stopinsert')
+elseif mode ~= 'n' then esc = vim.api.nvim_replace_termcodes('<C-\\><C-n>', true, false, true) end
+local last = vim.api.nvim_buf_line_count(0)
+fl, tl = math.min(fl + 1, last), math.min(tl + 1, last)
+local function line_of(n) return vim.api.nvim_buf_get_lines(0, n - 1, n, false)[1] or '' end
+fc = math.min(fc, #line_of(fl))
+if fl == tl and fc >= tc then
+  if esc ~= '' then vim.api.nvim_feedkeys(esc, 'n', false) end
+  vim.schedule(function() vim.api.nvim_win_set_cursor(0, { fl, fc }) end)
+  return
+end
+-- The last character selected: the one before the end (the line before's
+-- last, the end at a line's start).
+if tc == 0 and tl > fl then
+  tl = tl - 1
+  tc = #line_of(tl)
+end
+local text = line_of(tl)
+tc = math.min(tc, #text)
+local lc = tc
+if tc > 0 then lc = tc + vim.str_utf_start(text, tc) end
+vim.api.nvim_win_set_cursor(0, { fl, fc })
+vim.cmd('normal! \27v\27')
+vim.fn.setpos("'<", { 0, fl, fc + 1, 0 })
+vim.fn.setpos("'>", { 0, tl, math.max(lc, 1), 0 })
+vim.api.nvim_feedkeys(esc .. 'gv', 'n', false)
+)lua";
+
 constexpr std::string_view tap_lua = R"lua(
 local line, col = ...
 local last = vim.api.nvim_buf_line_count(0)
@@ -828,6 +866,17 @@ bool NvimMode::cut()
     // takes the same text back whatever mode nvim was in.
     nvim_.input( "<C-\\><C-n>gvd" );
     return true;
+}
+
+void NvimMode::selected( gui::TextPosition from, gui::TextPosition to )
+{
+    nvim_.notify(
+        "nvim_exec_lua",
+        { JsonValue( std::string( select_lua ) ),
+          JsonValue( JsonValue::Array{ JsonValue( static_cast<std::int64_t>( from.line ) ),
+                                       JsonValue( static_cast<std::int64_t>( from.column ) ),
+                                       JsonValue( static_cast<std::int64_t>( to.line ) ),
+                                       JsonValue( static_cast<std::int64_t>( to.column ) ) } ) } );
 }
 
 void NvimMode::tapped( gui::TextPosition at )

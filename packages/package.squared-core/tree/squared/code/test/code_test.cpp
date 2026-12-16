@@ -1046,6 +1046,78 @@ void wrapped()
     CHECK( !view.wrap() && view.scroll_y() == 2.0F * 8.0F );
 }
 
+void depths()
+{
+    // How deep each line is: C++ by braces (not those in strings or
+    // comments), a block's closing line as deep as its body; elsewhere by
+    // indent, in the file's smallest step, a blank line as the next.
+    const std::string cpp = "int f() {\n    a;\n    if( x ) {\n        b; // }\n    }\n}\n\n"
+                            "int g() {\n    \"{\";\n}\n";
+    auto file = std::make_unique<code::MappedText>( held( cpp ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    std::vector<std::uint16_t> found;
+    code::line_depths( code::Language::cpp, edit, 4, found );
+    CHECK( ( found == std::vector<std::uint16_t>{ 0, 1, 1, 2, 2, 1, 0, 0, 1, 1, 0 } ) );
+    {
+        const std::string indented = "a:\n  b\n    c\n\n  d\ne\n";
+        auto plain = std::make_unique<code::MappedText>( held( indented ) );
+        plain->wait();
+        code::EditText lines( std::move( plain ) );
+        code::line_depths( code::Language::plain, lines, 4, found );
+        CHECK( ( found == std::vector<std::uint16_t>{ 0, 1, 2, 1, 1, 0, 0 } ) );
+    }
+
+    // Shown to depth 0: each body folded after its first line; Down and Up
+    // over what is shown; a tap past the head's "⋯ n" opens it; the caret
+    // moved into a fold opens it; every depth again shows all.
+    Glyphs glyphs;
+    Recording painter;
+    gui::Ui ui( 400.0F, 320.0F );
+    auto made = std::make_unique<code::CodeView>();
+    code::CodeView &view = *made;
+    view.set_glyphs( &glyphs, 2.0F );
+    view.set_font_size( 10.0F );
+    view.set_text( &edit );
+    view.set_language( code::Language::cpp );
+    ui.set_content( std::move( made ) );
+    ui.layout( painter );
+    CHECK( view.depth() == code::CodeView::all_depths && !view.hidden( 3 ) );
+    view.set_depth( 0 );
+    ui.layout( painter );
+    ui.paint( painter );
+    CHECK( view.hidden( 1 ) && view.hidden( 5 ) && !view.hidden( 6 ) && !view.hidden( 7 ) &&
+           view.hidden( 8 ) && view.hidden( 9 ) && !view.hidden( 10 ) && !view.hidden( 0 ) );
+    view.set_caret( { 0, 0 } );
+    CHECK( view.key_down( app::Key::down ) && view.caret().line == 6 );
+    CHECK( view.key_down( app::Key::down ) && view.caret().line == 7 );
+    CHECK( view.key_down( app::Key::down ) && view.caret().line == 10 );
+    CHECK( view.key_down( app::Key::up ) && view.caret().line == 7 );
+    // Row 1 is line 6 (the blank line): a tap there is not on a fold.
+    static_cast<void>( ui.pointer( gui::PointerAction::down, 60.0F, 12.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, 60.0F, 12.0F ) );
+    CHECK( view.caret().line == 6 && view.hidden( 3 ) );
+    // "int f() {" is 9 cells; its mark from the 10th: a tap there opens it.
+    static_cast<void>( ui.pointer( gui::PointerAction::down, 20.0F + 46.0F, 4.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, 20.0F + 46.0F, 4.0F ) );
+    ui.layout( painter );
+    CHECK( !view.hidden( 3 ) && view.caret().line == 6 && view.hidden( 9 ) );
+    view.set_caret( { 9, 0 } );
+    ui.layout( painter );
+    CHECK( !view.hidden( 9 ) );
+    ui.paint( painter );
+    // Wrapped as well: the same lines hidden.
+    view.set_depth( 1 );
+    view.set_wrap( true );
+    view.set_caret( { 0, 0 } );
+    ui.layout( painter );
+    CHECK( view.hidden( 3 ) && view.hidden( 4 ) && !view.hidden( 5 ) && !view.hidden( 2 ) );
+    ui.paint( painter );
+    view.set_depth( code::CodeView::all_depths );
+    ui.layout( painter );
+    CHECK( !view.hidden( 3 ) && !view.hidden( 9 ) );
+}
+
 void wide_characters()
 {
     // A wide character (CJK, most emoji) two cells, as the terminal draws it;
@@ -1419,7 +1491,14 @@ void sink_selection()
                 ++cuts;
                 return true;
             }
+            void selected( gui::TextPosition from, gui::TextPosition to ) override
+            {
+                ++selections;
+                said = { from, to };
+            }
             int cuts = 0;
+            int selections = 0;
+            std::pair<gui::TextPosition, gui::TextPosition> said{};
     } sink;
 
     Glyphs glyphs;
@@ -1449,6 +1528,44 @@ void sink_selection()
     view.set_clipboard( &clipboard );
     CHECK( view.cut() && clipboard.held == "abcd" && sink.cuts == 1 &&
            edit.line( 0 ) == "abcdefgh" );
+
+    // A long press selects with a sink too (help, where no keyboard comes):
+    // the word, made the editor's when the finger lets go, the bar over it.
+    // The editor's cursor told back keeps it; one with no selection (on its
+    // way to visual mode) hides the bar until the selection comes back.
+    view.show_cursor( { 1, 0 }, std::nullopt );
+    ui.layout( painter );
+    const float word_x = view.gutter_width() + ( 2.5F * 4.0F );
+    static_cast<void>( ui.pointer( gui::PointerAction::down, word_x, 4.0F ) );
+    view.act( 0.6 );
+    CHECK( view.selected_text() == "abcdefgh" && sink.selections == 0 );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, word_x, 4.0F ) );
+    ui.layout( painter );
+    CHECK( sink.selections == 1 && ( sink.said.first == gui::TextPosition{ 0, 0 } ) &&
+           ( sink.said.second == gui::TextPosition{ 0, 8 } ) && view.bar_shown() &&
+           sink.taps == 0 );
+    view.show_cursor( { 0, 0 }, std::nullopt );
+    CHECK( !view.bar_shown() );
+    view.show_cursor( { 0, 8 }, gui::TextPosition{ 0, 0 } );
+    CHECK( view.bar_shown() && view.selected_text() == "abcdefgh" );
+    // Copy: to the clipboard, and the editor's selection ends at its start.
+    CHECK( view.copy() && clipboard.held == "abcdefgh" && sink.selections == 2 &&
+           ( sink.said.first == gui::TextPosition{ 0, 0 } ) &&
+           ( sink.said.second == gui::TextPosition{ 0, 0 } ) );
+    // Select all, then a tap: the selection ends there, no link followed.
+    view.select_all();
+    CHECK( sink.selections == 3 && ( sink.said.second == gui::TextPosition{ 2, 0 } ) );
+    view.show_cursor( { 2, 0 }, gui::TextPosition{ 0, 0 } );
+    ui.layout( painter );
+    const float away_x = view.gutter_width() + 80.0F; // clear of both handles
+    static_cast<void>( ui.pointer( gui::PointerAction::down, away_x, 14.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, away_x, 14.0F ) );
+    CHECK( sink.selections == 4 && sink.said.first == sink.said.second && sink.taps == 0 &&
+           !view.bar_shown() );
+    // Not a touch selection any more: the next tap is the editor's.
+    static_cast<void>( ui.pointer( gui::PointerAction::down, away_x, 14.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, away_x, 14.0F ) );
+    CHECK( sink.taps == 1 && sink.selections == 4 );
 }
 
 void keyboard_on_tap()
@@ -1480,6 +1597,7 @@ void keyboard_on_tap()
             void tapped( gui::TextPosition ) override { ++taps; }
             [[nodiscard]] bool keyboard_on_tap() const noexcept override { return typed; }
             bool cut() override { return false; }
+            void selected( gui::TextPosition, gui::TextPosition ) override {}
     };
     std::string text;
     for( int i = 0; i < 200; ++i ) {
@@ -1780,6 +1898,7 @@ int main()
     auto_close();
     indent_tabs();
     wrapped();
+    depths();
     wide_characters();
     view();
     idle();

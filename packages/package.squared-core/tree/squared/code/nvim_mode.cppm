@@ -257,6 +257,10 @@ class NvimMode final : public KeySink
         /** @brief nvim's own delete of the visual selection (`gvd`, from normal
          * mode): into its registers, one undo step. */
         bool cut() override;
+        /** @brief A touch selection as nvim's visual mode (charwise, `gv` over
+         * marks set to it), so `cut` and a paste take it; `from == to`:
+         * normal mode, the cursor there. */
+        void selected( gui::TextPosition from, gui::TextPosition to ) override;
 
         /** @brief The Lua that makes nvim tell (sq_lines, sq_cursor, sq_written, sq_buffer). */
         [[nodiscard]] static std::string_view telling() noexcept;
