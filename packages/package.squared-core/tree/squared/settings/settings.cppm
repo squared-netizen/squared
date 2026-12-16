@@ -92,6 +92,56 @@ struct SettingEntry final
             return e;
         }
 
+        /**
+         * @name Its value, read and kept
+         *
+         * The one place a setting's default, range and choices are said: the
+         * Settings screen reads and keeps values through these, and so does
+         * the app, so the two never disagree. Declare the entry once, as a
+         * constant, and read it where the value is used:
+         *
+         * ```cpp
+         * constexpr auto tab_width = sq::SettingEntry::number( "code.tab_width", "Tab width", 1, 8, 1, 4 );
+         * view.set_tab_width( tab_width.get_number( kept ) ); // 4 when nothing is kept, never 0 or 9
+         * ```
+         *
+         * A null `preferences` (an app whose preferences did not open) reads
+         * the default. A value equal to the default is not kept: the key is
+         * reset, so settings.json holds only what the person changed, and a
+         * later default reaches everyone who never changed it.
+         */
+        ///@{
+        /** @brief A toggle's: kept, or the default. */
+        [[nodiscard]] bool get_bool( const preferences::Preferences *preferences ) const noexcept;
+        /** @brief A number's: kept, or the default; always within `least` to `most`. */
+        [[nodiscard]] double
+        get_number( const preferences::Preferences *preferences ) const noexcept;
+        /**
+         * @brief A choice's: one of `choices` (a view into them, nothing
+         * copied); the default when what is kept is none of them.
+         */
+        [[nodiscard]] std::string_view
+        get_choice( const preferences::Preferences *preferences ) const noexcept;
+        /** @brief A text's: kept, or the default. */
+        [[nodiscard]] std::string get_text( const preferences::Preferences *preferences ) const;
+
+        /** @brief Keep a toggle's value. */
+        preferences::PreferencesResult set_bool( preferences::Preferences &preferences,
+                                                 bool on ) const;
+        /**
+         * @brief Keep a number's value, held within `least` to `most`; a whole
+         * number when `step` is 1 or more.
+         */
+        preferences::PreferencesResult set_number( preferences::Preferences &preferences,
+                                                   double value ) const;
+        /** @brief Keep a choice: `choices[index]`; one past them is the default. */
+        preferences::PreferencesResult set_choice( preferences::Preferences &preferences,
+                                                   std::size_t index ) const;
+        /** @brief Keep a text's value. */
+        preferences::PreferencesResult set_text( preferences::Preferences &preferences,
+                                                 std::string_view text ) const;
+        ///@}
+
         std::string_view key;
         std::string_view label;
         SettingType type = SettingType::toggle;
@@ -240,6 +290,13 @@ class Settings final
         {
             return std::span( sections_ ).first( count_ );
         }
+        /**
+         * @brief The app's entry kept under `key`, in any section it added
+         * (in code or from settings.json); null when none is. How an app
+         * reads a setting its settings.json declares, with the file's own
+         * default: `settings.find( "game.speed" )->get_number( &prefs )`.
+         */
+        [[nodiscard]] const SettingEntry *find( std::string_view key ) const noexcept;
         [[nodiscard]] Stage &stage() noexcept { return stage_; }
         [[nodiscard]] preferences::Preferences &preferences() noexcept { return preferences_; }
 

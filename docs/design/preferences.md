@@ -111,6 +111,33 @@ if( file.has_value() ) { file->add_to( settings ); }      // else settings_place
 The file has `toggle`, `number`, `choice` and `text`; an `action` calls
 the app's code, so it stays in a section the app adds in code.
 
+### One declaration per setting (2026-12-15)
+
+An entry is the one place its default, range and choices are said: the
+screen reads and keeps values through it, and so does the app, so the two
+never disagree. Declare it once, as a constant, and read it where the value
+is used, never with a fallback of the app's own:
+
+```cpp
+constexpr auto tab_width = sq::SettingEntry::number( "code.tab_width", "Tab width", 1, 8, 1, 4 );
+view.set_tab_width( tab_width.get_number( kept ) );  // 4 when nothing is kept, never 0 or 9
+```
+
+- `get_bool`, `get_number` (held to `least` to `most`), `get_choice` (one of
+  the choices, a view with nothing copied; the default when what is kept is
+  none of them) and `get_text`. A null preferences (they did not open) reads
+  the default.
+- `set_bool`, `set_number` (held to the range; whole when `step` is 1 or
+  more), `set_choice` (by index) and `set_text`. A value equal to the default
+  is not kept: the key is reset, so settings.json holds only what the person
+  changed, and a later default reaches everyone who never changed it.
+- `Settings::find( key )`: an entry the app added, in code or from its
+  settings.json, so a setting the file declares is read with the file's own
+  default.
+- `SettingsFile` refuses a key declared twice (`DuplicateKey`).
+- `Preferences::set` with the value already kept writes nothing and leaves
+  `generation()` where it is, so a slider held still costs no file write.
+
 `sq::start_settings( app.stage, "com.example.game" )` does it all in
 `squared_main` (what sqgui's `add settings` writes): the app's preferences
 opened, squared's sections, the file's from the app's assets

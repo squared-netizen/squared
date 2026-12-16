@@ -65,6 +65,9 @@ errors::Result<SettingsFile, SettingsErrorCode> SettingsFile::parse( std::string
         return std::unexpected( SettingsError{ SettingsErrorCode::NoSections } );
     }
     auto storage = std::make_shared<Storage>();
+    // Each key once in the file: two entries on one key would show two
+    // values for one setting, and the app would read one of them.
+    std::vector<std::string_view> keys;
     std::size_t section_number = 0;
     for( const data::JsonValue &section : *sections->array_if() ) {
         ++section_number;
@@ -86,6 +89,10 @@ errors::Result<SettingsFile, SettingsErrorCode> SettingsFile::parse( std::string
             if( key.empty() ) {
                 return where( SettingsErrorCode::NoKey, entry_number );
             }
+            if( std::ranges::contains( keys, key ) ) {
+                return where( SettingsErrorCode::DuplicateKey, entry_number );
+            }
+            keys.push_back( key );
             const data::JsonValue *fallback = item.find( "default" );
             if( type == "toggle" ) {
                 const bool *on = fallback != nullptr ? fallback->boolean_if() : nullptr;

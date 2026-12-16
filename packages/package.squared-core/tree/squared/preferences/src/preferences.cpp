@@ -244,12 +244,51 @@ std::vector<std::string> Preferences::keys() const
     return out;
 }
 
+namespace
+{
+
+/// Two settings the same scalar (a bool, a string, a whole or a real
+/// number, null); a list or an object is never the same, so it is written.
+[[nodiscard]] bool same_value( const data::JsonValue &a, const data::JsonValue &b ) noexcept
+{
+    if( a.is_null() && b.is_null() ) {
+        return true;
+    }
+    if( const bool *x = a.boolean_if() ) {
+        const bool *y = b.boolean_if();
+        return y != nullptr && *x == *y;
+    }
+    if( const std::string *x = a.string_if() ) {
+        const std::string *y = b.string_if();
+        return y != nullptr && *x == *y;
+    }
+    if( const std::int64_t *x = a.signed_integer_if() ) {
+        const std::int64_t *y = b.signed_integer_if();
+        return y != nullptr && *x == *y;
+    }
+    if( const std::uint64_t *x = a.unsigned_integer_if() ) {
+        const std::uint64_t *y = b.unsigned_integer_if();
+        return y != nullptr && *x == *y;
+    }
+    if( const double *x = a.real_if() ) {
+        const double *y = b.real_if();
+        return y != nullptr && *x == *y;
+    }
+    return false;
+}
+
+} // namespace
+
 PreferencesResult Preferences::set( std::string_view key, data::JsonValue value )
 {
     if( key.empty() ) {
         return fail( Code::InvalidKey );
     }
     data::JsonValue::Object *o = settings_.object_if();
+    const auto at = o->find( key );
+    if( at != o->end() && same_value( at->second, value ) ) {
+        return {}; // already kept: no write, and the generation stays (a slider held still)
+    }
     ( *o )[std::string( key )] = std::move( value );
     return save();
 }
