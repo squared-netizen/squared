@@ -285,6 +285,39 @@ Each returns false (or adds a problem) when the file was wrong; a writer a
 wrong file was read into is not to be used. Allocates freely: these are for
 tools, not for an app.
 
+### An app's layouts at once: `LayoutBook` (`layout_book.cppm`)
+
+The same reading for a whole app, as the build does it: sqgui-gen, sqgui
+and sqIDE's editor all read through it, so what one says is wrong the
+others say word for word.
+
+```cpp
+sq::gui::LayoutBook book;
+book.read( sq::gui::LayoutBook::place_of( workspace ) ); // sq/names.json, sq/layouts, sq/src
+for( std::size_t i : book.flow() ) {                     // the landing first
+    if( const std::optional<sq::gui::Layout> layout = book.compile( i ) ) {
+        // ... valid until the next compile
+    }
+}
+for( const sq::gui::FileProblem &p : book.problems() ) { ... }
+```
+
+| Call | Gives |
+|---|---|
+| `layouts_home(workspace)` | Where names.json and layouts/ are: `sq/`, or `sq_app/` in the older shape |
+| `book.read(place)` | names.json (each name's C++ identifier checked), every layout's name and kind, the landing; what was read before is gone |
+| `book.compile(i)` | Layout `i` into the book's storage, checked; nothing, with `problems()`, when it is wrong |
+| `book.compile_all()` | Every layout that compiles, each a `LayoutTable` with storage of its own (what the build writes out) |
+| `book.taps(i)`, `exits(i)` | Every tap in file `i` with its path (`rows[1][0].tap`); those that push, replace or open, each once |
+| `book.flow()` | The files in the flow's order: the landing, then what its taps reach, breadth first, then the rest |
+| `book.landing()`, `find_landing(src)` | The layout `squared_main` pushes first; with its file, line and place, for a tool that changes it |
+| `layout_visits(root)` | Every node of a file with its path and depth (an outline) |
+| `layout_path(layout, node)`, `layout_parent(layout, node)` | A compiled node's path, as `layout_visits` names it, and the node holding it |
+
+A compile's storage is sized to the layout it writes, counted from the file
+first and grown when a guess runs short: a screen of a few hundred nodes
+takes a few kilobytes, not the most a `Layout` can hold.
+
 ## From C++: `LayoutWriter`
 
 The writer writes into storage you give it (nodes, text, numbers) and

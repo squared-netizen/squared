@@ -256,9 +256,11 @@ it prints and writes. Pass by pass:
    became it too.
 3. **Layout files**, sorted by name: each one's name (the file's stem, a
    valid name, a valid identifier, not shared) and kind, then each
-   compiled through `read_layout` into a writer over the most a `Layout`
-   can hold (65,533 nodes, 65,535 bytes of text and 65,535 numbers: about
-   2.4 MB of scratch, allocated once per run and reused), and checked.
+   compiled through `read_layout` into a writer whose storage is counted
+   from the file (its objects and strings) and grown when that runs short,
+   up to the most a `Layout` can hold, and checked. `LayoutBook`
+   (`layout_book.cppm`) does all of this; sqgui-gen, sqgui and sqIDE read
+   through it.
 4. **Any problem**: each printed, `N problems; nothing written`, exit 1.
 5. **Writing**: each file's text is made in memory and written only when it
    differs from what is there, through a `.part` file and a rename, so a
