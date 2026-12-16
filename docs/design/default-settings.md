@@ -1,6 +1,6 @@
 # squared's default settings: a plan
 
-Status: plan (2026-12-12); steps 1 and 2 built (1.68.0, 1.69.0). Follows [preferences.md](preferences.md), which
+Status: plan (2026-12-12); steps 1, 2, 4 and 5 built (1.68.0, 1.69.0, 2026-12-16). Follows [preferences.md](preferences.md), which
 designed the preferences cartridge and the Settings screen and is mostly
 built. This plan settles what every squared app gets in Settings out of the
 box, the keys they are kept under, and the order to build the rest.
@@ -61,12 +61,20 @@ Rules for the keys:
   (`look.dark`, `look.motif-light`, `look.motif-dark`) with the same values,
   which a test keeps equal, so a cartridge is the pattern for a look of
   someone's own.
-- **From cartridges** (later): `gui::read_look( files, folder )` reads a
-  look cartridge's manifest (kind `look`) and `look.json`. Settings lists
-  the looks in the preferences' `tree/looks/` after the built-in ones, and
-  Import a look... copies one in from shared storage. Only the chosen look
-  is read, at the start and when it changes: a list of installed looks is
-  names, not tokens.
+- **From cartridges** (built 2026-12-16): Import a look... (the Look
+  section) opens the file dialog in shared storage, and
+  `Settings::import_look(path)` keeps the cartridge through
+  `Preferences::keep_cartridge(path, "look", "looks")`: exploded beside the
+  preferences, checked (kind `look`, an id that names a folder), and moved
+  to `tree/looks/<id>/` (its tree's files, its manifest as
+  `manifest.json`). Its tokens are the file `consumers.squared.look` names
+  (`look.json` when none), read by `gui::parse_look` over the dark look's;
+  one that does not read is refused and nothing is kept. A built-in look's
+  id chooses the built-in one. `Settings::looks()` lists the built-in looks,
+  then the kept ones by their manifests' titles, and that is the Look box.
+  Only the chosen look's tokens are read, at an apply that finds it
+  changed: the list is names, not tokens. A kept look that stops reading
+  (removed, broken) falls back to the default.
 - **Cost:** a look's tokens are about 150 bytes; the Stage keeps the one in
   use (as now). A built-in look costs its constants and nothing at run time.
 
@@ -117,7 +125,10 @@ at; it is an addition, and the full Export stays the default.
    (1.69.0, built).
 3. **sqIDE and sqterm** move to it (their repositories, after squared's
    release reaches them).
-4. **Text size live**: the Stage bakes its font again at a new size.
-5. **Looks from cartridges**: `read_look`, `tree/looks/`, Import a look.
+4. **Text size live** (built 2026-12-16): the Stage bakes its font again
+   once a zoom or a new window size settles (not while a pinch or a touch
+   is held), so text stays sharp at the new size.
+5. **Looks from cartridges** (built 2026-12-16): `tree/looks/`, Import a
+   look... (section 2).
 6. **Reduce motion**.
 7. **Sharing a look between apps** (section 6).

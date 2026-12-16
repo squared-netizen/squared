@@ -160,6 +160,13 @@ struct SettingEntry final
         void *context = nullptr;
 };
 
+/** @brief A look the Settings offers: its cartridge id and title. */
+struct LookName final
+{
+        std::string id;
+        std::string title;
+};
+
 /** @brief A section of the screen: its title and its entries, in order. */
 struct SettingSection final
 {
@@ -171,9 +178,11 @@ struct SettingSection final
  * @brief The sections squared gives every app; an app keeps the ones it
  * wants (a game's canvas, which never zooms, leaves Zoom out).
  *
- * - **Look** (1.69.0): the look the interface is drawn in, one of the
- *   built-in looks (`ui.look`, kept by its cartridge id: `look.dark`,
- *   `look.motif-light`, `look.motif-dark`), applied at once.
+ * - **Look** (1.69.0): the look the interface is drawn in, applied at once
+ *   (`ui.look`, kept by its cartridge id): one of the built-in looks
+ *   (`look.dark`, `look.motif-light`, `look.motif-dark`), then the look
+ *   cartridges the person imported (Import a look..., kept in the
+ *   preferences' `tree/looks/<id>/`, since 2026-12-16).
  * - **Zoom**: the UI's zoom (the Stage's, kept as a pinch keeps it), Pinch
  *   to zoom (`ui.zoom.pinch`), and the range a pinch and the slider keep to,
  *   Least and Most (`ui.zoom.least`, `ui.zoom.most`).
@@ -230,6 +239,8 @@ class Settings final
         static constexpr std::string_view zoom_most = "ui.zoom.most";
         static constexpr std::string_view keyboard_on_start = "input.keyboard_on_start";
         static constexpr std::string_view look_key = "ui.look";
+        /** @brief The preferences' folder imported look cartridges are kept in. */
+        static constexpr std::string_view looks_folder = "looks";
 
         /**
          * @brief The settings of `stage`'s app, kept in `preferences`, with
@@ -282,11 +293,26 @@ class Settings final
         bool set_default_look( std::string_view id ) noexcept;
 
         /**
-         * @brief The look kept in `ui.look`: a built-in look's id, or the
-         * default's when it names none. The names sqIDE kept before 1.69.0
-         * still count: "Motif" is Motif light, "Dark" the dark look.
+         * @brief The look kept in `ui.look`: a built-in look, or one
+         * imported, or the default when it names neither. The names sqIDE
+         * kept before 1.69.0 still count: "Motif" is Motif light, "Dark" the
+         * dark look.
          */
-        [[nodiscard]] const gui::BuiltInLook &look() const noexcept;
+        [[nodiscard]] LookName look() const;
+
+        /** @brief The looks offered, in the Look box's order: the built-in ones, then the imported. */
+        [[nodiscard]] std::vector<LookName> looks() const;
+
+        /**
+         * @brief A look cartridge (kind `look`, its tokens in the file its
+         * manifest's `consumers.squared.look` names, `look.json` when none)
+         * kept in the preferences and chosen, as Import a look... does. Its
+         * tokens are read over the dark look's (`gui::parse_look`); one that
+         * does not read is refused and nothing is kept. A built-in look's id
+         * chooses the built-in one. The id, or why not.
+         */
+        errors::Result<std::string, preferences::PreferencesErrorCode>
+        import_look( const std::filesystem::path &cartridge );
 
         [[nodiscard]] StandardSettings standard() const noexcept { return standard_; }
         [[nodiscard]] std::span<const SettingSection> sections() const noexcept
@@ -335,6 +361,10 @@ class Settings final
 
     private:
         static void exported( void *context, std::string_view path ) noexcept;
+        static void look_picked( void *context, std::string_view path ) noexcept;
+        void look_dialog();
+        /// The tokens of the look `id` (built in or kept), or none when it does not read.
+        [[nodiscard]] std::optional<gui::Tokens> look_tokens( std::string_view id ) const;
         static void imported( void *context, std::string_view path ) noexcept;
         void transfer_dialog( bool exporting );
 
@@ -347,8 +377,8 @@ class Settings final
         Transfer import_from_ = nullptr;
         void *transfer_context_ = nullptr;
         const gui::BuiltInLook *default_look_ = nullptr;
-        /// The look the last apply set; null before one.
-        const gui::BuiltInLook *applied_look_ = nullptr;
+        /// The id of the look the last apply set; empty before one.
+        std::string applied_look_;
         /// The preferences' generation at the last apply; none before one
         /// (and after a new default look).
         std::optional<std::uint64_t> applied_generation_;

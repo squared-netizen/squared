@@ -48,6 +48,7 @@ sent, as a part's argument or a telegram; it never opens the files).
 | `get<T>(key, fallback)`, `set(key, value)`, `reset(key)` | a typed setting; `set` writes settings.json at once (whole, atomically: a new file renamed over the old) |
 | `path(name)`, `read(name)`, `write(name, bytes)`, `remove(name)` | a file of the app's, under `tree/` |
 | `generation()` | counts changes, as `term.theme_generation` does: what draws from a setting reads it again when it moves |
+| `keep_cartridge(file, kind, folder)`, `kept(folder)`, `forget_cartridge(folder, id)` | a cartridge of a kind the app keeps (a look; a plugin's, later) taken in whole: checked, and moved to `tree/<folder>/<id>/` with its manifest as `manifest.json`; the ids kept; one gone |
 | `export_to(file)` | the cartridge packed into one `.sq` (sq.drive's pack) |
 | `import_from(file, Replace or Merge)` | a `.sq` of kind preferences: checked, exploded into a staging folder beside the cartridge, then swapped in (Replace) or its files and keys laid over (Merge) |
 
@@ -78,7 +79,7 @@ Save button.
 
 | Section | Entries |
 |---|---|
-| Look (1.69.0) | Look: one of the built-in looks (Dark, Motif light, Motif dark), kept in `ui.look` by its cartridge id and applied at once; `Settings::set_default_look` sets an app's own default. Looks read from cartridges come later (design/default-settings.md) |
+| Look (1.69.0) | Look: one of the built-in looks (Dark, Motif light, Motif dark), kept in `ui.look` by its cartridge id and applied at once; `Settings::set_default_look` sets an app's own default. Import a look... keeps a look cartridge (`tree/looks/<id>/`) and offers it after the built-in ones (2026-12-16; design/default-settings.md, section 2) |
 | Zoom | Zoom: the UI's size, a slider from the least to the most, in the Stage's steps (5%), applied live · Pinch to zoom: on or off · Least and Most: the range a pinch and the slider keep to, within squared's 50% to 300% |
 | Text | Font: the skin's bitmap fonts, or a TTF/OTF file (the bundled ones and `tree/fonts/`, or Add font..., which copies one in) · Size |
 | Colours | the theme's palette, when the app declares one (16 + 4 for a terminal) |

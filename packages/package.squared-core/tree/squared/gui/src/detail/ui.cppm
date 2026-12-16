@@ -231,6 +231,13 @@ class Ui final : public Popups, public TextInputHost
         [[nodiscard]] bool keeps_fingers( float x, float y ) noexcept;
 
         /**
+     * @brief Whether a pointer is held on a widget that took it (a slider
+     * dragged, a list scrolled): its press is not over. The Stage leaves
+     * work that would stall the drag (baking the font again) until it is.
+     */
+        [[nodiscard]] bool held() const noexcept { return !captures_.empty(); }
+
+        /**
      * @brief Dispatch a key-down event.
      * @param key Portable key name.
      * @param modifiers Modifier state at the time of the event.

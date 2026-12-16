@@ -57,6 +57,10 @@ enum class PreferencesErrorCode : std::uint8_t {
     MoveInFailed,
     /// A merge's files could not be copied in: the error_code's value.
     CopyInFailed,
+    /// The cartridge kept is not of the kind asked for, or has no manifest.
+    WrongKind,
+    /// The cartridge kept has no id fit to name a folder (a-z, 0-9, '.', '-', '_').
+    InvalidId,
 };
 
 /** @brief Fixed text for `code` (what `PreferencesError::what()` gives). */
@@ -107,6 +111,10 @@ enum class PreferencesErrorCode : std::uint8_t {
             return "preferences: the imported preferences could not be moved in";
         case PreferencesErrorCode::CopyInFailed:
             return "preferences: the imported files could not be copied in";
+        case PreferencesErrorCode::WrongKind:
+            return "preferences: the cartridge is not of the kind asked for";
+        case PreferencesErrorCode::InvalidId:
+            return "preferences: the cartridge's id cannot name a folder";
     }
     return "preferences: unknown error";
 }

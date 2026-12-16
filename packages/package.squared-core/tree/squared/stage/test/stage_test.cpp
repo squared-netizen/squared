@@ -47,6 +47,12 @@ struct sq::detail::StageProbe final
 
         /// The zoom read again at the next window, as in a new process.
         static void forget_zoom( sq::Stage &stage ) noexcept { stage.zoom_steps_ = 0; }
+
+        /// The pixels to a unit the font was last baked at (0: never).
+        [[nodiscard]] static float baked_at( const sq::Stage &stage ) noexcept
+        {
+            return stage.font_baked_at();
+        }
 };
 
 namespace
@@ -2643,14 +2649,22 @@ void a_pinch_zooms_the_ui()
     app.stage.set_zoom( 100 );
     app.stage.set_zoom_range( 100, 120 );
     platform.frame( app );
+    // The font is baked at the window's pixels to a unit, and again at a new
+    // zoom, so text stays sharp with no restart; not while a pinch moves.
+    const float at_100 = sq::detail::StageProbe::baked_at( app.stage );
+    CHECK( at_100 > 0.0F && near( at_100, app.stage.pixels_per_unit() ) );
     finger( app, Type::PointerDown, 1, 300.0F, 1000.0F );
     finger( app, Type::PointerDown, 2, 700.0F, 1000.0F );
     finger( app, Type::PointerMove, 2, 760.0F, 1000.0F );  // past the slop: from 460
     finger( app, Type::PointerMove, 2, 1220.0F, 1000.0F ); // twice: 200%, kept to 120
     CHECK( app.stage.zoom() == 120 );
+    platform.frame( app );
+    CHECK( sq::detail::StageProbe::baked_at( app.stage ) == at_100 );
     finger( app, Type::PointerUp, 2, 1220.0F, 1000.0F );
     finger( app, Type::PointerUp, 1, 300.0F, 1000.0F );
     CHECK( read_file( kept ) == "120\n" );
+    platform.frame( app );
+    CHECK( near( sq::detail::StageProbe::baked_at( app.stage ), at_100 * 1.2F ) );
     app.stage.set_zoom_range( sq::Stage::least_zoom, sq::Stage::most_zoom );
     app.stage.set_zoom( 100 );
     platform.frame( app );

@@ -6,6 +6,7 @@
 
 import sq.app;
 import sq.data;
+import sq.drive;
 import sq.files;
 import sq.graphics;
 import sq.gui;
@@ -126,6 +127,53 @@ int main()
         CHECK( settings.set_default_look( "look.dark" ) );
         settings.apply();
         CHECK( stage.look().bevel == 0.0F );
+
+        // A look cartridge imported: kept, offered after the built-in three,
+        // chosen and applied; its tokens over the dark look's. One whose
+        // look.json does not read is refused; a built-in look's id chooses
+        // the built-in one.
+        const auto look_cartridge = [&]( std::string_view id, std::string_view look_json ) {
+            const std::filesystem::path folder = base + "/make/" + std::string( id );
+            std::filesystem::remove_all( folder );
+            std::filesystem::create_directories( folder / "SQ-INF" );
+            std::filesystem::create_directories( folder / "tree" );
+            std::ofstream( folder / "SQ-INF" / "manifest.json" ) << std::format(
+                R"({{"format":"squared-cartridge","format_version":3,"kind":"look",)"
+                R"("id":"{}","version":"0.1.0","tree":"tree/","title":"Neon",)"
+                R"("consumers":{{"squared":{{"look":"neon.json"}}}}}})",
+                id );
+            std::ofstream( folder / "tree" / "neon.json" ) << look_json;
+            const std::filesystem::path out = base + "/shared/" + std::string( id ) + ".sq";
+            std::filesystem::create_directories( out.parent_path() );
+            std::filesystem::remove( out );
+            CHECK( sq::drive::pack( folder, out ).has_value() );
+            return out;
+        };
+        const auto neon = settings.import_look( look_cartridge(
+            "look.neon", R"({"colors":{"background":"#ff00ff"},"measures":{"bevel":3}})" ) );
+        CHECK( neon.has_value() && *neon == "look.neon" );
+        CHECK( settings.look().id == "look.neon" && settings.look().title == "Neon" );
+        CHECK( stage.look().bevel == 3.0F && stage.look().background.red == 1.0F &&
+               stage.look().background.green == 0.0F &&
+               same( stage.look().text, sq::gui::Tokens{}.text ) );
+        const std::vector<sq::LookName> offered = settings.looks();
+        CHECK( offered.size() == 4 && offered[0].id == "look.dark" &&
+               offered[3].id == "look.neon" && offered[3].title == "Neon" );
+        const auto broken = settings.import_look( look_cartridge( "look.broken", "not json" ) );
+        CHECK( !broken.has_value() && settings.look().id == "look.neon" &&
+               settings.looks().size() == 4 );
+        CHECK( settings.import_look( look_cartridge( "look.motif-dark", "{}" ) ).has_value() );
+        CHECK( settings.look().id == "look.motif-dark" && settings.looks().size() == 4 &&
+               same( stage.look().background, sq::gui::motif_dark_tokens().background ) );
+        // Chosen again from the box's list; gone from the preferences, the default.
+        CHECK( preferences.set( sq::Settings::look_key, sq::data::JsonValue( "look.neon" ) )
+                   .has_value() );
+        settings.apply();
+        CHECK( stage.look().bevel == 3.0F );
+        CHECK(
+            preferences.forget_cartridge( sq::Settings::looks_folder, "look.neon" ).has_value() );
+        settings.apply();
+        CHECK( settings.look().id == "look.dark" && stage.look().bevel == 0.0F );
 
         // An app's sections, to the most.
         static constexpr std::array<std::string_view, 3> bells{ "off", "flash", "vibrate" };

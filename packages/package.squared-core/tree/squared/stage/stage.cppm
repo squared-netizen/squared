@@ -627,6 +627,9 @@ class Stage final
         // The pinch (12.6b): recognised from the platform's pointer events.
         [[nodiscard]] bool pinched( const app::Event &event ) noexcept;
         void end_pinch() noexcept;
+        void bake_font_again() noexcept;
+        /// The pixels to a unit the font was last baked at (0: never); a test's.
+        [[nodiscard]] float font_baked_at() const noexcept;
         void zoom_to( int step ) noexcept;
         void read_zoom() noexcept;
         void keep_zoom() noexcept;

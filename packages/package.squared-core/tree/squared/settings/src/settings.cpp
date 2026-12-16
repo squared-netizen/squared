@@ -63,8 +63,11 @@ void choice_changed( void *context, gui::Choice & /*choice*/, std::size_t index 
 void look_changed( void *context, gui::Choice & /*choice*/, std::size_t index )
 {
     auto *settings = static_cast<Settings *>( context );
-    const std::span<const gui::BuiltInLook> looks = gui::built_in_looks();
-    if( settings != nullptr && index < looks.size() ) {
+    if( settings == nullptr ) {
+        return;
+    }
+    const std::vector<LookName> looks = settings->looks();
+    if( index < looks.size() ) {
         static_cast<void>(
             settings->preferences().set( Settings::look_key, data::JsonValue( looks[index].id ) ) );
         settings->apply();
@@ -282,7 +285,7 @@ bool Settings::set_default_look( std::string_view id ) noexcept
     return true;
 }
 
-const gui::BuiltInLook &Settings::look() const noexcept
+LookName Settings::look() const
 {
     const std::string kept = preferences_.get_text( look_key, {} );
     // sqIDE's names before 1.69.0.
@@ -292,8 +295,98 @@ const gui::BuiltInLook &Settings::look() const noexcept
     } else if( id == "Dark" ) {
         id = "look.dark";
     }
-    const gui::BuiltInLook *found = gui::find_built_in_look( id );
-    return found != nullptr ? *found : *default_look_;
+    if( const gui::BuiltInLook *found = gui::find_built_in_look( id ); found != nullptr ) {
+        return { std::string( found->id ), std::string( found->title ) };
+    }
+    if( !id.empty() ) {
+        for( LookName &one : looks() ) {
+            if( one.id == id ) {
+                return std::move( one );
+            }
+        }
+    }
+    return { std::string( default_look_->id ), std::string( default_look_->title ) };
+}
+
+std::vector<LookName> Settings::looks() const
+{
+    std::vector<LookName> out;
+    for( const gui::BuiltInLook &one : gui::built_in_looks() ) {
+        out.push_back( { std::string( one.id ), std::string( one.title ) } );
+    }
+    for( std::string &id : preferences_.kept( looks_folder ) ) {
+        if( gui::find_built_in_look( id ) != nullptr ) {
+            continue; // the built-in one stands for it
+        }
+        const files::FileReadResult read =
+            preferences_.read( std::format( "{}/{}/manifest.json", looks_folder, id ) );
+        if( !read.has_value() ) {
+            continue; // not a whole one
+        }
+        const data::JsonParseResult manifest = data::parse_json(
+            std::string_view( reinterpret_cast<const char *>( read->data() ), read->size() ) );
+        const data::JsonValue *title = manifest.has_value() ? manifest->find( "title" ) : nullptr;
+        std::string name =
+            title != nullptr && title->string_if() != nullptr && !title->string_if()->empty()
+                ? *title->string_if()
+                : id;
+        out.push_back( { std::move( id ), std::move( name ) } );
+    }
+    return out;
+}
+
+std::optional<gui::Tokens> Settings::look_tokens( std::string_view id ) const
+{
+    if( const gui::BuiltInLook *found = gui::find_built_in_look( id ); found != nullptr ) {
+        return found->tokens();
+    }
+    const auto text_of = []( const std::vector<std::byte> &bytes ) {
+        return std::string_view( reinterpret_cast<const char *>( bytes.data() ), bytes.size() );
+    };
+    const std::string folder = std::format( "{}/{}/", looks_folder, id );
+    // The file its manifest names for squared, look.json when it names none.
+    std::string file = "look.json";
+    if( const files::FileReadResult read = preferences_.read( folder + "manifest.json" );
+        read.has_value() ) {
+        if( const data::JsonParseResult manifest = data::parse_json( text_of( *read ) );
+            manifest.has_value() ) {
+            const data::JsonValue *consumers = manifest->find( "consumers" );
+            const data::JsonValue *squared =
+                consumers != nullptr ? consumers->find( "squared" ) : nullptr;
+            const data::JsonValue *look = squared != nullptr ? squared->find( "look" ) : nullptr;
+            if( look != nullptr && look->string_if() != nullptr && !look->string_if()->empty() ) {
+                file = *look->string_if();
+            }
+        }
+    }
+    const files::FileReadResult json = preferences_.read( folder + file );
+    if( !json.has_value() ) {
+        return std::nullopt;
+    }
+    std::string why;
+    return gui::parse_look( text_of( *json ), why );
+}
+
+errors::Result<std::string, preferences::PreferencesErrorCode>
+Settings::import_look( const std::filesystem::path &cartridge )
+{
+    auto kept = preferences_.keep_cartridge( cartridge, "look", looks_folder );
+    if( !kept.has_value() ) {
+        return kept;
+    }
+    std::string id = std::move( *kept );
+    if( gui::find_built_in_look( id ) != nullptr ) {
+        // The built-in one is that look; no copy of it is kept.
+        static_cast<void>( preferences_.forget_cartridge( looks_folder, id ) );
+    } else if( !look_tokens( id ).has_value() ) {
+        static_cast<void>( preferences_.forget_cartridge( looks_folder, id ) );
+        return std::unexpected(
+            preferences::PreferencesError{ preferences::PreferencesErrorCode::WrongKind, 0, 0 } );
+    }
+    static_cast<void>( preferences_.set( look_key, data::JsonValue( id ) ) );
+    applied_look_.clear(); // one kept again by its id is set again
+    apply();
+    return id;
 }
 
 void Settings::apply() noexcept
@@ -303,10 +396,16 @@ void Settings::apply() noexcept
     }
     applied_generation_ = preferences_.generation();
     if( has( standard_, StandardSettings::look ) ) {
-        const gui::BuiltInLook &chosen = look();
-        if( &chosen != applied_look_ ) {
-            applied_look_ = &chosen;
-            stage_.set_look( chosen.tokens() );
+        LookName chosen = look();
+        if( chosen.id != applied_look_ ) {
+            std::optional<gui::Tokens> tokens = look_tokens( chosen.id );
+            if( !tokens.has_value() ) {
+                // A kept look that no longer reads: the default instead.
+                chosen.id = default_look_->id;
+                tokens = default_look_->tokens();
+            }
+            applied_look_ = std::move( chosen.id );
+            stage_.set_look( *tokens );
         }
     }
     if( !has( standard_, StandardSettings::zoom ) ) {
@@ -332,16 +431,22 @@ std::unique_ptr<gui::Widget> Settings::make_view()
 
     if( has( standard_, StandardSettings::look ) ) {
         rows.heading( "Look" );
-        const std::span<const gui::BuiltInLook> looks = gui::built_in_looks();
+        const std::vector<LookName> looks = this->looks();
+        const std::string chosen = look().id;
         std::vector<std::string> titles;
         titles.reserve( looks.size() );
-        for( const gui::BuiltInLook &one : looks ) {
-            titles.emplace_back( one.title );
+        std::size_t at = 0;
+        for( const LookName &one : looks ) {
+            if( one.id == chosen ) {
+                at = titles.size();
+            }
+            titles.push_back( one.title );
         }
-        const auto at = static_cast<std::size_t>( &look() - looks.data() );
         auto &box = rows.pair( std::make_unique<gui::Label>( "Look" ),
                                std::make_unique<gui::Choice>( std::move( titles ), at ) );
         box.set_on_change( &look_changed, this );
+        auto &take = rows.across( std::make_unique<gui::Button>( "Import a look..." ) );
+        take.set_on_click( [this] { look_dialog(); } );
     }
 
     if( has( standard_, StandardSettings::zoom ) ) {
@@ -551,6 +656,30 @@ void Settings::transfer_dialog( bool exporting )
     options.chosen = exporting ? &Settings::exported : &Settings::imported;
     options.context = this;
     static_cast<void>( FileDialog::show( stage_, std::move( options ) ) );
+}
+
+void Settings::look_dialog()
+{
+    FileDialogOptions options;
+    options.mode = FileDialogMode::open;
+    options.title = "Import a look";
+    options.extensions = { ".sq" };
+    options.folder = FileDialog::shared_folder( stage_ );
+    options.chosen = &Settings::look_picked;
+    options.context = this;
+    static_cast<void>( FileDialog::show( stage_, std::move( options ) ) );
+}
+
+void Settings::look_picked( void *context, std::string_view path ) noexcept
+{
+    auto *settings = static_cast<Settings *>( context );
+    if( settings == nullptr || path.empty() ) {
+        return; // cancelled
+    }
+    if( settings->import_look( std::filesystem::path( path ) ).has_value() ) {
+        // Shown again, the new look in the box and chosen.
+        static_cast<void>( settings->stage_.replace<SettingsScreen>() );
+    }
 }
 
 void Settings::exported( void *context, std::string_view path ) noexcept

@@ -108,6 +108,18 @@ errors::Result<data::JsonValue, PreferencesErrorCode> read_settings( files::File
     return std::move( *p );
 }
 
+/** @brief An id fit to name a kept cartridge's folder: a-z, 0-9, '.', '-', '_', not only dots. */
+bool cartridge_id( std::string_view id ) noexcept
+{
+    if( id.empty() || id.size() > 128 || id.find_first_not_of( '.' ) == std::string_view::npos ) {
+        return false;
+    }
+    return std::ranges::all_of( id, []( char c ) {
+        return ( c >= 'a' && c <= 'z' ) || ( c >= '0' && c <= '9' ) || c == '.' || c == '-' ||
+               c == '_';
+    } );
+}
+
 } // namespace
 
 Preferences::Preferences( files::FileSystem &files, std::string id, std::string folder,
@@ -509,6 +521,99 @@ PreferencesResult Preferences::import_from( const std::filesystem::path &cartrid
     }
     settings_ = data::JsonValue( std::move( merged ) );
     return save();
+}
+
+// ---- kept cartridges -----------------------------------------------------------------------------
+
+errors::Result<std::string, PreferencesErrorCode>
+Preferences::keep_cartridge( const std::filesystem::path &cartridge, std::string_view kind,
+                             std::string_view folder )
+{
+    const std::string within = tree_relative( folder );
+    if( within.empty() ) {
+        return fail( Code::InvalidName );
+    }
+    const std::string platform = files_->resolve_platform_path( FileType::Local, folder_ );
+    if( platform.empty() ) {
+        return fail( Code::NoPlatformPath );
+    }
+    // Exploded beside the folder, as an import is, and checked before
+    // anything here changes; then its tree is renamed into place.
+    const std::string staged = folder_ + ".keep";
+    const std::filesystem::path staging = files_->resolve_platform_path( FileType::Local, staged );
+    if( staging.empty() || !clear( staging ) ) {
+        return fail( Code::StagingNotCleared );
+    }
+    const auto discard = [&staging] { static_cast<void>( clear( staging ) ); };
+    if( const auto exploded = drive::explode( cartridge, staging ); !exploded.has_value() ) {
+        discard();
+        return fail( Code::ExplodeFailed, exploded.error() );
+    }
+    const files::FileReadResult read =
+        files_->read( FileType::Local, staged + "/SQ-INF/manifest.json" );
+    const data::JsonParseResult manifest =
+        read.has_value() ? data::parse_json( text_of( *read ) ) : data::JsonParseResult{};
+    if( !manifest.has_value() || field( *manifest, "kind" ) != kind ) {
+        discard();
+        return fail( Code::WrongKind );
+    }
+    std::string id = field( *manifest, "id" );
+    if( !cartridge_id( id ) ) {
+        discard();
+        return fail( Code::InvalidId );
+    }
+
+    const std::filesystem::path target = std::filesystem::path( platform ) / "tree" / within / id;
+    std::error_code ec;
+    if( !clear( target ) ) {
+        discard();
+        return fail( Code::MoveAsideFailed );
+    }
+    std::filesystem::create_directories( target.parent_path(), ec );
+    if( ec ) {
+        discard();
+        return fail( Code::MakeFolderFailed, ec );
+    }
+    if( std::filesystem::exists( staging / "tree", ec ) ) {
+        std::filesystem::rename( staging / "tree", target, ec );
+    } else {
+        std::filesystem::create_directory( target, ec );
+    }
+    if( !ec ) {
+        std::filesystem::rename( staging / "SQ-INF" / "manifest.json", target / "manifest.json",
+                                 ec );
+    }
+    discard();
+    if( ec ) {
+        static_cast<void>( clear( target ) );
+        return fail( Code::MoveInFailed, ec );
+    }
+    ++generation_;
+    return id;
+}
+
+std::vector<std::string> Preferences::kept( std::string_view folder ) const
+{
+    std::vector<std::string> ids = list( folder );
+    std::erase_if( ids, []( const std::string &id ) { return !cartridge_id( id ); } );
+    return ids;
+}
+
+PreferencesResult Preferences::forget_cartridge( std::string_view folder, std::string_view id )
+{
+    const std::string within = tree_relative( folder );
+    if( within.empty() || !cartridge_id( id ) ) {
+        return fail( Code::InvalidName );
+    }
+    const std::string platform = files_->resolve_platform_path( FileType::Local, folder_ );
+    if( platform.empty() ) {
+        return fail( Code::NoPlatformPath );
+    }
+    if( !clear( std::filesystem::path( platform ) / "tree" / within / std::string( id ) ) ) {
+        return fail( Code::FileRemoveFailed );
+    }
+    ++generation_;
+    return {};
 }
 
 } // namespace sq::preferences

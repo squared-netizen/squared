@@ -380,9 +380,14 @@ struct Stage::Drawing final
         /// The font's page when it is baked from the skin's default.ttf (at
         /// the window's density); else the font's page is in the atlas.
         std::unique_ptr<graphics::Texture> glyphs;
-        gui::FontPtr font;
+        /// The styles' and the painter's font: theirs to read (gui::FontPtr),
+        /// ours to bake again in place.
+        std::shared_ptr<gui::FontResource> font;
         graphics::SpriteBatch batch;
         gui::Ui ui{ logical_short_side, logical_short_side };
+        /// The pixels to a unit the font was baked at (0: the atlas's font,
+        /// never baked again). Before `loaded`, whose making sets it.
+        float baked_at = 0.0F;
         bool loaded;
         graphics::OrthographicCamera camera{ logical_short_side, logical_short_side };
         gui::BatchPainter painter{ batch, font.get() };
@@ -465,6 +470,15 @@ struct Stage::Drawing final
                                  const gui::Tokens &tokens, std::string &why );
         [[nodiscard]] bool load_font( files::FileSystem &files, std::string &why );
         [[nodiscard]] bool bake_font( files::FileSystem &files, float pixels_per_unit );
+
+    public:
+        /**
+         * The font baked again at `pixels_per_unit` (a new zoom or window
+         * size), in place: the styles and the painter keep pointing at the
+         * same FontResource, and the old page goes. False, the font as it
+         * was, when it was never baked or the bake fails.
+         */
+        [[nodiscard]] bool bake_again( files::FileSystem &files, float pixels_per_unit );
 };
 
 Stage::Drawing::Drawing( files::FileSystem &files, float pixels_per_unit, const gui::Tokens &tokens,
@@ -530,8 +544,23 @@ bool Stage::Drawing::bake_font( files::FileSystem &files, float pixels_per_unit 
         return false;
     }
     glyphs = std::move( page );
-    font = std::move( resource );
+    if( font != nullptr && baked_at > 0.0F ) {
+        *font = std::move( *resource ); // the styles and the painter hold this one
+    } else {
+        font = std::move( resource );
+    }
+    baked_at = pixels_per_unit;
     return true;
+}
+
+bool Stage::Drawing::bake_again( files::FileSystem &files, float pixels_per_unit )
+{
+    if( baked_at <= 0.0F || font == nullptr ) {
+        return false;
+    }
+    // The texture the font draws from is swapped with it; the old one is
+    // freed here, between frames, as no draw is queued in the batch.
+    return bake_font( files, pixels_per_unit );
 }
 
 bool Stage::Drawing::load_font( files::FileSystem &files, std::string &why )
@@ -848,11 +877,46 @@ void Stage::resize( int pixel_width, int pixel_height ) noexcept
 
 void Stage::settle() noexcept
 {
+    bake_font_again();
     // A rotation brings a size and new insets, often one call each: laid
     // out once, with both, and nothing built again.
     if( layout_due_ ) {
         lay_out();
     }
+}
+
+float Stage::font_baked_at() const noexcept
+{
+    return drawing_ != nullptr ? drawing_->baked_at : 0.0F;
+}
+
+void Stage::bake_font_again() noexcept
+{
+    // A new zoom or window size: the font is baked again at the new pixels
+    // to a unit, so text stays sharp with no restart. Not while a pinch
+    // zooms or a finger holds a widget (Settings' Zoom slider dragged): a
+    // bake is a few milliseconds, so it waits for the finger to lift, and
+    // the text is drawn scaled until then. Not for a change under a
+    // hundredth, which no one sees.
+    if( drawing_ == nullptr || drawing_->baked_at <= 0.0F || drawing_->pinch.pinching ||
+        drawing_->ui.held() ) {
+        return;
+    }
+    const float now = pixels_per_unit();
+    const float was = drawing_->baked_at;
+    if( now <= 0.0F || std::abs( now - was ) <= was * 0.01F ) {
+        return;
+    }
+    files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
+    if( !drawing_->bake_again( skin, now ) ) {
+        drawing_->baked_at = now; // tried once at this size; the font stays as it was
+        return;
+    }
+    // Measured again with the new glyphs, and drawn again whole.
+    if( gui::Widget *content = drawing_->ui.content() ) {
+        content->invalidate_tree();
+    }
+    drawing_->redraw.whole = true;
 }
 
 void Stage::set_safe_area( const app::SafeArea &area ) noexcept
