@@ -285,6 +285,18 @@ modes, its undo and its writes; the view only shows them.
     `:q` (below), file or not (`take_gone`), so its tab closes;
     `close_buffers` wipes one by its name, unwritten.
   - `sq_command`: one of the app's own commands run (below).
+  - `sq_folds`: the closed folds of the buffer shown, outermost only, each
+    its first line and the lines after it. The view hides those and no
+    others (`CodeView::tell_folds`), so `j`, `za`, `zj` and `zc` move over
+    what is on screen, and a tap on a fold's marker opens it in nvim
+    (`KeySink::fold_opened`, `:foldopen`). nvim looks for them in full only
+    after a `z` or `:` key, an edit with folds that are not manual, another
+    buffer or window, or a fold option set; otherwise it checks only those
+    it told, so a key costs nothing when there are none.
+- **Depth as folds.** The view's depth (`set_depth`) becomes nvim's: the runs
+  it would hide (`depth_folds`) are made manual folds of the line above and
+  the run, closed, in place of the window's others (`zE`), when the depth
+  changes or another buffer is shown at a depth. All lines removes them.
 - **The command line.** An app's command line is nvim's own, so one set of
   names works everywhere. `complete(line)` asks what an Ex line completes
   to, as Tab would complete it (`getcompletion(line, 'cmdline')`); the

@@ -174,8 +174,105 @@ vim.api.nvim_create_autocmd('User', { group = group, pattern = 'SqCodeCursor', c
 vim.api.nvim_create_autocmd('BufWritePost', { group = group, callback = function(a)
   vim.rpcnotify(chan, 'sq_written', vim.api.nvim_buf_get_name(a.buf))
 end })
+-- Closed folds, as the view hides them: the buffer shown's, outermost
+-- only, each its first line (0-based) and the lines after it, told when
+-- they change. Looked for in full only after a z or ':' key, an edit with
+-- folds that are not manual, another buffer or window, or a fold option
+-- set; else only those told are checked (none: nothing to do).
+local folds = { dirty = true, sent = {}, buf = -1, win = -1, tick = -1, pending = false }
+local function closed_folds()
+  local out = {}
+  if not vim.wo.foldenable then return out end
+  local last = vim.api.nvim_buf_line_count(0)
+  local l = 1
+  while l <= last do
+    local start = vim.fn.foldclosed(l)
+    if start ~= -1 then
+      local stop = vim.fn.foldclosedend(l)
+      out[#out + 1] = start - 1
+      out[#out + 1] = stop - start
+      l = stop + 1
+    else
+      l = l + 1
+    end
+  end
+  return out
+end
+local function still_closed(sent)
+  for i = 1, #sent, 2 do
+    local start = sent[i] + 1
+    if vim.fn.foldclosed(start) ~= start or vim.fn.foldclosedend(start) ~= start + sent[i + 1] then
+      return false
+    end
+  end
+  return true
+end
+local function check_folds()
+  folds.pending = false
+  local win = vim.api.nvim_get_current_win()
+  if floating(win) then return end
+  local buf = vim.api.nvim_get_current_buf()
+  local tick = vim.b[buf].changedtick
+  local same = buf == folds.buf and win == folds.win
+  if same and not folds.dirty and vim.wo.foldenable == folds.enabled
+      and (tick == folds.tick or vim.wo.foldmethod == 'manual') and still_closed(folds.sent) then
+    folds.tick = tick
+    return
+  end
+  local now = closed_folds()
+  folds.dirty, folds.buf, folds.win, folds.tick = false, buf, win, tick
+  folds.enabled = vim.wo.foldenable
+  if not same or not vim.deep_equal(now, folds.sent) then
+    folds.sent = now
+    vim.rpcnotify(chan, 'sq_folds', key_of(buf), now)
+  end
+end
+local function folds_later()
+  if folds.pending then return end
+  folds.pending = true
+  vim.schedule(check_folds)
+end
+package.loaded['sq_code'].folds_now = function()
+  folds.dirty = true
+  folds_later()
+end
+vim.on_key(function(key)
+  if key == 'z' or key == ':' then folds.dirty = true end
+  folds_later()
+end, vim.api.nvim_create_namespace('sq_code_folds'))
+vim.api.nvim_create_autocmd({ 'BufEnter', 'WinEnter', 'CursorMoved' },
+  { group = group, callback = folds_later })
+vim.api.nvim_create_autocmd('OptionSet', { group = group,
+  pattern = { 'foldenable', 'foldmethod', 'foldlevel', 'foldexpr', 'foldmarker', 'foldminlines' },
+  callback = package.loaded['sq_code'].folds_now })
 attach(vim.api.nvim_get_current_buf())
 cursor()
+folds_later()
+)lua";
+
+// The view's depth made nvim's folds (`...`: each run's line above, 0-based,
+// and its length): manual folds of the line above and the run, closed, in
+// place of the window's others. None: the folds removed.
+constexpr std::string_view depth_lua = R"lua(
+local runs = ...
+vim.wo.foldmethod = 'manual'
+pcall(vim.cmd, 'normal! zE')
+local last = vim.api.nvim_buf_line_count(0)
+for i = 1, #runs, 2 do
+  local first = runs[i] + 1
+  local stop = math.min(first + runs[i + 1], last)
+  if stop > first then pcall(vim.cmd, first .. ',' .. stop .. 'fold') end
+end
+vim.wo.foldenable = true
+vim.wo.foldlevel = 0
+require('sq_code').folds_now()
+)lua";
+
+// A tap on a fold's marker: the fold after line `...` (0-based) opened.
+constexpr std::string_view open_fold_lua = R"lua(
+local head = ...
+pcall(vim.cmd, (head + 1) .. 'foldopen')
+require('sq_code').folds_now()
 )lua";
 
 // The app's commands (`...`: our channel, then each as {name, takes
@@ -460,6 +557,12 @@ term::PtyResult NvimMode::start( const Options &options, EditText &text )
     columns_ = 80;
     rows_ = 24;
     top_.reset();
+    // A new nvim: no folds yet, and the view's depth made its folds anew.
+    folds_key_.clear();
+    folds_.clear();
+    ++folds_version_;
+    depth_sent_ = CodeView::all_depths;
+    depth_path_.clear();
     static_cast<void>( nvim_.attach(
         columns_, rows_,
         { .tabline = false, .popupmenu = true, .cmdline = true, .messages = true } ) );
@@ -834,10 +937,63 @@ void NvimMode::poll( CodeView &view )
             }
         } else if( m.method == "sq_gone" && !args->empty() ) {
             gone_.push_back( string_of( ( *args )[0] ) );
+        } else if( m.method == "sq_folds" && args->size() >= 2 ) {
+            folds_key_ = string_of( ( *args )[0] );
+            folds_.clear();
+            if( const JsonValue::Array *flat = ( *args )[1].array_if() ) {
+                for( std::size_t i = 0; i + 1 < flat->size(); i += 2 ) {
+                    const auto head = std::clamp<std::int64_t>(
+                        integer_of( ( *flat )[i] ), 0, std::numeric_limits<std::uint32_t>::max() );
+                    const auto lines =
+                        std::clamp<std::int64_t>( integer_of( ( *flat )[i + 1] ), 0,
+                                                  std::numeric_limits<std::uint32_t>::max() );
+                    folds_.push_back( { .head = static_cast<std::uint32_t>( head ),
+                                        .lines = static_cast<std::uint32_t>( lines ) } );
+                }
+            }
+            ++folds_version_;
         }
     }
     take_output();
     fit( view );
+    sync_folds( view );
+}
+
+void NvimMode::sync_folds( CodeView &view )
+{
+    if( !attached_ ) {
+        return;
+    }
+    // The view hides nvim's folds of the buffer it shows, none until told.
+    if( !view.folds_told() || folds_told_path_ != path_ || folds_told_version_ != folds_version_ ) {
+        view.tell_folds( folds_key_ == path_ ? folds_ : std::vector<CodeView::Fold>{} );
+        folds_told_path_ = path_;
+        folds_told_version_ = folds_version_;
+    }
+    // Its depth nvim's folds: when it changes, or another buffer is shown at one.
+    const std::size_t depth = view.depth();
+    if( depth == depth_sent_ && ( depth == CodeView::all_depths || depth_path_ == path_ ) ) {
+        return;
+    }
+    depth_sent_ = depth;
+    depth_path_ = path_;
+    JsonValue::Array runs;
+    for( const CodeView::Fold &run : view.depth_folds() ) {
+        runs.emplace_back( static_cast<std::int64_t>( run.head ) );
+        runs.emplace_back( static_cast<std::int64_t>( run.lines ) );
+    }
+    nvim_.notify( "nvim_exec_lua",
+                  { JsonValue( std::string( depth_lua ) ),
+                    JsonValue( JsonValue::Array{ JsonValue( std::move( runs ) ) } ) } );
+}
+
+bool NvimMode::fold_opened( std::size_t head )
+{
+    nvim_.notify(
+        "nvim_exec_lua",
+        { JsonValue( std::string( open_fold_lua ) ),
+          JsonValue( JsonValue::Array{ JsonValue( static_cast<std::int64_t>( head ) ) } ) } );
+    return true;
 }
 
 bool NvimMode::key( app::Key key, app::KeyModifiers modifiers )

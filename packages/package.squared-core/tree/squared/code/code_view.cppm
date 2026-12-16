@@ -44,6 +44,13 @@ class KeySink
          * cursor there (a tap after a touch selection).
          */
         virtual void selected( gui::TextPosition from, gui::TextPosition to ) = 0;
+        /**
+         * @brief A tap on the marker of the fold after line `head`, when the
+         * editor tells the view its folds (CodeView::tell_folds): the editor
+         * opens it, and tells the view its folds again. False: the view
+         * opens it itself.
+         */
+        virtual bool fold_opened( std::size_t /*head*/ ) { return false; }
 };
 
 /** @brief How the caret is drawn: a bar (inserting), a block (Vim's normal mode), a line under. */
@@ -126,7 +133,7 @@ class CodeView final : public gui::Widget
         /** @brief Keys, text and taps to `sink` (null: the view edits again). With
          *  one, the view never edits the text itself: what is typed or pasted
          *  goes to the sink, and cut, undo and redo are the sink's to do. */
-        void set_key_sink( KeySink *sink ) noexcept { sink_ = sink; }
+        void set_key_sink( KeySink *sink ) noexcept;
         [[nodiscard]] KeySink *key_sink() const noexcept { return sink_; }
         void set_caret_shape( CaretShape shape ) noexcept { shape_ = shape; }
         [[nodiscard]] CaretShape caret_shape() const noexcept { return shape_; }
@@ -168,6 +175,30 @@ class CodeView final : public gui::Widget
         void set_depth( std::size_t depth ) noexcept;
         [[nodiscard]] std::size_t depth() const noexcept { return depth_; }
         static constexpr std::size_t all_depths = static_cast<std::size_t>( -1 );
+        /// A folded run: the line above it (shown, ending with the marker),
+        /// and how many lines after it are hidden.
+        struct Fold
+        {
+                std::uint32_t head = 0;
+                std::uint32_t lines = 0;
+
+                friend bool operator==( const Fold &, const Fold & ) = default;
+        };
+        /** @brief The runs `set_depth`'s depth hides, in order, opened or
+         *  not: for a key sink's editor to make its own folds of (none at
+         *  `all_depths`). */
+        [[nodiscard]] std::vector<Fold> depth_folds() const;
+        /**
+         * @brief The folds a key sink's editor has closed (nvim's): from now
+         * until the sink changes, the view hides these runs and no others,
+         * its depth folding nothing itself. The caret is the editor's to
+         * keep out of them (no run opens round it), and a tap on a marker
+         * goes to the sink (KeySink::fold_opened). `closed` in order, none
+         * inside another; runs past the last line are cut there.
+         */
+        void tell_folds( std::vector<Fold> closed ) noexcept;
+        /** @brief The folds are the key sink's (`tell_folds`, since the sink was set). */
+        [[nodiscard]] bool folds_told() const noexcept { return told_; }
         /** @brief The run folded after `head` shown (nothing when none is). */
         void open_fold( std::size_t head ) noexcept;
         /** @brief Line `line` is hidden in a folded run. */
@@ -337,12 +368,6 @@ class CodeView final : public gui::Widget
         [[nodiscard]] bool folding() const noexcept;
         /// Rows counted (`row_starts_`): wrapped or folded.
         [[nodiscard]] bool mapped() const noexcept { return wrapping() || folding(); }
-        /// A folded run: the line above it, and how many lines it hides.
-        struct Fold
-        {
-                std::uint32_t head = 0;
-                std::uint32_t lines = 0;
-        };
         /// The run folded after `head`, or none.
         [[nodiscard]] const Fold *fold_after( std::size_t head ) const noexcept;
         /// The run that hides `line` opened.
@@ -431,6 +456,11 @@ class CodeView final : public gui::Widget
         mutable Depthed depthed_;
         mutable std::vector<Fold> folds_;
         mutable std::vector<std::uint32_t> opened_;
+        /// The key sink's folds (`tell_folds`): shown in place of the depth's.
+        std::vector<Fold> told_folds_;
+        bool told_ = false;
+        /// Each line's depth found for the model as it is now (`depths_`).
+        void find_depths() const;
         std::uint64_t opened_changes_ = 0;
         bool indent_tabs_ = false;
         /// A closer this view put in after an opener: typing it there steps

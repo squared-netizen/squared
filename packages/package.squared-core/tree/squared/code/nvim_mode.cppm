@@ -29,7 +29,20 @@ export namespace sq::code
  *              nvim://<its number>, with a title: the app shows it as a tab
  *              of its own, its lines sent whole once it is followed;
  *   sq_gone    a buffer with no file wiped, for the app to close its tab;
- *   sq_command one of the app's own commands run (`define_commands`).
+ *   sq_command one of the app's own commands run (`define_commands`);
+ *   sq_folds   the closed folds of the buffer shown, each as its first line
+ *              and the lines after it, outermost only (`foldclosed`): the
+ *              view hides those (CodeView::tell_folds), so j, za and zj
+ *              move over what is on screen. Told when they change, looked
+ *              for again in full only after a z or ':' key, an edit with
+ *              folds that are not manual, or a fold option set; otherwise
+ *              only those told are checked, so a key costs nothing when
+ *              there are none.
+ *
+ * The view's depth (CodeView::set_depth) becomes nvim's folds: the runs it
+ * hides made manual folds, closed, in place of the window's others (`zE`),
+ * when the depth changes or another buffer is shown at a depth. All lines
+ * removes them. A tap on a fold's marker opens it in nvim (`:foldopen`).
  *
  * The app's command line is nvim's: `complete` asks what a line completes
  * to and `run` runs it, as ':' would.
@@ -261,6 +274,8 @@ class NvimMode final : public KeySink
          * marks set to it), so `cut` and a paste take it; `from == to`:
          * normal mode, the cursor there. */
         void selected( gui::TextPosition from, gui::TextPosition to ) override;
+        /** @brief nvim's fold after `head` opened (`:foldopen`, one level). */
+        bool fold_opened( std::size_t head ) override;
 
         /** @brief The Lua that makes nvim tell (sq_lines, sq_cursor, sq_written, sq_buffer). */
         [[nodiscard]] static std::string_view telling() noexcept;
@@ -307,6 +322,18 @@ class NvimMode final : public KeySink
         /// `evaluate`'s ids not answered yet; answers come, kept until taken.
         std::vector<std::uint32_t> evaluating_;
         std::vector<std::pair<std::uint32_t, data::JsonValue>> answers_;
+        /// The closed folds last told (sq_folds) and whose buffer they are;
+        /// what the view was last told, for which buffer.
+        std::string folds_key_;
+        std::vector<CodeView::Fold> folds_;
+        std::uint32_t folds_version_ = 0;
+        std::uint32_t folds_told_version_ = 0;
+        std::string folds_told_path_;
+        /// The view's depth as last made nvim's folds, and for which buffer.
+        std::size_t depth_sent_ = CodeView::all_depths;
+        std::string depth_path_;
+        /** @brief The view told nvim's folds; its depth made nvim's when it changed. */
+        void sync_folds( CodeView &view );
 };
 
 } // namespace sq::code
