@@ -139,11 +139,13 @@ int main()
         const Point at = middle( sixth );
 
         // A tap, as a finger makes it (it moves a little): one click, no scroll.
+        // Held while the finger is down (Ui::held), and not after.
+        CHECK( !ui.held() );
         CHECK( ui.pointer( PointerAction::down, at.x, at.y ) && sixth.pressed() );
         static_cast<void>( ui.pointer( PointerAction::move, at.x + 2.0F, at.y + 3.0F ) );
-        CHECK( sixth.pressed() && scroll.scroll_y() == 0.0F );
+        CHECK( sixth.pressed() && scroll.scroll_y() == 0.0F && ui.held() );
         static_cast<void>( ui.pointer( PointerAction::up, at.x + 2.0F, at.y + 3.0F ) );
-        CHECK( clicks[5] == 1 && !sixth.pressed() && scroll.scroll_y() == 0.0F );
+        CHECK( clicks[5] == 1 && !sixth.pressed() && scroll.scroll_y() == 0.0F && !ui.held() );
 
         // A drag up from it: inside the slop, still the button's; past it,
         // the pane's, scrolled as far as the finger went from where it went
