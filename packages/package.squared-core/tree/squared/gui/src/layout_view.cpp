@@ -359,9 +359,15 @@ bool LayoutView::pointer_event( const PointerEvent &event )
         finger_down_y_ = finger_y_ = event.y;
         panning_ = false;
         grabbing_ = false;
-        // Down on the selected node: a drag moves it, not the camera.
-        on_selected_ = !preview_ && on_grab_ != nullptr && selected_ != none &&
-                       node_at( event.x, event.y ) == selected_;
+        // Down anywhere on the selected node, over what it holds too (an
+        // editor's handles on a table's edge): a drag moves it, not the camera.
+        if( !preview_ && on_grab_ != nullptr && selected_ != none ) {
+            const Rectangle at = bounds_of( selected_ );
+            on_selected_ = event.x >= at.x && event.x < at.x + at.width && event.y >= at.y &&
+                           event.y < at.y + at.height;
+        } else {
+            on_selected_ = false;
+        }
         return true;
     }
     if( !finger_ || *finger_ != event.pointer_id ) {

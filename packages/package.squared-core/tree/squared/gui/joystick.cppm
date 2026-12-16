@@ -18,6 +18,11 @@ struct PointerEvent;
  *
  * Where the knob is reads as two numbers, right and down positive, inside the
  * unit circle; within the dead zone of the centre both are zero.
+ *
+ * With motion reduced (the skin's `reduce_motion`), it is told in steps
+ * instead of every frame: at once with a step's worth, then every
+ * `reduced_step` seconds with the time since. What it moves jumps the same
+ * distance it would have glided.
  */
 class Joystick final : public Widget
 {
@@ -29,6 +34,9 @@ class Joystick final : public Widget
          * and the frame's length, so `x * speed * seconds` is how far to go.
          */
         using Held = void ( * )( void *context, float x, float y, double seconds ) noexcept;
+
+        /// With motion reduced: seconds between the steps it is told in.
+        static constexpr double reduced_step = 0.4;
 
         [[nodiscard]] void *actor_interface( ActorInterfaceId id ) noexcept override
         {
@@ -68,6 +76,9 @@ class Joystick final : public Widget
 
         void paint( Painter &painter, const Skin &skin, float x, float y ) const override;
 
+        /// Takes the skin's `reduce_motion`: told in steps, or every frame.
+        void layout( Painter &painter, const Skin &skin ) override;
+
         bool pointer_event( const PointerEvent &event ) override;
         /// A drag on it moves its stick: a scroll pane around it leaves it.
         [[nodiscard]] bool keeps_drag( float, float ) const noexcept override { return true; }
@@ -87,6 +98,9 @@ class Joystick final : public Widget
         float dead_zone_ = 0.1F;
         float knob_x_ = 0.0F; ///< inside the unit circle, dead zone or not
         float knob_y_ = 0.0F;
+        double since_step_ = 0.0; ///< with motion reduced: since it was last told
+        bool stepped_ = false;    ///< told once since the knob left the dead zone
+        bool steps_ = false;      ///< motion reduced: told in steps
 };
 
 } // namespace sq::gui
