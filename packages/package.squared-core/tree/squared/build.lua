@@ -109,6 +109,7 @@ local tests = {
    srcs = {"files/test/asset_stub.cpp", "files/src/android_asset_file_system.cpp"}},
   {"files", "posix_file_system_test", {"files"}},
   {"files", "embedded_file_system_test", {"files"}},
+  {"files", "sniff_test", {"files"}},
 
   {"assets", "asset_manager_test", {"assets"}},
 
