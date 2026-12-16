@@ -439,6 +439,111 @@ Settings::import_look( const std::filesystem::path &cartridge )
     return id;
 }
 
+std::string_view Settings::app_id() const noexcept
+{
+    std::string_view app = preferences_.id();
+    if( app.starts_with( "preferences." ) ) {
+        app.remove_prefix( std::string_view( "preferences." ).size() );
+    }
+    return app;
+}
+
+std::optional<PluginName> Settings::plugin( std::string_view id ) const
+{
+    // A plugin's settings are kept under plugin.<id>.: its id must name them.
+    const SettingSection section{ .plugin = id };
+    if( !section.owns( std::format( "plugin.{}.x", id ) ) ) {
+        return std::nullopt;
+    }
+    const files::FileReadResult read =
+        preferences_.read( std::format( "{}/{}/manifest.json", plugins_folder, id ) );
+    if( !read.has_value() ) {
+        return std::nullopt; // not a whole one
+    }
+    const data::JsonParseResult manifest = data::parse_json(
+        std::string_view( reinterpret_cast<const char *>( read->data() ), read->size() ) );
+    const data::JsonValue *consumers =
+        manifest.has_value() ? manifest->find( "consumers" ) : nullptr;
+    const data::JsonValue *squared = consumers != nullptr ? consumers->find( "squared" ) : nullptr;
+    const data::JsonValue *plugin = squared != nullptr ? squared->find( "plugin" ) : nullptr;
+    const data::JsonValue *program = plugin != nullptr ? plugin->find( "program" ) : nullptr;
+    const std::string *name = program != nullptr ? program->string_if() : nullptr;
+    // A name on PATH, as Packages installs it: never a path into the cartridge.
+    if( name == nullptr || name->empty() || name->find( '/' ) != std::string::npos ) {
+        return std::nullopt;
+    }
+    if( const data::JsonValue *apps = plugin->find( "apps" ); apps != nullptr ) {
+        const data::JsonValue::Array *list = apps->array_if();
+        if( list == nullptr || std::ranges::none_of( *list, [this]( const data::JsonValue &app ) {
+                return app.string_if() != nullptr && *app.string_if() == app_id();
+            } ) ) {
+            return std::nullopt; // another app's
+        }
+    }
+    const data::JsonValue *title = manifest->find( "title" );
+    return PluginName{ .id = std::string( id ),
+                       .title = title != nullptr && title->string_if() != nullptr &&
+                                        !title->string_if()->empty()
+                                    ? *title->string_if()
+                                    : std::string( id ),
+                       .program = *name };
+}
+
+std::vector<PluginName> Settings::plugins() const
+{
+    std::vector<PluginName> out;
+    for( const std::string &id : preferences_.kept( plugins_folder ) ) {
+        if( std::optional<PluginName> one = plugin( id ); one.has_value() ) {
+            out.push_back( std::move( *one ) );
+        }
+    }
+    return out;
+}
+
+errors::Result<std::string, preferences::PreferencesErrorCode>
+Settings::import_plugin( const std::filesystem::path &cartridge )
+{
+    using preferences::PreferencesError;
+    using preferences::PreferencesErrorCode;
+    auto kept = preferences_.keep_cartridge( cartridge, "plugin", plugins_folder );
+    if( !kept.has_value() ) {
+        return kept;
+    }
+    std::string id = std::move( *kept );
+    if( !plugin( id ).has_value() ) {
+        static_cast<void>( preferences_.forget_cartridge( plugins_folder, id ) );
+        const SettingSection section{ .plugin = id };
+        return std::unexpected( PreferencesError{ section.owns( std::format( "plugin.{}.x", id ) )
+                                                      ? PreferencesErrorCode::WrongKind
+                                                      : PreferencesErrorCode::InvalidId,
+                                                  0, 0 } );
+    }
+    if( plugins_changed_ != nullptr ) {
+        plugins_changed_( plugins_context_ );
+    }
+    return id;
+}
+
+bool Settings::forget_plugin( std::string_view id ) noexcept
+{
+    const std::vector<std::string> kept = preferences_.kept( plugins_folder );
+    if( std::ranges::find( kept, id ) == kept.end() ||
+        !preferences_.forget_cartridge( plugins_folder, id ).has_value() ) {
+        return false;
+    }
+    static_cast<void>( reset_plugin( id ) );
+    if( plugins_changed_ != nullptr ) {
+        plugins_changed_( plugins_context_ );
+    }
+    return true;
+}
+
+void Settings::set_plugins_changed( PluginsChanged changed, void *context ) noexcept
+{
+    plugins_changed_ = changed;
+    plugins_context_ = context;
+}
+
 void Settings::apply() noexcept
 {
     if( applied_generation_ == preferences_.generation() ) {
@@ -657,6 +762,20 @@ std::unique_ptr<gui::Widget> Settings::make_view()
         }
     }
 
+    if( has( standard_, StandardSettings::plugins ) ) {
+        rows.heading( "Plugins" );
+        for( PluginName &one : plugins() ) {
+            auto &remove = rows.pair( std::make_unique<gui::Label>( std::move( one.title ) ),
+                                      std::make_unique<gui::Button>( "Remove" ) );
+            remove.set_on_click( [this, id = std::move( one.id )] {
+                static_cast<void>( forget_plugin( id ) );
+                static_cast<void>( stage_.replace<SettingsScreen>() );
+            } );
+        }
+        auto &take = rows.across( std::make_unique<gui::Button>( "Import a plugin..." ) );
+        take.set_on_click( [this] { plugin_dialog(); } );
+    }
+
     if( has( standard_, StandardSettings::preferences ) ) {
         rows.heading( "Preferences" );
         if( export_to_ != nullptr ) {
@@ -691,11 +810,7 @@ void Settings::set_transfer( Transfer export_to, Transfer import_from, void *con
 
 std::string Settings::export_name( std::string_view folder ) const
 {
-    // The app's id: the cartridge's, without "preferences.".
-    std::string_view app = preferences_.id();
-    if( app.starts_with( "preferences." ) ) {
-        app.remove_prefix( std::string_view( "preferences." ).size() );
-    }
+    const std::string_view app = app_id();
     const std::chrono::year_month_day day{ std::chrono::floor<std::chrono::days>(
         std::chrono::system_clock::now() ) };
     const std::string stem = std::format( "{}-preferences-{:%Y-%m-%d}", app, day );
@@ -745,6 +860,30 @@ void Settings::look_picked( void *context, std::string_view path ) noexcept
     }
     if( settings->import_look( std::filesystem::path( path ) ).has_value() ) {
         // Shown again, the new look in the box and chosen.
+        static_cast<void>( settings->stage_.replace<SettingsScreen>() );
+    }
+}
+
+void Settings::plugin_dialog()
+{
+    FileDialogOptions options;
+    options.mode = FileDialogMode::open;
+    options.title = "Import a plugin";
+    options.extensions = { ".sq" };
+    options.folder = FileDialog::shared_folder( stage_ );
+    options.chosen = &Settings::plugin_picked;
+    options.context = this;
+    static_cast<void>( FileDialog::show( stage_, std::move( options ) ) );
+}
+
+void Settings::plugin_picked( void *context, std::string_view path ) noexcept
+{
+    auto *settings = static_cast<Settings *>( context );
+    if( settings == nullptr || path.empty() ) {
+        return; // cancelled
+    }
+    if( settings->import_plugin( std::filesystem::path( path ) ).has_value() ) {
+        // Shown again, the new plugin listed.
         static_cast<void>( settings->stage_.replace<SettingsScreen>() );
     }
 }

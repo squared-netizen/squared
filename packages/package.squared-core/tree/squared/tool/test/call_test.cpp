@@ -117,6 +117,47 @@ int main()
                std::chrono::steady_clock::now() - started < std::chrono::seconds{ 10 },
            "a tool past most_time: TimedOut, the tool stopped" );
 
+    // describe: what a tool offers, read from `TOOL describe`.
+    const std::string describes = tool(
+        dir, "describes",
+        "[ \"$1\" = describe ] || exit 2\n"
+        "printf '{\"sq\":1,\"tool\":\"map\",\"version\":\"0.2.0\",\"speaks\":[1],\"commands\":{'\n"
+        "printf '\"map.open\":{\"summary\":\"open a map\",\"args\":{\"path\":{\"type\":\"string\","
+        "\"required\":true},\"z\":{\"type\":\"integer\"}},\"result\":{\"type\":\"object\"}},'\n"
+        "printf '\"game.run\":{\"summary\":\"run the game\"}}}'" );
+    auto described = describe_tool( { .program = describes } );
+    check( described.has_value() && described->tool == "map" && described->version == "0.2.0" &&
+               described->commands.size() == 2,
+           "a description: its tool, version and commands" );
+    if( described.has_value() ) {
+        const ToolCommand *open = described->find( "map.open" );
+        check( open != nullptr && open->summary == "open a map" && open->arguments.size() == 2 &&
+                   open->arguments[0].name == "path" && open->arguments[0].type == "string" &&
+                   open->arguments[0].required && open->arguments[1].name == "z" &&
+                   !open->arguments[1].required,
+               "a command's summary and arguments, each with its type and whether required" );
+        const ToolCommand *run = described->find( "game.run" );
+        check( run != nullptr && run->arguments.empty(), "a command with no arguments" );
+        check( described->find( "map.close" ) == nullptr, "a command not offered: null" );
+    }
+    const std::string newer =
+        tool( dir, "newer", "printf '{\"sq\":1,\"tool\":\"x\",\"speaks\":[2],\"commands\":{}}'" );
+    auto unspoken = describe_tool( { .program = newer } );
+    check( !unspoken.has_value() && unspoken.error().code == ToolErrorCode::NotDescription,
+           "a description that does not speak 1: NotDescription" );
+    auto answer_not_description = describe_tool( { .program = refuses } );
+    check( !answer_not_description.has_value() &&
+               answer_not_description.error().code == ToolErrorCode::NotDescription,
+           "a response where a description should be: NotDescription" );
+    auto describe_missing = describe_tool( { .program = ( dir / "nothing" ).string() } );
+    check( !describe_missing.has_value() &&
+               describe_missing.error().code == ToolErrorCode::NotFound,
+           "describe, no such program: NotFound" );
+    auto describe_slow =
+        describe_tool( { .program = slow, .most_time = std::chrono::milliseconds{ 200 } } );
+    check( !describe_slow.has_value() && describe_slow.error().code == ToolErrorCode::TimedOut,
+           "describe past most_time: TimedOut" );
+
     std::error_code ec;
     std::filesystem::remove_all( dir, ec );
     if( failures != 0 ) {

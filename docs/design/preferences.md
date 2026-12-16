@@ -81,6 +81,30 @@ key outside its prefix, and any other section with a key under `plugin.`
 (`Settings::reset_plugin(id)`, through `Preferences::reset_prefix`), which
 leaves the app's and the other plugins' settings as they are.
 
+**Plugin cartridges** (built 2026-12-16). An app that runs plugins keeps
+`StandardSettings::plugins` (not in `all`), and its screen gets a Plugins
+section: each imported plugin with a Remove, then Import a plugin....
+`Settings::import_plugin(path)` keeps a cartridge of kind `plugin` through
+`Preferences::keep_cartridge(path, "plugin", "plugins")`; its manifest's
+`consumers.squared.plugin` names the `program` the app calls as an SDK tool
+(sq.tool's `describe` and `call`), and may list the `apps` (app ids) it is
+for:
+
+```json
+{"kind": "plugin", "id": "plugin.sqgame", "title": "sqgame",
+ "consumers": {"squared": {"plugin": {"program": "sqgame", "apps": ["dev.squared.sqide"]}}}}
+```
+
+The program is a name on PATH, as Packages installs it, never a path into
+the cartridge: a cartridge from elsewhere puts no program on the disk, so
+the cartridge carries what the program reads (a game's tilesets) and the
+package carries the program. One that names no program, or is for other
+apps only, is refused and nothing is kept; its id names its settings too
+(`plugin.<id>.`). `Settings::plugins()` lists the kept ones for this app,
+`forget_plugin(id)` removes one with its settings, and
+`set_plugins_changed` tells the app after either, so it asks the plugins
+what they offer again.
+
 squared gets the cartridge I/O by vendoring **sqdrive** (`third_party/
 sqdrive`, as square does): sqcart is the format, sqdrive the I/O, and
 squared adds only what a preferences cartridge is. The module is not part

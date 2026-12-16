@@ -26,6 +26,9 @@ enum class ToolErrorCode : std::uint8_t {
     NotJson,
     /// The output is JSON but not a response (`sq` 1, `ok`, `result` or `error`).
     NotResponse,
+    /// `describe`'s output is JSON but not a description (`sq` 1, `tool`,
+    /// `speaks` with 1, `commands`).
+    NotDescription,
 };
 
 /** @brief Fixed text for `code` (what `ToolError::what()` gives). */
@@ -48,6 +51,8 @@ enum class ToolErrorCode : std::uint8_t {
             return "the tool's output is not JSON";
         case ToolErrorCode::NotResponse:
             return "the tool's output is not a response";
+        case ToolErrorCode::NotDescription:
+            return "the tool's output is not a description";
     }
     return "unknown tool error";
 }
@@ -97,5 +102,55 @@ struct ToolResponse
  * (`ok` false) is a response, not a ToolError.
  */
 [[nodiscard]] ToolResult<ToolResponse> call( const ToolCall &call );
+
+/** @brief Which program to ask what it offers, and how long to give it. */
+struct ToolDescribe
+{
+        /// The program: a path, or a name looked up on PATH.
+        std::string program;
+        /// The most description read; past it the program is stopped (TooLarge).
+        std::size_t most_bytes = std::size_t{ 1 } << 20;
+        /// The longest it may take; past it the program is stopped (TimedOut).
+        std::chrono::milliseconds most_time = std::chrono::seconds{ 10 };
+};
+
+/** @brief One argument a command takes: its name, JSON type, whether it must be given. */
+struct ToolArgument
+{
+        std::string name;
+        /// `string`, `integer`, `number`, `boolean`, `array`, `object`, as the tool says.
+        std::string type;
+        bool required = false;
+};
+
+/** @brief One command a tool offers: `noun.verb`, a line for people, its arguments. */
+struct ToolCommand
+{
+        std::string name;
+        std::string summary;
+        /// By name, as JSON keeps an object's members.
+        std::vector<ToolArgument> arguments;
+};
+
+/** @brief What `TOOL describe` says: the tool's name, version, and commands. */
+struct ToolDescription
+{
+        std::string tool;
+        std::string version;
+        /// By name.
+        std::vector<ToolCommand> commands;
+
+        /** @brief The command named `name`, or null. */
+        [[nodiscard]] const ToolCommand *find( std::string_view name ) const noexcept;
+};
+
+/**
+ * @brief `describe.program describe`, its description read.
+ *
+ * Blocks as call() does: call it off the UI thread. A description that does
+ * not speak protocol 1 is NotDescription: none of its commands could be
+ * called.
+ */
+[[nodiscard]] ToolResult<ToolDescription> describe_tool( const ToolDescribe &describe );
 
 } // namespace sq::tool
