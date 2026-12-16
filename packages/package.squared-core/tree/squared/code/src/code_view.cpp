@@ -808,7 +808,68 @@ std::size_t CodeView::wrap_columns() const noexcept
 
 bool CodeView::folding() const noexcept
 {
-    return depth_ != all_depths && model_ != nullptr;
+    return model_ != nullptr && ( told_ ? !told_folds_.empty() : depth_ != all_depths );
+}
+
+void CodeView::set_key_sink( KeySink *sink ) noexcept
+{
+    if( sink_ == sink ) {
+        return;
+    }
+    sink_ = sink;
+    // Another editor: its folds are not this one's.
+    if( told_ ) {
+        told_ = false;
+        told_folds_.clear();
+        ++opened_changes_;
+        invalidate_layout();
+    }
+}
+
+void CodeView::tell_folds( std::vector<Fold> closed ) noexcept
+{
+    if( told_ && closed == told_folds_ ) {
+        return;
+    }
+    told_ = true;
+    told_folds_ = std::move( closed );
+    opened_.clear();
+    ++opened_changes_;
+    invalidate_layout();
+}
+
+void CodeView::find_depths() const
+{
+    const std::size_t count = lines();
+    const std::size_t tab = tab_width_;
+    if( depthed_.model == model_ && depthed_.version == model_->version() && depthed_.tab == tab &&
+        depthed_.language == language_ && depths_.size() == count ) {
+        return;
+    }
+    depthed_ = { .model = model_, .version = model_->version(), .tab = tab, .language = language_ };
+    line_depths( language_, *model_, tab, depths_ );
+    depths_.resize( count, 0 );
+}
+
+std::vector<CodeView::Fold> CodeView::depth_folds() const
+{
+    std::vector<Fold> runs;
+    if( model_ == nullptr || depth_ == all_depths ) {
+        return runs;
+    }
+    find_depths();
+    // As count_rows folds them: each run deeper than the depth, after a line
+    // that is not. The first line is never in one.
+    for( std::size_t i = 1; i < depths_.size(); ++i ) {
+        if( depths_[i] <= depth_ ) {
+            continue;
+        }
+        if( depths_[i - 1] <= depth_ ) {
+            runs.push_back( { .head = static_cast<std::uint32_t>( i - 1 ), .lines = 0 } );
+        }
+        ++runs.back().lines;
+    }
+    return runs;
 }
 
 void CodeView::set_depth( std::size_t depth ) noexcept
@@ -851,24 +912,37 @@ void CodeView::count_rows() const
                  .depth = depth,
                  .opened = opened_changes_,
                  .language = language_ };
-    if( folded &&
-        ( depthed_.model != model_ || depthed_.version != model_->version() ||
-          depthed_.tab != tab || depthed_.language != language_ || depths_.size() != count ) ) {
-        depthed_ = {
-            .model = model_, .version = model_->version(), .tab = tab, .language = language_
-        };
-        line_depths( language_, *model_, tab, depths_ );
-        depths_.resize( count, 0 );
+    if( folded && !told_ ) {
+        find_depths();
     }
     folds_.clear();
+    // The sink's folds: kept to the lines there are (its news of lines and
+    // of folds can come apart by a frame).
+    std::size_t next_told = 0;
+    std::size_t told_end = 0; // one past the last line the told run in hand hides
     row_starts_.resize( count + 1 );
     std::uint32_t row = 0;
     bool hiding = false;
     for( std::size_t i = 0; i < count; ++i ) {
         row_starts_[i] = row;
+        if( told_ ) {
+            if( i < told_end ) {
+                ++folds_.back().lines;
+                continue;
+            }
+            while( next_told < told_folds_.size() && told_folds_[next_told].head < i ) {
+                ++next_told; // inside one before, or out of order: left
+            }
+            if( next_told < told_folds_.size() && told_folds_[next_told].head == i &&
+                told_folds_[next_told].lines > 0 ) {
+                folds_.push_back( { .head = static_cast<std::uint32_t>( i ), .lines = 0 } );
+                told_end = std::min( count, i + 1 + told_folds_[next_told].lines );
+                ++next_told;
+            }
+        }
         // Deeper than shown, after a line that is not: a run starts, folded
         // after that line unless it was opened. The first line is never hidden.
-        if( folded && i > 0 && depths_[i] > depth ) {
+        else if( folded && i > 0 && depths_[i] > depth ) {
             if( depths_[i - 1] <= depth ) {
                 const auto head = static_cast<std::uint32_t>( i - 1 );
                 hiding = !std::ranges::binary_search( opened_, head );
@@ -963,6 +1037,12 @@ void CodeView::open_fold( std::size_t head ) noexcept
     if( fold_after( head ) == nullptr ) {
         return;
     }
+    if( told_ ) {
+        if( sink_ != nullptr ) {
+            static_cast<void>( sink_->fold_opened( head ) ); // the sink's to open
+        }
+        return;
+    }
     const auto key = static_cast<std::uint32_t>( head );
     opened_.insert( std::ranges::upper_bound( opened_, key ), key );
     ++opened_changes_;
@@ -996,6 +1076,9 @@ bool CodeView::tap_fold( float x, float y ) noexcept
     const float column = ( x - gutter_ + ( wrapping() ? 0.0F : scroll_x_ ) ) / cell_w_;
     if( end_row != row || column < static_cast<float>( end_column ) ) {
         return false;
+    }
+    if( told_ ) {
+        return sink_ != nullptr && sink_->fold_opened( line );
     }
     open_fold( line );
     return true;
@@ -1157,7 +1240,8 @@ void CodeView::layout( gui::Painter &painter, const gui::Skin &skin )
         scroll_y_ = static_cast<float>( row_of( std::min( *top_wanted_, lines() - 1 ) ) ) * line_h_;
         top_wanted_.reset();
     }
-    if( folding() ) {
+    // The sink's editor keeps its cursor out of its own folds.
+    if( folding() && !told_ ) {
         open_around( caret_.line );
         open_around( current_ );
     }

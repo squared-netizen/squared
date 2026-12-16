@@ -1116,6 +1116,41 @@ void depths()
     view.set_depth( code::CodeView::all_depths );
     ui.layout( painter );
     CHECK( !view.hidden( 3 ) && !view.hidden( 9 ) );
+
+    // A key sink's folds (nvim's): those hidden and no others, the caret
+    // left in one; a tap on its marker the sink's to open; the depth's runs
+    // given for the sink to make its own; another sink, the view's again.
+    view.set_wrap( false );
+    struct Folder final : code::KeySink
+    {
+            std::vector<std::size_t> opened;
+            bool key( app::Key, app::KeyModifiers ) override { return true; }
+            bool text( std::string_view, app::KeyModifiers ) override { return true; }
+            void tapped( gui::TextPosition ) override {}
+            bool cut() override { return false; }
+            void selected( gui::TextPosition, gui::TextPosition ) override {}
+            bool fold_opened( std::size_t head ) override
+            {
+                opened.push_back( head );
+                return true;
+            }
+    } folder;
+    view.set_depth( 0 );
+    CHECK( ( view.depth_folds() == std::vector<code::CodeView::Fold>{
+                                       { .head = 0, .lines = 5 }, { .head = 7, .lines = 2 } } ) );
+    view.set_key_sink( &folder );
+    view.tell_folds( { { .head = 7, .lines = 2 }, { .head = 9, .lines = 40 } } );
+    view.show_cursor( { 8, 0 }, std::nullopt );
+    ui.layout( painter );
+    CHECK( view.folds_told() && !view.hidden( 1 ) && view.hidden( 8 ) && view.hidden( 9 ) &&
+           !view.hidden( 10 ) );
+    view.open_fold( 7 );
+    CHECK( ( folder.opened == std::vector<std::size_t>{ 7 } ) && view.hidden( 8 ) );
+    view.tell_folds( {} );
+    CHECK( !view.hidden( 8 ) );
+    view.set_key_sink( nullptr );
+    CHECK( !view.folds_told() && view.hidden( 1 ) );
+    view.set_depth( code::CodeView::all_depths );
 }
 
 void wide_characters()

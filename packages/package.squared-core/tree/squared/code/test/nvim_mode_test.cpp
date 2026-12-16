@@ -171,6 +171,66 @@ bool asked( code::NvimMode &mode, code::CodeView &view, gui::Ui &ui, Quiet &pain
     return -1;
 }
 
+/// The view's depth as nvim's folds, and nvim's folds as the view's: j steps
+/// over a closed one, za opens it with no error, a tap on a marker opens
+/// it in nvim, and All lines takes them away.
+void folds( const std::filesystem::path &dir, files::PosixFileSystem &fs )
+{
+    const std::filesystem::path file = dir / "fold.cpp";
+    {
+        std::ofstream out( file );
+        out << "int a() {\n    return 1;\n}\nint b() {\n    if (x) {\n        y();\n    }\n}\n";
+    }
+    files::MapResult mapped = fs.map( files::FileType::Absolute, file.string() );
+    CHECK( mapped.has_value() );
+    auto lines = std::make_unique<code::MappedText>( std::move( *mapped ) );
+    lines->wait();
+    code::EditText text( std::move( lines ) );
+    code::CodeView view;
+    view.set_text( &text );
+    view.set_language( code::Language::cpp );
+    // Depth 0: the two bodies, each after its first line.
+    view.set_depth( 0 );
+    CHECK( ( view.depth_folds() == std::vector<code::CodeView::Fold>{
+                                       { .head = 0, .lines = 2 }, { .head = 3, .lines = 4 } } ) );
+
+    code::NvimMode mode;
+    code::NvimMode::Options options;
+    options.arguments = { "--clean", "-n" };
+    options.directory = dir.string();
+    options.path = file.string();
+    CHECK( mode.start( options, text ).has_value() );
+    view.set_key_sink( &mode );
+    CHECK( until( mode, view, [&] { return mode.grid().mode() == "normal"; } ) );
+    // nvim's folds, made from the depth, told back: the view hides their runs.
+    CHECK( until( mode, view,
+                  [&] { return view.folds_told() && view.hidden( 1 ) && view.hidden( 7 ); } ) );
+    CHECK( !view.hidden( 0 ) && view.hidden( 2 ) && !view.hidden( 3 ) && view.hidden( 4 ) );
+    // j from the first fold's line: the next line shown, as on screen.
+    CHECK( view.text_input( "j" ) );
+    CHECK( until( mode, view, [&] { return view.caret().line == 3; } ) );
+    // za there: open in nvim, so in the view, and nothing said (no E490).
+    const std::uint32_t said = mode.grid().messages_version();
+    CHECK( view.text_input( "za" ) );
+    CHECK( until( mode, view, [&] { return !view.hidden( 4 ); } ) );
+    CHECK( view.hidden( 1 ) );
+    CHECK( mode.grid().messages_version() == said || mode.grid().messages().empty() );
+    // zc closes it again (nvim's own, told back).
+    CHECK( view.text_input( "zc" ) );
+    CHECK( until( mode, view, [&] { return view.hidden( 4 ); } ) );
+    // A tap on the first fold's marker: opened in nvim.
+    view.open_fold( 0 );
+    CHECK( until( mode, view, [&] { return !view.hidden( 1 ); } ) );
+    CHECK( view.hidden( 4 ) );
+    // All lines: nvim's folds removed, nothing hidden.
+    view.set_depth( code::CodeView::all_depths );
+    CHECK( until( mode, view, [&] { return !view.hidden( 4 ) && !view.hidden( 1 ); } ) );
+    // Another sink: the view's own folds again.
+    view.set_key_sink( nullptr );
+    CHECK( !view.folds_told() );
+    mode.stop();
+}
+
 /// nvim's screen is the view's, one window at a time: a command that opens
 /// one (:split, :copen, :new, :help) has it alone, :q shows the buffer
 /// before, the page keys move as far as the view shows, the view follows
@@ -955,6 +1015,7 @@ int main()
 
     mode.stop();
     screen( dir, fs );
+    folds( dir, fs );
     std::filesystem::remove_all( dir );
     std::puts( "nvim_mode_test: ok" );
     return 0;
