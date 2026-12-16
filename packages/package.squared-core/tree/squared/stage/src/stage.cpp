@@ -572,8 +572,8 @@ bool Stage::Drawing::load_font( files::FileSystem &files, std::string &why )
         return false;
     }
     graphics::BitmapFont bitmap;
-    if( const graphics::BitmapFontResult loaded = bitmap.load( *text ); !loaded.has_value() ) {
-        why = path + " line " + std::to_string( loaded.error().at ) + ": " + loaded.error().what();
+    if( const graphics::BitmapFontResult parsed = bitmap.load( *text ); !parsed.has_value() ) {
+        why = path + " line " + std::to_string( parsed.error().at ) + ": " + parsed.error().what();
         return false;
     }
     // A skin packs the font's page into its atlas, under the page file's stem.

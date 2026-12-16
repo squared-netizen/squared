@@ -80,7 +80,9 @@ errors::Result<SettingsFile, SettingsErrorCode> SettingsFile::parse( std::string
             return where( SettingsErrorCode::NoEntries, 0 );
         }
         // A plugin's section: its keys under plugin.<id>., as Settings::add keeps them.
-        const SettingSection owner{ .plugin =
+        const SettingSection owner{ .title = {},
+                                    .entries = {},
+                                    .plugin =
                                         storage->keep( text_of( section.find( "plugin" ) ) ) };
         std::vector<SettingEntry> &entries = storage->entries.emplace_back();
         std::size_t entry_number = 0;
