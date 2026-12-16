@@ -8,6 +8,7 @@
 
 import std;
 import sq.data;
+import sq.drive;
 import sq.files;
 import sq.preferences;
 
@@ -216,6 +217,71 @@ int main()
                 refused.error().system != 0 ); // sqcart's code kept
         assert( p->get_integer( "ui.font.size", 0 ) == 20 && p->read( "later.txt" ).has_value() );
         assert( !std::filesystem::exists( base + "/local/preferences.import" ) );
+    }
+
+    // A cartridge of a kind the app keeps (a look): its tree and manifest
+    // under tree/<folder>/<id>/, again by the same id in place of the
+    // first; another kind, or an id that cannot name a folder, refused.
+    {
+        auto p = Preferences::open( fs, "dev.squared.test" );
+        assert( p.has_value() );
+        const auto make = [&]( std::string_view kind, std::string_view id, std::string_view json,
+                               std::string_view name ) {
+            const std::filesystem::path folder = base + "/make/" + std::string( name );
+            std::filesystem::remove_all( folder );
+            std::filesystem::create_directories( folder / "SQ-INF" );
+            std::filesystem::create_directories( folder / "tree" / "fonts" );
+            std::ofstream( folder / "SQ-INF" / "manifest.json" ) << std::format(
+                R"({{"format":"squared-cartridge","format_version":3,)"
+                R"("kind":"{}","id":"{}","version":"0.1.0","tree":"tree/","title":"Mine"}})",
+                kind, id );
+            std::ofstream( folder / "tree" / "look.json" ) << json;
+            std::ofstream( folder / "tree" / "fonts" / "a.ttf" ) << "font";
+            const std::filesystem::path out = base + "/shared/" + std::string( name ) + ".sq";
+            std::filesystem::create_directories( out.parent_path() );
+            std::filesystem::remove( out );
+            const auto packed = sq::drive::pack( folder, out );
+            if( !packed.has_value() ) {
+                std::fprintf( stderr, "pack: %s at %u\n",
+                              std::string( packed.error().what() ).c_str(),
+                              static_cast<unsigned>( packed.error().at ) );
+            }
+            assert( packed.has_value() );
+            return out;
+        };
+        const std::uint64_t before = p->generation();
+        const auto kept =
+            p->keep_cartridge( make( "look", "look.mine", "{}", "mine" ), "look", "looks" );
+        assert( kept.has_value() && *kept == "look.mine" && p->generation() > before );
+        assert( text( *p->read( "looks/look.mine/look.json" ) ) == "{}" );
+        assert( text( *p->read( "looks/look.mine/fonts/a.ttf" ) ) == "font" );
+        const auto manifest =
+            sq::data::parse_json( text( *p->read( "looks/look.mine/manifest.json" ) ) );
+        assert( manifest.has_value() && *manifest->find( "kind" )->string_if() == "look" );
+        assert( !std::filesystem::exists( base + "/local/preferences.keep" ) );
+
+        // Again: the new one in its place.
+        assert( p->keep_cartridge( make( "look", "look.mine", "{\"measures\":{}}", "mine2" ),
+                                   "look", "looks" )
+                    .has_value() );
+        assert( text( *p->read( "looks/look.mine/look.json" ) ) == "{\"measures\":{}}" );
+        assert( p->kept( "looks" ) == std::vector<std::string>{ "look.mine" } );
+
+        const auto wrong =
+            p->keep_cartridge( make( "plugin", "plug.one", "{}", "plug" ), "look", "looks" );
+        assert( !wrong.has_value() && wrong.error().code == PreferencesErrorCode::WrongKind );
+        const auto bad = p->keep_cartridge( make( "look", "../up", "{}", "bad" ), "look", "looks" );
+        assert( !bad.has_value() && bad.error().code == PreferencesErrorCode::InvalidId );
+        assert( !p->keep_cartridge( make( "look", "Look.Up", "{}", "upper" ), "look", "looks" )
+                     .has_value() );
+        assert(
+            !p->keep_cartridge( make( "look", "x", "{}", "x" ), "look", "../out" ).has_value() );
+        assert( p->kept( "looks" ) == std::vector<std::string>{ "look.mine" } );
+        assert( !std::filesystem::exists( base + "/local/preferences.keep" ) );
+
+        assert( p->forget_cartridge( "looks", "look.mine" ).has_value() );
+        assert( p->kept( "looks" ).empty() && !p->read( "looks/look.mine/look.json" ).has_value() );
+        assert( !p->forget_cartridge( "looks", ".." ).has_value() );
     }
 
     std::filesystem::remove_all( base );

@@ -116,6 +116,25 @@ class Preferences final
         PreferencesResult import_from( const std::filesystem::path &cartridge,
                                        ImportMode mode = ImportMode::replace );
 
+        /**
+         * @brief A cartridge of `kind` (a look, a plugin) kept among the
+         * app's files: exploded beside the folder, checked, and moved to
+         * `tree/<folder>/<id>/`, its tree's files there with its manifest
+         * as `manifest.json`, in place of one kept by that id. The id, or
+         * why not: not that kind (`WrongKind`), an id that cannot name a
+         * folder (`InvalidId`). `kept( folder )` lists them; `generation()`
+         * moves.
+         */
+        [[nodiscard]] errors::Result<std::string, PreferencesErrorCode>
+        keep_cartridge( const std::filesystem::path &cartridge, std::string_view kind,
+                        std::string_view folder );
+
+        /** @brief The ids of the cartridges `keep_cartridge` kept in `folder`, sorted. */
+        [[nodiscard]] std::vector<std::string> kept( std::string_view folder ) const;
+
+        /** @brief A kept cartridge gone, its folder whole. */
+        PreferencesResult forget_cartridge( std::string_view folder, std::string_view id );
+
     private:
         Preferences( files::FileSystem &files, std::string id, std::string folder,
                      data::JsonValue settings );
