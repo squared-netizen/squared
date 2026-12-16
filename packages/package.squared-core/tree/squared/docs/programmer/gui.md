@@ -348,7 +348,7 @@ own type.
 | `LayoutClass` | `squared/gui/layout_class.cppm` | The window's size classes, as Android's: width compact (under 600 dp), medium (to 840), expanded; height compact (under 480), medium (to 900), expanded. In dp from the screen's density, not squared's units (every shorter side is 720 of those, so a tablet reads as a big phone). A widget reads `layout_class_of( *this )` in its layout; the Stage sets it, and a change lays the content out again (1.17.0) |
 | `TabbedPane` | `squared/gui/tabbed_pane.cppm` | Pages, one shown, chosen by tabs along the bottom (a thumb's reach); `add_tab`, `remove_tab`, `select`, `set_on_change`; `set_closable`: an "x" on each tab tells `set_on_close`'s callback, which removes it or not (1.16.0). The skin's `quiet` style (1.19.0): words in a thin band at the foot, touched in the whole strip, the shown tab lit and lined, no strip for one tab |
 | `Slider` | `squared/gui/slider.cppm` | Draggable one-axis value selector with an optional gradient fill |
-| `Joystick` | `squared/gui/joystick.cppm` | A knob dragged from the centre: a rate, told each frame while held |
+| `Joystick` | `squared/gui/joystick.cppm` | A knob dragged from the centre: a rate, told each frame while held (in steps with motion reduced) |
 | `TrackPad` | `squared/gui/track_pad.cppm` | A laptop's track pad: movement times a speed, and taps (counted, for double taps) |
 | `LayoutView` | `squared/gui/layout_view.cppm` | A layout shown for an editor: inert widgets on a screen of their own size, a camera, a pointer, the selected node outlined, empty cells checkered; the selected node dragged (`set_on_grab`); `set_preview`: as the app shows it (1.14.0) |
 
@@ -378,7 +378,10 @@ uses to keep a model's value off a slider being moved
 **Steering something else.** A `Joystick` is a rate: `set_on_held( held,
 context )` calls `held( context, x, y, seconds )` each frame the knob is out
 of its dead zone (`set_dead_zone`, a fraction of its travel), `x` and `y`
-inside the unit circle, right and down positive; let go, it springs back. A
+inside the unit circle, right and down positive; let go, it springs back.
+With the skin's `reduce_motion` it is told in steps instead: at once with
+`Joystick::reduced_step` (0.4) seconds' worth, then every 0.4 seconds with
+the time since, so what it moves jumps as far as it would have glided. A
 `TrackPad` is a distance: `set_on_move( moved, context )` hears the finger's
 movement times `speed()` (1.5), but only once it is past `tap_slop`, when all
 of the way it came is reported; a lift inside the slop is a tap,

@@ -202,6 +202,30 @@ void joystick_is_a_rate()
     CHECK( !stick.held() && stick.knob_x() == 0.0F );
     stick.act( 0.5 );
     CHECK( seen.times == 1 );
+
+    // Motion reduced: told in steps, at once with a step's worth, then each
+    // step with the time since; nothing between.
+    ui.skin().reduce_motion = true;
+    ui.content()->invalidate_tree(); // as the Stage does
+    ui.layout( painter );
+    CHECK( ui.pointer( PointerAction::down, 320.0F, 300.0F ) );
+    stick.act( 0.016 );
+    CHECK( seen.times == 2 && seen.seconds == Joystick::reduced_step );
+    stick.act( 0.2 );
+    CHECK( seen.times == 2 );
+    stick.act( 0.25 );
+    CHECK( seen.times == 3 && near( static_cast<float>( seen.seconds ), 0.45F ) );
+    // Let go and pushed again: a step at once again.
+    CHECK( ui.pointer( PointerAction::up, 320.0F, 300.0F ) );
+    stick.act( 0.016 );
+    CHECK( ui.pointer( PointerAction::down, 320.0F, 300.0F ) );
+    stick.act( 0.016 );
+    CHECK( seen.times == 4 );
+    CHECK( ui.pointer( PointerAction::up, 320.0F, 300.0F ) );
+    ui.skin().reduce_motion = false;
+    ui.content()->invalidate_tree();
+    ui.layout( painter );
+
     stick.set_dead_zone( 2.0F );
     CHECK( near( stick.dead_zone(), 0.95F ) );
     ui.paint( painter ); // the default skin draws a background and a knob
@@ -449,6 +473,26 @@ void the_selected_node_is_grabbed()
            seen.phases[2] == LayoutView::GrabPhase::drop );
     CHECK( seen.node == 0 && seen.x == now.x + 60.0F );
     CHECK( view.camera().x == still.x && view.camera().y == still.y ); // not panned
+
+    // A table selected: a drag over what it holds grabs the table, not it.
+    {
+        Scratch nested;
+        LayoutWriter outer( nested.nodes, nested.text, nested.numbers );
+        outer.add<Table>().add<Label>( "Inside" );
+        CHECK( outer.complete() );
+        CHECK( view.show( outer.layout(), ui.skin(), {} ).ok() );
+        ui.layout( painter );
+        view.fit();
+        ui.layout( painter );
+        view.select( 0 );
+        seen.phases.clear();
+        const Point inside = middle( view.bounds_of( 1 ) );
+        CHECK( view.node_at( inside.x, inside.y ) == 1 );
+        static_cast<void>( ui.pointer( PointerAction::down, inside.x, inside.y ) );
+        static_cast<void>( ui.pointer( PointerAction::move, inside.x + 60.0F, inside.y ) );
+        static_cast<void>( ui.pointer( PointerAction::up, inside.x + 60.0F, inside.y ) );
+        CHECK( !seen.phases.empty() && seen.node == 0 );
+    }
 
     // In preview nothing is grabbed.
     seen.phases.clear();

@@ -103,13 +103,35 @@ bool Joystick::pointer_event( const PointerEvent &event )
     return true;
 }
 
+void Joystick::layout( Painter &painter, const Skin &skin )
+{
+    Widget::layout( painter, skin );
+    steps_ = skin.reduce_motion;
+}
+
 void Joystick::act( double delta_seconds )
 {
     Widget::act( delta_seconds );
-    if( pointer_ && held_ != nullptr && outside_dead_zone() ) {
-        held_( held_context_, knob_x_, knob_y_, delta_seconds );
-        request_frame(); // held over: told each frame
+    if( !pointer_ || held_ == nullptr || !outside_dead_zone() ) {
+        stepped_ = false;
+        since_step_ = 0.0;
+        return;
     }
+    request_frame(); // held over: told each frame, or counted toward a step
+    if( !steps_ ) {
+        held_( held_context_, knob_x_, knob_y_, delta_seconds );
+        return;
+    }
+    since_step_ += delta_seconds;
+    if( !stepped_ ) {
+        held_( held_context_, knob_x_, knob_y_, reduced_step ); // at once, a step's worth
+    } else if( since_step_ >= reduced_step ) {
+        held_( held_context_, knob_x_, knob_y_, since_step_ );
+    } else {
+        return;
+    }
+    stepped_ = true;
+    since_step_ = 0.0;
 }
 
 } // namespace sq::gui

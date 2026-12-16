@@ -136,7 +136,8 @@ class LayoutView final : public Widget
         void set_preview( bool preview ) noexcept { preview_ = preview; }
         [[nodiscard]] bool preview() const noexcept { return preview_; }
 
-        /// Tell `grabbed` as the selected node is dragged; null: a drag pans.
+        /// Tell `grabbed` as the selected node is dragged (a drag that starts
+        /// anywhere in it, over a node it holds too); null: a drag pans.
         void set_on_grab( Grabbed grabbed, void *context ) noexcept
         {
             on_grab_ = grabbed;
