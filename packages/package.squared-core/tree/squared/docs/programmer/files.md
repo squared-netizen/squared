@@ -189,6 +189,24 @@ than normalised, with `FileErrorCode::NotSupported`. Asking for something under
 a root and quietly getting something outside it would be worse than failing.
 Use `FileType::Absolute` when you mean an absolute path.
 
+## What a file is: `sniff`
+
+`sniff( head )` names what a file's first bytes hold, whatever its name
+says: a signature from a fixed table (PNG, ZIP, ELF and its kind, clang's
+module files, fonts, archives and the like), else UTF-8 text (a `#!` line
+names the script's interpreter) or binary data. It reads only the span it
+is given, at most `sniff_length` (512) bytes, so a caller reads or maps just
+the start of a file, and only when asked: sqIDE's file cards do it when the
+i is tapped, not for every file listed. `magic_hex( head )` gives the first
+bytes as hex pairs for showing the magic number.
+
+```cpp
+std::array<std::byte, sq::files::sniff_length> head{};
+// ... read up to head.size() bytes into head, `read` of them ...
+const sq::files::Sniffed found = sq::files::sniff( std::span( head ).first( read ) );
+// found.kind: "PNG image"; found.mime: "image/png"; found.magic_length: 8
+```
+
 ## Files compiled in: `EmbeddedFileSystem`
 
 Small files the program cannot do without (the Stage's default skin is one)
