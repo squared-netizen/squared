@@ -268,7 +268,57 @@ bool Settings::add( SettingSection section ) noexcept
     if( count_ == max_sections ) {
         return false;
     }
+    for( const SettingEntry &entry : section.entries ) {
+        if( entry.type != SettingType::action && !section.owns( entry.key ) ) {
+            return false; // an action keeps no key
+        }
+    }
     sections_[count_++] = section;
+    return true;
+}
+
+void Settings::set_version( std::uint32_t version, Migrate migrate, void *context ) noexcept
+{
+    version_ = version;
+    migrate_ = migrate;
+    migrate_context_ = context;
+}
+
+std::uint32_t Settings::kept_version() const noexcept
+{
+    const std::int64_t kept = preferences_.get_integer( version_key, 0 );
+    return kept > 0 && kept <= std::numeric_limits<std::uint32_t>::max()
+               ? static_cast<std::uint32_t>( kept )
+               : 0U;
+}
+
+bool Settings::migrate() noexcept
+{
+    if( version_ == 0 ) {
+        return true; // the app keeps none
+    }
+    const std::uint32_t from = kept_version();
+    if( from >= version_ ) {
+        return true; // this version's, or a newer one's: left as they are
+    }
+    // With nothing kept there is nothing to move: only the version is set.
+    const bool any = !preferences_.keys().empty();
+    if( any && migrate_ != nullptr && !migrate_( migrate_context_, preferences_, from ) ) {
+        return false;
+    }
+    return preferences_.set( version_key, data::JsonValue( static_cast<std::int64_t>( version_ ) ) )
+        .has_value();
+}
+
+bool Settings::reset_plugin( std::string_view id ) noexcept
+{
+    if( id.empty() ) {
+        return false;
+    }
+    if( !preferences_.reset_prefix( std::format( "plugin.{}.", id ) ).has_value() ) {
+        return false;
+    }
+    apply();
     return true;
 }
 
@@ -589,6 +639,15 @@ std::unique_ptr<gui::Widget> Settings::make_view()
                 }
             }
         }
+        if( !section.plugin.empty() ) {
+            // A plugin's settings reset alone, the app's and other plugins' kept.
+            auto &reset = rows.across(
+                std::make_unique<gui::Button>( std::format( "Reset {}", section.title ) ) );
+            reset.set_on_click( [this, id = section.plugin] {
+                static_cast<void>( reset_plugin( id ) );
+                static_cast<void>( stage_.replace<SettingsScreen>() );
+            } );
+        }
     }
 
     if( has( standard_, StandardSettings::preferences ) ) {
@@ -604,6 +663,7 @@ std::unique_ptr<gui::Widget> Settings::make_view()
         auto &reset = rows.across( std::make_unique<gui::Button>( "Reset all" ) );
         reset.set_on_click( [this] {
             static_cast<void>( preferences_.reset_all() );
+            static_cast<void>( migrate() ); // the defaults are this version's
             apply();
             // Shown again from the defaults.
             static_cast<void>( stage_.replace<SettingsScreen>() );
@@ -699,7 +759,8 @@ void Settings::imported( void *context, std::string_view path ) noexcept
         return; // cancelled
     }
     if( settings->import_from_( settings->transfer_context_, settings->preferences_, path ) ) {
-        settings->apply(); // every setting again
+        static_cast<void>( settings->migrate() ); // kept by an older version, perhaps
+        settings->apply();                        // every setting again
         static_cast<void>( settings->stage_.replace<SettingsScreen>() );
     }
 }
