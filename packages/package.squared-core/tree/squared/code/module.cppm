@@ -7,6 +7,8 @@
 //               undo, and a save that renames over the file
 //   lex_line    one line's keywords, types, strings, numbers, comments: the
 //               colours before a language server has said
+//   line_depths how deep each line is (braces, or indent): what a view
+//               shown down to a depth hides
 //   GitStatus   `git status` and `git log`, read from their porcelain
 //   JsonStream  a program spoken to in Content-Length JSON frames on pipes:
 //               the transport LspClient and DapClient share; threads of its
@@ -31,6 +33,7 @@ export import :edit_text;
 export import :git;
 export import :json_stream;
 export import :lexer;
+export import :line_depths;
 export import :lsp_client;
 export import :mapped_text;
 export import :nvim_mode;

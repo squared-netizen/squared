@@ -1046,6 +1046,78 @@ void wrapped()
     CHECK( !view.wrap() && view.scroll_y() == 2.0F * 8.0F );
 }
 
+void depths()
+{
+    // How deep each line is: C++ by braces (not those in strings or
+    // comments), a block's closing line as deep as its body; elsewhere by
+    // indent, in the file's smallest step, a blank line as the next.
+    const std::string cpp = "int f() {\n    a;\n    if( x ) {\n        b; // }\n    }\n}\n\n"
+                            "int g() {\n    \"{\";\n}\n";
+    auto file = std::make_unique<code::MappedText>( held( cpp ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    std::vector<std::uint16_t> found;
+    code::line_depths( code::Language::cpp, edit, 4, found );
+    CHECK( ( found == std::vector<std::uint16_t>{ 0, 1, 1, 2, 2, 1, 0, 0, 1, 1, 0 } ) );
+    {
+        const std::string indented = "a:\n  b\n    c\n\n  d\ne\n";
+        auto plain = std::make_unique<code::MappedText>( held( indented ) );
+        plain->wait();
+        code::EditText lines( std::move( plain ) );
+        code::line_depths( code::Language::plain, lines, 4, found );
+        CHECK( ( found == std::vector<std::uint16_t>{ 0, 1, 2, 1, 1, 0, 0 } ) );
+    }
+
+    // Shown to depth 0: each body folded after its first line; Down and Up
+    // over what is shown; a tap past the head's "⋯ n" opens it; the caret
+    // moved into a fold opens it; every depth again shows all.
+    Glyphs glyphs;
+    Recording painter;
+    gui::Ui ui( 400.0F, 320.0F );
+    auto made = std::make_unique<code::CodeView>();
+    code::CodeView &view = *made;
+    view.set_glyphs( &glyphs, 2.0F );
+    view.set_font_size( 10.0F );
+    view.set_text( &edit );
+    view.set_language( code::Language::cpp );
+    ui.set_content( std::move( made ) );
+    ui.layout( painter );
+    CHECK( view.depth() == code::CodeView::all_depths && !view.hidden( 3 ) );
+    view.set_depth( 0 );
+    ui.layout( painter );
+    ui.paint( painter );
+    CHECK( view.hidden( 1 ) && view.hidden( 5 ) && !view.hidden( 6 ) && !view.hidden( 7 ) &&
+           view.hidden( 8 ) && view.hidden( 9 ) && !view.hidden( 10 ) && !view.hidden( 0 ) );
+    view.set_caret( { 0, 0 } );
+    CHECK( view.key_down( app::Key::down ) && view.caret().line == 6 );
+    CHECK( view.key_down( app::Key::down ) && view.caret().line == 7 );
+    CHECK( view.key_down( app::Key::down ) && view.caret().line == 10 );
+    CHECK( view.key_down( app::Key::up ) && view.caret().line == 7 );
+    // Row 1 is line 6 (the blank line): a tap there is not on a fold.
+    static_cast<void>( ui.pointer( gui::PointerAction::down, 60.0F, 12.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, 60.0F, 12.0F ) );
+    CHECK( view.caret().line == 6 && view.hidden( 3 ) );
+    // "int f() {" is 9 cells; its mark from the 10th: a tap there opens it.
+    static_cast<void>( ui.pointer( gui::PointerAction::down, 20.0F + 46.0F, 4.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, 20.0F + 46.0F, 4.0F ) );
+    ui.layout( painter );
+    CHECK( !view.hidden( 3 ) && view.caret().line == 6 && view.hidden( 9 ) );
+    view.set_caret( { 9, 0 } );
+    ui.layout( painter );
+    CHECK( !view.hidden( 9 ) );
+    ui.paint( painter );
+    // Wrapped as well: the same lines hidden.
+    view.set_depth( 1 );
+    view.set_wrap( true );
+    view.set_caret( { 0, 0 } );
+    ui.layout( painter );
+    CHECK( view.hidden( 3 ) && view.hidden( 4 ) && !view.hidden( 5 ) && !view.hidden( 2 ) );
+    ui.paint( painter );
+    view.set_depth( code::CodeView::all_depths );
+    ui.layout( painter );
+    CHECK( !view.hidden( 3 ) && !view.hidden( 9 ) );
+}
+
 void wide_characters()
 {
     // A wide character (CJK, most emoji) two cells, as the terminal draws it;
@@ -1826,6 +1898,7 @@ int main()
     auto_close();
     indent_tabs();
     wrapped();
+    depths();
     wide_characters();
     view();
     idle();

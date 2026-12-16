@@ -13,6 +13,8 @@ namespace sq::code
 namespace
 {
 
+/// Drawn past a line a folded run follows: a midline ellipsis.
+constexpr char32_t fold_mark = U'\u22EF';
 /// Further than this a finger moves, and it scrolls instead of tapping.
 constexpr float slop = 12.0F;
 /// A fling slows by e each this many seconds (as Android's scrollers do, about).
@@ -535,7 +537,7 @@ gui::TextPosition CodeView::position_at( float x, float y ) const noexcept
     const float row = ( y + scroll_y_ ) / line_h_;
     const float column = ( x - gutter_ + scroll_x_ ) / cell_w_;
     const auto cell = static_cast<std::size_t>( std::max( 0.0F, std::round( column ) ) );
-    if( !wrapping() ) {
+    if( !mapped() ) {
         const auto line =
             std::min( static_cast<std::size_t>( std::max( 0.0F, row ) ), lines() - 1 );
         return { line, byte_at( model_->line( line ), cell, tab_width_ ) };
@@ -545,6 +547,9 @@ gui::TextPosition CodeView::position_at( float x, float y ) const noexcept
     const std::size_t at =
         std::min( static_cast<std::size_t>( std::max( 0.0F, row ) ), rows() - 1 );
     const std::size_t line = line_of_row( at );
+    if( !wrapping() ) {
+        return { line, byte_at( model_->line( line ), cell, tab_width_ ) };
+    }
     const std::size_t columns = wrap_columns();
     const std::size_t k = at - row_of( line );
     const bool last = at + 1 == row_of( line + 1 );
@@ -660,8 +665,8 @@ void CodeView::new_line()
 void CodeView::move_lines( std::ptrdiff_t lines, bool extend )
 {
     const std::size_t tab = tab_width_;
-    if( wrapping() ) {
-        // By rows: to the column in the row it was moved from.
+    if( mapped() ) {
+        // By rows (hidden lines have none): to the column in the row it was moved from.
         const auto [row, column] = place( caret_ );
         if( !goal_ ) {
             goal_ = column;
@@ -670,7 +675,8 @@ void CodeView::move_lines( std::ptrdiff_t lines, bool extend )
             std::clamp<std::ptrdiff_t>( static_cast<std::ptrdiff_t>( row ) + lines, 0,
                                         static_cast<std::ptrdiff_t>( rows() ) - 1 ) );
         const std::size_t line = line_of_row( target );
-        const std::size_t columns = wrap_columns();
+        const std::size_t columns =
+            wrapping() ? wrap_columns() : std::numeric_limits<std::size_t>::max();
         const std::size_t k = target - row_of( line );
         const bool last = target + 1 == row_of( line + 1 );
         const std::size_t in_row = std::min( *goal_, last ? columns : columns - 1 );
@@ -800,32 +806,93 @@ std::size_t CodeView::wrap_columns() const noexcept
     return std::max<std::size_t>( 4, static_cast<std::size_t>( across ) ) - 1;
 }
 
+bool CodeView::folding() const noexcept
+{
+    return depth_ != all_depths && model_ != nullptr;
+}
+
+void CodeView::set_depth( std::size_t depth ) noexcept
+{
+    if( depth_ == depth ) {
+        return;
+    }
+    depth_ = depth;
+    opened_.clear();
+    ++opened_changes_;
+    goal_.reset();
+    reveal_ = true;
+    invalidate_layout();
+}
+
 void CodeView::count_rows() const
 {
-    const std::size_t columns = wrap_columns();
+    const bool wrapped = wrapping();
+    const bool folded = folding();
+    const std::size_t columns = wrapped ? wrap_columns() : 0;
     const std::size_t count = lines();
     const std::size_t tab = tab_width_;
+    const std::size_t depth = folded ? depth_ : all_depths;
     if( counted_.model == model_ && counted_.version == model_->version() &&
         counted_.lines == count && counted_.columns == columns && counted_.tab == tab &&
-        row_starts_.size() == count + 1 ) {
+        counted_.depth == depth && counted_.opened == opened_changes_ &&
+        counted_.language == language_ && row_starts_.size() == count + 1 ) {
         return;
+    }
+    // Another text, or lines come or gone: what was opened folds again (its
+    // heads may have moved).
+    if( counted_.model != model_ || counted_.lines != count ) {
+        opened_.clear();
     }
     counted_ = { .model = model_,
                  .version = model_->version(),
                  .lines = count,
                  .columns = columns,
-                 .tab = tab };
+                 .tab = tab,
+                 .depth = depth,
+                 .opened = opened_changes_,
+                 .language = language_ };
+    if( folded &&
+        ( depthed_.model != model_ || depthed_.version != model_->version() ||
+          depthed_.tab != tab || depthed_.language != language_ || depths_.size() != count ) ) {
+        depthed_ = {
+            .model = model_, .version = model_->version(), .tab = tab, .language = language_
+        };
+        line_depths( language_, *model_, tab, depths_ );
+        depths_.resize( count, 0 );
+    }
+    folds_.clear();
     row_starts_.resize( count + 1 );
     std::uint32_t row = 0;
+    bool hiding = false;
     for( std::size_t i = 0; i < count; ++i ) {
         row_starts_[i] = row;
-        const std::string_view line = model_->line( i );
-        // Most lines fit, tabs and all, without walking them.
-        std::size_t wide = 0;
-        if( line.size() * tab > columns ) {
-            wide = column_of( line, line.size(), tab );
+        // Deeper than shown, after a line that is not: a run starts, folded
+        // after that line unless it was opened. The first line is never hidden.
+        if( folded && i > 0 && depths_[i] > depth ) {
+            if( depths_[i - 1] <= depth ) {
+                const auto head = static_cast<std::uint32_t>( i - 1 );
+                hiding = !std::ranges::binary_search( opened_, head );
+                if( hiding ) {
+                    folds_.push_back( { .head = head, .lines = 0 } );
+                }
+            }
+            if( hiding ) {
+                ++folds_.back().lines;
+                continue;
+            }
+        } else {
+            hiding = false;
         }
-        const std::size_t taken = wide <= columns ? 1 : ( wide + columns - 1 ) / columns;
+        std::size_t taken = 1;
+        if( wrapped ) {
+            const std::string_view line = model_->line( i );
+            // Most lines fit, tabs and all, without walking them.
+            std::size_t wide = 0;
+            if( line.size() * tab > columns ) {
+                wide = column_of( line, line.size(), tab );
+            }
+            taken = wide <= columns ? 1 : ( wide + columns - 1 ) / columns;
+        }
         row += static_cast<std::uint32_t>(
             std::min<std::size_t>( taken, std::numeric_limits<std::uint32_t>::max() - row ) );
     }
@@ -834,7 +901,7 @@ void CodeView::count_rows() const
 
 std::size_t CodeView::rows() const noexcept
 {
-    if( !wrapping() ) {
+    if( !mapped() ) {
         return lines();
     }
     count_rows();
@@ -843,7 +910,7 @@ std::size_t CodeView::rows() const noexcept
 
 std::size_t CodeView::row_of( std::size_t line ) const noexcept
 {
-    if( !wrapping() ) {
+    if( !mapped() ) {
         return line;
     }
     count_rows();
@@ -852,16 +919,86 @@ std::size_t CodeView::row_of( std::size_t line ) const noexcept
 
 std::size_t CodeView::line_of_row( std::size_t row ) const noexcept
 {
-    if( !wrapping() ) {
+    if( !mapped() ) {
         return std::min( row, lines() - 1 );
     }
     count_rows();
-    // The last line that starts at or before `row`.
+    // The last line that starts at or before `row` (past any hidden ones,
+    // which start where the next shown line does).
     const auto after = std::ranges::upper_bound( row_starts_.begin(), row_starts_.end() - 1,
                                                  static_cast<std::uint32_t>( row ) );
     return after == row_starts_.begin()
                ? 0
                : static_cast<std::size_t>( after - row_starts_.begin() ) - 1;
+}
+
+const CodeView::Fold *CodeView::fold_after( std::size_t head ) const noexcept
+{
+    if( !folding() ) {
+        return nullptr;
+    }
+    count_rows();
+    const auto at = std::ranges::lower_bound( folds_, head, {}, &Fold::head );
+    return at != folds_.end() && at->head == head ? &*at : nullptr;
+}
+
+bool CodeView::hidden( std::size_t line ) const noexcept
+{
+    if( !folding() ) {
+        return false;
+    }
+    count_rows();
+    // The last run that starts before `line`: hiding it, if `line` is in it.
+    const auto after = std::ranges::upper_bound(
+        folds_, line, std::less<>{}, []( const Fold &f ) -> std::size_t { return f.head; } );
+    if( after == folds_.begin() ) {
+        return false;
+    }
+    const Fold &fold = *( after - 1 );
+    return line > fold.head && line <= static_cast<std::size_t>( fold.head ) + fold.lines;
+}
+
+void CodeView::open_fold( std::size_t head ) noexcept
+{
+    if( fold_after( head ) == nullptr ) {
+        return;
+    }
+    const auto key = static_cast<std::uint32_t>( head );
+    opened_.insert( std::ranges::upper_bound( opened_, key ), key );
+    ++opened_changes_;
+    invalidate_layout();
+}
+
+void CodeView::open_around( std::size_t line ) noexcept
+{
+    if( !hidden( line ) ) {
+        return;
+    }
+    const auto after = std::ranges::upper_bound(
+        folds_, line, std::less<>{}, []( const Fold &f ) -> std::size_t { return f.head; } );
+    open_fold( ( after - 1 )->head );
+    reveal_ = true;
+}
+
+bool CodeView::tap_fold( float x, float y ) noexcept
+{
+    if( !folding() || model_ == nullptr || x < gutter_ ) {
+        return false;
+    }
+    const auto row = std::min(
+        static_cast<std::size_t>( std::max( 0.0F, ( y + scroll_y_ ) / line_h_ ) ), rows() - 1 );
+    const std::size_t line = line_of_row( row );
+    if( fold_after( line ) == nullptr || row + 1 != row_of( line + 1 ) ) {
+        return false; // not a fold's head, or not its last row
+    }
+    // On the marker: past the line's text, in the row that ends it.
+    const auto [end_row, end_column] = place( { line, model_->line( line ).size() } );
+    const float column = ( x - gutter_ + ( wrapping() ? 0.0F : scroll_x_ ) ) / cell_w_;
+    if( end_row != row || column < static_cast<float>( end_column ) ) {
+        return false;
+    }
+    open_fold( line );
+    return true;
 }
 
 std::pair<std::size_t, std::size_t> CodeView::place( gui::TextPosition at ) const noexcept
@@ -871,13 +1008,19 @@ std::pair<std::size_t, std::size_t> CodeView::place( gui::TextPosition at ) cons
     }
     const std::size_t line = std::min( at.line, lines() - 1 );
     const std::size_t column = column_of( model_->line( line ), at.column, tab_width_ );
-    if( !wrapping() ) {
+    if( !mapped() ) {
         return { line, column };
+    }
+    const std::size_t first = row_of( line );
+    const std::size_t taken = row_of( line + 1 ) - first;
+    if( taken == 0 ) {
+        return { first, 0 }; // hidden: where the next shown line is
+    }
+    if( !wrapping() ) {
+        return { first, column };
     }
     // At a row's end (the line's own): kept on that row, not the next.
     const std::size_t columns = wrap_columns();
-    const std::size_t first = row_of( line );
-    const std::size_t taken = row_of( line + 1 ) - first;
     const std::size_t k = std::min( column / columns, taken - 1 );
     return { first + k, column - ( k * columns ) };
 }
@@ -1012,6 +1155,10 @@ void CodeView::layout( gui::Painter &painter, const gui::Skin &skin )
     if( top_wanted_ ) {
         scroll_y_ = static_cast<float>( row_of( std::min( *top_wanted_, lines() - 1 ) ) ) * line_h_;
         top_wanted_.reset();
+    }
+    if( folding() ) {
+        open_around( caret_.line );
+        open_around( current_ );
     }
     if( reveal_ ) {
         reveal_ = false;
@@ -1271,6 +1418,13 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
                     static_cast<void>( glyphs_->glyph( static_cast<char32_t>( digit ), {} ) );
                 }
             }
+            if( const Fold *fold = fold_after( i );
+                fold != nullptr && row + 1 == row_of( i + 1 ) ) {
+                static_cast<void>( glyphs_->glyph( fold_mark, {} ) );
+                for( const char digit : std::to_string( fold->lines ) ) {
+                    static_cast<void>( glyphs_->glyph( static_cast<char32_t>( digit ), {} ) );
+                }
+            }
         } );
         for( std::size_t at = 0; at < composition_.size(); ) {
             const auto [code, length] = decode( composition_, at );
@@ -1358,6 +1512,16 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
                         paint_glyph( painter, code, column_x( column, from ), top,
                                      in ? color_of( style, spans[next].kind ) : style.text );
                     } );
+        // A folded run after the line: "⋯ n" past its end, on its last row.
+        if( const Fold *fold = fold_after( i ); fold != nullptr && row + 1 == row_of( i + 1 ) ) {
+            float at = column_x( column_of( line, line.size(), tab ) + 1, from );
+            paint_glyph( painter, fold_mark, at, top, style.line_number );
+            at += 2.0F * cell_w_;
+            for( const char digit : std::to_string( fold->lines ) ) {
+                paint_glyph( painter, static_cast<char32_t>( digit ), at, top, style.line_number );
+                at += cell_w_;
+            }
+        }
     } );
     // The problems, underlined: from their start to their end (a cell at least).
     const auto severity_color = [&]( std::uint8_t severity ) {
@@ -1437,7 +1601,8 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
     std::size_t marked = std::numeric_limits<std::size_t>::max();
     for( const LspDiagnostic &d : diagnostics_ ) {
         if( d.from.line == marked || d.from.line < first || d.from.line >= last ||
-            row_of( d.from.line ) < first_row ) {
+            row_of( d.from.line ) < first_row ||
+            row_of( d.from.line + 1 ) == row_of( d.from.line ) ) {
             continue;
         }
         marked = d.from.line;
@@ -1451,8 +1616,8 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
     const float mark_left = x + std::max( 3.0F, cell_w_ * 0.4F ) + ( 0.5F * cell_w_ );
     auto breakpoint = std::ranges::lower_bound( breakpoints_, first );
     for( std::size_t i = first; i < last; ++i ) {
-        if( row_of( i ) < first_row ) {
-            continue; // its first row above the view
+        if( row_of( i ) < first_row || row_of( i + 1 ) == row_of( i ) ) {
+            continue; // its first row above the view, or hidden
         }
         while( breakpoint != breakpoints_.end() && *breakpoint < i ) {
             ++breakpoint;
@@ -1559,6 +1724,9 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
                 return true;
             }
             if( !moved_ ) {
+                if( tap_fold( event.x, event.y ) ) {
+                    return true;
+                }
                 const gui::TextPosition at = position_at( event.x, event.y );
                 if( event.x < gutter_ && diagnostic_tapped_ != nullptr &&
                     std::ranges::any_of(

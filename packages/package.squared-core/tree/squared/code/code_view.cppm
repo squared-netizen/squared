@@ -157,6 +157,21 @@ class CodeView final : public gui::Widget
         void set_wrap( bool on ) noexcept;
         [[nodiscard]] bool wrap() const noexcept { return wrap_; }
         static constexpr std::size_t most_wrapped_lines = 20'000;
+        /** @brief Only the lines `depth` deep or less shown (line_depths: braces
+         *  in C++ and JSON, the indent elsewhere); `all_depths` (the default)
+         *  shows every line. Each run of deeper lines folds after the line
+         *  above it, which ends with a muted "⋯ n" (n lines hidden); a tap
+         *  there opens the run. The caret's line, and the current line, are
+         *  never hidden: a run they move into opens. Opened runs fold again
+         *  when the depth is set, the text gets or loses lines, or another
+         *  model is shown. */
+        void set_depth( std::size_t depth ) noexcept;
+        [[nodiscard]] std::size_t depth() const noexcept { return depth_; }
+        static constexpr std::size_t all_depths = static_cast<std::size_t>( -1 );
+        /** @brief The run folded after `head` shown (nothing when none is). */
+        void open_fold( std::size_t head ) noexcept;
+        /** @brief Line `line` is hidden in a folded run. */
+        [[nodiscard]] bool hidden( std::size_t line ) const noexcept;
         /** @brief Typing an opening bracket or quote puts its closer after it (on by default). */
         void set_auto_close( bool on ) noexcept { auto_close_ = on; }
         [[nodiscard]] bool auto_close() const noexcept { return auto_close_; }
@@ -318,6 +333,22 @@ class CodeView final : public gui::Widget
         [[nodiscard]] std::pair<std::size_t, std::size_t> rows_in_view() const noexcept;
         /// Wrapped now: wrap on, and the file not too long for it.
         [[nodiscard]] bool wrapping() const noexcept;
+        /// Folded now: a depth set, and a model.
+        [[nodiscard]] bool folding() const noexcept;
+        /// Rows counted (`row_starts_`): wrapped or folded.
+        [[nodiscard]] bool mapped() const noexcept { return wrapping() || folding(); }
+        /// A folded run: the line above it, and how many lines it hides.
+        struct Fold
+        {
+                std::uint32_t head = 0;
+                std::uint32_t lines = 0;
+        };
+        /// The run folded after `head`, or none.
+        [[nodiscard]] const Fold *fold_after( std::size_t head ) const noexcept;
+        /// The run that hides `line` opened.
+        void open_around( std::size_t line ) noexcept;
+        /// A tap at (`x`, `y`) on a fold's marker: the run opened.
+        bool tap_fold( float x, float y ) noexcept;
         /// With wrap, the columns a row holds (one left free for the caret).
         [[nodiscard]] std::size_t wrap_columns() const noexcept;
         /// `row_starts_` counted again when the text, the width or the tab has changed.
@@ -369,8 +400,8 @@ class CodeView final : public gui::Widget
         std::uint8_t tab_width_ = 4;
         bool auto_close_ = true;
         bool wrap_ = false;
-        /// With wrap: the rows before each line, and one more (all of them);
-        /// and what they were counted for.
+        /// Wrapped or folded: the rows before each line (none for a hidden
+        /// line), and one more (all of them); and what they were counted for.
         mutable std::vector<std::uint32_t> row_starts_;
         struct Counted
         {
@@ -379,8 +410,27 @@ class CodeView final : public gui::Widget
                 std::size_t lines = 0;
                 std::size_t columns = 0;
                 std::size_t tab = 0;
+                std::size_t depth = all_depths;
+                std::uint64_t opened = 0;
+                Language language = Language::plain;
         };
         mutable Counted counted_;
+        /// Folded: the depth shown, each line's depth (and what it was found
+        /// for), the runs folded in order, the runs opened (their heads,
+        /// sorted) and how many times they changed.
+        std::size_t depth_ = all_depths;
+        mutable std::vector<std::uint16_t> depths_;
+        struct Depthed
+        {
+                const gui::TextModel *model = nullptr;
+                std::uint64_t version = 0;
+                std::size_t tab = 0;
+                Language language = Language::plain;
+        };
+        mutable Depthed depthed_;
+        mutable std::vector<Fold> folds_;
+        mutable std::vector<std::uint32_t> opened_;
+        std::uint64_t opened_changes_ = 0;
         bool indent_tabs_ = false;
         /// A closer this view put in after an opener: typing it there steps
         /// over it, Backspace between the two takes both. Innermost last;
