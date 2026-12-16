@@ -119,7 +119,7 @@ class Preferences final
                                        ImportMode mode = ImportMode::replace );
 
         /**
-         * @brief A cartridge of `kind` (a look, a plugin) kept among the
+         * @brief A cartridge of the kind `wanted` (a look, a plugin) kept among the
          * app's files: exploded beside the folder, checked, and moved to
          * `tree/<folder>/<id>/`, its tree's files there with its manifest
          * as `manifest.json`, in place of one kept by that id. The id, or
@@ -128,7 +128,7 @@ class Preferences final
          * moves.
          */
         [[nodiscard]] errors::Result<std::string, PreferencesErrorCode>
-        keep_cartridge( const std::filesystem::path &cartridge, std::string_view kind,
+        keep_cartridge( const std::filesystem::path &cartridge, std::string_view wanted,
                         std::string_view folder );
 
         /** @brief The ids of the cartridges `keep_cartridge` kept in `folder`, sorted. */

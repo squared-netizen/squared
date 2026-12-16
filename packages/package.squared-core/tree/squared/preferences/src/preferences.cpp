@@ -540,7 +540,7 @@ PreferencesResult Preferences::import_from( const std::filesystem::path &cartrid
 // ---- kept cartridges -----------------------------------------------------------------------------
 
 errors::Result<std::string, PreferencesErrorCode>
-Preferences::keep_cartridge( const std::filesystem::path &cartridge, std::string_view kind,
+Preferences::keep_cartridge( const std::filesystem::path &cartridge, std::string_view wanted,
                              std::string_view folder )
 {
     const std::string within = tree_relative( folder );
@@ -567,7 +567,7 @@ Preferences::keep_cartridge( const std::filesystem::path &cartridge, std::string
         files_->read( FileType::Local, staged + "/SQ-INF/manifest.json" );
     const data::JsonParseResult manifest =
         read.has_value() ? data::parse_json( text_of( *read ) ) : data::JsonParseResult{};
-    if( !manifest.has_value() || field( *manifest, "kind" ) != kind ) {
+    if( !manifest.has_value() || field( *manifest, "kind" ) != wanted ) {
         discard();
         return fail( Code::WrongKind );
     }
