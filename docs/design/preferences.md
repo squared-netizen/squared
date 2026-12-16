@@ -143,6 +143,28 @@ view.set_tab_width( tab_width.get_number( kept ) );  // 4 when nothing is kept, 
 opened, squared's sections, the file's from the app's assets
 (`settings.json`) when there is one, applied, the screen added (1.52.0).
 
+### One start for every app (2026-12-16)
+
+Every app starts its Settings through `start_settings`, the same way, so
+sqterm and sqIDE keep no start of their own. A `SettingsStart` says the rest:
+
+```cpp
+static constexpr std::array terminal{ sq::SettingSection{ .title = "Terminal", .entries = entries } };
+sq::start_settings( app.stage, "dev.squared.sqterm",
+                    { .standard = sq::StandardSettings::zoom | sq::StandardSettings::preferences,
+                      .default_look = "look.motif-light",  // and StandardSettings::look
+                      .sections = terminal } );
+sq::preferences::Preferences &kept = sq::Settings::current()->preferences();
+```
+
+- `standard`: squared's sections the app keeps; `default_look`: the look
+  before the person chooses one; `sections`: the app's own, in code, before
+  its settings.json's. An app built on another adds its sections after
+  (`Settings::add`: sqIDE's Code after sqterm's Terminal).
+- `Settings::apply` does nothing when the preferences' generation and the
+  default look are as they were at the last apply, so an app may call it at
+  every frame to follow a change made elsewhere (an import, another view).
+
 A GUI editor previews another app's file with `Settings( Settings::preview,
 stage, scratch )`: its sections alone, over a scratch preferences store,
 neither `current()` nor the screen's, so the editor's own Settings stays
