@@ -1419,7 +1419,14 @@ void sink_selection()
                 ++cuts;
                 return true;
             }
+            void selected( gui::TextPosition from, gui::TextPosition to ) override
+            {
+                ++selections;
+                said = { from, to };
+            }
             int cuts = 0;
+            int selections = 0;
+            std::pair<gui::TextPosition, gui::TextPosition> said{};
     } sink;
 
     Glyphs glyphs;
@@ -1449,6 +1456,43 @@ void sink_selection()
     view.set_clipboard( &clipboard );
     CHECK( view.cut() && clipboard.held == "abcd" && sink.cuts == 1 &&
            edit.line( 0 ) == "abcdefgh" );
+
+    // A long press selects with a sink too (help, where no keyboard comes):
+    // the word, made the editor's when the finger lets go, the bar over it.
+    // The editor's cursor told back keeps it; one with no selection (on its
+    // way to visual mode) hides the bar until the selection comes back.
+    view.show_cursor( { 1, 0 }, std::nullopt );
+    ui.layout( painter );
+    const float word_x = view.gutter_width() + ( 2.5F * 4.0F );
+    static_cast<void>( ui.pointer( gui::PointerAction::down, word_x, 4.0F ) );
+    view.act( 0.6 );
+    CHECK( view.selected_text() == "abcdefgh" && sink.selections == 0 );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, word_x, 4.0F ) );
+    ui.layout( painter );
+    CHECK( sink.selections == 1 && ( sink.said.first == gui::TextPosition{ 0, 0 } ) &&
+           ( sink.said.second == gui::TextPosition{ 0, 8 } ) && view.bar_shown() && sink.taps == 0 );
+    view.show_cursor( { 0, 0 }, std::nullopt );
+    CHECK( !view.bar_shown() );
+    view.show_cursor( { 0, 8 }, gui::TextPosition{ 0, 0 } );
+    CHECK( view.bar_shown() && view.selected_text() == "abcdefgh" );
+    // Copy: to the clipboard, and the editor's selection ends at its start.
+    CHECK( view.copy() && clipboard.held == "abcdefgh" && sink.selections == 2 &&
+           ( sink.said.first == gui::TextPosition{ 0, 0 } ) &&
+           ( sink.said.second == gui::TextPosition{ 0, 0 } ) );
+    // Select all, then a tap: the selection ends there, no link followed.
+    view.select_all();
+    CHECK( sink.selections == 3 && ( sink.said.second == gui::TextPosition{ 2, 0 } ) );
+    view.show_cursor( { 2, 0 }, gui::TextPosition{ 0, 0 } );
+    ui.layout( painter );
+    const float away_x = view.gutter_width() + 80.0F; // clear of both handles
+    static_cast<void>( ui.pointer( gui::PointerAction::down, away_x, 14.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, away_x, 14.0F ) );
+    CHECK( sink.selections == 4 && sink.said.first == sink.said.second && sink.taps == 0 &&
+           !view.bar_shown() );
+    // Not a touch selection any more: the next tap is the editor's.
+    static_cast<void>( ui.pointer( gui::PointerAction::down, away_x, 14.0F ) );
+    static_cast<void>( ui.pointer( gui::PointerAction::up, away_x, 14.0F ) );
+    CHECK( sink.taps == 1 && sink.selections == 4 );
 }
 
 void keyboard_on_tap()
@@ -1480,6 +1524,7 @@ void keyboard_on_tap()
             void tapped( gui::TextPosition ) override { ++taps; }
             [[nodiscard]] bool keyboard_on_tap() const noexcept override { return typed; }
             bool cut() override { return false; }
+            void selected( gui::TextPosition, gui::TextPosition ) override {}
     };
     std::string text;
     for( int i = 0; i < 200; ++i ) {

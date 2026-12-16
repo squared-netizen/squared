@@ -36,6 +36,14 @@ class KeySink
          * view's cut has put it on the clipboard first). False when it can't.
          */
         virtual bool cut() = 0;
+        /**
+         * @brief A selection made on the view by touch (a long press, a
+         * handle dragged, Select all): `from` to `to`, `to` not in it, made
+         * the editor's own (Vim's visual mode over it), so the editor's cut
+         * and paste take it. `from == to`: nothing selected any more, the
+         * cursor there (a tap after a touch selection).
+         */
+        virtual void selected( gui::TextPosition from, gui::TextPosition to ) = 0;
 };
 
 /** @brief How the caret is drawn: a bar (inserting), a block (Vim's normal mode), a line under. */
@@ -107,7 +115,13 @@ class CodeView final : public gui::Widget
         bool cut();
         /** @brief The clipboard's text in at the caret, over what is selected. */
         bool paste();
-        /** @brief The bar over the selection (Cut, Copy, Paste, Select all) is up. */
+        /**
+         * @brief The bar over the selection (Cut, Copy, Paste, Select all) is
+         * up. A long press selects the word there and brings it, with or
+         * without a key sink (Vim keys) and with no keyboard (help, a list):
+         * the handles then move either end. Cut and Paste are greyed where
+         * nothing is typed (`KeySink::keyboard_on_tap` false).
+         */
         [[nodiscard]] bool bar_shown() const noexcept;
         /** @brief Keys, text and taps to `sink` (null: the view edits again). With
          *  one, the view never edits the text itself: what is typed or pasted
@@ -329,6 +343,14 @@ class CodeView final : public gui::Widget
         /// A finger held still: how long, and whether it made a selection.
         double held_ = 0.0;
         bool pressed_long_ = false;
+        /// The selection was made by touch, with a key sink: the sink's
+        /// cursor told back keeps the bar, and a tap ends it.
+        bool touch_selected_ = false;
+        /// The bar's Cut and Paste: greyed where nothing is typed.
+        gui::Widget *bar_cut_ = nullptr;
+        gui::Widget *bar_paste_ = nullptr;
+        /// What is selected made the sink's too (a touch selection).
+        void tell_sink_selected();
         /// A handle being dragged: 1 the anchor's, 2 the caret's.
         int dragging_ = 0;
         /// The column Up and Down keep to (tabs expanded); none after other moves.

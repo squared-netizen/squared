@@ -396,14 +396,17 @@ void CodeView::insert( std::string_view text )
 void CodeView::show_cursor( gui::TextPosition caret,
                             std::optional<gui::TextPosition> anchor ) noexcept
 {
-    if( text_ == nullptr ) {
-        return;
+    if( text_ == nullptr || ( touch_selected_ && ( dragging_ != 0 || pressed_long_ ) ) ) {
+        return; // a finger is still making the selection: the view's, until it lets go
     }
     caret_ = text_->clamp( caret );
     anchor_ = anchor ? text_->clamp( *anchor ) : caret_;
     closers_.clear();
     current_ = caret_.line;
-    bar_wanted_ = false;
+    // A selection made by touch, told back as the editor's (Vim's visual
+    // mode): the bar stays over it. A cursor with none, on its way there,
+    // hides the bar until it comes.
+    bar_wanted_ = touch_selected_ && anchor.has_value() && dragging_ == 0 && !pressed_long_;
     reveal_ = true;
     invalidate_layout();
 }
@@ -434,6 +437,16 @@ void CodeView::select_all() noexcept
     }
     const std::size_t last = text_->line_count() - 1;
     select( {}, { last, text_->line( last ).size() } );
+    tell_sink_selected();
+}
+
+void CodeView::tell_sink_selected()
+{
+    if( sink_ == nullptr ) {
+        return;
+    }
+    touch_selected_ = has_selection();
+    sink_->selected( std::min( anchor_, caret_ ), std::max( anchor_, caret_ ) );
 }
 
 std::string CodeView::selected_text() const
@@ -469,6 +482,12 @@ bool CodeView::copy()
     }
     const bool copied = clipboard_->set_text( selected_text() );
     bar_wanted_ = false;
+    if( touch_selected_ && sink_ != nullptr ) {
+        // Copied: the selection ends, the cursor where it began (as Vim's y).
+        touch_selected_ = false;
+        const gui::TextPosition from = std::min( anchor_, caret_ );
+        sink_->selected( from, from );
+    }
     return copied;
 }
 
@@ -478,6 +497,7 @@ bool CodeView::cut()
         return false;
     }
     if( sink_ != nullptr ) {
+        touch_selected_ = false;
         return sink_->cut(); // the editor that owns the text takes it out
     }
     static_cast<void>( erase_selection() );
@@ -494,6 +514,7 @@ bool CodeView::paste()
     text.resize( clipboard_->text( text ) );
     text = lines_ended( text );
     bar_wanted_ = false;
+    touch_selected_ = false; // pasted over it (Vim's visual mode) or at the cursor
     if( text.empty() ) {
         return false;
     }
@@ -567,13 +588,15 @@ std::pair<float, float> CodeView::handle_at( gui::TextPosition at ) const noexce
 void CodeView::make_bar()
 {
     auto bar = std::make_unique<gui::Table>();
-    const auto add = [&]( std::string label, auto then ) {
-        bar->add( std::make_unique<gui::Button>( std::move( label ), std::move( then ) ) )
-            .pad( 2.0F );
+    const auto add = [&]( std::string label, auto then ) -> gui::Widget * {
+        auto button = std::make_unique<gui::Button>( std::move( label ), std::move( then ) );
+        gui::Widget *const added = button.get();
+        bar->add( std::move( button ) ).pad( 2.0F );
+        return added;
     };
-    add( "Cut", [this] { static_cast<void>( cut() ); } );
+    bar_cut_ = add( "Cut", [this] { static_cast<void>( cut() ); } );
     add( "Copy", [this] { static_cast<void>( copy() ); } );
-    add( "Paste", [this] { static_cast<void>( paste() ); } );
+    bar_paste_ = add( "Paste", [this] { static_cast<void>( paste() ); } );
     add( "Select all", [this] { select_all(); } );
     bar->set_visible( false );
     bar_ = &static_cast<gui::Widget &>( add_actor( std::move( bar ) ) );
@@ -1003,6 +1026,12 @@ void CodeView::layout( gui::Painter &painter, const gui::Skin &skin )
     const bool shown = bar_wanted_ && finger_ == std::nullopt && editable();
     bar_->set_visible( shown );
     if( shown ) {
+        // Nothing typed here (help, a list): copying only.
+        const bool typed = sink_ == nullptr || sink_->keyboard_on_tap();
+        if( bar_cut_ != nullptr && bar_paste_ != nullptr ) {
+            bar_cut_->set_enabled( typed );
+            bar_paste_->set_enabled( typed );
+        }
         const gui::Size size = bar_->preferred_size( painter, skin );
         const gui::TextPosition first = std::min( anchor_, caret_ );
         const gui::TextPosition last = std::max( anchor_, caret_ );
@@ -1025,11 +1054,12 @@ void CodeView::act( double delta_seconds )
     Widget::act( delta_seconds );
     clock_ += delta_seconds;
     // Held still: the word there selected, the bar over it.
-    if( finger_ && !moved_ && !pressed_long_ && dragging_ == 0 && editable() && sink_ == nullptr ) {
+    if( finger_ && !moved_ && !pressed_long_ && dragging_ == 0 && editable() ) {
         held_ += delta_seconds;
         if( held_ >= long_press ) {
             pressed_long_ = true;
             select_word( position_at( down_x_, down_y_ ) );
+            touch_selected_ = sink_ != nullptr;
         } else {
             request_frame_in( long_press - held_ ); // held still: a frame when it is a long press
         }
@@ -1388,7 +1418,9 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
         }
     }
     // The selection's handles: a square under each end, for a finger to drag.
-    if( has_selection() && editable() && sink_ == nullptr ) {
+    // With a key sink, only over a touch selection (Vim's own visual mode,
+    // made with keys, has none).
+    if( has_selection() && editable() && ( sink_ == nullptr || touch_selected_ ) ) {
         const float size = std::max( 10.0F, line_h_ * 0.6F );
         for( const gui::TextPosition end : { anchor_, caret_ } ) {
             const std::size_t row = place( end ).first;
@@ -1471,10 +1503,10 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
             velocity_x_ = velocity_y_ = 0.0F; // a finger down stops a fling
             sampled_ = 0;
             sample();
-            // On a selection's handle: that end is dragged. Not with a key
-            // sink (Vim keys): its selection is the editor's, no handles are
-            // drawn, and a drag scrolls.
-            if( has_selection() && sink_ == nullptr ) {
+            // On a selection's handle: that end is dragged. With a key sink
+            // (Vim keys), only a touch selection's: visual mode made with
+            // keys draws no handles, and a drag there scrolls.
+            if( has_selection() && ( sink_ == nullptr || touch_selected_ ) ) {
                 const float reach = std::max( 24.0F, line_h_ );
                 const auto near = [&]( gui::TextPosition at ) {
                     const auto [hx, hy] = handle_at( at );
@@ -1520,7 +1552,9 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
             finger_.reset();
             if( dragging_ != 0 || pressed_long_ ) {
                 dragging_ = 0;
+                pressed_long_ = false;
                 bar_wanted_ = editable(); // the bar again, over the selection
+                tell_sink_selected();     // the editor's selection now (Vim's visual mode)
                 invalidate_layout();
                 return true;
             }
@@ -1545,7 +1579,13 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
                         host->show_keyboard( true );
                     }
                 }
-                if( sink_ != nullptr ) {
+                if( sink_ != nullptr && touch_selected_ ) {
+                    // A tap ends a touch selection: the cursor there, out of
+                    // visual mode (not a link followed).
+                    touch_selected_ = false;
+                    bar_wanted_ = false;
+                    sink_->selected( at, at );
+                } else if( sink_ != nullptr ) {
                     sink_->tapped( at );
                 } else if( editable() ) {
                     // The caret at the nearest character's edge.
@@ -1592,6 +1632,7 @@ bool CodeView::key_down( app::Key key, app::KeyModifiers modifiers )
         return false;
     }
     if( sink_ != nullptr ) {
+        touch_selected_ = false; // a key takes it from here (Vim's y, d, c)
         return sink_->key( key, modifiers );
     }
     const std::size_t last = lines() - 1;
@@ -1864,6 +1905,7 @@ void CodeView::typed( std::string_view text )
 bool CodeView::key_text( std::string_view text, app::KeyModifiers modifiers )
 {
     if( sink_ != nullptr && enabled() ) {
+        touch_selected_ = false;
         return sink_->text( text, modifiers );
     }
     if( !enabled() || !editable() || !modifiers.control ) {
@@ -1900,6 +1942,7 @@ bool CodeView::key_text( std::string_view text, app::KeyModifiers modifiers )
 bool CodeView::text_input( std::string_view text )
 {
     if( sink_ != nullptr && enabled() && !text.empty() ) {
+        touch_selected_ = false;
         composition_.clear();
         return sink_->text( text, {} );
     }
