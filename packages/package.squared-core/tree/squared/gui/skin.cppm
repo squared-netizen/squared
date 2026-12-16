@@ -62,6 +62,12 @@ class Skin
         float border_width{ 1.0F };
         /** @brief Minimum touch target size in logical units. */
         float minimum_touch_size{ 48.0F }; // Android's figure, as the token skin's (1.22.0; was 44)
+        /**
+         * @brief Motion kept to what a finger moves (Settings' Reduce
+         * motion, the Stage's `set_reduce_motion`): a drawer opens and
+         * closes at once, and a scroll stops where the finger lifts.
+         */
+        bool reduce_motion{ false };
 
         /**
      * @brief Register a named drawable.

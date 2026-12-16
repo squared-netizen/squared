@@ -363,6 +363,14 @@ class Stage final
          * else when one comes. gui::dark_tokens() until set (1.59.0).
          */
         void set_look( const gui::Tokens &tokens );
+
+        /**
+         * @brief Motion kept to what a finger moves (gui::Skin's
+         * `reduce_motion`): drawers open at once, scrolls do not fling.
+         * Now when a window is up, else when one comes.
+         */
+        void set_reduce_motion( bool on ) noexcept;
+        [[nodiscard]] bool reduces_motion() const noexcept { return reduce_motion_; }
         [[nodiscard]] gui::Tokens look() const noexcept
         {
             return look_ != nullptr ? *look_ : gui::dark_tokens();
@@ -786,6 +794,8 @@ class Stage final
         bool hide_bars_ : 1 = true;
         /// The size or the safe area changed: laid out once, at the next event or frame.
         bool layout_due_ : 1 = false;
+        /// `set_reduce_motion`, for the next window too (in the flags' spare bit).
+        bool reduce_motion_ : 1 = false;
         /// The zoom in steps (`zoom_step` percent); 0 until the kept one is read.
         std::uint8_t zoom_steps_ : 7 = 0;
         /// `pinch_zoom( false )`.
@@ -803,7 +813,8 @@ class Stage final
 // come from and its context (16); the system gestures and the drawer tags
 // kept clear of them (1.21.0, 48: a pointer, four 8-byte rects, a count); the
 // two-finger tap's hook and its context (1.33.0, 16); the look set, kept for
-// the next window (1.59.0, 8: made only when one is set). The bindings, and
+// the next window (1.59.0, 8: made only when one is set); reduce motion in
+// the flags' spare bit. The bindings, and
 // the fingers a pinch follows, are the window's, in its Drawing.
 static_assert( sizeof( Stage ) == 4176 );
 

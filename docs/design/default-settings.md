@@ -1,6 +1,6 @@
 # squared's default settings: a plan
 
-Status: plan (2026-12-12); steps 1, 2, 4 and 5 built (1.68.0, 1.69.0, 2026-12-16). Follows [preferences.md](preferences.md), which
+Status: plan (2026-12-12); steps 1, 2, 4, 5 and 6 built (1.68.0, 1.69.0, 2026-12-16). Follows [preferences.md](preferences.md), which
 designed the preferences cartridge and the Settings screen and is mostly
 built. This plan settles what every squared app gets in Settings out of the
 box, the keys they are kept under, and the order to build the rest.
@@ -38,7 +38,7 @@ turns any off with `StandardSettings`, and adds its own after them.
 | Look | Look: the looks squared has, then the ones installed | `ui.look` | `look.dark` | `Settings::apply` → `Stage::set_look` |
 | Text | Size | `ui.font.size` | the look's | later: the Stage bakes the font again |
 | Zoom | Zoom, Pinch to zoom, Least, Most | the Stage's own, `ui.zoom.pinch`, `ui.zoom.least`, `ui.zoom.most` | 100%, on, 50%, 300% | `Settings::apply` (built) |
-| Motion | Reduce motion | `ui.motion.reduce` | off | later: widgets read `Stage::reduce_motion()` |
+| Look | Reduce motion | `ui.motion.reduce` | off | `Settings::apply` → `Stage::set_reduce_motion` → the skin's `reduce_motion`, read by the drawer and the code view at layout (built 2026-12-16) |
 | Input | Keyboard on start | `input.keyboard_on_start` | off | the app, at its start (built) |
 | Preferences | Export..., Import..., Reset all | none | | built |
 
@@ -130,5 +130,7 @@ at; it is an addition, and the full Export stays the default.
    is held), so text stays sharp at the new size.
 5. **Looks from cartridges** (built 2026-12-16): `tree/looks/`, Import a
    look... (section 2).
-6. **Reduce motion**.
+6. **Reduce motion** (built 2026-12-16): a check box in the Look section;
+   drawers open and close at once, and a code view's scroll stops where the
+   finger leaves it rather than flinging on.
 7. **Sharing a look between apps** (section 6).

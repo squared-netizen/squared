@@ -457,6 +457,7 @@ void Settings::apply() noexcept
             applied_look_ = std::move( chosen.id );
             stage_.set_look( *tokens );
         }
+        stage_.set_reduce_motion( preferences_.get_bool( reduce_motion_key, false ) );
     }
     if( !has( standard_, StandardSettings::zoom ) ) {
         return;
@@ -497,6 +498,12 @@ std::unique_ptr<gui::Widget> Settings::make_view()
         box.set_on_change( &look_changed, this );
         auto &take = rows.across( std::make_unique<gui::Button>( "Import a look..." ) );
         take.set_on_click( [this] { look_dialog(); } );
+        auto &still = rows.across(
+            std::make_unique<gui::CheckBox>( "Reduce motion", stage_.reduces_motion() ) );
+        still.set_on_change( [this]( bool on ) {
+            static_cast<void>( preferences_.set( reduce_motion_key, data::JsonValue( on ) ) );
+            apply();
+        } );
     }
 
     if( has( standard_, StandardSettings::zoom ) ) {

@@ -176,6 +176,25 @@ int main()
            drawer.tag_bounds().width > 0.0F );
     drawer.set_pin_from( std::nullopt );
 
+    // Motion reduced: it opens and closes at once, not over a slide.
+    ui.skin().reduce_motion = true;
+    ui.content()->invalidate_tree(); // as the Stage does
+    ui.layout( painter );
+    drawer.open();
+    ui.update( 0.001 ); // a frame, not a second
+    CHECK( drawer.is_open() && drawer.progress() == 1.0F );
+    drawer.close();
+    ui.update( 0.001 );
+    CHECK( !drawer.is_open() && drawer.progress() == 0.0F );
+    ui.skin().reduce_motion = false;
+    ui.content()->invalidate_tree(); // as the Stage does
+    ui.layout( painter );
+    drawer.open();
+    ui.update( 0.001 );
+    CHECK( drawer.progress() > 0.0F && drawer.progress() < 1.0F ); // sliding again
+    drawer.close();
+    settle();
+
     // On the right edge: the tag there, its arrow pointing in.
     Drawer right( Drawer::Edge::right );
     right.set_size( 400.0F, 800.0F );

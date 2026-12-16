@@ -179,9 +179,13 @@ void Drawer::act( double delta_seconds )
     if( progress_ == target ) {
         return;
     }
-    const float step = speed_ * static_cast<float>( std::max( 0.0, delta_seconds ) );
-    progress_ = progress_ < target ? std::min( target, progress_ + step )
-                                   : std::max( target, progress_ - step );
+    if( speed_ <= 0.0F ) {
+        progress_ = target; // motion reduced: there at once
+    } else {
+        const float step = speed_ * static_cast<float>( std::max( 0.0, delta_seconds ) );
+        progress_ = progress_ < target ? std::min( target, progress_ + step )
+                                       : std::max( target, progress_ - step );
+    }
     place_panel();
     if( progress_ != target ) {
         request_frame(); // sliding: the next step
@@ -209,7 +213,7 @@ void Drawer::layout( Painter &painter, const Skin &skin )
     }
     tag_size_ = { style.tag_width, style.tag_height };
     touch_ = skin.minimum_touch_size;
-    speed_ = style.speed;
+    speed_ = skin.reduce_motion ? 0.0F : style.speed;
     if( content_ != nullptr ) {
         const Size wanted = content_->preferred_size( painter, skin );
         const float most = width() * std::clamp( style.share, 0.1F, 1.0F );

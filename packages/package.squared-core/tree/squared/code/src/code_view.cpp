@@ -1136,6 +1136,7 @@ gui::Size CodeView::preferred_size( gui::Painter &, const gui::Skin & ) const
 
 void CodeView::layout( gui::Painter &painter, const gui::Skin &skin )
 {
+    reduce_motion_ = skin.reduce_motion;
     const auto pixels = static_cast<std::uint16_t>(
         std::clamp( std::lround( font_size_ * pixels_per_unit_ ), 4L, 512L ) );
     if( glyphs_ != nullptr && pixels != prepared_ && glyphs_->prepare( pixels ) ) {
@@ -1777,7 +1778,7 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
                 oldest = &s;
             }
             const auto span = static_cast<float>( newest.at - oldest->at );
-            if( span > 0.0F ) {
+            if( span > 0.0F && !reduce_motion_ ) { // motion reduced: it stops where it lifts
                 velocity_x_ = -( newest.x - oldest->x ) / span;
                 velocity_y_ = -( newest.y - oldest->y ) / span;
                 if( std::hypot( velocity_x_, velocity_y_ ) < fling_stop ) {
