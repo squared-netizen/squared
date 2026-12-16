@@ -41,6 +41,7 @@ turns any off with `StandardSettings`, and adds its own after them.
 | Look | Reduce motion | `ui.motion.reduce` | off | `Settings::apply` → `Stage::set_reduce_motion` → the skin's `reduce_motion`, read by the drawer and the code view at layout (built 2026-12-16) |
 | Input | Keyboard on start | `input.keyboard_on_start` | off | the app, at its start (built) |
 | Preferences | Export..., Import..., Reset all | none | | built |
+| Plugins (an app asks for it) | each plugin's Remove, Import a plugin... | none (kept as `tree/plugins/<id>/`) | | `Settings::import_plugin`, `forget_plugin` (built 2026-12-16; [preferences.md](preferences.md)) |
 
 Rules for the keys:
 

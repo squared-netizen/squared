@@ -10,7 +10,9 @@ and later sqmake for a build or pkg for a package, the same way.
 | `call(ToolCall)` | `squared/tool/call.cppm` | The program run, the request written as its response is read, the response parsed |
 | `ToolCall` | `squared/tool/call.cppm` | Program (a path, or a name on PATH), command, args; the most bytes and time it may take |
 | `ToolResponse` | `squared/tool/call.cppm` | `ok` with `result`, or the tool's own `code` and `message`; the exit status |
-| `ToolErrorCode`, `ToolError`, `ToolResult` | `squared/tool/call.cppm` | Why there is no response: not found, not JSON, not a response, too large, too long, no process |
+| `describe_tool(ToolDescribe)` | `squared/tool/call.cppm` | `TOOL describe` run, its description read: what the tool offers |
+| `ToolDescription`, `ToolCommand`, `ToolArgument` | `squared/tool/call.cppm` | The tool's name and version; each command (`noun.verb`) with its summary and arguments, each with its JSON type and whether it is required |
+| `ToolErrorCode`, `ToolError`, `ToolResult` | `squared/tool/call.cppm` | Why there is no response: not found, not JSON, not a response (or a description), too large, too long, no process |
 
 ```cpp
 import sq.tool;
@@ -34,3 +36,20 @@ else { /* r->result */ }
   minutes) the tool is stopped (SIGKILL) and the call says which.
 - The tool's standard error is discarded (the protocol keeps it for logs),
   and SIGPIPE, should the tool stop reading, never reaches the caller.
+
+## What a tool offers
+
+```cpp
+auto d = sq::tool::describe_tool( { .program = "sqgame" } );
+if( d.has_value() ) {
+    for( const sq::tool::ToolCommand &c : d->commands ) { /* c.name, c.summary, c.arguments */ }
+}
+```
+
+- **The same door as `call`**: the same spawn, pipes and bounds (1 MiB,
+  ten seconds), nothing sent on its standard input.
+- **Protocol 1 or nothing**: a description whose `speaks` lacks 1 is
+  `NotDescription`, as none of its commands could be called.
+- Commands and arguments come sorted by name, as JSON keeps an object's
+  members; `ToolDescription::find( name )` looks one up.
+- How an app asks a plugin what it offers (sqIDE's Commands sheet).

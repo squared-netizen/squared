@@ -186,6 +186,63 @@ int main()
         settings.apply();
         CHECK( settings.look().id == "look.dark" && stage.look().bevel == 0.0F );
 
+        // A plugin cartridge imported: kept, listed with its program, told
+        // to the app; forgotten with its settings. One that names no
+        // program, a path for one, or only other apps, is refused and not
+        // kept.
+        const auto plugin_cartridge = [&]( std::string_view id, std::string_view plugin ) {
+            const std::filesystem::path folder = base + "/make/" + std::string( id );
+            std::filesystem::remove_all( folder );
+            std::filesystem::create_directories( folder / "SQ-INF" );
+            std::filesystem::create_directories( folder / "tree" );
+            std::ofstream( folder / "SQ-INF" / "manifest.json" ) << std::format(
+                R"({{"format":"squared-cartridge","format_version":3,"kind":"plugin",)"
+                R"("id":"{}","version":"0.1.0","tree":"tree/","title":"Game",)"
+                R"("consumers":{{"squared":{{"plugin":{}}}}}}})",
+                id, plugin );
+            std::ofstream( folder / "tree" / "tiles.json" ) << "{}";
+            const std::filesystem::path out = base + "/shared/" + std::string( id ) + ".sq";
+            std::filesystem::create_directories( out.parent_path() );
+            std::filesystem::remove( out );
+            CHECK( sq::drive::pack( folder, out ).has_value() );
+            return out;
+        };
+        static int told = 0;
+        settings.set_plugins_changed( []( void * ) noexcept { ++told; } );
+        CHECK( settings.plugins().empty() );
+        const auto game =
+            settings.import_plugin( plugin_cartridge( "plugin.game", R"({"program":"sqgame"})" ) );
+        CHECK( game.has_value() && *game == "plugin.game" && told == 1 );
+        std::vector<sq::PluginName> plugins = settings.plugins();
+        CHECK( plugins.size() == 1 && plugins[0].id == "plugin.game" &&
+               plugins[0].title == "Game" && plugins[0].program == "sqgame" );
+        CHECK( preferences.read( "plugins/plugin.game/tiles.json" ).has_value() );
+        CHECK( settings
+                   .import_plugin( plugin_cartridge(
+                       "plugin.mine", R"({"program":"mine","apps":["dev.squared.test"]})" ) )
+                   .has_value() &&
+               settings.plugins().size() == 2 && told == 2 );
+        const auto elsewhere = settings.import_plugin(
+            plugin_cartridge( "plugin.other", R"({"program":"other","apps":["dev.other"]})" ) );
+        CHECK( !elsewhere.has_value() &&
+               elsewhere.error().code == sq::preferences::PreferencesErrorCode::WrongKind );
+        const auto pathed =
+            settings.import_plugin( plugin_cartridge( "plugin.path", R"({"program":"bin/run"})" ) );
+        CHECK( !pathed.has_value() && settings.plugins().size() == 2 && told == 2 );
+        CHECK( preferences.kept( sq::Settings::plugins_folder ).size() == 2 );
+        const auto look_not_plugin = settings.import_plugin( look_cartridge( "look.again", "{}" ) );
+        CHECK( !look_not_plugin.has_value() &&
+               look_not_plugin.error().code == sq::preferences::PreferencesErrorCode::WrongKind );
+        CHECK(
+            preferences.set( "plugin.plugin.game.speed", sq::data::JsonValue( 3.0 ) ).has_value() );
+        CHECK( settings.forget_plugin( "plugin.game" ) && told == 3 );
+        CHECK( preferences.find( "plugin.plugin.game.speed" ) == nullptr );
+        plugins = settings.plugins();
+        CHECK( plugins.size() == 1 && plugins[0].id == "plugin.mine" );
+        CHECK( !settings.forget_plugin( "plugin.none" ) && told == 3 );
+        CHECK( settings.forget_plugin( "plugin.mine" ) && settings.plugins().empty() );
+        settings.set_plugins_changed( nullptr );
+
         // An app's sections, to the most.
         static constexpr std::array<std::string_view, 3> bells{ "off", "flash", "vibrate" };
         static int one = 1;

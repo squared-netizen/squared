@@ -168,6 +168,19 @@ struct LookName final
 };
 
 /**
+ * @brief A plugin the person imported: its cartridge id, its title, and the
+ * program the app calls as an SDK tool (sq.tool: `describe` for its
+ * commands, `call` to run one), a name looked up on PATH as Packages
+ * installs it.
+ */
+struct PluginName final
+{
+        std::string id;
+        std::string title;
+        std::string program;
+};
+
+/**
  * @brief A section of the screen: its title and its entries, in order. A
  * plugin's section names the plugin (`plugin`, its id: a-z, 0-9, '.', '-',
  * '_'), and its keys are the plugin's: each under `plugin.<id>.`, and no
@@ -214,6 +227,9 @@ struct SettingSection final
  * - **Input**: Keyboard on start (`input.keyboard_on_start`, for the app to
  *   read at its start).
  * - **Preferences**: Reset all.
+ * - **Plugins** (not in `all`: an app that runs plugins asks for it): the
+ *   plugin cartridges the person imported (Import a plugin..., kept in the
+ *   preferences' `tree/plugins/<id>/`), each with a Remove.
  */
 enum class StandardSettings : std::uint8_t {
     none = 0,
@@ -221,6 +237,7 @@ enum class StandardSettings : std::uint8_t {
     input = 1U << 1U,
     preferences = 1U << 2U,
     look = 1U << 3U,
+    plugins = 1U << 4U,
     all = 0x0F,
 };
 
@@ -269,6 +286,8 @@ class Settings final
         static constexpr std::string_view version_key = "settings.version";
         /** @brief The preferences' folder imported look cartridges are kept in. */
         static constexpr std::string_view looks_folder = "looks";
+        /** @brief The preferences' folder imported plugin cartridges are kept in. */
+        static constexpr std::string_view plugins_folder = "plugins";
 
         /**
          * @brief The settings of `stage`'s app, kept in `preferences`, with
@@ -380,6 +399,39 @@ class Settings final
         errors::Result<std::string, preferences::PreferencesErrorCode>
         import_look( const std::filesystem::path &cartridge );
 
+        /**
+         * @brief The plugins the person imported, by id: each kept plugin
+         * cartridge whose manifest names its program for this app
+         * (`consumers.squared.plugin.program`, and when it lists `apps`,
+         * this app's id among them).
+         */
+        [[nodiscard]] std::vector<PluginName> plugins() const;
+
+        /**
+         * @brief A plugin cartridge (kind `plugin`) kept in the preferences,
+         * as Import a plugin... does: its manifest's
+         * `consumers.squared.plugin` names the program to call (a name on
+         * PATH, which Packages installs; no '/'), and may list the `apps` it
+         * is for. One that names none, or is not for this app, is refused
+         * (`WrongKind`) and nothing is kept; one kept by the same id is
+         * replaced. Its id must name its settings too (a-z, 0-9, '.', '-',
+         * '_'; `InvalidId`). The id, or why not.
+         */
+        errors::Result<std::string, preferences::PreferencesErrorCode>
+        import_plugin( const std::filesystem::path &cartridge );
+
+        /** @brief A plugin forgotten: its cartridge and its settings (`reset_plugin`); false when none is kept by `id`. */
+        bool forget_plugin( std::string_view id ) noexcept;
+
+        /** @brief Told on the UI thread when a plugin is imported or removed. */
+        using PluginsChanged = void ( * )( void *context ) noexcept;
+
+        /**
+         * @brief What the app does when the plugins change (Import a
+         * plugin..., Remove): ask each what it offers again. Null for none.
+         */
+        void set_plugins_changed( PluginsChanged changed, void *context = nullptr ) noexcept;
+
         [[nodiscard]] StandardSettings standard() const noexcept { return standard_; }
         [[nodiscard]] std::span<const SettingSection> sections() const noexcept
         {
@@ -429,6 +481,12 @@ class Settings final
         static void exported( void *context, std::string_view path ) noexcept;
         static void look_picked( void *context, std::string_view path ) noexcept;
         void look_dialog();
+        static void plugin_picked( void *context, std::string_view path ) noexcept;
+        void plugin_dialog();
+        /// The plugin kept as `id`, when it is one for this app.
+        [[nodiscard]] std::optional<PluginName> plugin( std::string_view id ) const;
+        /// The app's id: the preferences', without "preferences.".
+        [[nodiscard]] std::string_view app_id() const noexcept;
         /// The tokens of the look `id` (built in or kept), or none when it does not read.
         [[nodiscard]] std::optional<gui::Tokens> look_tokens( std::string_view id ) const;
         static void imported( void *context, std::string_view path ) noexcept;
@@ -441,6 +499,8 @@ class Settings final
         std::size_t count_ = 0;
         Transfer export_to_ = nullptr;
         Transfer import_from_ = nullptr;
+        PluginsChanged plugins_changed_ = nullptr;
+        void *plugins_context_ = nullptr;
         void *transfer_context_ = nullptr;
         const gui::BuiltInLook *default_look_ = nullptr;
         std::uint32_t version_ = 0;
