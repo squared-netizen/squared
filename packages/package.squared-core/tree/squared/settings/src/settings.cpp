@@ -275,7 +275,10 @@ bool Settings::set_default_look( std::string_view id ) noexcept
     if( found == nullptr ) {
         return false;
     }
-    default_look_ = found;
+    if( found != default_look_ ) {
+        default_look_ = found;
+        applied_generation_.reset(); // the next apply sets it
+    }
     return true;
 }
 
@@ -295,6 +298,10 @@ const gui::BuiltInLook &Settings::look() const noexcept
 
 void Settings::apply() noexcept
 {
+    if( applied_generation_ == preferences_.generation() ) {
+        return; // nothing changed since the last
+    }
+    applied_generation_ = preferences_.generation();
     if( has( standard_, StandardSettings::look ) ) {
         const gui::BuiltInLook &chosen = look();
         if( &chosen != applied_look_ ) {

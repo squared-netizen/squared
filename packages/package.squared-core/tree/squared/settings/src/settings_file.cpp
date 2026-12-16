@@ -148,6 +148,12 @@ std::span<const SettingSection> SettingsFile::sections() const noexcept
 Settings *start_settings( Stage &stage, std::string_view app_id, StandardSettings standard,
                           SettingsError *file_error )
 {
+    return start_settings( stage, app_id, { .standard = standard, .file_error = file_error } );
+}
+
+Settings *start_settings( Stage &stage, std::string_view app_id, const SettingsStart &start )
+{
+    SettingsError *const file_error = start.file_error;
     // One each, for the process: the Settings keeps views into the file and
     // a reference to the preferences.
     static std::optional<preferences::Preferences> kept;
@@ -165,7 +171,18 @@ Settings *start_settings( Stage &stage, std::string_view app_id, StandardSetting
         return nullptr;
     }
     kept.emplace( std::move( *opened ) );
-    settings.emplace( stage, *kept, standard );
+    settings.emplace( stage, *kept, start.standard );
+    if( !start.default_look.empty() ) {
+        static_cast<void>( settings->set_default_look( start.default_look ) );
+    }
+    for( const SettingSection &section : start.sections ) {
+        if( !settings->add( section ) ) {
+            if( file_error != nullptr ) {
+                *file_error = { SettingsErrorCode::TooManySections };
+            }
+            break;
+        }
+    }
     if( files->exists( files::FileType::Internal, settings_file_path ) ) {
         const files::FileReadResult read =
             files->read( files::FileType::Internal, settings_file_path );

@@ -265,8 +265,11 @@ class Settings final
          * @brief Apply the preferences squared's sections keep to the Stage:
          * the look, the zoom's range, pinch to zoom, each for its section
          * the app keeps. At each start, and after an import (the Settings
-         * does it after its own changes). The look is set only when it
-         * changed since the last apply, since setting one restyles every
+         * does it after its own changes). Nothing is done when the
+         * preferences are as they were at the last apply (their generation)
+         * and the default look is the same, so an app may call it at every
+         * frame to follow a change made elsewhere. The look is set only when
+         * it changed since the last apply, since setting one restyles every
          * widget.
          */
         void apply() noexcept;
@@ -346,6 +349,9 @@ class Settings final
         const gui::BuiltInLook *default_look_ = nullptr;
         /// The look the last apply set; null before one.
         const gui::BuiltInLook *applied_look_ = nullptr;
+        /// The preferences' generation at the last apply; none before one
+        /// (and after a new default look).
+        std::optional<std::uint64_t> applied_generation_;
 };
 
 /**

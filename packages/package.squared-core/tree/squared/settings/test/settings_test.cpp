@@ -105,6 +105,28 @@ int main()
         settings.apply();
         CHECK( stage.look().bevel == 0.0F );
 
+        // Applied again with nothing changed: nothing done, so an app may
+        // call it at every frame. A change to the preferences, or a new
+        // default look, is applied.
+        stage.set_zoom_range( 60, 120 );
+        settings.apply();
+        CHECK( stage.zoom_least() == 60 && stage.zoom_most() == 120 );
+        CHECK(
+            preferences.set( sq::Settings::zoom_most, sq::data::JsonValue( std::int64_t{ 210 } ) )
+                .has_value() );
+        settings.apply();
+        CHECK( stage.zoom_least() == 75 && stage.zoom_most() == 210 );
+        stage.set_zoom_range( 60, 120 );
+        CHECK( settings.set_default_look( "look.dark" ) ); // the same one: still nothing to do
+        settings.apply();
+        CHECK( stage.zoom_most() == 120 );
+        CHECK( settings.set_default_look( "look.motif-light" ) );
+        settings.apply();
+        CHECK( stage.zoom_most() == 210 && stage.look().bevel > 0.0F );
+        CHECK( settings.set_default_look( "look.dark" ) );
+        settings.apply();
+        CHECK( stage.look().bevel == 0.0F );
+
         // An app's sections, to the most.
         static constexpr std::array<std::string_view, 3> bells{ "off", "flash", "vibrate" };
         static int one = 1;
@@ -341,6 +363,11 @@ int main()
 
     // start_settings: with no files (no window's runtime), no Settings.
     CHECK( sq::start_settings( stage, "dev.squared.test" ) == nullptr );
+    static constexpr std::array<sq::SettingSection, 0> none{};
+    CHECK( sq::start_settings( stage, "dev.squared.test",
+                               { .standard = sq::StandardSettings::zoom,
+                                 .default_look = "look.motif-light",
+                                 .sections = none } ) == nullptr );
 
     std::filesystem::remove_all( base );
     std::puts( "settings_test: ok" );
