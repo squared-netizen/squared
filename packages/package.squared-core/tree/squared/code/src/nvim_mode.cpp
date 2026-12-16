@@ -870,13 +870,13 @@ bool NvimMode::cut()
 
 void NvimMode::selected( gui::TextPosition from, gui::TextPosition to )
 {
-    nvim_.notify( "nvim_exec_lua",
-                  { JsonValue( std::string( select_lua ) ),
-                    JsonValue( JsonValue::Array{
-                        JsonValue( static_cast<std::int64_t>( from.line ) ),
-                        JsonValue( static_cast<std::int64_t>( from.column ) ),
-                        JsonValue( static_cast<std::int64_t>( to.line ) ),
-                        JsonValue( static_cast<std::int64_t>( to.column ) ) } ) } );
+    nvim_.notify(
+        "nvim_exec_lua",
+        { JsonValue( std::string( select_lua ) ),
+          JsonValue( JsonValue::Array{ JsonValue( static_cast<std::int64_t>( from.line ) ),
+                                       JsonValue( static_cast<std::int64_t>( from.column ) ),
+                                       JsonValue( static_cast<std::int64_t>( to.line ) ),
+                                       JsonValue( static_cast<std::int64_t>( to.column ) ) } ) } );
 }
 
 void NvimMode::tapped( gui::TextPosition at )

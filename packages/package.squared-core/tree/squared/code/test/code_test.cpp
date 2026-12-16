@@ -1470,7 +1470,8 @@ void sink_selection()
     static_cast<void>( ui.pointer( gui::PointerAction::up, word_x, 4.0F ) );
     ui.layout( painter );
     CHECK( sink.selections == 1 && ( sink.said.first == gui::TextPosition{ 0, 0 } ) &&
-           ( sink.said.second == gui::TextPosition{ 0, 8 } ) && view.bar_shown() && sink.taps == 0 );
+           ( sink.said.second == gui::TextPosition{ 0, 8 } ) && view.bar_shown() &&
+           sink.taps == 0 );
     view.show_cursor( { 0, 0 }, std::nullopt );
     CHECK( !view.bar_shown() );
     view.show_cursor( { 0, 8 }, gui::TextPosition{ 0, 0 } );
