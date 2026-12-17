@@ -305,6 +305,13 @@ class CodeView final : public gui::Widget
         /// A pinch scales the code, smoothly, about the fingers' middle; at
         /// its end the font is made again at the new size, sharp.
         bool pinch( const gui::PinchEvent &event ) override;
+        /**
+         * @brief A navigation swallowed while it takes keys (editable, or
+         * nvim's): Android sends Enter and the arrows as a key and again as
+         * a navigation, and the second would be a second Enter, or move the
+         * focus away. A view that only shows leaves it to the Ui.
+         */
+        void input_event( gui::InputEvent &event ) override;
         bool key_down( app::Key key, app::KeyModifiers modifiers = {} ) override;
         /// Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y redo, Ctrl+S saves (the app's).
         bool key_text( std::string_view text, app::KeyModifiers modifiers ) override;

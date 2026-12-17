@@ -1305,6 +1305,18 @@ void view()
     // On a tab-indented line, Enter indents with a tab.
     view.set_caret( { 3, 8 } );
     CHECK( view.key_down( app::Key::enter ) && editing.line( 4 ) == "\t" );
+    // Android sends Enter as a key and again as a navigation: one new
+    // line, not two; and a d-pad's down keeps the focus here.
+    {
+        const std::size_t before = editing.line_count();
+        view.set_caret( { 3, 8 } );
+        CHECK( ui.key_down( app::Key::enter ) );
+        CHECK( ui.navigation( app::Navigation::activate ) );
+        CHECK( editing.line_count() == before + 1 );
+        CHECK( view.undo() && editing.line_count() == before );
+        CHECK( ui.navigation( app::Navigation::down ) && ui.focused() == &view );
+        view.set_caret( { 4, 1 } );
+    }
     // Up keeps its column across a tab (column 4 is just past it).
     CHECK( view.key_down( app::Key::up ) && ( view.caret() == gui::TextPosition{ 3, 1 } ) );
     CHECK( view.key_down( app::Key::home ) && ( view.caret() == gui::TextPosition{ 3, 0 } ) );
