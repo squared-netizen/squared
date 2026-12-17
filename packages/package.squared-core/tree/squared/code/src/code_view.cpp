@@ -811,6 +811,16 @@ bool CodeView::folding() const noexcept
     return model_ != nullptr && ( told_ ? !told_folds_.empty() : depth_ != all_depths );
 }
 
+void CodeView::input_event( gui::InputEvent &event )
+{
+    if( event.type == gui::InputType::navigation && ( editable() || sink_ != nullptr ) ) {
+        event.handle();
+        event.stop();
+        return;
+    }
+    gui::Widget::input_event( event );
+}
+
 void CodeView::set_key_sink( KeySink *sink ) noexcept
 {
     if( sink_ == sink ) {
