@@ -150,6 +150,8 @@ Clean removal, `health` per tool, a health view, start with plugins off.
    or running it as its own app beside sqIDE?
 2. **What is the game screen on Run?** The game as its own app, launched by
    sqIDE, or a view inside sqIDE (the game's code then runs in sqIDE)?
+   The sqgame plan now proposes its own app, the way EasyRPG's editor
+   starts its player.
 3. **Should a workspace carry its own plugins** (Godot's `addons/`), or are
    plugins only installed through Settings and Packages?
 4. **Should plugins extend sqterm and sqgui too**, or only sqIDE for now?
