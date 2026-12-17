@@ -97,6 +97,25 @@ or:
   called by others and calls none of them (sqmake's spec §1); square calls
   sqmake and sqcart, never the reverse.
 
+## What a result shows
+
+A result can say how its caller should show it, with `shows`. An app reads
+it into one of six shapes (squared's `sq::tool::answer_of`), so a plugin's
+command and sqedit's refactor are shown the same way:
+
+| `shows` | Members | The app |
+|---|---|---|
+| `text` | `text` | shows the text |
+| `changes` | `files`: `[{path, size, hash, changes: [{begin, end, new}]}]`, `moves`: `[{from, to}]` | previews the changes and applies them if each file still has its `size` and `hash` (sq.text's stamp, 16 hex digits); changes are byte ranges, in order |
+| `problems` | `problems`: `[{path?, line?, column?, severity?, message}]` | lists them, each opening its file at its line; `severity` is `error` (the default), `warning` or `note` |
+| `open` | `path`, `line?`, `column?` | opens the file there |
+| `screen` | `screen`, `args?` (an object) | opens the screen it knows by that name, on `args` |
+| `run` | `program`, `args?` (strings), `folder?` | runs the program where the user sees it |
+
+Lines and columns count from 1. A result without `shows` is text: a string
+as it is, null as "Done.", other JSON written out. A `shows` an app does not
+know, or a shape missing what it needs, is not shown as something else.
+
 ## Cartridges: each tool its own part of a manifest
 
 A cartridge (sqcart 3.0) does not know what it is for. Its manifest's

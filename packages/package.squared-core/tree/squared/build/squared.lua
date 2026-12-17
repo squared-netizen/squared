@@ -125,7 +125,7 @@ module("data", {"errors", yyjson, zstd})
 -- so a tool that only reads text takes it without JSON or zstd.
 module("text", {"errors"})
 -- The SDK's tools called (docs/developer/sdk-tools.md): sq.data for the JSON.
-module("tool", {"errors", "data"})
+module("tool", {"errors", "data", "text"})
 libs.zstd = zstd
 module("time", {})
 module("dev", {"errors"})

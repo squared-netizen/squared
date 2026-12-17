@@ -29,6 +29,9 @@ enum class ToolErrorCode : std::uint8_t {
     /// `describe`'s output is JSON but not a description (`sq` 1, `tool`,
     /// `speaks` with 1, `commands`).
     NotDescription,
+    /// A result's `shows` is not one of answer_of's six, or its shape lacks
+    /// what that shape needs.
+    NotAnswer,
 };
 
 /** @brief Fixed text for `code` (what `ToolError::what()` gives). */
@@ -53,6 +56,8 @@ enum class ToolErrorCode : std::uint8_t {
             return "the tool's output is not a response";
         case ToolErrorCode::NotDescription:
             return "the tool's output is not a description";
+        case ToolErrorCode::NotAnswer:
+            return "the tool's result does not show what it says";
     }
     return "unknown tool error";
 }

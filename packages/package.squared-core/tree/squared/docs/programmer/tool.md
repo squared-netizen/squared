@@ -12,7 +12,9 @@ and later sqmake for a build or pkg for a package, the same way.
 | `ToolResponse` | `squared/tool/call.cppm` | `ok` with `result`, or the tool's own `code` and `message`; the exit status |
 | `describe_tool(ToolDescribe)` | `squared/tool/call.cppm` | `TOOL describe` run, its description read: what the tool offers |
 | `ToolDescription`, `ToolCommand`, `ToolArgument` | `squared/tool/call.cppm` | The tool's name and version; each command (`noun.verb`) with its summary and arguments, each with its JSON type and whether it is required |
-| `ToolErrorCode`, `ToolError`, `ToolResult` | `squared/tool/call.cppm` | Why there is no response: not found, not JSON, not a response (or a description), too large, too long, no process |
+| `answer_of(result)` | `squared/tool/answer.cppm` | What a result asks to be shown, read into one of six shapes |
+| `ToolAnswer` | `squared/tool/answer.cppm` | `TextShown`, `ChangesShown`, `ProblemsShown`, `OpenShown`, `ScreenShown` or `RunShown`, in a `std::variant` |
+| `ToolErrorCode`, `ToolError`, `ToolResult` | `squared/tool/call.cppm` | Why there is no response: not found, not JSON, not a response (or a description), too large, too long, no process; a result that does not show what it says |
 
 ```cpp
 import sq.tool;
@@ -53,3 +55,28 @@ if( d.has_value() ) {
 - Commands and arguments come sorted by name, as JSON keeps an object's
   members; `ToolDescription::find( name )` looks one up.
 - How an app asks a plugin what it offers (sqIDE's Commands sheet).
+
+## What a result shows
+
+```cpp
+auto shown = sq::tool::answer_of( r->result );
+if( !shown.has_value() ) { /* NotAnswer: say the answer could not be read */ }
+else if( const auto *changes = std::get_if<sq::tool::ChangesShown>( &*shown ) ) { /* preview, apply */ }
+```
+
+- **Six shapes, one switch.** A result that is an object with `shows`
+  (`text`, `changes`, `problems`, `open`, `screen`, `run`) is read as that
+  shape; [sdk-tools.md](../developer/sdk-tools.md) gives each one's members.
+  An app switches on the variant: no callbacks, nothing registered.
+- **Anything else is text**: a string as it is, null as "Done.", other JSON
+  written out with indents, so a tool that has never heard of `shows`
+  still answers something people can read.
+- **Strict**: a member that is there must have its type, changes must be in
+  order and inside the file, a severity must be `error`, `warning` or
+  `note`. A result that fails is `NotAnswer`, never shown as something
+  else.
+- `ChangesShown` holds sq.text's `TextStamp` and `TextChange`, so an app
+  checks each file is still what the tool planned on before it applies.
+  `ShownProblem::severity` counts as sq.code's `BuildProblem` does (1
+  error, 2 warning, 3 note), so a tool's problems join a build's in one
+  list.
