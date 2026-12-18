@@ -144,12 +144,31 @@ class Context final
      */
         [[nodiscard]] bool resources_preserved() const noexcept;
 
+        /**
+     * @brief Which native context this one holds, process-wide: a new number
+     * each time any Context makes a native context (create(), or a resume()
+     * that had to make one), 0 before it has one.
+     *
+     * @note resources_preserved() speaks for this Context's own objects. An
+     * object that outlives the Context (Android makes a new activity, and so a
+     * new Context, while the process and its statics live on) asks this: its
+     * GPU name is good only in the context of the serial it was made under.
+     */
+        [[nodiscard]] std::uint64_t serial() const noexcept;
+
+        /** @brief The serial of the native context made last in this process: the one an upload now goes into. */
+        [[nodiscard]] static std::uint64_t latest_serial() noexcept;
+
     private:
+        /** @brief A serial for a native context just made: latest_serial() from now on. */
+        [[nodiscard]] static std::uint64_t next_serial() noexcept;
+
         void *window_{ nullptr };
         void *native_context_{ nullptr };
         int pixel_width_{ 0 };
         int pixel_height_{ 0 };
         std::uint64_t generation_{ 0 };
+        std::uint64_t serial_{ 0 };
         bool resources_preserved_{ false };
 };
 

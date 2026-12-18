@@ -205,6 +205,7 @@ bool Context::create( const ContextConfig &config ) noexcept
 
     window_ = config.native_window;
     native_context_ = context;
+    serial_ = next_serial();
 
     // Nothing can have been lost if nothing existed. A later create() after a
     // destroy() is a different matter: whatever the old context held is gone.
@@ -227,6 +228,7 @@ void Context::destroy() noexcept
 
     window_ = nullptr;
     native_context_ = nullptr;
+    serial_ = 0;
     pixel_width_ = 0;
     pixel_height_ = 0;
     resources_preserved_ = false;
@@ -268,6 +270,7 @@ bool Context::resume() noexcept
         }
         eglDestroyContext( g_display, existing );
         native_context_ = nullptr;
+        serial_ = 0;
     }
 
     auto context = eglCreateContext( g_display, g_config, EGL_NO_CONTEXT, k_context_attributes );
@@ -282,6 +285,7 @@ bool Context::resume() noexcept
     }
 
     native_context_ = context;
+    serial_ = next_serial();
     resources_preserved_ = false;
     ++generation_;
     refresh_viewport();

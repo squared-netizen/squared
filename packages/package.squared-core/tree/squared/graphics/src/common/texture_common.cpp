@@ -64,6 +64,7 @@ Texture::Texture( Texture &&other ) noexcept
     , horizontal_wrap_( other.horizontal_wrap_ )
     , vertical_wrap_( other.vertical_wrap_ )
     , content_generation_( std::exchange( other.content_generation_, 0 ) )
+    , context_serial_( std::exchange( other.context_serial_, 0 ) )
     , invalidated_( std::exchange( other.invalidated_, false ) )
     , format_( std::exchange( other.format_, TextureFormat::Rgba8 ) )
 {
@@ -88,6 +89,7 @@ Texture &Texture::operator=( Texture &&other ) noexcept
         horizontal_wrap_ = other.horizontal_wrap_;
         vertical_wrap_ = other.vertical_wrap_;
         content_generation_ = std::exchange( other.content_generation_, 0 );
+        context_serial_ = std::exchange( other.context_serial_, 0 );
         invalidated_ = std::exchange( other.invalidated_, false );
         format_ = std::exchange( other.format_, TextureFormat::Rgba8 );
         other.source_ = files::FileHandle{};
@@ -283,8 +285,10 @@ bool Texture::restorable() const noexcept
 bool Texture::restore( const graphics::Context &graphics ) noexcept
 {
     // The context knows whether anything was lost; asking it removes the one
-    // decision a caller could get backwards.
-    return restore( graphics.resources_preserved() );
+    // decision a caller could get backwards. A texture made in another native
+    // context (one that outlived its Context: a static, kept while Android
+    // made a new activity) lost its object whatever this one says.
+    return restore( graphics.resources_preserved() && context_serial_ == graphics.serial() );
 }
 
 bool Texture::restore( bool context_preserved ) noexcept

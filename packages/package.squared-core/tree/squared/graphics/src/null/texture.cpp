@@ -27,6 +27,11 @@ bool Texture::upload_rgba( int width, int height, const std::uint8_t *pixels ) n
         return false;
     }
 
+    // A name made in an earlier native context means nothing in this one,
+    // and may be another object's here: never reused.
+    if( context_serial_ != Context::latest_serial() ) {
+        handle_ = 0;
+    }
     if( handle_ == 0 ) {
         handle_ = g_next_name++;
     }
@@ -40,6 +45,7 @@ bool Texture::upload_rgba( int width, int height, const std::uint8_t *pixels ) n
     height_ = height;
     invalidated_ = false;
     format_ = TextureFormat::Rgba8;
+    context_serial_ = Context::latest_serial();
     ++content_generation_;
 
     apply_sampling();
@@ -51,6 +57,11 @@ bool Texture::upload_alpha( int width, int height, const std::uint8_t *pixels ) 
     if( width <= 0 || height <= 0 || pixels == nullptr ) {
         return false;
     }
+    // A name made in an earlier native context means nothing in this one,
+    // and may be another object's here: never reused.
+    if( context_serial_ != Context::latest_serial() ) {
+        handle_ = 0;
+    }
     if( handle_ == 0 ) {
         handle_ = g_next_name++;
     }
@@ -58,6 +69,7 @@ bool Texture::upload_alpha( int width, int height, const std::uint8_t *pixels ) 
     height_ = height;
     invalidated_ = false;
     format_ = TextureFormat::Alpha8;
+    context_serial_ = Context::latest_serial();
     ++content_generation_;
     apply_sampling();
     return true;
