@@ -568,6 +568,14 @@ std::size_t Tree::memory_used() const noexcept
            ( keys_.capacity() * sizeof( std::uint64_t ) );
 }
 
+void Tree::set_preferred_rows( std::uint32_t most ) noexcept
+{
+    if( most != most_rows_ ) {
+        most_rows_ = most;
+        invalidate_layout();
+    }
+}
+
 Size Tree::preferred_size( Painter &painter, const Skin &skin ) const
 {
     const TreeStyle &style = skin.tree_style( style_ );
@@ -591,7 +599,7 @@ Size Tree::preferred_size( Painter &painter, const Skin &skin ) const
         widest = std::max( widest, width );
     }
     const auto rows = static_cast<float>(
-        std::clamp<std::size_t>( rows_.size(), 1, std::size_t{ preferred_rows } ) );
+        std::clamp<std::size_t>( rows_.size(), 1, std::max<std::size_t>( most_rows_, 1 ) ) );
     return { widest + ( 2.0F * style.padding ), height * rows };
 }
 
@@ -681,8 +689,18 @@ void Tree::paint( Painter &painter, const Skin &skin, float x, float y ) const
             }
             at += icon_side_ + style.spacing;
         }
-        painter.draw_text( text_at( index ), at, top + ( ( row_height_ - line_height_ ) * 0.5F ),
-                           font, chosen ? style.selected_text : style.text );
+        // A name too long for the row ends with "…", never past the edge.
+        const std::string_view words = text_at( index );
+        const float line_top = top + ( ( row_height_ - line_height_ ) * 0.5F );
+        const graphics::Color ink = chosen ? style.selected_text : style.text;
+        const float room = x + width() - style.padding - at;
+        const std::size_t shown = ellipsis_fit( painter, words, room, font );
+        const std::string_view cut = words.substr( 0, shown );
+        painter.draw_text( cut, at, line_top, font, ink );
+        if( shown < words.size() ) {
+            painter.draw_text( "…", at + painter.measure_text( cut, font ).width, line_top, font,
+                               ink );
+        }
         if( chosen && ring ) {
             painter.stroke_rectangle( band, skin.accent, 2.0F );
         }

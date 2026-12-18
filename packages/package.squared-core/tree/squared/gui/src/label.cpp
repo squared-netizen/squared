@@ -9,6 +9,50 @@ namespace sq::gui
 // original single translation unit; they are shared now.
 using namespace detail;
 
+namespace
+{
+
+[[nodiscard]] bool continues( char c ) noexcept
+{
+    return ( static_cast<unsigned char>( c ) & 0xC0U ) == 0x80U; // inside a UTF-8 sequence
+}
+
+} // namespace
+
+std::size_t ellipsis_fit( Painter &painter, std::string_view text, float width,
+                          const FontResource *font )
+{
+    if( painter.measure_text( text, font ).width <= width ) {
+        return text.size();
+    }
+    const float room = width - painter.measure_text( "…", font ).width;
+    // The longest start that fits in the room left: `fits` always does (or
+    // is empty), `over` never does; both end at a character.
+    std::size_t fits = 0;
+    std::size_t over = text.size();
+    while( over - fits > 1 ) {
+        std::size_t mid = fits + ( ( over - fits ) / 2 );
+        while( mid > fits && continues( text[mid] ) ) {
+            --mid;
+        }
+        if( mid == fits ) {
+            mid = fits + 1;
+            while( mid < over && continues( text[mid] ) ) {
+                ++mid;
+            }
+            if( mid >= over ) {
+                break; // one character between them, and it does not fit
+            }
+        }
+        if( painter.measure_text( text.substr( 0, mid ), font ).width <= room ) {
+            fits = mid;
+        } else {
+            over = mid;
+        }
+    }
+    return fits;
+}
+
 Label::Label( std::string text )
     : text_( std::move( text ) )
 {
@@ -79,26 +123,14 @@ void Label::paint( Painter &painter, const Skin &skin, float x, float y ) const
         }
         return;
     }
-    if( overflow_ == TextOverflow::ellipsis &&
-        painter.measure_text( text_, font ).width > width() ) {
-        // Whole characters off the end (not into a UTF-8 sequence) until the
-        // rest and "…" fit.
-        std::string cut = text_;
-        std::string shown = "…";
-        while( !cut.empty() ) {
-            while( !cut.empty() && ( static_cast<unsigned char>( cut.back() ) & 0xC0U ) == 0x80U ) {
-                cut.pop_back(); // a UTF-8 sequence's continuation bytes
-            }
-            if( !cut.empty() ) {
-                cut.pop_back(); // and its first
-            }
-            shown = cut + "…";
-            if( painter.measure_text( shown, font ).width <= width() ) {
-                break;
-            }
+    if( overflow_ == TextOverflow::ellipsis ) {
+        const std::size_t shown = ellipsis_fit( painter, text_, width(), font );
+        if( shown < text_.size() ) {
+            const std::string_view cut = std::string_view( text_ ).substr( 0, shown );
+            painter.draw_text( cut, x, y, font, color );
+            painter.draw_text( "…", x + painter.measure_text( cut, font ).width, y, font, color );
+            return;
         }
-        painter.draw_text( shown, x, y, font, color );
-        return;
     }
     painter.draw_text( text_, x, y, font, color );
 }

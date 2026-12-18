@@ -7,8 +7,19 @@ import std;
 export namespace sq::gui
 {
 
+class FontResource;
 class Painter;
 class Skin;
+
+/**
+ * @brief How many bytes of `text` to show before "…" when it is wider than
+ * `width` in `font`: whole UTF-8 characters, as many as fit with "…" after
+ * them (0: "…" alone); `text.size()`, and no "…", when all of it fits. What
+ * Label's ellipsis and Tree's rows draw, so a long name never runs past its
+ * box. Measures about log2 of the text's length times; allocates nothing.
+ */
+[[nodiscard]] std::size_t ellipsis_fit( Painter &painter, std::string_view text, float width,
+                                        const FontResource *font );
 
 /** @brief What a label does with text wider than it is. */
 enum class TextOverflow : std::uint8_t {

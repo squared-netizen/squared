@@ -107,18 +107,19 @@ int main()
         CHECK( in[0]->height() == 60.0F ); // "make a", "new", "workspace"
     }
 
-    // Ellipsis: whole characters off the end (a UTF-8 one whole) until "…" fits.
+    // Ellipsis: whole characters off the end (a UTF-8 one whole) until "…" fits
+    // (ellipsis_fit), drawn after the words that stay.
     Label cut( "café au lait" );
     cut.set_overflow( TextOverflow::ellipsis );
     CHECK( cut.minimum_size( painter, skin ).width == 10.0F );
     cut.set_bounds( 0.0F, 0.0F, 50.0F, 20.0F );
     painter.drawn.clear();
     cut.paint( painter, skin, 0.0F, 0.0F );
-    CHECK( painter.drawn == std::vector<std::string>{ "café…" } );
+    CHECK( painter.drawn == std::vector<std::string>{ "café", "…" } );
     cut.set_bounds( 0.0F, 0.0F, 40.0F, 20.0F );
     painter.drawn.clear();
     cut.paint( painter, skin, 0.0F, 0.0F );
-    CHECK( painter.drawn == std::vector<std::string>{ "caf…" } );
+    CHECK( painter.drawn == std::vector<std::string>{ "caf", "…" } );
     cut.set_bounds( 0.0F, 0.0F, 200.0F, 20.0F ); // it fits: as it is
     painter.drawn.clear();
     cut.paint( painter, skin, 0.0F, 0.0F );
