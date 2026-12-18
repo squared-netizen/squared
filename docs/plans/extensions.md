@@ -45,12 +45,11 @@ Drafted vision:
    settings.
 3. Typed answers: text, open a file at a line, edits, a list, run a
    program.
-4. Screens backed by a library and its tool. The tile map editor is a
-   library, like sqgui, that the sqIDE sqgame plugin uses and that can
-   also ship as its own app with little work. Opening the screen starts
-   its tool, which runs while the screen is open, the way neovim backs
-   Code and sqgui backs the GUI editor, keeping squared's GUI and model
-   apart (Jesse, 2026-12-18).
+4. Screens backed by a linked library. The tile map editor is a library,
+   like sqgui, that can also ship as its own app with little work. sqIDE
+   builds it in from source, as it does sqgui, so edits show in one frame;
+   the sqIDE sqgame plugin supplies only data and commands (Jesse,
+   2026-12-18: "Link it").
 5. Run actions declared by a plugin, run by sqIDE's Runner.
 6. `requires` checked on import; cartridge and program versions checked
    against each other.
@@ -124,13 +123,13 @@ Optional `context` in every request; typed answers (`text`, `open`,
 cartridge and program. Old tools keep working.
 
 - Repos: squared (`sq.tool`), sqIDE.
-- A one-off command starts its program; a screen's tool runs while the
-  screen is open (question 6).
+- A one-off command starts its program; the tile map editor is a linked
+  library, so its edits need no program (question 6, then "Link it").
 
 ### Sprint 3: Screens of a known kind
 
-The tile map editor as a library and its screen in sqIDE, through the
-sqgame plugin; opening it starts its tool. Run actions from plugins
+The tile map editor as a library linked into sqIDE and its screen,
+configured by the sqgame plugin's data and commands. Run actions from plugins
 through the Runner; Run starts the game as its own program.
 
 - Repos: the tile editor library (its home is a task below), sqIDE,
@@ -187,3 +186,5 @@ Clean removal, `health` per tool, a health view, start with plugins off.
    Answered 2026-12-18: "When i open the tilemap editor a tool ahould
    start like sqgui when i open the gui editor. or neovim when i open the
    code editor. Follows the squared gui / model distinction"
+   Then, asked whether the tile editor can be linked like sqgui (the GUI
+   editor stays linked: "keep it linked"): "Link it".
