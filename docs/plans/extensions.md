@@ -46,7 +46,8 @@ Drafted vision:
 3. Typed answers: text, open a file at a line, edits, a list, run a
    program.
 4. Screens backed by a squared library. The tile map editor is sqtile, a
-   library like sqgui that can also ship as its own app with little work.
+   library like sqgui; no standalone sqtile app is planned ("i dont want
+   to deal with a standalone sqtile app. i was making a point").
    It is not part of the base sqIDE download: pkg fetches sqtile as a
    loadable library when the sqgame plugin installs, and sqIDE loads it at
    start, with no rebuild. It runs in sqIDE's process, so edits still show
@@ -198,4 +199,5 @@ Clean removal, `health` per tool, a health view, start with plugins off.
    how it reaches sqIDE: "i mean its a plugin. if it was bundled in it
    would be a different app." "wait. It is fetched with pkg right?" Chose
    "Library via pkg": installing the sqgame plugin pulls sqtile in through
-   pkg, and sqIDE loads it.
+   pkg, and sqIDE loads it. No standalone sqtile app: "i dont want to
+   deal with a standalone sqtile app. i was making a point".
