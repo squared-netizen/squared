@@ -259,7 +259,16 @@ class Tree final : public Widget
          */
         [[nodiscard]] std::size_t memory_used() const noexcept;
 
-        /** @brief Its widest row's words, of the first 64, and `preferred_rows` rows high at most. */
+        /**
+         * @brief How many rows high it asks to be at most: `preferred_rows`
+         * by default. A list that grows down to fill what its parent gives
+         * and then scrolls (a drawer's pins) asks for all of them:
+         * `std::numeric_limits<std::uint32_t>::max()`. It still shrinks to one row.
+         */
+        void set_preferred_rows( std::uint32_t most ) noexcept;
+        [[nodiscard]] std::uint32_t most_preferred_rows() const noexcept { return most_rows_; }
+
+        /** @brief Its widest row's words, of the first 64, and `set_preferred_rows` rows high at most. */
         [[nodiscard]] Size preferred_size( Painter &painter, const Skin &skin ) const override;
         /** @brief The touch size wide, one row high. */
         [[nodiscard]] Size minimum_size( Painter &painter, const Skin &skin ) const override;
@@ -346,6 +355,7 @@ class Tree final : public Widget
         std::uint64_t selected_id_ = 0;
         std::uint32_t selected_row_ = no_row;
         std::uint32_t pressed_row_ = no_row;
+        std::uint32_t most_rows_ = preferred_rows;
         std::optional<std::int64_t> pointer_;
         float row_height_ = 0.0F;
         float line_height_ = 0.0F;

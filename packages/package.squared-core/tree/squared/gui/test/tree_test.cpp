@@ -518,8 +518,87 @@ void styles()
 
 } // namespace
 
+/// Text 8 a byte; every word drawn kept.
+class Words final : public Painter
+{
+    public:
+        std::vector<std::string> drawn;
+        [[nodiscard]] Size measure_text( std::string_view text ) override
+        {
+            return { 8.0F * static_cast<float>( text.size() ), 16.0F };
+        }
+        void fill_rectangle( const Rectangle &, Color ) override {}
+        void stroke_rectangle( const Rectangle &, Color, float ) override {}
+        void draw_region( const sq::graphics::TextureRegion &, const Rectangle &, Color ) override
+        {}
+        void draw_text( std::string_view text, float, float, Color ) override
+        {
+            drawn.emplace_back( text );
+        }
+        void push_clip( const Rectangle & ) override {}
+        void pop_clip() override {}
+};
+
+/// One leaf, its name `name`.
+class One final : public TreeModel
+{
+    public:
+        explicit One( std::string name )
+            : name_( std::move( name ) )
+        {}
+        void children( Tree &, std::uint64_t parent, TreeChildren &out ) override
+        {
+            if( parent == root ) {
+                out.add( 1, name_ );
+            }
+        }
+
+    private:
+        std::string name_;
+};
+
+/// A name wider than its row ends with "…" at a whole character, never past the edge.
+void long_names()
+{
+    Words painter;
+    One model( "SqRefactorModuleRename" ); // 22 bytes: 176 units
+    Ui ui( 120.0F, 480.0F );
+    Tree &tree = static_cast<Tree &>( ui.set_content( std::make_unique<Tree>( &model ) ) );
+    ui.layout( painter );
+    ui.paint( painter );
+    CHECK( painter.drawn.size() == 2 && painter.drawn[1] == "…" );
+    const std::string &cut = painter.drawn[0];
+    CHECK( !cut.empty() && std::string_view( "SqRefactorModuleRename" ).starts_with( cut ) );
+    CHECK( 8.0F * static_cast<float>( cut.size() + 3 ) <= tree.width() ); // "…" is 3 bytes here
+
+    // Wide enough: the whole name, no "…".
+    One short_name( "SqBuild" );
+    tree.set_model( &short_name );
+    ui.layout( painter );
+    painter.drawn.clear();
+    ui.paint( painter );
+    CHECK( painter.drawn == std::vector<std::string>{ "SqBuild" } );
+
+    // The fit itself: whole UTF-8 characters, as many as fit with "…".
+    CHECK( ellipsis_fit( painter, "abcdef", 48.0F, nullptr ) == 6 ); // fits whole
+    CHECK( ellipsis_fit( painter, "abcdef", 40.0F, nullptr ) == 2 ); // 2 and "…" (24) in 40
+    CHECK( ellipsis_fit( painter, "caf\xC3\xA9 au lait", 56.0F, nullptr ) == 3 ); // never half of é
+    CHECK( ellipsis_fit( painter, "abcdef", 4.0F, nullptr ) == 0 );               // "…" alone
+
+    // A list that grows down and then scrolls: as high as all its rows.
+    Many twenty( 20 );
+    Tree grows( &twenty );
+    const Skin skin;
+    const float eight = grows.preferred_size( painter, skin ).height;
+    grows.set_preferred_rows( std::numeric_limits<std::uint32_t>::max() );
+    CHECK( grows.most_preferred_rows() == std::numeric_limits<std::uint32_t>::max() );
+    CHECK( grows.preferred_size( painter, skin ).height == eight / 8.0F * 20.0F );
+    CHECK( grows.minimum_size( painter, skin ).height == eight / 8.0F ); // still one row at least
+}
+
 int main()
 {
+    long_names();
     rows_from_the_model();
     touch_and_keys();
     redraw();
