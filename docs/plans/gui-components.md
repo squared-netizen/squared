@@ -2,7 +2,8 @@
 
 Status: **draft, 2026-12-17.** The vision below is drafted from Jesse's
 words and waits for him to confirm or correct it. Nothing in this plan is
-built until it does. Process: [../guidelines/planning.md](../guidelines/planning.md).
+built until it does. Jesse answered the three questions at the end on
+2026-12-18. Process: [../guidelines/planning.md](../guidelines/planning.md).
 
 Research: [../design/research/motif-mobile-gui.md](../design/research/motif-mobile-gui.md)
 (the principles) and
@@ -44,7 +45,9 @@ Drafted vision:
 3. **One set of input numbers**: slop, long press, double tap, minimum hit
    area, in one place.
 4. **A pointer is a pointer**: right-click opens what a long press opens,
-   the wheel scrolls, hover is not drawn as a press.
+   in every app (on text, a long press selects first, then shows the
+   menu; Jesse, 2026-12-18), the wheel scrolls, hover is not drawn as a
+   press.
 5. **A shared command table**: id, words, key, icon, whether it can run.
 6. **Every foundational component reachable by keys**: tabs, drawers, help
    markers included.
@@ -123,7 +126,8 @@ menu rows, keys and tool calls run commands by id. sqIDE's Commands sheet
 lists the table.
 
 - Repos: squared, sqIDE.
-- Waits on: question 1.
+- sqIDE's Commands sheet searches neovim's Ex commands, squared's commands
+  and plugin commands as one list (question 1).
 
 ### Sprint 5: Contracts and keyboard reach
 
@@ -140,7 +144,8 @@ menus and tabs; pressed and disabled looks everywhere; separator and
 disabled roles; tokens applied to the Drawer's scrim and styles.
 
 - Repos: squared, look cartridges.
-- Waits on: question 2.
+- Separator and disabled colours derived from a look's other tokens, and
+  a look can override them (question 2).
 
 ### Sprint 7: Scrolling and selection
 
@@ -158,14 +163,24 @@ TextArea, ContextMenu and ScrollPane; sqIDE's own Scroller goes.
   buttons move with the arrows.
 - TextField: tap places the caret where tapped.
 - Confirm the Back findings on a phone (they were read from code).
+- A look check, in Settings or sqgui, that lists the colours a look leaves
+  out (Jesse, 2026-12-18).
+- Make sqterm's long press select text and then open the shared menu, so
+  it follows the same rule as every app (question 3).
 
 ## Questions for Jesse
 
 1. **Should the command table be the one list behind sqIDE's Commands
    sheet**, so neovim's Ex commands, squared's commands and plugin commands
    are searched together, or should neovim's stay separate?
+   Answered 2026-12-18: one list.
 2. **Separator and disabled colours**: should every look define them, or
    should squared derive them from the other tokens?
+   Answered 2026-12-18: "derived can override, but i want a means in
+   settings or sqgui of validating looks to determine if any are
+   missing."
 3. **Right-click and long press**: should they always open the same menu,
    in every app (the GUI guidelines say yes)? sqterm uses long press for
    text selection today.
+   Answered 2026-12-18: same everywhere; on text, a long press selects
+   first and then shows the menu.
