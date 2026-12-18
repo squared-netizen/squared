@@ -2,7 +2,8 @@
 
 Status: **draft, 2026-12-17.** The vision below is drafted from Jesse's
 words and waits for him to confirm or correct it. Nothing in this plan is
-built until it does. Process: [../guidelines/planning.md](../guidelines/planning.md).
+built until it does. Jesse answered the six questions at the end on
+2026-12-17 and 2026-12-18. Process: [../guidelines/planning.md](../guidelines/planning.md).
 
 Research: [../design/research/extensions.md](../design/research/extensions.md).
 
@@ -44,7 +45,12 @@ Drafted vision:
    settings.
 3. Typed answers: text, open a file at a line, edits, a list, run a
    program.
-4. Screens of a host-provided kind, declared by data, `tilemap` first.
+4. Screens backed by a library and its tool. The tile map editor is a
+   library, like sqgui, that the sqIDE sqgame plugin uses and that can
+   also ship as its own app with little work. Opening the screen starts
+   its tool, which runs while the screen is open, the way neovim backs
+   Code and sqgui backs the GUI editor, keeping squared's GUI and model
+   apart (Jesse, 2026-12-18).
 5. Run actions declared by a plugin, run by sqIDE's Runner.
 6. `requires` checked on import; cartridge and program versions checked
    against each other.
@@ -53,28 +59,33 @@ Drafted vision:
    a running call can be cancelled.
 9. Clean removal: everything a plugin added goes with it; files it wrote
    say which plugin is missing.
+10. Plugins from other people (Jesse, 2026-12-18): signed cartridges, and
+    a clear notice before a plugin runs programs.
 
 ### Should
 
 1. One shared Lua sandbox in squared, used by sqedit and sqmake, with one
    set of budgets (today each has its own: sqedit
    `src/recipes.cppm:871-901`, sqmake `src/lua.cppm:417-431`).
-2. Workspace-local plugins.
+2. Workspace-local plugins, beside installed ones (Jesse, 2026-12-18).
 3. A `health` command per tool and a health view.
 4. Start with plugins off.
 5. The source of every merged item shown where it appears.
 6. The same merge code for sqterm's and sqgui's looks, key rows and
-   layouts.
+   layouts. Plugins for sqterm and sqgui come after sqIDE's work (Jesse,
+   2026-12-18).
 
 ### Could
 
-`copy-from` and `abstract` in data; a signed plugin index; a lockfile of
+`copy-from` and `abstract` in data; a plugin index; a lockfile of
 installed plugins; a session protocol for live screens; more screen kinds.
 
 ### Not doing
 
 - No native code loaded into an app's process (Notepad++ and GDExtension
-  show the cost; sqcart already forbids it).
+  show the cost; sqcart already forbids it). A library such as sqgui or
+  the tile editor is built into the app from source (layer 4), which is
+  not loading a plugin's code.
 - No Lua bindings to an app's object model (CDDA removed its Lua for this).
 - No permission fields that nothing can enforce.
 
@@ -104,7 +115,7 @@ program at launch.
 - Repos: squared (new module), sqIDE.
 - Done when: launch time and RAM with sqgame's plugin installed equal
   launch without it, measured on the phone.
-- Waits on: question 4 (in squared now, or sqIDE first).
+- Built in squared, used by sqIDE first; sqterm and sqgui later (question 4).
 
 ### Sprint 2: Tool protocol, version 1 additions
 
@@ -113,15 +124,18 @@ Optional `context` in every request; typed answers (`text`, `open`,
 cartridge and program. Old tools keep working.
 
 - Repos: squared (`sq.tool`), sqIDE.
-- Waits on: question 6 (whether a spawn per command is fast enough).
+- A one-off command starts its program; a screen's tool runs while the
+  screen is open (question 6).
 
 ### Sprint 3: Screens of a known kind
 
-A `tilemap` screen kind in sqIDE, configured by a plugin's declaration;
-Run actions from plugins through the Runner.
+The tile map editor as a library and its screen in sqIDE, through the
+sqgame plugin; opening it starts its tool. Run actions from plugins
+through the Runner; Run starts the game as its own program.
 
-- Repos: sqIDE, sqgame.
-- Waits on: questions 1 and 2, and sqgame's plan.
+- Repos: the tile editor library (its home is a task below), sqIDE,
+  sqgame.
+- Waits on: sqgame's plan.
 
 ### Sprint 4: One Lua sandbox
 
@@ -142,20 +156,34 @@ Clean removal, `health` per tool, a health view, start with plugins off.
 - Let more than one plugin call run at a time, each cancellable.
 - Measure a tool spawn on the phone and record it here.
 - Update `extension-policy.md` with the four layers once confirmed.
+- Decide where the tile editor library lives: its own repository, like
+  sqgui, or in squared.
+- Design cartridge signing and the notice for plugins from other people.
 
 ## Questions for Jesse
 
 1. **Who draws the tile map editor?** sqIDE, configured by sqgame's data
    (proposed), or sqgame's own C++, which means building sqgame into sqIDE
    or running it as its own app beside sqIDE?
+   Answered 2026-12-18: "The tile editor works a little like sqgui. Its a
+   library that people can use. the sqide sqgame plugin, which is
+   different from sqgame itself uses the library. but the tile editor
+   should be able to be its own app too, relatively easy."
 2. **What is the game screen on Run?** The game as its own app, launched by
    sqIDE, or a view inside sqIDE (the game's code then runs in sqIDE)?
    The sqgame plan now proposes its own app, the way EasyRPG's editor
    starts its player.
+   Answered 2026-12-18: its own program, started by the sqIDE plugin.
 3. **Should a workspace carry its own plugins** (Godot's `addons/`), or are
    plugins only installed through Settings and Packages?
+   Answered 2026-12-18: per workspace too.
 4. **Should plugins extend sqterm and sqgui too**, or only sqIDE for now?
+   Answered 2026-12-18: sqIDE first.
 5. **Do plugins come only from you, or from other people too?** Others
    means signed cartridges and a clear notice that a plugin runs programs.
+   Answered 2026-12-18: other people too.
 6. **Is a process start per command fast enough** for sqgame's map
    commands, or must some feel instant (under about 50 ms)?
+   Answered 2026-12-18: "When i open the tilemap editor a tool ahould
+   start like sqgui when i open the gui editor. or neovim when i open the
+   code editor. Follows the squared gui / model distinction"
