@@ -236,6 +236,31 @@ int main()
         const std::uint32_t before = texture.content_generation();
         assert( texture.restore( context ) );
         assert( texture.content_generation() == before );
+
+        // A texture that outlives its Context: a static, kept while Android
+        // makes a new activity and the new activity a new Context. That
+        // Context is a first one too, and says nothing was lost, but its
+        // native context is not the one the texture was made in: the texture
+        // uploads again (its old name meant nothing there: black squares).
+        const std::uint64_t made_in = context.serial();
+        assert( made_in != 0 && made_in == graphics::Context::latest_serial() );
+        context.destroy();
+        assert( context.serial() == 0 );
+        graphics::Context next;
+        assert( next.create( config ) && next.resources_preserved() );
+        assert( next.serial() != made_in && next.serial() == graphics::Context::latest_serial() );
+        const std::uint32_t outlived = texture.content_generation();
+        assert( texture.restore( next ) && texture.has_content() );
+        assert( texture.content_generation() != outlived );
+        // Made again in this one: a restore through it is a no-op again.
+        const std::uint32_t again = texture.content_generation();
+        assert( texture.restore( next ) );
+        assert( texture.content_generation() == again );
+        // A texture made in it is good in it.
+        graphics::Texture fresh;
+        assert( fresh.load( image ) );
+        const std::uint32_t fresh_before = fresh.content_generation();
+        assert( fresh.restore( next ) && fresh.content_generation() == fresh_before );
     }
 
     // Leave nothing behind, including the root this test created.

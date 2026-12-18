@@ -289,6 +289,8 @@ class Texture final
         TextureWrap horizontal_wrap_{ TextureWrap::ClampToEdge };
         TextureWrap vertical_wrap_{ TextureWrap::ClampToEdge };
         std::uint32_t content_generation_{ 0 };
+        // The native context the backend object was made in (Context::serial()).
+        std::uint64_t context_serial_{ 0 };
         bool invalidated_{ false };
         TextureFormat format_{ TextureFormat::Rgba8 };
 };

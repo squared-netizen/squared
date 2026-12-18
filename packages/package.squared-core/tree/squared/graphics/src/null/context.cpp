@@ -28,6 +28,7 @@ bool Context::create( const ContextConfig &config ) noexcept
 {
     window_ = config.native_window;
     native_context_ = nullptr;
+    serial_ = next_serial();
     pixel_width_ = config.logical_width;
     pixel_height_ = config.logical_height;
 
@@ -42,6 +43,7 @@ void Context::destroy() noexcept
 {
     window_ = nullptr;
     native_context_ = nullptr;
+    serial_ = 0;
     pixel_width_ = 0;
     pixel_height_ = 0;
     resources_preserved_ = false;

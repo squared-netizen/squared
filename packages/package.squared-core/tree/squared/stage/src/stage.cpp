@@ -765,7 +765,9 @@ void Stage::attach( app::Runtime &runtime )
     // 1.69.0, later: 2416, a close waiting for the input marked on its popup,
     // where the Ui kept an optional index (16).
     // 2026-12-16: 2424, the skin's reduce motion (1, padded to 8).
-    static_assert( sizeof( Drawing ) == 2424 + tables );
+    // 2026-12-18: 2432, the atlas texture's native context (8): a texture
+    // that outlived its activity knows to upload again.
+    static_assert( sizeof( Drawing ) == 2432 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
