@@ -539,6 +539,42 @@ void language_server()
     client.handle( parse( R"({"method": "textDocument/publishDiagnostics",
         "params": {"uri": "file:///w/c.cpp", "diagnostics": []}})" ) );
     CHECK( ( client.diagnosed() == std::vector<std::string_view>{ "/w/a.cpp" } ) ); // c.cpp: clear
+    // A problem's fixes sent with it (clangd's codeActionsInline), as clangd 18
+    // sends them for a missing ';': its title and edit kept, and "(fix
+    // available)" off the message, which the fix now says.
+    client.handle( parse(
+        R"js({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": {"diagnostics": [
+        {"code": "expected_semi_declaration", "codeActions": [{"edit": {"changes": {"file:///tmp/probe/main.cpp":
+        [{"newText": ";", "range": {"end": {"character": 13, "line": 1}, "start": {"character": 13, "line": 1}}}]}},
+        "isPreferred": true, "kind": "quickfix", "title": "insert ';'"}],
+        "message": "Expected ';' at end of declaration (fix available)",
+        "range": {"end": {"character": 10, "line": 2}, "start": {"character": 4, "line": 2}},
+        "severity": 1, "source": "clang"}], "uri": "file:///tmp/probe/main.cpp", "version": 1}})js" ) );
+    {
+        const auto found = client.diagnostics( "/tmp/probe/main.cpp" );
+        CHECK( found.size() == 1 && found[0].message == "Expected ';' at end of declaration" );
+        CHECK( found[0].fixes.size() == 1 && found[0].fixes[0].title == "insert ';'" &&
+               found[0].fixes[0].preferred );
+        CHECK( found[0].fixes[0].edits.size() == 1 &&
+               found[0].fixes[0].edits[0].path == "/tmp/probe/main.cpp" &&
+               found[0].fixes[0].edits[0].edit.text == ";" &&
+               ( found[0].fixes[0].edits[0].edit.from == gui::TextPosition{ 1, 13 } ) &&
+               ( found[0].fixes[0].edits[0].edit.to == gui::TextPosition{ 1, 13 } ) );
+    }
+    CHECK( client.diagnostics( "/w/a.cpp" )[0].fixes.empty() ); // none sent: none kept
+    // Asked for (a server that keeps them for textDocument/codeAction): the
+    // answer's actions with edits kept, a bare Command left out.
+    const std::int64_t fixing = client.fixes_for( "/tmp/probe/main.cpp", { 2, 4 }, { 2, 10 } );
+    client.handle(
+        parse( std::string( R"({"id": )" ) + std::to_string( fixing ) +
+               R"(, "jsonrpc": "2.0", "result": [{"diagnostics": [], "edit": {"documentChanges": [
+        {"textDocument": {"uri": "file:///tmp/probe/main.cpp", "version": 1}, "edits": [{"newText": ";",
+        "range": {"end": {"character": 13, "line": 1}, "start": {"character": 13, "line": 1}}}]}]},
+        "kind": "quickfix", "title": "insert ';'"},
+        {"title": "run it", "command": "clangd.applyTweak"}]})" ) );
+    CHECK( client.fixed_id() == fixing && client.fixes().size() == 1 &&
+           client.fixes()[0].title == "insert ';'" && !client.fixes()[0].preferred &&
+           client.fixes()[0].edits.size() == 1 && client.fixes()[0].edits[0].edit.text == ";" );
     const std::int64_t asked = client.complete( "/w/a.cpp", { 2, 4 } );
     client.handle( parse( std::string( R"({"id": )" ) + std::to_string( asked ) +
                           R"(, "result": {"isIncomplete": false, "items": [
@@ -1406,7 +1442,7 @@ void view()
     // A language server's problem: marked in the gutter and underlined in its
     // colour; a tap on the mark says which line.
     const code::LspDiagnostic problem{
-        .from = { 1, 0 }, .to = { 1, 2 }, .severity = 1, .message = "bad"
+        .from = { 1, 0 }, .to = { 1, 2 }, .severity = 1, .message = "bad", .fixes = {}
     };
     view.set_caret( { 0, 0 } ); // nothing selected: no bar over the lines
     view.set_diagnostics( std::span( &problem, 1 ) );
@@ -1513,7 +1549,7 @@ void idle()
     view.set_text( &edit );
     view.set_language( code::Language::cpp );
     const code::LspDiagnostic problem{
-        .from = { 3, 0 }, .to = { 3, 3 }, .severity = 2, .message = "w"
+        .from = { 3, 0 }, .to = { 3, 3 }, .severity = 2, .message = "w", .fixes = {}
     };
     view.set_diagnostics( std::span( &problem, 1 ) );
     ui.set_content( std::move( made ) );
