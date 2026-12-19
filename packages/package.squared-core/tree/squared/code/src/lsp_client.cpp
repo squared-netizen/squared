@@ -76,6 +76,61 @@ void edits_of( const JsonValue *list, const std::string &path, std::vector<LspEd
     }
 }
 
+/// A WorkspaceEdit's text edits: { changes: { uri: edits } } or {
+/// documentChanges: [{ textDocument: { uri }, edits }] } (file operations
+/// skipped), each file's in the server's order.
+void workspace_edits_of( const JsonValue *edit, std::vector<LspEdit> &out )
+{
+    if( edit == nullptr ) {
+        return;
+    }
+    if( const JsonValue *changes = edit->find( "changes" ) ) {
+        if( const JsonValue::Object *files = changes->object_if() ) {
+            for( const auto &[uri, list] : *files ) {
+                edits_of( &list, LspClient::path_of( uri ), out );
+            }
+        }
+    }
+    if( const JsonValue *changes = edit->find( "documentChanges" ) ) {
+        if( const JsonValue::Array *files = changes->array_if() ) {
+            for( const JsonValue &file : *files ) {
+                const JsonValue *doc = file.find( "textDocument" );
+                if( doc != nullptr ) {
+                    edits_of( file.find( "edits" ),
+                              LspClient::path_of( text_of( doc->find( "uri" ) ) ), out );
+                }
+            }
+        }
+    }
+}
+
+/// The fixes in a list of CodeActions: each one's title and edits. A
+/// Command, or an action with no edit (one the server would run itself),
+/// is left out: a fix here is edits the editor makes.
+void fixes_of( const JsonValue *actions, std::vector<LspFix> &out )
+{
+    const JsonValue::Array *items = actions != nullptr ? actions->array_if() : nullptr;
+    if( items == nullptr ) {
+        return;
+    }
+    for( const JsonValue &action : *items ) {
+        LspFix fix{ .title = text_of( action.find( "title" ) ), .edits = {}, .preferred = false };
+        workspace_edits_of( action.find( "edit" ), fix.edits );
+        if( fix.edits.empty() ) {
+            continue;
+        }
+        if( const JsonValue *preferred = action.find( "isPreferred" ) ) {
+            const bool *on = preferred->boolean_if();
+            fix.preferred = on != nullptr && *on;
+        }
+        out.push_back( std::move( fix ) );
+    }
+}
+
+/// clangd's note that a problem has a fix, said in its message: not kept
+/// once the fix itself is (sqIDE offers it).
+constexpr std::string_view fix_note = " (fix available)";
+
 /// A hover's contents: MarkupContent, a MarkedString (a string or
 /// {language, value}), or a list of MarkedStrings (one after another).
 [[nodiscard]] std::string hover_of( const JsonValue *contents )
@@ -202,7 +257,17 @@ term::PtyResult LspClient::start( const Options &options )
               { "positionEncodings", JsonValue( JsonValue::Array{ JsonValue( "utf-8" ) } ) } } ) },
         { "textDocument",
           JsonValue( JsonValue::Object{
-              { "publishDiagnostics", JsonValue( JsonValue::Object{} ) },
+              // clangd's extension: each diagnostic's fixes sent with it.
+              { "publishDiagnostics",
+                JsonValue( JsonValue::Object{ { "codeActionsInline", JsonValue( true ) } } ) },
+              { "codeAction",
+                JsonValue( JsonValue::Object{
+                    { "codeActionLiteralSupport",
+                      JsonValue( JsonValue::Object{
+                          { "codeActionKind",
+                            JsonValue( JsonValue::Object{
+                                { "valueSet", JsonValue( JsonValue::Array{
+                                                  JsonValue( "quickfix" ) } ) } } ) } } ) } } ) },
               { "completion",
                 JsonValue( JsonValue::Object{
                     { "completionItem", JsonValue( JsonValue::Object{
@@ -371,6 +436,37 @@ std::int64_t LspClient::hover( std::string_view path, gui::TextPosition at )
                                                   { "position", position( at ) } } ) );
 }
 
+std::int64_t LspClient::fixes_for( std::string_view path, gui::TextPosition from,
+                                   gui::TextPosition to )
+{
+    // The problems kept that touch the range: the context the server's
+    // quick fixes are for.
+    JsonValue::Array problems;
+    for( const LspDiagnostic &d : diagnostics( path ) ) {
+        if( d.to < from || to < d.from ) {
+            continue;
+        }
+        problems.emplace_back( JsonValue::Object{
+            { "range", JsonValue( JsonValue::Object{ { "start", position( d.from ) },
+                                                     { "end", position( d.to ) } } ) },
+            { "severity", JsonValue( static_cast<std::int64_t>( d.severity ) ) },
+            // As the server said it: clangd finds a problem's fixes by its
+            // message, and only clangd's inline fixes took its note off.
+            { "message",
+              JsonValue( d.fixes.empty() ? d.message : d.message + std::string( fix_note ) ) } } );
+    }
+    return request(
+        "textDocument/codeAction",
+        JsonValue( JsonValue::Object{
+            { "textDocument", document( path ) },
+            { "range", JsonValue( JsonValue::Object{ { "start", position( from ) },
+                                                     { "end", position( to ) } } ) },
+            { "context",
+              JsonValue( JsonValue::Object{
+                  { "diagnostics", JsonValue( std::move( problems ) ) },
+                  { "only", JsonValue( JsonValue::Array{ JsonValue( "quickfix" ) } ) } } ) } } ) );
+}
+
 std::int64_t LspClient::references( std::string_view path, gui::TextPosition at )
 {
     return request( "textDocument/references",
@@ -428,13 +524,19 @@ void LspClient::handle( const JsonValue &message )
             if( const JsonValue::Array *items = list->array_if() ) {
                 for( const JsonValue &item : *items ) {
                     const JsonValue *range = item.find( "range" );
-                    found.push_back(
-                        { .from =
-                              position_of( range != nullptr ? range->find( "start" ) : nullptr ),
-                          .to = position_of( range != nullptr ? range->find( "end" ) : nullptr ),
-                          .severity = static_cast<std::uint8_t>( std::clamp<std::int64_t>(
-                              number_of( item.find( "severity" ), 1 ), 1, 4 ) ),
-                          .message = text_of( item.find( "message" ) ) } );
+                    LspDiagnostic d{
+                        .from = position_of( range != nullptr ? range->find( "start" ) : nullptr ),
+                        .to = position_of( range != nullptr ? range->find( "end" ) : nullptr ),
+                        .severity = static_cast<std::uint8_t>( std::clamp<std::int64_t>(
+                            number_of( item.find( "severity" ), 1 ), 1, 4 ) ),
+                        .message = text_of( item.find( "message" ) ),
+                        .fixes = {}
+                    };
+                    fixes_of( item.find( "codeActions" ), d.fixes );
+                    if( !d.fixes.empty() && d.message.ends_with( fix_note ) ) {
+                        d.message.resize( d.message.size() - fix_note.size() );
+                    }
+                    found.push_back( std::move( d ) );
                 }
             }
         }
@@ -557,28 +659,16 @@ void LspClient::handle( const JsonValue &message )
         // A WorkspaceEdit: { changes: { uri: edits } } or { documentChanges:
         // [{ textDocument: { uri }, edits }] } (file operations skipped).
         edits_.clear();
-        if( result != nullptr ) {
-            if( const JsonValue *changes = result->find( "changes" ) ) {
-                if( const JsonValue::Object *files = changes->object_if() ) {
-                    for( const auto &[uri, list] : *files ) {
-                        edits_of( &list, path_of( uri ), edits_ );
-                    }
-                }
-            }
-            if( const JsonValue *changes = result->find( "documentChanges" ) ) {
-                if( const JsonValue::Array *files = changes->array_if() ) {
-                    for( const JsonValue &file : *files ) {
-                        const JsonValue *doc = file.find( "textDocument" );
-                        if( doc != nullptr ) {
-                            edits_of( file.find( "edits" ),
-                                      path_of( text_of( doc->find( "uri" ) ) ), edits_ );
-                        }
-                    }
-                }
-            }
-        }
+        workspace_edits_of( result, edits_ );
         refused_ = refused;
         edited_id_ = answered;
+        return;
+    }
+    if( what == "textDocument/codeAction" ) {
+        fixes_.clear();
+        fixes_of( result, fixes_ );
+        refused_ = refused;
+        fixed_id_ = answered;
         return;
     }
     if( what == "textDocument/hover" ) {

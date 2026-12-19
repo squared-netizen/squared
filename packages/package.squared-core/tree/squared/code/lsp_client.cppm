@@ -11,12 +11,37 @@ export namespace sq::code
 {
 
 /** @brief A problem a language server found: where, how bad (1 error .. 4 hint), what. */
+/** @brief An edit a server asks for (a format's, a rename's, a fix's): in which file. */
+struct LspEdit
+{
+        std::string path;
+        TextEdit edit;
+};
+
+/**
+ * @brief A fix a server offers for a problem (a quick fix: clangd's "insert
+ * ';'"): what it is called and the edits that make it, in the server's
+ * order. `preferred` is the one the server would make (`isPreferred`).
+ */
+struct LspFix
+{
+        std::string title;
+        std::vector<LspEdit> edits;
+        bool preferred = false;
+};
+
 struct LspDiagnostic
 {
         gui::TextPosition from;
         gui::TextPosition to;
         std::uint8_t severity = 1;
         std::string message;
+        /**
+         * @brief Its fixes, as the server sent them with it (clangd's
+         * `codeActionsInline`); none when it has none, or the server sends
+         * them only when asked (`LspClient::fixes_for`).
+         */
+        std::vector<LspFix> fixes;
 };
 
 /**
@@ -150,13 +175,6 @@ struct LspSymbol
     return kind < names.size() ? names[kind] : names[0];
 }
 
-/** @brief An edit a server asks for (a format's, a rename's): in which file. */
-struct LspEdit
-{
-        std::string path;
-        TextEdit edit;
-};
-
 /**
  * @brief A language server (clangd) driven over its stdin and stdout:
  * JSON-RPC in Content-Length frames (a JsonStream), through sq.data's JSON.
@@ -230,6 +248,14 @@ class LspClient final
         std::int64_t hover( std::string_view path, gui::TextPosition at );
         /** @brief Where what is at `at` is used, its declaration too (`referenced_id`, `references`). */
         std::int64_t references( std::string_view path, gui::TextPosition at );
+        /**
+         * @brief The quick fixes for the problems in `path` from `from` up to
+         * `to`, asked for (`fixed_id`, `fixes`): for a server that does not
+         * send them with its diagnostics. The problems kept for that range go
+         * with the request, as the protocol asks.
+         */
+        std::int64_t fixes_for( std::string_view path, gui::TextPosition from,
+                                gui::TextPosition to );
 
         /** @brief The symbols in `path`, outermost first, each followed by those inside it (`outlined_id`, `outline`). */
         std::int64_t outline( std::string_view path );
@@ -265,6 +291,9 @@ class LspClient final
         /** @brief The last hover's text (plain, or the server's Markdown); empty: nothing there. */
         [[nodiscard]] std::int64_t hovered_id() const noexcept { return hovered_id_; }
         [[nodiscard]] const std::string &hover() const noexcept { return hover_; }
+        /** @brief The last `fixes_for`'s fixes, in the server's order. */
+        [[nodiscard]] std::int64_t fixed_id() const noexcept { return fixed_id_; }
+        [[nodiscard]] const std::vector<LspFix> &fixes() const noexcept { return fixes_; }
         [[nodiscard]] std::int64_t referenced_id() const noexcept { return referenced_id_; }
         [[nodiscard]] const std::vector<LspLocation> &references() const noexcept
         {
@@ -277,7 +306,7 @@ class LspClient final
         {
             return found_symbols_;
         }
-        /** @brief Why the last format, rename, hover, references, outline or symbol search answer was an error; empty: it was not. */
+        /** @brief Why the last format, rename, hover, references, fixes, outline or symbol search answer was an error; empty: it was not. */
         [[nodiscard]] const std::string &refused() const noexcept { return refused_; }
         /** @brief What went wrong last (a message the server's output broke on). */
         [[nodiscard]] const std::string &broken() const noexcept { return broken_; }
@@ -325,6 +354,8 @@ class LspClient final
         std::string hover_;
         std::int64_t referenced_id_ = 0;
         std::vector<LspLocation> references_;
+        std::int64_t fixed_id_ = 0;
+        std::vector<LspFix> fixes_;
         /// An outline's file, by its request (DocumentSymbols name none).
         std::map<std::int64_t, std::string> outlining_;
         std::int64_t outlined_id_ = 0;
