@@ -68,6 +68,52 @@ struct LspCompletion
     return true;
 }
 
+/**
+ * @brief Where completion stands at a caret: the name being typed (the word
+ * of letters, digits and `_` just before it) and whether that name follows
+ * a member or scope (`.`, `->` or `::`), where every member is offered.
+ */
+struct CompletionContext
+{
+        /** @brief The name typed so far, a view into the line given. */
+        std::string_view word;
+        /** @brief It follows `.`, `->` or `::`. */
+        bool after_member = false;
+        /**
+         * @brief A list is worth showing: a name of two characters or more, or
+         * anything after a member (`app.` lists `app`'s members at once).
+         */
+        [[nodiscard]] constexpr bool wanted() const noexcept
+        {
+            return word.size() >= 2 || after_member;
+        }
+        /**
+         * @brief Worth asking the server for now: a name begun, or a member
+         * just reached; what is asked early is ready when the list is wanted.
+         */
+        [[nodiscard]] constexpr bool asks() const noexcept { return !word.empty() || after_member; }
+};
+
+/**
+ * @brief Completion's context at the end of `before`, a line's text up to
+ * the caret. Pure and allocation free: every frame's question can ask it.
+ */
+[[nodiscard]] constexpr CompletionContext completion_context( std::string_view before ) noexcept
+{
+    const auto name_char = []( char c ) noexcept {
+        return ( c >= 'a' && c <= 'z' ) || ( c >= 'A' && c <= 'Z' ) || ( c >= '0' && c <= '9' ) ||
+               c == '_';
+    };
+    std::size_t start = before.size();
+    while( start > 0 && name_char( before[start - 1] ) ) {
+        --start;
+    }
+    const std::string_view head = before.substr( 0, start );
+    return { .word = before.substr( start ),
+             .after_member =
+                 head.ends_with( '.' ) || head.ends_with( "->" ) || head.ends_with( "::" ) };
+}
+
 /** @brief A place in a file: a definition's. */
 struct LspLocation
 {

@@ -558,6 +558,23 @@ void language_server()
     CHECK( client.completions().size() == 3 && client.completions()[0].label == "vector" &&
            client.completions()[1].label == "~Vec" && client.completions()[2].label == "VecSize" );
     CHECK( client.completions()[0].filter.empty() && client.completions()[1].matched() == "Vec" );
+    // Where completion stands: the name before the caret, and a member reached.
+    static_assert( code::completion_context( "    app.st" ).word == "st" &&
+                   code::completion_context( "    app.st" ).after_member &&
+                   code::completion_context( "    app.st" ).wanted() );
+    static_assert( code::completion_context( "    app." ).word.empty() &&
+                   code::completion_context( "    app." ).wanted() &&
+                   code::completion_context( "    app." ).asks() );
+    static_assert( code::completion_context( "p->" ).after_member &&
+                   code::completion_context( "std::" ).after_member &&
+                   code::completion_context( "std::vec" ).word == "vec" );
+    static_assert( !code::completion_context( "a" ).wanted() &&
+                   code::completion_context( "a" ).asks() );
+    static_assert( !code::completion_context( "x = " ).asks() &&
+                   !code::completion_context( "" ).asks() &&
+                   !code::completion_context( "1" ).after_member );
+    static_assert( code::completion_context( "x - y" ).word == "y" &&
+                   !code::completion_context( "x - y" ).after_member );
     static_assert( code::completion_matches( "vec", "vector" ) &&
                    code::completion_matches( "VTR", "vector" ) &&
                    code::completion_matches( "", "vector" ) &&
