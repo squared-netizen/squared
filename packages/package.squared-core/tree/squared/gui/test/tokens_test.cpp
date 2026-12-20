@@ -272,18 +272,55 @@ void looks()
            dark_tokens().screen.blue == 0.28F && dark_tokens().screen.alpha == 1.0F );
     const auto screened = parse_look( R"({"colors": {"screen": "#ffffff"}})", why );
     CHECK( screened && same( screened->screen, sq::graphics::Color::white() ) );
-    // Code's colours readable where code is drawn (the surface), in every look.
+    // Code's colours readable where code is drawn (its ground: the surface
+    // unless the look gives its own), in every look; a ghost readable on it
+    // too, and fainter than a comment.
     for( const Tokens &look : { light, dark, dark_tokens() } ) {
+        const sq::graphics::Color ground = look.code_background.value_or( look.surface );
         for( const sq::graphics::Color c :
              { look.code_keyword, look.code_type, look.code_string, look.code_number,
                look.code_comment, look.code_preprocessor, look.code_function } ) {
-            CHECK( contrast_ratio( c, look.surface ) >= minimum_contrast );
+            CHECK( contrast_ratio( c, ground ) >= minimum_contrast );
         }
+        if( look.code_ghost ) {
+            CHECK( contrast_ratio( *look.code_ghost, ground ) >= 3.0F );
+            CHECK( contrast_ratio( *look.code_ghost, ground ) <
+                   contrast_ratio( look.code_comment, ground ) );
+        }
+    }
+    // Motif dark's code on black, and its CodeStyle so once applied.
+    CHECK( dark.code_background &&
+           same( *dark.code_background, sq::graphics::Color::from_rgba8( 0, 0, 0 ) ) );
+    {
+        const auto applied = []( Skin &skin, const Tokens &tokens ) {
+            const TokenArt art = make_token_art( tokens );
+            const auto region = [&]( const TokenArt::Piece &p ) {
+                return sq::graphics::TextureRegion( p.width, p.height );
+            };
+            const TokenRegions regions{
+                region( art.white ),       region( art.round_fill ),   region( art.round_line ),
+                region( art.circle_fill ), region( art.circle_line ),  art.corner,
+                region( art.bevel_top ),   region( art.bevel_bottom ), art.bevel
+            };
+            apply_tokens( skin, tokens, regions );
+        };
+        Skin skin;
+        applied( skin, dark );
+        CHECK( same( skin.code_style( "default" ).background, *dark.code_background ) );
+        CHECK( same( skin.code_style( "default" ).ghost, *dark.code_ghost ) );
+        applied( skin, dark_tokens() ); // none given: the surface, a faded comment
+        CHECK( same( skin.code_style( "default" ).background, dark_tokens().surface ) );
+        CHECK( skin.code_style( "default" ).ghost.alpha < dark_tokens().code_comment.alpha );
     }
     // A look.json's code colours.
     const auto coded = parse_look( R"({"code": {"comment": "#808080"}})", why );
     CHECK( coded && coded->code_comment.red > 0.5F && coded->code_comment.red < 0.51F );
     CHECK( !parse_look( R"({"code": {"string": 3}})", why ) && why.starts_with( "code.string" ) );
+    const auto grounded =
+        parse_look( R"({"code": {"background": "#000000", "ghost": "#6e747c"}})", why );
+    CHECK( grounded && grounded->code_background && grounded->code_background->red == 0.0F &&
+           grounded->code_ghost && !parse_look( R"({"code": {"ghost": "grey"}})", why ) &&
+           why.starts_with( "code.ghost" ) );
 }
 
 [[nodiscard]] std::string read_text( const std::string &path )
@@ -336,6 +373,14 @@ void built_in_looks_and_their_cartridges()
                  { read->code_preprocessor, built.code_preprocessor },
                  { read->code_function, built.code_function } } ) {
             CHECK( same( a, b ) );
+        }
+        CHECK( read->code_background.has_value() == built.code_background.has_value() &&
+               read->code_ghost.has_value() == built.code_ghost.has_value() );
+        if( read->code_background && built.code_background ) {
+            CHECK( same( *read->code_background, *built.code_background ) );
+        }
+        if( read->code_ghost && built.code_ghost ) {
+            CHECK( same( *read->code_ghost, *built.code_ghost ) );
         }
         CHECK( read->radius == built.radius && read->stroke == built.stroke &&
                read->padding == built.padding && read->spacing == built.spacing &&

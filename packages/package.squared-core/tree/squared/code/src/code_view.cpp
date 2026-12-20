@@ -1664,9 +1664,8 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
                                     style.caret );
         }
         if( !ghost_.empty() && composition_.empty() && !has_selection() ) {
-            // Faint, as a comment fades: what a key would put in here.
-            graphics::Color faint = style.comment;
-            faint.alpha *= 0.6F;
+            // Faint, in the look's ghost colour: what a key would put in here.
+            const graphics::Color faint = style.ghost;
             float ghost_at = at;
             for( std::size_t k = 0; k < ghost_.size(); ) {
                 const auto [code, length] = decode( ghost_, k );

@@ -74,6 +74,13 @@ struct Tokens final
         graphics::Color code_comment{ graphics::Color::from_rgba8( 0x84, 0x8B, 0xBD ) };
         graphics::Color code_preprocessor{ graphics::Color::from_rgba8( 0xFE, 0x44, 0x50 ) };
         graphics::Color code_function{ graphics::Color::from_rgba8( 0x36, 0xF9, 0xF6 ) };
+        /// Behind the code (a look.json's "code" "background"); none: the
+        /// surface. Motif dark's is black.
+        std::optional<graphics::Color> code_background;
+        /// A completion's rest drawn after the caret (CodeView's ghost text,
+        /// "code" "ghost"): fainter than a comment, still readable on the
+        /// code's ground; none: the comment's colour, faded.
+        std::optional<graphics::Color> code_ghost;
 };
 
 /** @brief The default look's tokens: sqterm's dark palette. */

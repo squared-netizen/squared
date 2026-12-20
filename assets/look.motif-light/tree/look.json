@@ -23,7 +23,8 @@
     "number": "#663000",
     "comment": "#3a3f46",
     "preprocessor": "#801a1a",
-    "function": "#083f57"
+    "function": "#083f57",
+    "ghost": "#585e66"
   },
   "measures": {
     "radius": 0,

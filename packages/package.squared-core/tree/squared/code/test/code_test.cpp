@@ -1248,10 +1248,10 @@ void wide_characters()
     painter.glyphs = 0;
     painter.colours.clear();
     ui.paint( painter );
-    const graphics::Color comment = ui.skin().code_style( "default" ).comment;
+    const graphics::Color ghost = ui.skin().code_style( "default" ).ghost;
     CHECK( painter.glyphs == 5 + 2 + 2 );
     CHECK( std::ranges::count_if( painter.colours, [&]( graphics::Color c ) {
-               return c.red == comment.red && c.alpha < comment.alpha;
+               return c.red == ghost.red && c.green == ghost.green && c.alpha == ghost.alpha;
            } ) == 2 );
     CHECK( view.ghost() == "ok" );
     // Alt+L takes it: the owner told, the key not typed.

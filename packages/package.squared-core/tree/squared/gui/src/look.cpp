@@ -72,6 +72,7 @@ Tokens motif_light_tokens() noexcept
     t.code_comment = graphics::Color::from_rgba8( 0x3A, 0x3F, 0x46 );
     t.code_preprocessor = graphics::Color::from_rgba8( 0x80, 0x1A, 0x1A );
     t.code_function = graphics::Color::from_rgba8( 0x08, 0x3F, 0x57 );
+    t.code_ghost = graphics::Color::from_rgba8( 0x58, 0x5E, 0x66 );
     t.radius = 0.0F;
     t.stroke = 2.0F;
     t.padding = 10.0F;
@@ -82,24 +83,25 @@ Tokens motif_light_tokens() noexcept
 
 Tokens motif_dark_tokens() noexcept
 {
-    // Motif's shapes in charcoal: the same steps from ground to control,
+    // Motif's shapes in a deep charcoal (dark enough that the code's black
+    // beside it does not glare): the same steps from ground to control,
     // light text, a paler steel blue, the bevel's lit edge a soft grey and
     // its shade near black, so a raised control still stands up.
     Tokens t = motif_light_tokens();
-    t.background = graphics::Color::from_rgba8( 0x2A, 0x2D, 0x32 );
-    t.surface = graphics::Color::from_rgba8( 0x3A, 0x3E, 0x44 );
+    t.background = graphics::Color::from_rgba8( 0x20, 0x22, 0x26 );
+    t.surface = graphics::Color::from_rgba8( 0x2D, 0x30, 0x35 );
     t.screen = t.surface;
-    t.raised = graphics::Color::from_rgba8( 0x4A, 0x4F, 0x56 );
-    t.pressed = graphics::Color::from_rgba8( 0x30, 0x34, 0x3A );
+    t.raised = graphics::Color::from_rgba8( 0x3B, 0x3F, 0x45 );
+    t.pressed = graphics::Color::from_rgba8( 0x25, 0x28, 0x2C );
     t.accent = graphics::Color::from_rgba8( 0x7F, 0xA3, 0xCC );
     t.accent_text = graphics::Color::from_rgba8( 0x10, 0x13, 0x17 );
     t.text = graphics::Color::from_rgba8( 0xE6, 0xE8, 0xEB );
     t.muted_text = graphics::Color::from_rgba8( 0xAA, 0xB0, 0xB8 );
-    t.border = graphics::Color::from_rgba8( 0x1A, 0x1C, 0x1F );
+    t.border = graphics::Color::from_rgba8( 0x12, 0x14, 0x17 );
     t.danger = graphics::Color::from_rgba8( 0xFF, 0x8A, 0x8A );
     t.shade = graphics::Color::from_rgba8( 0x00, 0x00, 0x00, 0xA0 );
-    t.top_shadow = graphics::Color::from_rgba8( 0x6C, 0x72, 0x7B );
-    t.bottom_shadow = graphics::Color::from_rgba8( 0x14, 0x16, 0x19 );
+    t.top_shadow = graphics::Color::from_rgba8( 0x5C, 0x62, 0x6A );
+    t.bottom_shadow = graphics::Color::from_rgba8( 0x0C, 0x0D, 0x0F );
     // Code on the charcoal field: pale, each readable on it.
     t.code_keyword = graphics::Color::from_rgba8( 0x9C, 0xC0, 0xF0 );
     t.code_type = graphics::Color::from_rgba8( 0xD0, 0xB4, 0xF0 );
@@ -108,6 +110,10 @@ Tokens motif_dark_tokens() noexcept
     t.code_comment = graphics::Color::from_rgba8( 0xA6, 0xAC, 0xB4 );
     t.code_preprocessor = graphics::Color::from_rgba8( 0xF0, 0x9A, 0x9A );
     t.code_function = graphics::Color::from_rgba8( 0x86, 0xD0, 0xE0 );
+    // The code itself on black, every colour above brighter for it; a
+    // completion's rest a quiet grey, half a comment's contrast.
+    t.code_background = graphics::Color::from_rgba8( 0x00, 0x00, 0x00 );
+    t.code_ghost = graphics::Color::from_rgba8( 0x6E, 0x74, 0x7C );
     return t;
 }
 
@@ -171,7 +177,25 @@ std::optional<Tokens> parse_look( std::string_view json, std::string &why, const
         { "preprocessor", &t.code_preprocessor },
         { "function", &t.code_function },
     } };
+    const std::array<std::pair<std::string_view, std::optional<graphics::Color> *>, 2> code_maybe{ {
+        { "background", &t.code_background },
+        { "ghost", &t.code_ghost },
+    } };
     if( const data::JsonValue *found = parsed->find( "code" ) ) {
+        for( const auto &[name, color] : code_maybe ) {
+            const data::JsonValue *value = found->find( name );
+            if( value == nullptr ) {
+                continue;
+            }
+            const std::string *text = value->string_if();
+            const std::optional<graphics::Color> made =
+                text != nullptr ? hex_color( *text ) : std::nullopt;
+            if( !made ) {
+                why = "code." + std::string( name ) + " is not #rrggbb or #rrggbbaa";
+                return std::nullopt;
+            }
+            *color = made;
+        }
         for( const auto &[name, color] : code ) {
             const data::JsonValue *value = found->find( name );
             if( value == nullptr ) {
