@@ -289,18 +289,19 @@ void looks()
         }
     }
     // Motif dark's code on black, and its CodeStyle so once applied.
-    CHECK( dark.code_background && same( *dark.code_background, sq::graphics::Color::from_rgba8( 0, 0, 0 ) ) );
+    CHECK( dark.code_background &&
+           same( *dark.code_background, sq::graphics::Color::from_rgba8( 0, 0, 0 ) ) );
     {
         const auto applied = []( Skin &skin, const Tokens &tokens ) {
             const TokenArt art = make_token_art( tokens );
             const auto region = [&]( const TokenArt::Piece &p ) {
                 return sq::graphics::TextureRegion( p.width, p.height );
             };
-            const TokenRegions regions{ region( art.white ),        region( art.round_fill ),
-                                        region( art.round_line ),   region( art.circle_fill ),
-                                        region( art.circle_line ),  art.corner,
-                                        region( art.bevel_top ),    region( art.bevel_bottom ),
-                                        art.bevel };
+            const TokenRegions regions{
+                region( art.white ),       region( art.round_fill ),   region( art.round_line ),
+                region( art.circle_fill ), region( art.circle_line ),  art.corner,
+                region( art.bevel_top ),   region( art.bevel_bottom ), art.bevel
+            };
             apply_tokens( skin, tokens, regions );
         };
         Skin skin;
@@ -315,7 +316,8 @@ void looks()
     const auto coded = parse_look( R"({"code": {"comment": "#808080"}})", why );
     CHECK( coded && coded->code_comment.red > 0.5F && coded->code_comment.red < 0.51F );
     CHECK( !parse_look( R"({"code": {"string": 3}})", why ) && why.starts_with( "code.string" ) );
-    const auto grounded = parse_look( R"({"code": {"background": "#000000", "ghost": "#6e747c"}})", why );
+    const auto grounded =
+        parse_look( R"({"code": {"background": "#000000", "ghost": "#6e747c"}})", why );
     CHECK( grounded && grounded->code_background && grounded->code_background->red == 0.0F &&
            grounded->code_ghost && !parse_look( R"({"code": {"ghost": "grey"}})", why ) &&
            why.starts_with( "code.ghost" ) );

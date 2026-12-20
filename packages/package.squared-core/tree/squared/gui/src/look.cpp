@@ -176,11 +176,10 @@ std::optional<Tokens> parse_look( std::string_view json, std::string &why, const
         { "preprocessor", &t.code_preprocessor },
         { "function", &t.code_function },
     } };
-    const std::array<std::pair<std::string_view, std::optional<graphics::Color> *>, 2> code_maybe{
-        {
-            { "background", &t.code_background },
-            { "ghost", &t.code_ghost },
-        } };
+    const std::array<std::pair<std::string_view, std::optional<graphics::Color> *>, 2> code_maybe{ {
+        { "background", &t.code_background },
+        { "ghost", &t.code_ghost },
+    } };
     if( const data::JsonValue *found = parsed->find( "code" ) ) {
         for( const auto &[name, color] : code_maybe ) {
             const data::JsonValue *value = found->find( name );
