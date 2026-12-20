@@ -23,7 +23,9 @@
     "number": "#f0bc86",
     "comment": "#a6acb4",
     "preprocessor": "#f09a9a",
-    "function": "#86d0e0"
+    "function": "#86d0e0",
+    "background": "#000000",
+    "ghost": "#6e747c"
   },
   "measures": {
     "radius": 0,

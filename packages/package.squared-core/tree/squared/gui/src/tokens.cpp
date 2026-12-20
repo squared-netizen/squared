@@ -417,7 +417,7 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     // Code: on a field's ground, the gutter the screen's, the current line a faint
     // band of the text's colour, the guides fainter still.
     CodeStyle code = skin.code_style( "default" );
-    code.background = t.surface;
+    code.background = t.code_background.value_or( t.surface );
     code.gutter = t.background;
     code.text = t.text;
     code.line_number = t.muted_text;
@@ -434,6 +434,12 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     code.string = t.code_string;
     code.number = t.code_number;
     code.comment = t.code_comment;
+    if( t.code_ghost ) {
+        code.ghost = *t.code_ghost;
+    } else {
+        code.ghost = t.code_comment;
+        code.ghost.alpha *= 0.6F;
+    }
     code.preprocessor = t.code_preprocessor;
     code.function = t.code_function;
     code.error = t.danger;

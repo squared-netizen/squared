@@ -40,6 +40,9 @@ struct CodeStyle
         graphics::Color comment{ graphics::Color::from_rgba8( 127, 132, 142 ) };
         graphics::Color preprocessor{ graphics::Color::from_rgba8( 224, 108, 117 ) };
         graphics::Color function{ graphics::Color::from_rgba8( 97, 175, 239 ) };
+        /** @brief A completion's rest after the caret (CodeView's ghost text):
+         *  fainter than a comment, still readable on the ground. */
+        graphics::Color ghost{ graphics::Color::from_rgba8( 127, 132, 142, 153 ) };
         /** @brief A language server's problems: errors, warnings, the rest (1.62.0). */
         graphics::Color error{ graphics::Color::from_rgba8( 224, 80, 80 ) };
         graphics::Color warning{ graphics::Color::from_rgba8( 229, 192, 123 ) };

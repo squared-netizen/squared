@@ -72,6 +72,7 @@ Tokens motif_light_tokens() noexcept
     t.code_comment = graphics::Color::from_rgba8( 0x3A, 0x3F, 0x46 );
     t.code_preprocessor = graphics::Color::from_rgba8( 0x80, 0x1A, 0x1A );
     t.code_function = graphics::Color::from_rgba8( 0x08, 0x3F, 0x57 );
+    t.code_ghost = graphics::Color::from_rgba8( 0x58, 0x5E, 0x66 );
     t.radius = 0.0F;
     t.stroke = 2.0F;
     t.padding = 10.0F;
@@ -108,6 +109,10 @@ Tokens motif_dark_tokens() noexcept
     t.code_comment = graphics::Color::from_rgba8( 0xA6, 0xAC, 0xB4 );
     t.code_preprocessor = graphics::Color::from_rgba8( 0xF0, 0x9A, 0x9A );
     t.code_function = graphics::Color::from_rgba8( 0x86, 0xD0, 0xE0 );
+    // The code itself on black, every colour above brighter for it; a
+    // completion's rest a quiet grey, half a comment's contrast.
+    t.code_background = graphics::Color::from_rgba8( 0x00, 0x00, 0x00 );
+    t.code_ghost = graphics::Color::from_rgba8( 0x6E, 0x74, 0x7C );
     return t;
 }
 
@@ -171,7 +176,26 @@ std::optional<Tokens> parse_look( std::string_view json, std::string &why, const
         { "preprocessor", &t.code_preprocessor },
         { "function", &t.code_function },
     } };
+    const std::array<std::pair<std::string_view, std::optional<graphics::Color> *>, 2> code_maybe{
+        {
+            { "background", &t.code_background },
+            { "ghost", &t.code_ghost },
+        } };
     if( const data::JsonValue *found = parsed->find( "code" ) ) {
+        for( const auto &[name, color] : code_maybe ) {
+            const data::JsonValue *value = found->find( name );
+            if( value == nullptr ) {
+                continue;
+            }
+            const std::string *text = value->string_if();
+            const std::optional<graphics::Color> made =
+                text != nullptr ? hex_color( *text ) : std::nullopt;
+            if( !made ) {
+                why = "code." + std::string( name ) + " is not #rrggbb or #rrggbbaa";
+                return std::nullopt;
+            }
+            *color = made;
+        }
         for( const auto &[name, color] : code ) {
             const data::JsonValue *value = found->find( name );
             if( value == nullptr ) {
