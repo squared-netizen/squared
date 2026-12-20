@@ -1,5 +1,6 @@
 module sq.code;
 
+import sq.data;
 import std;
 
 namespace sq::code
@@ -313,6 +314,100 @@ std::string shape_snippet( std::string_view source, const SnippetShape &shape )
         out += c;
     }
     return out;
+}
+
+BraceStyle brace_style_of( std::string_view clang_format ) noexcept
+{
+    const auto value_of = [&]( std::string_view key ) -> std::string_view {
+        std::size_t at = 0;
+        while( at < clang_format.size() ) {
+            const std::size_t end = std::min( clang_format.find( '\n', at ), clang_format.size() );
+            std::string_view line = clang_format.substr( at, end - at );
+            at = end + 1;
+            line = line.substr( 0, line.find( '#' ) );
+            const std::size_t start = line.find_first_not_of( " \t" );
+            if( start == std::string_view::npos || start > 0 ) {
+                continue; // blank, or nested under another key
+            }
+            if( !line.starts_with( key ) || line.substr( key.size() ).find_first_not_of( " \t" ) !=
+                                                line.substr( key.size() ).find( ':' ) ) {
+                continue;
+            }
+            std::string_view value = line.substr( line.find( ':' ) + 1 );
+            const std::size_t first = value.find_first_not_of( " \t\"'" );
+            if( first == std::string_view::npos ) {
+                return {};
+            }
+            value = value.substr( first );
+            return value.substr( 0, value.find_first_of( " \t\r\"'" ) );
+        }
+        return {};
+    };
+    const std::string_view breaks = value_of( "BreakBeforeBraces" );
+    if( breaks == "Allman" || breaks == "GNU" || breaks == "Whitesmiths" ) {
+        return BraceStyle::allman;
+    }
+    if( !breaks.empty() ) {
+        return BraceStyle::attach;
+    }
+    const std::string_view based = value_of( "BasedOnStyle" );
+    return based == "Microsoft" || based == "GNU" ? BraceStyle::allman : BraceStyle::attach;
+}
+
+std::vector<SnippetForm> read_snippet_file( std::string_view json, std::string &why )
+{
+    std::vector<SnippetForm> forms;
+    const auto parsed = data::parse_json( json );
+    if( !parsed.has_value() ) {
+        why = "not JSON";
+        return forms;
+    }
+    const data::JsonValue::Object *named = parsed->object_if();
+    if( named == nullptr ) {
+        why = "not an object of named forms";
+        return forms;
+    }
+    const auto lines = []( const data::JsonValue *value, std::string_view between ) {
+        std::vector<std::string> out;
+        if( value == nullptr ) {
+            return out;
+        }
+        if( const std::string *one = value->string_if() ) {
+            out.push_back( *one );
+        } else if( const data::JsonValue::Array *many = value->array_if() ) {
+            for( const data::JsonValue &each : *many ) {
+                if( const std::string *text = each.string_if() ) {
+                    out.push_back( *text );
+                }
+            }
+        }
+        if( !between.empty() && out.size() > 1 ) {
+            std::string joined;
+            for( std::size_t k = 0; k < out.size(); ++k ) {
+                joined += k == 0 ? "" : std::string( between );
+                joined += out[k];
+            }
+            out = { std::move( joined ) };
+        }
+        return out;
+    };
+    for( const auto &[name, form] : *named ) {
+        const std::vector<std::string> body = lines( form.find( "body" ), "\n" );
+        const std::vector<std::string> description = lines( form.find( "description" ), "\n" );
+        if( body.empty() ) {
+            continue;
+        }
+        for( std::string &prefix : lines( form.find( "prefix" ), {} ) ) {
+            if( prefix.empty() ) {
+                continue;
+            }
+            forms.push_back( { .name = name,
+                               .prefix = std::move( prefix ),
+                               .body = body.front(),
+                               .description = description.empty() ? std::string() : description.front() } );
+        }
+    }
+    return forms;
 }
 
 } // namespace sq::code

@@ -243,6 +243,15 @@ before it is put in: each line in a block indented a level more, an
 opening brace on its own line for Allman. It works on the snippet's own
 text, so its stops stay stops; braces inside a placeholder or escaped are
 left alone. The editor adds the indent of the line it goes in.
+`brace_style_of` reads a project's `.clang-format` for its brace style
+(`BreakBeforeBraces`, else `BasedOnStyle`), a plain scan with no YAML
+reader.
+
+`read_snippet_file` reads a snippet file in VS Code's format (what VS Code
+and nvim's mini.snippets read): named forms, each a `prefix` (or several)
+and a `body` (a string or its lines), into `SnippetForm`s, one for each
+prefix. An app reads such a file once and again only when it changes, so
+typing never waits on it.
 
 ## DapClient
 

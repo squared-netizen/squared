@@ -2096,6 +2096,30 @@ void snippets()
            "if (${1:x})\n{\n  while (${2:y})\n  {\n    $0\n  }\n}" );
     CHECK( code::shape_snippet( "${1:{statements\\}} \\{", {} ) == "${1:{statements\\}} \\{" );
     CHECK( code::parse_snippet( code::shape_snippet( raw, {} ) ).stops.size() == 4 );
+    // A project's brace style, from its .clang-format.
+    CHECK( code::brace_style_of( "BasedOnStyle: LLVM\nBreakBeforeBraces: Allman  # mine\n" ) ==
+           code::BraceStyle::allman );
+    CHECK( code::brace_style_of( "BreakBeforeBraces: Attach\nBasedOnStyle: GNU\n" ) ==
+           code::BraceStyle::attach );
+    CHECK( code::brace_style_of( "BasedOnStyle: 'Microsoft'\n" ) == code::BraceStyle::allman );
+    CHECK( code::brace_style_of( "BraceWrapping:\n  BreakBeforeBraces: Allman\n" ) ==
+           code::BraceStyle::attach ); // nested: another key's
+    CHECK( code::brace_style_of( "" ) == code::BraceStyle::attach );
+    // A VS Code snippet file: a form for each prefix, a body's lines joined.
+    std::string why;
+    const std::vector<code::SnippetForm> forms = code::read_snippet_file(
+        R"({"For loop": {"prefix": ["fori", "fo"], "body": ["for (int ${1:i} = 0; $1 < ${2:n}; ++$1) {", "\t$0", "}"],
+            "description": "an index loop"},
+            "Main": {"prefix": "main", "body": "int main() {\n\t$0\n}"},
+            "No prefix": {"body": "x"}, "No body": {"prefix": "y"}})",
+        why );
+    CHECK( forms.size() == 3 && why.empty() );
+    CHECK( forms[0].name == "For loop" && forms[0].prefix == "fori" && forms[1].prefix == "fo" &&
+           forms[0].body == "for (int ${1:i} = 0; $1 < ${2:n}; ++$1) {\n\t$0\n}" &&
+           forms[0].description == "an index loop" );
+    CHECK( forms[2].prefix == "main" && forms[2].description.empty() );
+    CHECK( code::read_snippet_file( "[1]", why ).empty() && !why.empty() );
+    CHECK( code::read_snippet_file( "{", why ).empty() && why == "not JSON" );
 }
 
 int main()

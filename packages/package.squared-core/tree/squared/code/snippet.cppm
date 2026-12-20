@@ -70,4 +70,32 @@ struct SnippetShape
  */
 [[nodiscard]] std::string shape_snippet( std::string_view source, const SnippetShape &shape );
 
+/**
+ * @brief A `.clang-format`'s brace style: Allman where its
+ * `BreakBeforeBraces` puts a block's brace on a line of its own (Allman,
+ * GNU, Whitesmiths), or where it is based on a style that does
+ * (`BasedOnStyle: Microsoft` or `GNU`); attached otherwise. A plain scan
+ * of `key: value` lines, comments aside: no YAML reader.
+ */
+[[nodiscard]] BraceStyle brace_style_of( std::string_view clang_format ) noexcept;
+
+/** @brief One form of a snippet file: typed `prefix`, it puts in `body`. */
+struct SnippetForm
+{
+        std::string name;
+        std::string prefix;
+        std::string body; ///< an LSP snippet (parse_snippet)
+        std::string description;
+};
+
+/**
+ * @brief The forms of a snippet file in VS Code's format (what VS Code and
+ * nvim's mini.snippets read): an object of named forms, each with a
+ * `prefix` (a string, or a list: a form for each) and a `body` (a string,
+ * or a list of lines), a `description` if it has one. A form without a
+ * prefix or a body is left out. Empty, and `why` says, when it is not
+ * JSON or not an object.
+ */
+[[nodiscard]] std::vector<SnippetForm> read_snippet_file( std::string_view json, std::string &why );
+
 } // namespace sq::code
