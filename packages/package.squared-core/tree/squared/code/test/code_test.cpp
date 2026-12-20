@@ -1241,6 +1241,23 @@ void wide_characters()
     // a, the wide one, b, e, x; and the numbers 1 and 2.
     ui.paint( painter );
     CHECK( painter.glyphs == 5 + 2 );
+    // Ghost text: drawn after the caret, faint, two glyphs more; and none
+    // while text is composed there.
+    CHECK( ui.focused() == &view );
+    view.set_ghost( "ok" );
+    painter.glyphs = 0;
+    painter.colours.clear();
+    ui.paint( painter );
+    const graphics::Color comment = ui.skin().code_style( "default" ).comment;
+    CHECK( painter.glyphs == 5 + 2 + 2 );
+    CHECK( std::ranges::count_if( painter.colours, [&]( graphics::Color c ) {
+               return c.red == comment.red && c.alpha < comment.alpha;
+           } ) == 2 );
+    CHECK( view.ghost() == "ok" );
+    view.set_ghost( {} );
+    painter.glyphs = 0;
+    ui.paint( painter );
+    CHECK( painter.glyphs == 5 + 2 );
 }
 
 void view()

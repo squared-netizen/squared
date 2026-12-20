@@ -136,6 +136,17 @@ class CodeView final : public gui::Widget
         void set_key_sink( KeySink *sink ) noexcept;
         [[nodiscard]] KeySink *key_sink() const noexcept { return sink_; }
         void set_caret_shape( CaretShape shape ) noexcept { shape_ = shape; }
+        /**
+         * @brief Text drawn faint after the caret, in no line of the text:
+         * what a key would put in there (a completion's rest). Its owner sets
+         * it where it fits (the caret at the end of its line) and clears it
+         * as the text or the caret moves; empty: none.
+         */
+        void set_ghost( std::string text )
+        {
+            ghost_ = std::move( text );
+        }
+        [[nodiscard]] const std::string &ghost() const noexcept { return ghost_; }
         [[nodiscard]] CaretShape caret_shape() const noexcept { return shape_; }
         /** @brief The caret where a sink's editor has it, and its selection (`anchor`: Vim's visual mode). */
         void show_cursor( gui::TextPosition caret,
@@ -419,6 +430,7 @@ class CodeView final : public gui::Widget
         /// The column Up and Down keep to (tabs expanded); none after other moves.
         std::optional<std::size_t> goal_;
         std::string composition_;
+        std::string ghost_;
         bool focused_ = false;
         Changed changed_ = nullptr;
         void *changed_context_ = nullptr;

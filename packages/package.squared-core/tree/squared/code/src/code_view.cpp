@@ -1663,6 +1663,18 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
             painter.fill_rectangle( { start, top + line_h_ - rule, at - start, rule },
                                     style.caret );
         }
+        if( !ghost_.empty() && composition_.empty() && !has_selection() ) {
+            // Faint, as a comment fades: what a key would put in here.
+            graphics::Color faint = style.comment;
+            faint.alpha *= 0.6F;
+            float ghost_at = at;
+            for( std::size_t k = 0; k < ghost_.size(); ) {
+                const auto [code, length] = decode( ghost_, k );
+                paint_glyph( painter, code, ghost_at, top, faint );
+                ghost_at += static_cast<float>( term::detail::char_width( code ) ) * cell_w_;
+                k += length;
+            }
+        }
         if( shape_ == CaretShape::block ) {
             // A cell, see-through, its character showing through it.
             graphics::Color block = style.caret;
