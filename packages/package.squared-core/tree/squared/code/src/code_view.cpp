@@ -1701,9 +1701,23 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
             continue;
         }
         marked = d.from.line;
-        painter.fill_rectangle(
-            { x, top_of( d.from.line ), std::max( 3.0F, cell_w_ * 0.4F ), line_h_ },
-            severity_color( d.severity ) );
+        const float mark_w = std::max( 3.0F, cell_w_ * 0.4F );
+        painter.fill_rectangle( { x, top_of( d.from.line ), mark_w, line_h_ },
+                                severity_color( d.severity ) );
+        // A line whose problem has a fix: a small plus beside the mark, in
+        // the gutter's left pad (nothing else is drawn there).
+        if( std::ranges::any_of( diagnostics_, [&]( const LspDiagnostic &other ) {
+                return other.from.line == d.from.line && !other.fixes.empty();
+            } ) ) {
+            const float arm = std::max( 3.0F, ( cell_w_ - mark_w ) * 0.6F );
+            const float thick = std::max( 1.0F, rule * 1.5F );
+            const float cx = x + mark_w + ( ( cell_w_ - mark_w ) * 0.5F );
+            const float cy = top_of( d.from.line ) + ( line_h_ * 0.5F );
+            painter.fill_rectangle( { cx - ( arm * 0.5F ), cy - ( thick * 0.5F ), arm, thick },
+                                    severity_color( d.severity ) );
+            painter.fill_rectangle( { cx - ( thick * 0.5F ), cy - ( arm * 0.5F ), thick, arm },
+                                    severity_color( d.severity ) );
+        }
     }
     // The line numbers, right-aligned in the gutter: they do not scroll across.
     // A breakpoint's on its colour, as wide as the numbers, in the code's ground.

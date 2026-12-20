@@ -1458,6 +1458,24 @@ void view()
     static_cast<void>( ui.pointer( gui::PointerAction::down, 2.0F, 12.0F ) );
     static_cast<void>( ui.pointer( gui::PointerAction::up, 2.0F, 12.0F ) );
     CHECK( tapped == 1 );
+    // A problem with a fix: a plus beside its mark, two more fills of its colour.
+    const auto errors_filled = [&] {
+        return std::ranges::count_if( painter.fills, [&]( graphics::Color d ) {
+            return d.red == style.error.red && d.green == style.error.green &&
+                   d.blue == style.error.blue;
+        } );
+    };
+    painter.fills.clear();
+    ui.paint( painter );
+    const auto without = errors_filled();
+    code::LspDiagnostic fixable = problem;
+    fixable.fixes.push_back( { .title = "insert ';'", .edits = {}, .preferred = true } );
+    view.set_diagnostics( std::span( &fixable, 1 ) );
+    ui.layout( painter );
+    painter.fills.clear();
+    ui.paint( painter );
+    CHECK( errors_filled() == without + 2 );
+    view.set_diagnostics( std::span( &problem, 1 ) );
 
     // A debugger's marks: breakpoints kept sorted, once each, drawn on their
     // colour; the stopped line's band drawn; a gutter tap off a problem's
