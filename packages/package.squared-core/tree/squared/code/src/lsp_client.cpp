@@ -269,10 +269,10 @@ term::PtyResult LspClient::start( const Options &options )
                             JsonValue( JsonValue::Object{
                                 { "valueSet", JsonValue( JsonValue::Array{
                                                   JsonValue( "quickfix" ) } ) } } ) } } ) } } ) },
-              { "completion",
-                JsonValue( JsonValue::Object{
-                    { "completionItem", JsonValue( JsonValue::Object{
-                                            { "snippetSupport", JsonValue( snippets_ ) } } ) } } ) },
+              { "completion", JsonValue( JsonValue::Object{
+                                  { "completionItem",
+                                    JsonValue( JsonValue::Object{
+                                        { "snippetSupport", JsonValue( snippets_ ) } } ) } } ) },
               { "definition", JsonValue( JsonValue::Object{} ) },
               { "formatting", JsonValue( JsonValue::Object{} ) },
               { "rename", JsonValue( JsonValue::Object{} ) },

@@ -27,7 +27,9 @@ namespace
 class Reader
 {
     public:
-        explicit Reader( std::string_view source ) noexcept : source_( source ) {}
+        explicit Reader( std::string_view source ) noexcept
+            : source_( source )
+        {}
 
         /// Text up to the end, or to a `}` that closes what is open (`nested`).
         void any( Snippet &out, bool nested )
@@ -192,7 +194,8 @@ class Reader
         {
             std::uint32_t number = 0;
             while( i < source_.size() && digit( source_[i] ) ) {
-                number = std::min<std::uint32_t>( ( number * 10 ) + static_cast<std::uint32_t>( source_[i] - '0' ), 1U << 20 );
+                number = std::min<std::uint32_t>(
+                    ( number * 10 ) + static_cast<std::uint32_t>( source_[i] - '0' ), 1U << 20 );
                 ++i;
             }
             return { number, i };

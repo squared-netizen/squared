@@ -2061,21 +2061,25 @@ void snippets()
     const code::Snippet loop = code::parse_snippet(
         "for (${1:init-statement}; ${2:condition}; ${3:inc-expression}) {\n$0\n}" );
     CHECK( loop.text == "for (init-statement; condition; inc-expression) {\n\n}" );
-    CHECK( loop.stops.size() == 4 && loop.first_line() == "for (init-statement; condition; inc-expression) {" );
+    CHECK( loop.stops.size() == 4 &&
+           loop.first_line() == "for (init-statement; condition; inc-expression) {" );
     const auto stop_text = [&]( const code::Snippet &s, std::size_t k ) {
-        return std::string_view( s.text ).substr( s.stops[k].begin, s.stops[k].end - s.stops[k].begin );
+        return std::string_view( s.text ).substr( s.stops[k].begin,
+                                                  s.stops[k].end - s.stops[k].begin );
     };
     CHECK( loop.stops[0].number == 1 && stop_text( loop, 0 ) == "init-statement" );
     CHECK( loop.stops[1].number == 2 && stop_text( loop, 1 ) == "condition" );
     CHECK( loop.stops[2].number == 3 && stop_text( loop, 2 ) == "inc-expression" );
     CHECK( loop.stops[3].number == 0 && loop.stops[3].begin == loop.text.find( "\n" ) + 1 );
     // A call's arguments; no $0: it ends at the text's end.
-    const code::Snippet call = code::parse_snippet( "std::for_each(${1:IIter}, ${2:IIter}, ${3:Funct})" );
+    const code::Snippet call =
+        code::parse_snippet( "std::for_each(${1:IIter}, ${2:IIter}, ${3:Funct})" );
     CHECK( call.text == "std::for_each(IIter, IIter, Funct)" && call.stops.size() == 4 &&
            call.stops[3].number == 0 && call.stops[3].begin == call.text.size() );
     // Nested placeholders, mirrors (in the text's order), choices, variables,
     // escapes, and what is not well formed kept as text.
-    const code::Snippet nested = code::parse_snippet( "${1:a ${2:b}} $1 ${3|x,y|} $TM_FILENAME${V:d} \\$ \\} $ ${9" );
+    const code::Snippet nested =
+        code::parse_snippet( "${1:a ${2:b}} $1 ${3|x,y|} $TM_FILENAME${V:d} \\$ \\} $ ${9" );
     CHECK( nested.text == "a b  x d $ } $ ${9" );
     CHECK( nested.stops.size() == 5 && nested.stops[0].number == 1 && nested.stops[1].number == 1 &&
            stop_text( nested, 0 ) == "a b" && nested.stops[1].begin == 4 &&
