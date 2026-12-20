@@ -197,6 +197,9 @@ A language server (clangd) driven over its stdin and stdout: JSON-RPC in
     when it is not the label (`matched` gives either). `completion_matches`
     is clangd's matching for what was typed since the list was asked for:
     the characters in order, any case, the first at the name's start.
+    With `Options::snippets` on, the client says it takes snippets, and
+    an item's `snippet` says its `insert` is one (clangd then sends its
+    `for` loop forms, and a call's arguments as stops).
   - **A definition** (a location, a list, or links) is kept under
     `defined_id`.
   - **An outline** (`outline( path )`, `documentSymbol`) is kept under
@@ -223,6 +226,32 @@ A language server (clangd) driven over its stdin and stdout: JSON-RPC in
   line has a problem and `set_on_diagnostic` is set: that goes first. The
   view does not move breakpoints when lines are added above them; the app
   keeps them with the code.
+
+## Snippets
+
+`parse_snippet` reads an LSP snippet (`for (${1:init}; ${2:cond};
+${3:inc}) {\n$0\n}`) into the text it puts in and its stops: each stop's
+number and bytes, visited by number with `$0` last (a snippet without one
+ends at its text's end). Placeholders nest, a repeated number is mirrored
+(a stop for each place), a choice puts in its first item, a variable its
+default or nothing, and what is not well formed stays text. `first_line`
+is what ghost text shows of a snippet.
+
+`shape_snippet` lays a snippet's blocks out as a project formats code
+(`SnippetShape`: `BraceStyle::attach` or `allman`, and one level's indent),
+before it is put in: each line in a block indented a level more, an
+opening brace on its own line for Allman. It works on the snippet's own
+text, so its stops stay stops; braces inside a placeholder or escaped are
+left alone. The editor adds the indent of the line it goes in.
+`brace_style_of` reads a project's `.clang-format` for its brace style
+(`BreakBeforeBraces`, else `BasedOnStyle`), a plain scan with no YAML
+reader.
+
+`read_snippet_file` reads a snippet file in VS Code's format (what VS Code
+and nvim's mini.snippets read): named forms, each a `prefix` (or several)
+and a `body` (a string or its lines), into `SnippetForm`s, one for each
+prefix. An app reads such a file once and again only when it changes, so
+typing never waits on it.
 
 ## DapClient
 

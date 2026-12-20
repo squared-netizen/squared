@@ -582,6 +582,17 @@ void language_server()
         {"label": "vec2", "textEdit": {"newText": "vec2", "range": {}}}]}})" ) );
     CHECK( client.completed_id() == asked && client.completions().size() == 2 );
     CHECK( client.completions()[0].label == "vector" && client.completions()[1].insert == "vec2" );
+    CHECK( !client.completions()[0].snippet );
+    // A snippet (insertTextFormat 2), as clangd sends its loop forms.
+    const std::int64_t formed = client.complete( "/w/a.cpp", { 1, 6 } );
+    client.handle( parse( std::string( R"({"id": )" ) + std::to_string( formed ) +
+                          R"(, "result": {"isIncomplete": false, "items": [
+        {"label": " for (init-statement; condition; inc-expression) {statements}",
+         "filterText": "for", "insertTextFormat": 2, "textEdit": {"newText":
+         "for (${1:init-statement}; ${2:condition}; ${3:inc-expression}) {\n$0\n}", "range": {}}},
+        {"label": "forward", "insertTextFormat": 1}]}})" ) );
+    CHECK( client.completions().size() == 2 && client.completions()[0].snippet &&
+           client.completions()[0].matched() == "for" && !client.completions()[1].snippet );
     // In the server's rank (sortText), with filterText kept only when it is
     // not the label.
     const std::int64_t ranked = client.complete( "/w/a.cpp", { 0, 3 } );
@@ -2043,8 +2054,77 @@ void git_read()
     CHECK( log[1].subject == "First" && code::read_git_log( "" ).empty() );
 }
 
+void snippets()
+{
+    // clangd's for loop: its text, and its stops in Jesse's order (counter,
+    // condition, increment, then the block).
+    const code::Snippet loop = code::parse_snippet(
+        "for (${1:init-statement}; ${2:condition}; ${3:inc-expression}) {\n$0\n}" );
+    CHECK( loop.text == "for (init-statement; condition; inc-expression) {\n\n}" );
+    CHECK( loop.stops.size() == 4 &&
+           loop.first_line() == "for (init-statement; condition; inc-expression) {" );
+    const auto stop_text = [&]( const code::Snippet &s, std::size_t k ) {
+        return std::string_view( s.text ).substr( s.stops[k].begin,
+                                                  s.stops[k].end - s.stops[k].begin );
+    };
+    CHECK( loop.stops[0].number == 1 && stop_text( loop, 0 ) == "init-statement" );
+    CHECK( loop.stops[1].number == 2 && stop_text( loop, 1 ) == "condition" );
+    CHECK( loop.stops[2].number == 3 && stop_text( loop, 2 ) == "inc-expression" );
+    CHECK( loop.stops[3].number == 0 && loop.stops[3].begin == loop.text.find( "\n" ) + 1 );
+    // A call's arguments; no $0: it ends at the text's end.
+    const code::Snippet call =
+        code::parse_snippet( "std::for_each(${1:IIter}, ${2:IIter}, ${3:Funct})" );
+    CHECK( call.text == "std::for_each(IIter, IIter, Funct)" && call.stops.size() == 4 &&
+           call.stops[3].number == 0 && call.stops[3].begin == call.text.size() );
+    // Nested placeholders, mirrors (in the text's order), choices, variables,
+    // escapes, and what is not well formed kept as text.
+    const code::Snippet nested =
+        code::parse_snippet( "${1:a ${2:b}} $1 ${3|x,y|} $TM_FILENAME${V:d} \\$ \\} $ ${9" );
+    CHECK( nested.text == "a b  x d $ } $ ${9" );
+    CHECK( nested.stops.size() == 5 && nested.stops[0].number == 1 && nested.stops[1].number == 1 &&
+           stop_text( nested, 0 ) == "a b" && nested.stops[1].begin == 4 &&
+           nested.stops[2].number == 2 && stop_text( nested, 2 ) == "b" &&
+           nested.stops[3].number == 3 && stop_text( nested, 3 ) == "x" );
+    // Shaped: a block's lines indented a level, its brace on its own line for
+    // Allman; placeholders, escapes and stops untouched.
+    const std::string_view raw = "for (${1:i}; ${2:c}; ${3:n}) {\n$0\n}";
+    CHECK( code::shape_snippet( raw, {} ) == "for (${1:i}; ${2:c}; ${3:n}) {\n    $0\n}" );
+    CHECK( code::shape_snippet( raw, { .braces = code::BraceStyle::allman, .indent = "\t" } ) ==
+           "for (${1:i}; ${2:c}; ${3:n})\n{\n\t$0\n}" );
+    CHECK( code::shape_snippet( "if (${1:x}) {\n  while (${2:y}) {\n$0\n  }\n}",
+                                { .braces = code::BraceStyle::allman, .indent = "  " } ) ==
+           "if (${1:x})\n{\n  while (${2:y})\n  {\n    $0\n  }\n}" );
+    CHECK( code::shape_snippet( "${1:{statements\\}} \\{", {} ) == "${1:{statements\\}} \\{" );
+    CHECK( code::parse_snippet( code::shape_snippet( raw, {} ) ).stops.size() == 4 );
+    // A project's brace style, from its .clang-format.
+    CHECK( code::brace_style_of( "BasedOnStyle: LLVM\nBreakBeforeBraces: Allman  # mine\n" ) ==
+           code::BraceStyle::allman );
+    CHECK( code::brace_style_of( "BreakBeforeBraces: Attach\nBasedOnStyle: GNU\n" ) ==
+           code::BraceStyle::attach );
+    CHECK( code::brace_style_of( "BasedOnStyle: 'Microsoft'\n" ) == code::BraceStyle::allman );
+    CHECK( code::brace_style_of( "BraceWrapping:\n  BreakBeforeBraces: Allman\n" ) ==
+           code::BraceStyle::attach ); // nested: another key's
+    CHECK( code::brace_style_of( "" ) == code::BraceStyle::attach );
+    // A VS Code snippet file: a form for each prefix, a body's lines joined.
+    std::string why;
+    const std::vector<code::SnippetForm> forms = code::read_snippet_file(
+        R"({"For loop": {"prefix": ["fori", "fo"], "body": ["for (int ${1:i} = 0; $1 < ${2:n}; ++$1) {", "\t$0", "}"],
+            "description": "an index loop"},
+            "Main": {"prefix": "main", "body": "int main() {\n\t$0\n}"},
+            "No prefix": {"body": "x"}, "No body": {"prefix": "y"}})",
+        why );
+    CHECK( forms.size() == 3 && why.empty() );
+    CHECK( forms[0].name == "For loop" && forms[0].prefix == "fori" && forms[1].prefix == "fo" &&
+           forms[0].body == "for (int ${1:i} = 0; $1 < ${2:n}; ++$1) {\n\t$0\n}" &&
+           forms[0].description == "an index loop" );
+    CHECK( forms[2].prefix == "main" && forms[2].description.empty() );
+    CHECK( code::read_snippet_file( "[1]", why ).empty() && !why.empty() );
+    CHECK( code::read_snippet_file( "{", why ).empty() && why == "not JSON" );
+}
+
 int main()
 {
+    snippets();
     mapped();
     ram();
     edited();

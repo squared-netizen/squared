@@ -15,6 +15,8 @@
 //               own move and parse the bytes
 //   LspClient   a language server (clangd): documents opened and changed,
 //               diagnostics, completions, definitions, symbols
+//   Snippet     an LSP snippet read into its text and stops; shape_snippet
+//               lays its blocks out as a project's style has them
 //   DapClient   a debug adapter (lldb-dap): a program launched, breakpoints,
 //               steps, the stopped thread's frames and locals
 //   NvimMode    Vim mode: the view's text edited by neovim over its RPC
@@ -37,3 +39,4 @@ export import :line_depths;
 export import :lsp_client;
 export import :mapped_text;
 export import :nvim_mode;
+export import :snippet;

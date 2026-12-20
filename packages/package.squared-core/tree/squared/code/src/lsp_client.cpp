@@ -250,6 +250,7 @@ term::PtyResult LspClient::start( const Options &options )
         return started;
     }
     ready_ = false;
+    snippets_ = options.snippets;
     // Positions as bytes (UTF-8), as the views keep them.
     JsonValue::Object capabilities{
         { "general",
@@ -268,10 +269,10 @@ term::PtyResult LspClient::start( const Options &options )
                             JsonValue( JsonValue::Object{
                                 { "valueSet", JsonValue( JsonValue::Array{
                                                   JsonValue( "quickfix" ) } ) } } ) } } ) } } ) },
-              { "completion",
-                JsonValue( JsonValue::Object{
-                    { "completionItem", JsonValue( JsonValue::Object{
-                                            { "snippetSupport", JsonValue( false ) } } ) } } ) },
+              { "completion", JsonValue( JsonValue::Object{
+                                  { "completionItem",
+                                    JsonValue( JsonValue::Object{
+                                        { "snippetSupport", JsonValue( snippets_ ) } } ) } } ) },
               { "definition", JsonValue( JsonValue::Object{} ) },
               { "formatting", JsonValue( JsonValue::Object{} ) },
               { "rename", JsonValue( JsonValue::Object{} ) },
@@ -588,6 +589,12 @@ void LspClient::handle( const JsonValue &message )
                                  .insert = text_of( item.find( "insertText" ) ),
                                  .detail = text_of( item.find( "detail" ) ),
                                  .filter = text_of( item.find( "filterText" ) ) };
+                // 2: a snippet (1, or none given, plain text).
+                if( const JsonValue *format = item.find( "insertTextFormat" ) ) {
+                    const std::uint64_t *u = format->unsigned_integer_if();
+                    const std::int64_t *i = format->signed_integer_if();
+                    c.snippet = ( u != nullptr && *u == 2 ) || ( i != nullptr && *i == 2 );
+                }
                 if( const JsonValue *edit = item.find( "textEdit" ) ) {
                     if( const std::string *text = edit->find( "newText" ) != nullptr
                                                       ? edit->find( "newText" )->string_if()
