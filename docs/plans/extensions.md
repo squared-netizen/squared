@@ -2,8 +2,8 @@
 
 Status: **vision confirmed 2026-12-20**, with Jesse's additions: native
 libraries in plugins, offline copies, and keys with a blacklist. Jesse
-answered questions 1 to 6 on 2026-12-17 and 2026-12-18; questions 7 to 12
-are open. Nothing here is built until they're answered. Process: [../guidelines/planning.md](../guidelines/planning.md).
+answered questions 1 to 6 on 2026-12-17 and 2026-12-18, and 7 to 12 on
+2026-12-20. All are answered. Process: [../guidelines/planning.md](../guidelines/planning.md).
 
 Research: [../design/research/extensions.md](../design/research/extensions.md),
 and for native libraries, offline use and trust,
@@ -225,7 +225,7 @@ reading the cartridge on update and turning off what a blacklisted key
 signed.
 
 - Repos: sqcart, sqterm (pkg), squared, sqIDE, a new blacklist repo.
-- Waits on: questions 9 to 11.
+- Questions 9 to 11 are answered.
 
 ### Sprint 8: Offline plugins
 
@@ -234,7 +234,7 @@ and installed from a file with no network; libraries beside a cartridge;
 the blacklist's age shown when offline.
 
 - Repos: sqterm (pkg), sqcart, sqIDE.
-- Waits on: question 12, and the pkg offline audit (a task below).
+- Waits on: the pkg offline audit (a task below).
 
 ## Tasks
 
@@ -339,3 +339,4 @@ the blacklist's age shown when offline.
        what's installed (my pick: one file to keep or pass on).
     2. pkg's existing archive and packages folder only.
     3. Both.
+    Answered 2026-12-20: "One archived .sq".
