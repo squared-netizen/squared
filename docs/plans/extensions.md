@@ -91,8 +91,15 @@ Vision, as confirmed:
 14. A key blacklist: a signed `.sq` cartridge in its own repo, fed by issues
     and pull requests. One report blacklists a key; its owner appeals the
     same way, and Jesse reviews appeals. Reports are signed by the
-    reporter's key; a report shown false blacklists the reporter, and a
-    reporting key can report a given key only once (Jesse, 2026-12-20).
+    reporter's key, and only an established key that was added to a plugin
+    repo can report. A reporting key has one open report at a time, and a
+    report shown false blacklists the reporter. For anything large, people
+    message Jesse directly (Jesse, 2026-12-20).
+16. Every squared SDK app, not only sqIDE (Jesse, 2026-12-20: "remember not
+    just sqIDE but all squared sdk apps. So we cant assume clang, etc is
+    there."). Libraries arrive prebuilt for the device; nothing is compiled
+    at install, and nothing assumes clang, curl or sqterm's other tools.
+    The loader, the signature check and the download live in squared.
 15. Safe start for libraries: if the app crashes while a library is loaded,
     the next start offers to turn it off.
 
@@ -174,6 +181,7 @@ author's plain C++ function (question 7), the safe-start
 marker, and pkg records of which interface a library provides.
 
 - Repos: squared (`sq.plugin`), sqIDE, sqterm (pkg).
+- Built in squared for every app; sqIDE is the first to use it.
 - Done when: a test library built against one squared loads in a sqIDE
   built against the next, and one built for another interface version is
   refused with a message.
@@ -235,6 +243,9 @@ the blacklist's age shown when offline.
   internet; the first trace (research section 7) points at curl's 20 s
   connect timeout, 3 retries and two index names, about 3 minutes.
 - Write the notice shown before a plugin runs programs or loads a library.
+- Decide how an app without sqterm fetches a library: pkg downloads with
+  sqterm's own curl (`curl_to`), and squared has no downloader of its own
+  yet. Either squared gets one, or pkg's fetch moves into squared.
 
 ## Questions for Jesse
 
@@ -292,6 +303,10 @@ the blacklist's age shown when offline.
       (my pick: a throwaway key can't report).
    2. Any key can report; your rules as they stand.
    3. Established keys only, plus a weekly limit per reporting key.
+   Answered 2026-12-20: "Established keys that got added to a plugin repo.
+   And its only one report at a time, period. If massive issues happen
+   they can dm me."
+
 10. **What does an unknown key get?**
     1. A warning once, then the key is pinned to its repo, and a changed
        key is a hard stop (my pick: the warning that matters can't be

@@ -272,10 +272,16 @@ Then:
 > Reports that turn out false get the reporter blacklisted. And only one
 > report per key per key is allowed.
 
+And, asked whether any key can report:
+
+> Established keys that got added to a plugin repo. And its only one
+> report at a time, period. If massive issues happen they can dm me.
+
 So one report blacklists a key at once, and its owner appeals the same
 way, by issue or pull request. Jesse reviews appeals, not reports. A
-report shown false on appeal blacklists the reporter's own key, and a
-reporting key can report a given key only once. That means every report
+report shown false on appeal blacklists the reporter's own key, a
+reporting key has one open report at a time, and only an established key
+that was added to a plugin repo can report. That means every report
 is signed by the reporter's key. It trades RustSec's review before
 merging for review only when someone objects.
 
