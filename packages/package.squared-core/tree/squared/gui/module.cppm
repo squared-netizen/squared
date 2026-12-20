@@ -23,6 +23,7 @@ export import :context_menu;
 export import :sheet;
 export import :number_field;
 export import :help_marker;
+export import :selectable_text;
 export import :layout_class;
 export import :tabbed_pane;
 export import :text_cut;
