@@ -1,13 +1,15 @@
 # Plan: squared's standard extension facilities
 
-Status: **draft, 2026-12-17.** The vision below is drafted from Jesse's
-words and waits for him to confirm or correct it. Nothing in this plan is
-built until it does. Jesse answered the six questions at the end on
-2026-12-17 and 2026-12-18. Process: [../guidelines/planning.md](../guidelines/planning.md).
+Status: **vision confirmed 2026-12-20**, with Jesse's additions: native
+libraries in plugins, offline copies, and keys with a blacklist. Jesse
+answered questions 1 to 6 on 2026-12-17 and 2026-12-18, and 7 to 12 on
+2026-12-20. All are answered. Process: [../guidelines/planning.md](../guidelines/planning.md).
 
-Research: [../design/research/extensions.md](../design/research/extensions.md).
+Research: [../design/research/extensions.md](../design/research/extensions.md),
+and for native libraries, offline use and trust,
+[../design/research/native-plugins.md](../design/research/native-plugins.md).
 
-## Vision (draft, for Jesse to confirm)
+## Vision (confirmed 2026-12-20)
 
 Jesse's words this draws on:
 
@@ -22,8 +24,17 @@ Jesse's words this draws on:
   some extra game specific commands to the code and gui editor. When the
   run command is used another screen the game screen should launch."
 - 2026-12-11: priorities RAM, speed, developer ergonomics, extensibility.
+- 2026-12-20, on the draft: "it looks good, but i want to add the option
+  of compiled binary libs to plugins by default. for example sqgame will
+  need to be one, as well as sqtile. i want an app yo work even if the
+  original author never thought of a tool." Then: "user added repos and
+  included code have the same security profile but with more steps.
+  Include offline libs as an option." And: no install scripts, no typed
+  repo addresses, keys with a warning when unknown, and a blacklist of
+  keys kept as a packed `.sq` cartridge in its own repo, fed by issues and
+  pull requests. The research note quotes him in full.
 
-Drafted vision:
+Vision, as confirmed:
 
 > Every squared app is extended the same way, and an extension costs
 > nothing until it is used. Most of what a plugin adds is data, merged by
@@ -31,9 +42,13 @@ Drafted vision:
 > screens of kinds the host already knows, settings, looks, layouts. Small
 > logic people write is Lua in one shared sandbox. Real code runs as its own
 > program over squared's tool protocol, so a broken plugin cannot take an
-> app down. Anything else is a change to the vendored source, as squared's
-> extension policy already says. sqgame is the first plugin and the test
-> of the design.
+> app down. Code that must be fast runs in the app as a compiled library,
+> a standard plugin option, so an app can grow tools its author never
+> planned. Libraries come through pkg or beside the plugin, offline too,
+> and are trusted by their signing key, never by where they came from.
+> Anything else is a change to the vendored source, as squared's extension
+> policy already says. sqgame is the first plugin and the test of the
+> design.
 
 ## End goal
 
@@ -62,7 +77,38 @@ Drafted vision:
 9. Clean removal: everything a plugin added goes with it; files it wrote
    say which plugin is missing.
 10. Plugins from other people (Jesse, 2026-12-18): signed cartridges, and
-    a clear notice before a plugin runs programs.
+    a clear notice before a plugin runs programs or loads a library.
+11. Compiled libraries as a standard plugin option (Jesse, 2026-12-20),
+    crossing only through `sq.plugin`: abstract interfaces, plain structs
+    and views, each interface with an id and a version, versioned by inline
+    namespace. A mismatch is refused with a message, never a crash.
+12. Libraries by any of three ways, checked the same way: a pkg repo, a
+    file beside the cartridge, or an archived plugin `.sq` that installs
+    with no network.
+13. Repos come from squared's signed repo list, fetched by pkg on update:
+    each entry is a link, a description and the repo's key, which is its
+    identity. Submissions come through a form, checked automatically for
+    proof of the key and a working email;
+    direct pull requests to the official plugin repo are source only and
+    strongly discouraged. A lost key is never replaced: its owner submits a
+    new repo (Jesse, 2026-12-20). A repo not on the list is added F-Droid
+    style, from a link, QR code or `.sq` file carrying its address and key,
+    never a typed address. A key unknown to the user warns once,
+    then is pinned to its repo, and a changed key stops the update.
+14. A key blacklist: a signed `.sq` cartridge in its own repo, fed by issues
+    and pull requests. One report blacklists a key; its owner appeals the
+    same way, and Jesse reviews appeals. Reports are signed by the
+    reporter's key, and only an established key that was added to a plugin
+    repo can report. A reporting key has one open report at a time, and a
+    report shown false blacklists the reporter. For anything large, people
+    message Jesse directly (Jesse, 2026-12-20).
+16. Every squared SDK app, not only sqIDE (Jesse, 2026-12-20: "remember not
+    just sqIDE but all squared sdk apps. So we cant assume clang, etc is
+    there."). Libraries arrive prebuilt for the device; nothing is compiled
+    at install, and nothing assumes clang, curl or sqterm's other tools.
+    The loader, the signature check and the download live in squared.
+15. Safe start for libraries: if the app crashes while a library is loaded,
+    the next start offers to turn it off.
 
 ### Should
 
@@ -84,22 +130,24 @@ installed plugins; a session protocol for live screens; more screen kinds.
 
 ### Not doing
 
-- No plugin's native code loaded into an app's process (Notepad++ and
-  GDExtension show the cost; sqcart already forbids it). sqgui is built
-  into the app from source. sqtile is the one loaded library: a squared
-  library that pkg installs from squared's own package index, never code
-  that a plugin cartridge carries. A plugin only names it as a need.
+- No native code without a signature from a key the user accepted.
+  (Replaces "no native code in an app's process", 2026-12-20.)
+- No install scripts. A cartridge declares what it needs as data; pkg
+  resolves it (Jesse agreed, 2026-12-20).
+- No types other than `sq.plugin`'s crossing between an app and a
+  library, so squared can change without breaking plugins.
 - No Lua bindings to an app's object model (CDDA removed its Lua for this).
 - No permission fields that nothing can enforce.
 
-## The four layers
+## The layers
 
 | Layer | What | Cost at launch | Failure domain |
 |---|---|---|---|
 | 1 Data | declarations merged by kind and id | read kept declarations (KB) | the bad item |
 | 2 Lua | sandboxed recipes, run then discarded | none | the run |
-| 3 Tools | programs over `sq.tool` call and describe | none | the call |
-| 4 Source | edits to vendored code | none | the build |
+| 3 Library | compiled code loaded when first used, through `sq.plugin` | none until used | the app (safe start) |
+| 4 Tools | programs over `sq.tool` call and describe | none | the call |
+| 5 Source | edits to vendored code | none | the build |
 
 Merge order: the app's own, then installed cartridges by `requires` depth
 then id, then the workspace's own. A later item patches fields;
@@ -130,42 +178,82 @@ cartridge and program. Old tools keep working.
 - A one-off command starts its program; the tile map editor is sqtile,
   loaded into sqIDE, so its edits need no program (question 6).
 
-### Sprint 3: Screens of a known kind
+### Sprint 3: The library boundary
+
+First, load a small test library from sqIDE's files folder on Jesse's
+phone (Android allows it for these apps, research section 1; this checks
+the phone itself). Then `sq.plugin`: interfaces with ids and versions,
+the inline namespace, squared's one hidden C entry that calls the
+author's plain C++ function (question 7), the safe-start
+marker, and pkg records of which interface a library provides.
+
+- Repos: squared (`sq.plugin`), sqIDE, sqterm (pkg).
+- Built in squared for every app; sqIDE is the first to use it.
+- Done when: a test library built against one squared loads in a sqIDE
+  built against the next, and one built for another interface version is
+  refused with a message.
+
+### Sprint 4: Screens of a known kind
 
 sqtile as a library that pkg installs and sqIDE loads, and its screen,
-configured by the sqgame plugin's data and commands. First check that
-Android lets sqIDE load a library it installed itself; if it does not,
-sqIDE is built with sqtile instead and the plan comes back to Jesse. Run actions from plugins
-through the Runner; Run starts the game as its own program.
+configured by the sqgame plugin's data and commands. Run actions from
+plugins through the Runner; Run starts the game as its own program.
 
 - Repos: sqtile (its home is a task below), sqIDE, sqterm (pkg),
   sqgame.
 - Waits on: sqgame's plan.
 
-### Sprint 4: One Lua sandbox
+### Sprint 5: One Lua sandbox
 
 Move the sandbox sqedit and sqmake each build into squared, with memory
 and step budgets; both tools use it.
 
 - Repos: squared, sqedit, sqmake.
 
-### Sprint 5: Removal, health and safe start
+### Sprint 6: Removal, health and safe start
 
-Clean removal, `health` per tool, a health view, start with plugins off.
+Clean removal, `health` per tool, a health view listing each loaded
+library with its key, repo and versions, start with plugins off.
 
 - Repos: squared, sqIDE.
+
+### Sprint 7: Keys, repos and the blacklist
+
+Signing with sqcart 3.0's Ed25519 signatures; one signed trust cartridge
+holding the repo list and the blacklist; the submission form and its
+automatic checks; pinned keys; the report and appeal templates; pkg
+reading the cartridge on update and turning off what a blacklisted key
+signed.
+
+- Repos: sqcart, sqterm (pkg), squared, sqIDE, a new blacklist repo.
+- Questions 9 to 11 are answered.
+
+### Sprint 8: Offline plugins
+
+An archived plugin `.sq` with its libraries, made from what is installed
+and installed from a file with no network; libraries beside a cartridge;
+the blacklist's age shown when offline.
+
+- Repos: sqterm (pkg), sqcart, sqIDE.
+- Waits on: the pkg offline audit (a task below).
 
 ## Tasks
 
 - Read `requires` in `import_plugin`.
 - Let more than one plugin call run at a time, each cancellable.
 - Measure a tool spawn on the phone and record it here.
-- Update `extension-policy.md` with the four layers once confirmed.
+- Update `extension-policy.md` with the layers, now that the vision is confirmed.
 - Decide where sqtile lives: its own repository, like sqgui, or in
   squared.
-- Add a library loader to sqIDE, and a way for a plugin to name a pkg
-  package it needs.
-- Design cartridge signing and the notice for plugins from other people.
+- Let a cartridge name what it needs as data: repo key, package, version
+  range, plugin interface version.
+- Audit pkg's speed offline: measure on the phone with Wi-Fi up but no
+  internet; the first trace (research section 7) points at curl's 20 s
+  connect timeout, 3 retries and two index names, about 3 minutes.
+- Write the notice shown before a plugin runs programs or loads a library.
+- Decide how an app without sqterm fetches a library: pkg downloads with
+  sqterm's own curl (`curl_to`), and squared has no downloader of its own
+  yet. Either squared gets one, or pkg's fetch moves into squared.
 
 ## Questions for Jesse
 
@@ -201,3 +289,59 @@ Clean removal, `health` per tool, a health view, start with plugins off.
    "Library via pkg": installing the sqgame plugin pulls sqtile in through
    pkg, and sqIDE loads it. No standalone sqtile app: "i dont want to
    deal with a standalone sqtile app. i was making a point".
+7. **How does sqIDE find a library's first interface?**
+   1. squared hides the one C entry; authors write plain C++ (my pick:
+      GDExtension's reliability, no `extern "C"` or macro in their code).
+   2. No C at all: found by its C++ mangled name, which a clang upgrade
+      could break for every plugin at once.
+   3. Authors write `extern "C"` themselves, as Qt and LLVM do.
+   Answered 2026-12-20: "C hidden in squared".
+8. **Which libraries run inside the app?**
+   1. All signed by keys you accepted, with safe start as the net (my pick:
+      sqgame and sqtile need the speed, and a crash costs one restart).
+   2. Only yours in-process; other people's as their own program.
+   3. Only yours; other people's can't ship libraries.
+   Answered 2026-12-20: "All accepted keys".
+9. **Can any key report, or only established ones?** You chose: one
+   report blacklists, appeals go to you, a false report blacklists the
+   reporter, and one report per key per key (read as: a reporting key can
+   report a given key once). A new key costs nothing, so a griefer can use
+   a fresh one for each false report.
+   1. Only keys that have signed something others installed can report
+      (my pick: a throwaway key can't report).
+   2. Any key can report; your rules as they stand.
+   3. Established keys only, plus a weekly limit per reporting key.
+   Answered 2026-12-20: "Established keys that got added to a plugin repo.
+   And its only one report at a time, period. If massive issues happen
+   they can dm me."
+
+10. **What does an unknown key get?**
+    1. A warning once, then the key is pinned to its repo, and a changed
+       key is a hard stop (my pick: the warning that matters can't be
+       clicked through).
+    2. A warning every time.
+    3. Refused until you add the key by hand.
+    Answered 2026-12-20: "Warn once, then pin".
+11. **How is a repo added?** Replaced by Jesse's repo list
+    (2026-12-20): squared signs a list of repos, and submissions come
+    through a form. Two parts left to settle:
+    - **The form's check:** an email check, as Jesse first said, or proof
+      of the key, where the script checks that the submitted repo's index
+      is signed by the submitted key, through a GitHub issue form and
+      Action (my pick: only the key holder can pass, and no personal data
+      is kept).
+      Answered 2026-12-20: "Proof of the key", then "add the email check
+      as well to the key check. i like that. bad guys will need a valid
+      email and key. less likely then juat having one." So the form checks
+      both. The email is checked but kept out of the published list, which
+      is public.
+    - **Repos not on the list:** Jesse, 2026-12-20: "i like the fdroid
+      style." So, as F-Droid does, a repo not on the list is added from a
+      link, QR code or `.sq` file that carries its address and key, into
+      one window with the warning for an unknown key. Nothing is typed.
+12. **What is the offline copy?**
+    1. One archived `.sq` holding the plugin and its libraries, made from
+       what's installed (my pick: one file to keep or pass on).
+    2. pkg's existing archive and packages folder only.
+    3. Both.
+    Answered 2026-12-20: "One archived .sq".
