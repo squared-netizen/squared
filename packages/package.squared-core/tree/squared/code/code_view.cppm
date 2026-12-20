@@ -142,7 +142,13 @@ class CodeView final : public gui::Widget
          * it where it fits (the caret at the end of its line) and clears it
          * as the text or the caret moves; empty: none.
          */
-        void set_ghost( std::string text ) { ghost_ = std::move( text ); }
+        void set_ghost( std::string text )
+        {
+            if( text != ghost_ ) {
+                ghost_ = std::move( text );
+                request_frame(); // set from another widget's act(): drawn again
+            }
+        }
         [[nodiscard]] const std::string &ghost() const noexcept { return ghost_; }
         /// Alt and the ghost's key typed while a ghost shows: the owner puts
         /// it in (taken before a key sink, which never sees that key).
