@@ -55,6 +55,9 @@ struct LspCompletion
         std::string insert;
         std::string detail;
         std::string filter;
+        /// `insert` is an LSP snippet (`for (${1:init}; ...) {\n$0\n}`):
+        /// read it with parse_snippet; only when the client asks for them.
+        bool snippet{ false };
         /** @brief What typed text is matched against. */
         [[nodiscard]] std::string_view matched() const noexcept
         {
@@ -198,6 +201,10 @@ class LspClient final
                 /// The workspace: its root, where the server starts.
                 std::string root;
                 std::vector<std::string> environment;
+                /// Completions as snippets, where the server has them: a
+                /// call's arguments and a loop's parts as stops (clangd's
+                /// `for` forms come only then). Off: names alone.
+                bool snippets{ false };
         };
 
         LspClient() = default;
@@ -335,6 +342,7 @@ class LspClient final
         std::int64_t next_id_ = 1;
         std::int64_t initialize_id_ = 0;
         bool ready_ = false;
+        bool snippets_ = false;
         /// Sent before the server answered initialize: sent then, in order.
         std::vector<data::JsonValue> waiting_;
         std::map<std::string, std::int64_t> versions_;
