@@ -329,6 +329,7 @@ the blacklist's age shown when offline.
       is signed by the submitted key, through a GitHub issue form and
       Action (my pick: only the key holder can pass, and no personal data
       is kept).
+      Answered 2026-12-20: "Proof of the key".
     - **Repos not on the list:** Jesse, 2026-12-20: "i like the fdroid
       style." So, as F-Droid does, a repo not on the list is added from a
       link, QR code or `.sq` file that carries its address and key, into
