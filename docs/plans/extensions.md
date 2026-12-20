@@ -90,7 +90,9 @@ Vision, as confirmed:
     identity. Submissions come through a form, checked automatically;
     direct pull requests to the official plugin repo are source only and
     strongly discouraged. A lost key is never replaced: its owner submits a
-    new repo (Jesse, 2026-12-20). A key unknown to the user warns once,
+    new repo (Jesse, 2026-12-20). A repo not on the list is added F-Droid
+    style, from a link, QR code or `.sq` file carrying its address and key,
+    never a typed address. A key unknown to the user warns once,
     then is pinned to its repo, and a changed key stops the update.
 14. A key blacklist: a signed `.sq` cartridge in its own repo, fed by issues
     and pull requests. One report blacklists a key; its owner appeals the
@@ -327,9 +329,10 @@ the blacklist's age shown when offline.
       is signed by the submitted key, through a GitHub issue form and
       Action (my pick: only the key holder can pass, and no personal data
       is kept).
-    - **Repos not on the list:** none at all, or allowed from a link or
-      file with a stronger warning (my pick: none for now; the list is the
-      way in).
+    - **Repos not on the list:** Jesse, 2026-12-20: "i like the fdroid
+      style." So, as F-Droid does, a repo not on the list is added from a
+      link, QR code or `.sq` file that carries its address and key, into
+      one window with the warning for an unknown key. Nothing is typed.
 12. **What is the offline copy?**
     1. One archived `.sq` holding the plugin and its libraries, made from
        what's installed (my pick: one file to keep or pass on).
