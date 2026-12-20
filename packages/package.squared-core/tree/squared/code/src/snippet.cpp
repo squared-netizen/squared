@@ -401,10 +401,11 @@ std::vector<SnippetForm> read_snippet_file( std::string_view json, std::string &
             if( prefix.empty() ) {
                 continue;
             }
-            forms.push_back( { .name = name,
-                               .prefix = std::move( prefix ),
-                               .body = body.front(),
-                               .description = description.empty() ? std::string() : description.front() } );
+            forms.push_back(
+                { .name = name,
+                  .prefix = std::move( prefix ),
+                  .body = body.front(),
+                  .description = description.empty() ? std::string() : description.front() } );
         }
     }
     return forms;
