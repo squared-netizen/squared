@@ -282,6 +282,7 @@ the blacklist's age shown when offline.
       sqgame and sqtile need the speed, and a crash costs one restart).
    2. Only yours in-process; other people's as their own program.
    3. Only yours; other people's can't ship libraries.
+   Answered 2026-12-20: "All accepted keys".
 9. **Can any key report, or only established ones?** You chose: one
    report blacklists, appeals go to you, a false report blacklists the
    reporter, and one report per key per key (read as: a reporting key can
