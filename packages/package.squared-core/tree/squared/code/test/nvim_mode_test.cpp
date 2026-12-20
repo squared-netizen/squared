@@ -397,9 +397,13 @@ void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
     CHECK( scratch != quickfix );
     code::EditText blank;
     mode.follow( scratch, blank );
-    CHECK( view.text_input( "ihello" ) );
+    CHECK( view.text_input( "ihel" ) );
+    // A space as a phone sends it, the key and then its text: one space.
+    CHECK( !view.key_down( app::Key::space ) );
+    CHECK( view.text_input( " " ) );
+    CHECK( view.text_input( "lo" ) );
     CHECK( view.key_down( app::Key::escape ) );
-    CHECK( until( mode, view, [&] { return blank.line( 0 ) == "hello"; } ) );
+    CHECK( until( mode, view, [&] { return blank.line( 0 ) == "hel lo"; } ) );
     CHECK( !blank.modified() );
     mode.show( file.string() );
     CHECK( until( mode, view, [&] {

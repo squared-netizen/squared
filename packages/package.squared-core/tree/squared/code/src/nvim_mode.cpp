@@ -998,6 +998,12 @@ bool NvimMode::fold_opened( std::size_t head )
 
 bool NvimMode::key( app::Key key, app::KeyModifiers modifiers )
 {
+    // A space without Ctrl, Alt or Meta is also sent as its text (a phone's
+    // keyboard, Android's key events, SDL): typed once, from the text. Taken
+    // as a key too it typed two spaces, or three with Clever Keys.
+    if( key == app::Key::space && !modifiers.control && !modifiers.alt && !modifiers.meta ) {
+        return false;
+    }
     const std::string keys = nvim::key_keys( key, modifiers );
     if( keys.empty() ) {
         return false;
