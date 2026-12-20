@@ -313,6 +313,7 @@ the blacklist's age shown when offline.
        clicked through).
     2. A warning every time.
     3. Refused until you add the key by hand.
+    Answered 2026-12-20: "Warn once, then pin".
 11. **How is a repo added?**
     1. Opening a link, QR code or `.sq` file that carries the address and
        key, into one window (my pick: no typing, as F-Droid and Flathub).
