@@ -83,24 +83,25 @@ Tokens motif_light_tokens() noexcept
 
 Tokens motif_dark_tokens() noexcept
 {
-    // Motif's shapes in charcoal: the same steps from ground to control,
+    // Motif's shapes in a deep charcoal (dark enough that the code's black
+    // beside it does not glare): the same steps from ground to control,
     // light text, a paler steel blue, the bevel's lit edge a soft grey and
     // its shade near black, so a raised control still stands up.
     Tokens t = motif_light_tokens();
-    t.background = graphics::Color::from_rgba8( 0x2A, 0x2D, 0x32 );
-    t.surface = graphics::Color::from_rgba8( 0x3A, 0x3E, 0x44 );
+    t.background = graphics::Color::from_rgba8( 0x20, 0x22, 0x26 );
+    t.surface = graphics::Color::from_rgba8( 0x2D, 0x30, 0x35 );
     t.screen = t.surface;
-    t.raised = graphics::Color::from_rgba8( 0x4A, 0x4F, 0x56 );
-    t.pressed = graphics::Color::from_rgba8( 0x30, 0x34, 0x3A );
+    t.raised = graphics::Color::from_rgba8( 0x3B, 0x3F, 0x45 );
+    t.pressed = graphics::Color::from_rgba8( 0x25, 0x28, 0x2C );
     t.accent = graphics::Color::from_rgba8( 0x7F, 0xA3, 0xCC );
     t.accent_text = graphics::Color::from_rgba8( 0x10, 0x13, 0x17 );
     t.text = graphics::Color::from_rgba8( 0xE6, 0xE8, 0xEB );
     t.muted_text = graphics::Color::from_rgba8( 0xAA, 0xB0, 0xB8 );
-    t.border = graphics::Color::from_rgba8( 0x1A, 0x1C, 0x1F );
+    t.border = graphics::Color::from_rgba8( 0x12, 0x14, 0x17 );
     t.danger = graphics::Color::from_rgba8( 0xFF, 0x8A, 0x8A );
     t.shade = graphics::Color::from_rgba8( 0x00, 0x00, 0x00, 0xA0 );
-    t.top_shadow = graphics::Color::from_rgba8( 0x6C, 0x72, 0x7B );
-    t.bottom_shadow = graphics::Color::from_rgba8( 0x14, 0x16, 0x19 );
+    t.top_shadow = graphics::Color::from_rgba8( 0x5C, 0x62, 0x6A );
+    t.bottom_shadow = graphics::Color::from_rgba8( 0x0C, 0x0D, 0x0F );
     // Code on the charcoal field: pale, each readable on it.
     t.code_keyword = graphics::Color::from_rgba8( 0x9C, 0xC0, 0xF0 );
     t.code_type = graphics::Color::from_rgba8( 0xD0, 0xB4, 0xF0 );
