@@ -24,7 +24,7 @@ speed, developer ergonomics, extensibility.
 
 | Plan | Where | Status |
 |---|---|---|
-| GUI components, one behaviour each | [gui-components.md](gui-components.md) | draft |
+| GUI components, one behaviour each | [gui-components.md](gui-components.md) | vision confirmed 2026-12-20 |
 | Standard extension facilities | [extensions.md](extensions.md) | vision confirmed 2026-12-20; all questions answered |
 | sqIDE's code editor | sqIDE `sq_app/docs/plans/code-editor.md` | draft |
 | The GUI editor | sqgui `docs/plans/gui-editor.md` | vision confirmed 2026-12-20 |

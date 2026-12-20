@@ -1,9 +1,8 @@
 # Plan: squared's GUI components, one behaviour each
 
-Status: **draft, 2026-12-17.** The vision below is drafted from Jesse's
-words and waits for him to confirm or correct it. Nothing in this plan is
-built until it does. Jesse answered the three questions at the end on
-2026-12-18. Process: [../guidelines/planning.md](../guidelines/planning.md).
+Status: **vision confirmed 2026-12-20** ("Confirm it"). Jesse answered
+the three questions at the end on 2026-12-18.
+Process: [../guidelines/planning.md](../guidelines/planning.md).
 
 Research: [../design/research/motif-mobile-gui.md](../design/research/motif-mobile-gui.md)
 (the principles) and
@@ -12,7 +11,7 @@ Research: [../design/research/motif-mobile-gui.md](../design/research/motif-mobi
 Rules: [../guidelines/gui.md](../guidelines/gui.md) and
 [../guidelines/developer.md](../guidelines/developer.md), section 7.
 
-## Vision (draft, for Jesse to confirm)
+## Vision (confirmed 2026-12-20)
 
 Jesse's words this draws on:
 
@@ -24,7 +23,7 @@ Jesse's words this draws on:
 - 2026-12-16: sqIDE's buttons were unequal and shifted with zoom; the GUI
   editor's pointer was jumpy, with no tap or double-tap right click.
 
-Drafted vision:
+Vision, as confirmed:
 
 > squared's widgets are a mobile-first set with a desktop's discipline.
 > Each one does one thing, the same way in every app: a press acts once,
