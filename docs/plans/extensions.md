@@ -90,7 +90,9 @@ Vision, as confirmed:
     repo, and a changed key stops the update.
 14. A key blacklist: a signed `.sq` cartridge in its own repo, fed by issues
     and pull requests. One report blacklists a key; its owner appeals the
-    same way, and Jesse reviews appeals (2026-12-20).
+    same way, and Jesse reviews appeals. Reports are signed by the
+    reporter's key; a report shown false blacklists the reporter, and a
+    reporting key can report a given key only once (Jesse, 2026-12-20).
 15. Safe start for libraries: if the app crashes while a library is loaded,
     the next start offers to turn it off.
 
@@ -278,13 +280,15 @@ the blacklist's age shown when offline.
       sqgame and sqtile need the speed, and a crash costs one restart).
    2. Only yours in-process; other people's as their own program.
    3. Only yours; other people's can't ship libraries.
-9. **What keeps false reports from filling your appeals?** You chose one
-   report to blacklist, with appeals to you.
-   1. Only signed reports from established keys count, and a key whose
-      report is overturned can't report again (my pick: one griefer costs
-      one appeal).
-   2. Add a weekly limit per reporting key as well.
-   3. Any GitHub account can report; you handle what comes.
+9. **Can any key report, or only established ones?** You chose: one
+   report blacklists, appeals go to you, a false report blacklists the
+   reporter, and one report per key per key (read as: a reporting key can
+   report a given key once). A new key costs nothing, so a griefer can use
+   a fresh one for each false report.
+   1. Only keys that have signed something others installed can report
+      (my pick: a throwaway key can't report).
+   2. Any key can report; your rules as they stand.
+   3. Established keys only, plus a weekly limit per reporting key.
 10. **What does an unknown key get?**
     1. A warning once, then the key is pinned to its repo, and a changed
        key is a hard stop (my pick: the warning that matters can't be

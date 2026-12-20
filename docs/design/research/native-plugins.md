@@ -267,10 +267,17 @@ and pkg.
 > same way. Scammers and blackhats are notngoing to appeal, becuase
 > appeals actually get my attention.
 
+Then:
+
+> Reports that turn out false get the reporter blacklisted. And only one
+> report per key per key is allowed.
+
 So one report blacklists a key at once, and its owner appeals the same
-way, by issue or pull request. Jesse reviews appeals, not reports. That
-trades RustSec's review before merging for review only when someone
-objects.
+way, by issue or pull request. Jesse reviews appeals, not reports. A
+report shown false on appeal blacklists the reporter's own key, and a
+reporting key can report a given key only once. That means every report
+is signed by the reporter's key. It trades RustSec's review before
+merging for review only when someone objects.
 
 ### Weak points, said plainly
 
@@ -278,12 +285,15 @@ objects.
   anyone can blacklist a rival's key, and each false report becomes an
   appeal on Jesse's desk. A second GitHub account confirming a report
   costs nothing, so a "second user" check doesn't stop this either.
-  Ways to keep the load small, none of which need Jesse per report:
-  - only a signed report counts, from a key that has itself been around
-    a while (has signed something others installed), so throwaway
-    accounts can't report;
-  - a key whose report is overturned on appeal is barred from reporting,
-    and its other reports are reopened, so one griefer costs one appeal;
+  Jesse's rules already make a false report cost the reporter's key,
+  and allow one report per reporting key against each key. The gap left:
+  a new key costs nothing, so a griefer can make a fresh key for each
+  false report and lose nothing when it's blacklisted. Ways to close it,
+  none of which need Jesse per report:
+  - only a key that has itself been around a while (has signed something
+    others installed) can report, so a throwaway key can't;
+  - when a report is overturned, the reporter's other reports are
+    reopened too;
   - a limit on reports per reporting key per week;
   - a key that many people have installed from for a long time goes to
     a hold (installs warn, nothing is turned off) rather than straight to
