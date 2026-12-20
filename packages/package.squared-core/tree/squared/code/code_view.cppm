@@ -136,6 +136,31 @@ class CodeView final : public gui::Widget
         void set_key_sink( KeySink *sink ) noexcept;
         [[nodiscard]] KeySink *key_sink() const noexcept { return sink_; }
         void set_caret_shape( CaretShape shape ) noexcept { shape_ = shape; }
+        /**
+         * @brief Text drawn faint after the caret, in no line of the text:
+         * what a key would put in there (a completion's rest). Its owner sets
+         * it where it fits (the caret at the end of its line) and clears it
+         * as the text or the caret moves; empty: none.
+         */
+        void set_ghost( std::string text )
+        {
+            if( text != ghost_ ) {
+                ghost_ = std::move( text );
+                request_frame(); // set from another widget's act(): drawn again
+            }
+        }
+        [[nodiscard]] const std::string &ghost() const noexcept { return ghost_; }
+        /// Alt and the ghost's key typed while a ghost shows: the owner puts
+        /// it in (taken before a key sink, which never sees that key).
+        using GhostTaken = void ( * )( void *context, CodeView &view ) noexcept;
+        void set_on_ghost_taken( GhostTaken taken, void *context ) noexcept
+        {
+            ghost_taken_ = taken;
+            ghost_context_ = context;
+        }
+        /** @brief The letter typed with Alt that takes the ghost (`l`: Alt+L). */
+        void set_ghost_key( char key ) noexcept { ghost_key_ = key; }
+        [[nodiscard]] char ghost_key() const noexcept { return ghost_key_; }
         [[nodiscard]] CaretShape caret_shape() const noexcept { return shape_; }
         /** @brief The caret where a sink's editor has it, and its selection (`anchor`: Vim's visual mode). */
         void show_cursor( gui::TextPosition caret,
@@ -419,6 +444,7 @@ class CodeView final : public gui::Widget
         /// The column Up and Down keep to (tabs expanded); none after other moves.
         std::optional<std::size_t> goal_;
         std::string composition_;
+        std::string ghost_;
         bool focused_ = false;
         Changed changed_ = nullptr;
         void *changed_context_ = nullptr;
@@ -482,6 +508,9 @@ class CodeView final : public gui::Widget
         Language language_ = Language::plain;
         std::vector<LspDiagnostic> diagnostics_;
         DiagnosticTapped diagnostic_tapped_ = nullptr;
+        GhostTaken ghost_taken_ = nullptr;
+        void *ghost_context_ = nullptr;
+        char ghost_key_ = 'l';
         void *diagnostic_context_ = nullptr;
         std::vector<std::uint32_t> breakpoints_; ///< sorted, no repeats
         std::size_t execution_ = no_line;

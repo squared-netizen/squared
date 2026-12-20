@@ -1663,6 +1663,18 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
             painter.fill_rectangle( { start, top + line_h_ - rule, at - start, rule },
                                     style.caret );
         }
+        if( !ghost_.empty() && composition_.empty() && !has_selection() ) {
+            // Faint, as a comment fades: what a key would put in here.
+            graphics::Color faint = style.comment;
+            faint.alpha *= 0.6F;
+            float ghost_at = at;
+            for( std::size_t k = 0; k < ghost_.size(); ) {
+                const auto [code, length] = decode( ghost_, k );
+                paint_glyph( painter, code, ghost_at, top, faint );
+                ghost_at += static_cast<float>( term::detail::char_width( code ) ) * cell_w_;
+                k += length;
+            }
+        }
         if( shape_ == CaretShape::block ) {
             // A cell, see-through, its character showing through it.
             graphics::Color block = style.caret;
@@ -2181,6 +2193,12 @@ void CodeView::typed( std::string_view text )
 
 bool CodeView::key_text( std::string_view text, app::KeyModifiers modifiers )
 {
+    if( !ghost_.empty() && ghost_taken_ != nullptr && enabled() && modifiers.alt &&
+        !modifiers.control && !modifiers.meta && text.size() == 1 &&
+        ( text[0] | 0x20 ) == ( ghost_key_ | 0x20 ) ) {
+        ghost_taken_( ghost_context_, *this );
+        return true;
+    }
     if( sink_ != nullptr && enabled() ) {
         touch_selected_ = false;
         return sink_->text( text, modifiers );
