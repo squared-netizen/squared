@@ -87,7 +87,8 @@ Vision, as confirmed:
     with no network.
 13. Repos come from squared's signed repo list, fetched by pkg on update:
     each entry is a link, a description and the repo's key, which is its
-    identity. Submissions come through a form, checked automatically;
+    identity. Submissions come through a form, checked automatically for
+    proof of the key and a working email;
     direct pull requests to the official plugin repo are source only and
     strongly discouraged. A lost key is never replaced: its owner submits a
     new repo (Jesse, 2026-12-20). A repo not on the list is added F-Droid
@@ -329,7 +330,11 @@ the blacklist's age shown when offline.
       is signed by the submitted key, through a GitHub issue form and
       Action (my pick: only the key holder can pass, and no personal data
       is kept).
-      Answered 2026-12-20: "Proof of the key".
+      Answered 2026-12-20: "Proof of the key", then "add the email check
+      as well to the key check. i like that. bad guys will need a valid
+      email and key. less likely then juat having one." So the form checks
+      both. The email is checked but kept out of the published list, which
+      is public.
     - **Repos not on the list:** Jesse, 2026-12-20: "i like the fdroid
       style." So, as F-Droid does, a repo not on the list is added from a
       link, QR code or `.sq` file that carries its address and key, into
