@@ -260,6 +260,51 @@ and pkg.
   blacklisted key stops installs, and libraries already installed from it
   are turned off with a notice.
 
+### Jesse's repo list (2026-12-20)
+
+> i have come upon an idea. User could fo a pull on the squared official
+> plugin repo, but only source. i sign it with squareds key. However,
+> users of squared are STRONGLY discouraged from doing so as they will
+> almst certainly be denied. Instead what they can do is summit their
+> repo link in a form for inclusion. and pkg gets this cartridge on
+> update with a list of current repos to pull from. It could be
+> automated, with a valid email required which a script checks. the
+> link. a description, and a key. this key is the repos identity. If they
+> lose their private key they done. ill not replace the repo. they simply
+> file a new one on a pull.
+
+So squared publishes a signed list of plugin repos, each entry a link, a
+description and the repo's key, and pkg fetches it on update. This is
+close to how Flathub and F-Droid's repo lists work, and it removes typing
+entirely: an app offers repos from the list.
+
+What holds up:
+
+- **The key is the repo's identity**, with no replacement when it's lost.
+  That's simple and safe: a lost or stolen key can't be talked into a new
+  entry. Apps that pinned the old key keep it pinned; the old entry can be
+  marked retired in the list so apps say so, but apps should never follow
+  an old repo to a new key on their own, because that's exactly what a
+  hijacker would want.
+- **One signed cartridge** can carry both the repo list and the
+  blacklist, so pkg fetches one thing on update and both have the same
+  signature, age check and offline copy.
+
+What to watch:
+
+- **An email check proves little.** A script can confirm an address
+  receives mail, not who owns it, and the list then holds personal data.
+  A stronger automatic check is proof of the key: the script fetches the
+  submitted repo's index and checks that it's signed by the submitted key.
+  Only the key holder can pass that.
+- **The form needs a home.** A GitHub issue form with fixed fields, read
+  by a GitHub Action that runs the checks and opens the pull request,
+  needs no server and keeps everything in the open.
+- **squared's own key becomes the root of everything.** If it leaks,
+  someone can sign a list of hostile repos. It should live offline and be
+  used only to sign the list, and a second key kept apart would let it be
+  replaced.
+
 ### Jesse's rule for reports (2026-12-20)
 
 > i agree with the one report rule but scale matters. my time isnot

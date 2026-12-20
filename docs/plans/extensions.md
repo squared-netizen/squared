@@ -85,9 +85,13 @@ Vision, as confirmed:
 12. Libraries by any of three ways, checked the same way: a pkg repo, a
     file beside the cartridge, or an archived plugin `.sq` that installs
     with no network.
-13. Repos added from a link, QR code or `.sq` file in one window, never a
-    typed address; a key unknown to the user warns, then is pinned to its
-    repo, and a changed key stops the update.
+13. Repos come from squared's signed repo list, fetched by pkg on update:
+    each entry is a link, a description and the repo's key, which is its
+    identity. Submissions come through a form, checked automatically;
+    direct pull requests to the official plugin repo are source only and
+    strongly discouraged. A lost key is never replaced: its owner submits a
+    new repo (Jesse, 2026-12-20). A key unknown to the user warns once,
+    then is pinned to its repo, and a changed key stops the update.
 14. A key blacklist: a signed `.sq` cartridge in its own repo, fed by issues
     and pull requests. One report blacklists a key; its owner appeals the
     same way, and Jesse reviews appeals. Reports are signed by the
@@ -212,10 +216,11 @@ library with its key, repo and versions, start with plugins off.
 
 ### Sprint 7: Keys, repos and the blacklist
 
-Signing with sqcart 3.0's Ed25519 signatures; the add-repo window from a
-link, QR code or `.sq` file; pinned keys; the blacklist cartridge, its
-repo, and the report and appeal templates; pkg reading it on update and
-turning off what a blacklisted key signed.
+Signing with sqcart 3.0's Ed25519 signatures; one signed trust cartridge
+holding the repo list and the blacklist; the submission form and its
+automatic checks; pinned keys; the report and appeal templates; pkg
+reading the cartridge on update and turning off what a blacklisted key
+signed.
 
 - Repos: sqcart, sqterm (pkg), squared, sqIDE, a new blacklist repo.
 - Waits on: questions 9 to 11.
@@ -314,11 +319,17 @@ the blacklist's age shown when offline.
     2. A warning every time.
     3. Refused until you add the key by hand.
     Answered 2026-12-20: "Warn once, then pin".
-11. **How is a repo added?**
-    1. Opening a link, QR code or `.sq` file that carries the address and
-       key, into one window (my pick: no typing, as F-Droid and Flathub).
-    2. A Settings tile with a typed address and a key check.
-    3. Both.
+11. **How is a repo added?** Replaced by Jesse's repo list
+    (2026-12-20): squared signs a list of repos, and submissions come
+    through a form. Two parts left to settle:
+    - **The form's check:** an email check, as Jesse first said, or proof
+      of the key, where the script checks that the submitted repo's index
+      is signed by the submitted key, through a GitHub issue form and
+      Action (my pick: only the key holder can pass, and no personal data
+      is kept).
+    - **Repos not on the list:** none at all, or allowed from a link or
+      file with a stronger warning (my pick: none for now; the list is the
+      way in).
 12. **What is the offline copy?**
     1. One archived `.sq` holding the plugin and its libraries, made from
        what's installed (my pick: one file to keep or pass on).
