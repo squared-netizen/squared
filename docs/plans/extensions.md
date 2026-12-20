@@ -169,7 +169,8 @@ cartridge and program. Old tools keep working.
 First, load a small test library from sqIDE's files folder on Jesse's
 phone (Android allows it for these apps, research section 1; this checks
 the phone itself). Then `sq.plugin`: interfaces with ids and versions,
-the inline namespace, squared's one entry (question 7), the safe-start
+the inline namespace, squared's one hidden C entry that calls the
+author's plain C++ function (question 7), the safe-start
 marker, and pkg records of which interface a library provides.
 
 - Repos: squared (`sq.plugin`), sqIDE, sqterm (pkg).
@@ -275,6 +276,7 @@ the blacklist's age shown when offline.
    2. No C at all: found by its C++ mangled name, which a clang upgrade
       could break for every plugin at once.
    3. Authors write `extern "C"` themselves, as Qt and LLVM do.
+   Answered 2026-12-20: "C hidden in squared".
 8. **Which libraries run inside the app?**
    1. All signed by keys you accepted, with safe start as the net (my pick:
       sqgame and sqtile need the speed, and a crash costs one restart).
