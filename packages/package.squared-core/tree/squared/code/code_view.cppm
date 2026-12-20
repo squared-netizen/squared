@@ -142,10 +142,7 @@ class CodeView final : public gui::Widget
          * it where it fits (the caret at the end of its line) and clears it
          * as the text or the caret moves; empty: none.
          */
-        void set_ghost( std::string text )
-        {
-            ghost_ = std::move( text );
-        }
+        void set_ghost( std::string text ) { ghost_ = std::move( text ); }
         [[nodiscard]] const std::string &ghost() const noexcept { return ghost_; }
         [[nodiscard]] CaretShape caret_shape() const noexcept { return shape_; }
         /** @brief The caret where a sink's editor has it, and its selection (`anchor`: Vim's visual mode). */
