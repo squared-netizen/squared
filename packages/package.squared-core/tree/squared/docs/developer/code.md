@@ -247,6 +247,15 @@ left alone. The editor adds the indent of the line it goes in.
 (`BreakBeforeBraces`, else `BasedOnStyle`), a plain scan with no YAML
 reader.
 
+`CodeView::put_snippet` puts a form in where there is no key sink (no
+nvim): the word typed so far replaced, each line after the first at the
+caret line's indent, one undo step, its first stop selected so typing
+replaces it. Alt and the ghost's key (`l`) move to the next stop, Alt and
+the back key (`h`, `set_ghost_key`'s second) to the one before; the last
+stop (`$0`) or Escape ends it. Its stops are `EditText` marks (`add_mark`),
+places that every edit moves: a stop's start stays and its end moves on as
+typing fills it. With Vim keys, nvim's own `vim.snippet` does the same.
+
 `read_snippet_file` reads a snippet file in VS Code's format (what VS Code
 and nvim's mini.snippets read): named forms, each a `prefix` (or several)
 and a `body` (a string or its lines), into `SnippetForm`s, one for each
