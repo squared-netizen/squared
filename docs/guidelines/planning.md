@@ -109,6 +109,7 @@ The squared system's own draft vision is in [../plans/README.md](../plans/README
 |---|---|---|
 | squared's GUI components today | [gui-components-today.md](../design/research/gui-components-today.md) | [gui-components.md](../plans/gui-components.md) |
 | Extension facilities | [extensions.md](../design/research/extensions.md) | [extensions.md](../plans/extensions.md) |
+| Native libraries in plugins, offline use, trust | [native-plugins.md](../design/research/native-plugins.md) | [extensions.md](../plans/extensions.md) |
 | sqIDE's code editor | sqIDE `sq_app/docs/research/code-editor.md` | sqIDE `sq_app/docs/plans/code-editor.md` |
 | The GUI editor | sqgui `docs/research/gui-editor.md` | sqgui `docs/plans/gui-editor.md` |
 | sqgame | sqgame `docs/research/sqgame.md` | sqgame `docs/plans/sqgame.md` |
