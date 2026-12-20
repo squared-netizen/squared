@@ -326,7 +326,7 @@ BraceStyle brace_style_of( std::string_view clang_format ) noexcept
             at = end + 1;
             line = line.substr( 0, line.find( '#' ) );
             const std::size_t start = line.find_first_not_of( " \t" );
-            if( start == std::string_view::npos || start > 0 ) {
+            if( start != 0 ) {
                 continue; // blank, or nested under another key
             }
             if( !line.starts_with( key ) || line.substr( key.size() ).find_first_not_of( " \t" ) !=
