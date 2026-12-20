@@ -1254,7 +1254,16 @@ void wide_characters()
                return c.red == comment.red && c.alpha < comment.alpha;
            } ) == 2 );
     CHECK( view.ghost() == "ok" );
+    // Alt+L takes it: the owner told, the key not typed.
+    int taken = 0;
+    view.set_on_ghost_taken(
+        []( void *context, code::CodeView & ) noexcept { ++*static_cast<int *>( context ); },
+        &taken );
+    CHECK( view.key_text( "l", { .alt = true } ) && taken == 1 );
+    CHECK( !view.key_text( "k", { .alt = true } ) && taken == 1 );
+    CHECK( !view.key_text( "l", { .control = true, .alt = true } ) && taken == 1 );
     view.set_ghost( {} );
+    CHECK( !view.key_text( "l", { .alt = true } ) && taken == 1 ); // no ghost: not taken
     painter.glyphs = 0;
     ui.paint( painter );
     CHECK( painter.glyphs == 5 + 2 );

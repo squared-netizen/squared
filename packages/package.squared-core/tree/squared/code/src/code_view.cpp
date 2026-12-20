@@ -2193,6 +2193,12 @@ void CodeView::typed( std::string_view text )
 
 bool CodeView::key_text( std::string_view text, app::KeyModifiers modifiers )
 {
+    if( !ghost_.empty() && ghost_taken_ != nullptr && enabled() && modifiers.alt &&
+        !modifiers.control && !modifiers.meta && text.size() == 1 &&
+        ( text[0] | 0x20 ) == ( ghost_key_ | 0x20 ) ) {
+        ghost_taken_( ghost_context_, *this );
+        return true;
+    }
     if( sink_ != nullptr && enabled() ) {
         touch_selected_ = false;
         return sink_->text( text, modifiers );
