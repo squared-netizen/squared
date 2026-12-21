@@ -27,7 +27,7 @@ void squared_main(sq::App& app)
 
 ## import squared;
 
-squared is C++20 modules: a file of yours writes
+squared is C++23 modules: a file of yours writes
 
 ```cpp
 #include <layouts.hpp>   // what the build makes of layouts/ (a header)

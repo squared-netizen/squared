@@ -21,7 +21,8 @@ Conventions for this workspace. Seeded by squared-pg; yours to change.
 
 ## Language
 
-C++20. `-Wall -Wextra -Wpedantic`; keep the build warning-free.
+C++23, as squared is (`import squared;` brings `std` too). `-Wall -Wextra
+-Wpedantic`; keep the build warning-free.
 
 Nothing on the main thread may block. Android kills an unresponsive process
 without warning.

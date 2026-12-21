@@ -3,10 +3,10 @@
   "format_version": 3,
   "kind": "template",
   "id": "template.android.cpp",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "tree": "tree/",
   "title": "Android C++ NativeActivity application",
-  "description": "A plain NDK workspace: C++20, NativeActivity, no Java and no Gradle. Builds a signed APK with sqmake and a compiler.",
+  "description": "A plain NDK workspace: C++23, NativeActivity, no Java and no Gradle. Builds a signed APK with sqmake and a compiler.",
   "requires_features": [],
   "license": "MIT",
   "authors": [
@@ -78,7 +78,7 @@
           "name": "description",
           "type": "string",
           "required": false,
-          "default": "A C++20 Android application built on the Squared framework.",
+          "default": "A C++23 Android application built on the Squared framework.",
           "description": "One-line project description for the README."
         }
       ],

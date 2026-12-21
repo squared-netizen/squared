@@ -5,37 +5,38 @@
 --   app = {name = "hello"}
 --   include("sq/build/template.lua")
 --
--- The settings are sq/build/app.lua's, every template's: name, std (c++20
--- here, c++23 with uses), optimize, uses, squared, exclude, flags, link.
+-- The settings are sq/build/app.lua's, every template's: name, std (c++23),
+-- optimize, uses, squared, exclude, flags, link.
 --
 --   app = {name = "hello", uses = {"sq.data"}}   -- then: import sq.data;
 --
 -- The verbs: `sqmake` builds build/NAME; `sqmake run` runs it; `sqmake test`
 -- builds and runs each test/*.cpp, linked with the app's modules
 -- (sq_app/src/**/*.cppm; never its main) and those it uses. The compiler is
--- $CXX, else clang++ (sqmake's toolchain).
+-- $CXX, else clang++ (sqmake's toolchain): clang and libc++ 19 or later,
+-- with `import std;` (sqterm's is 23).
 --
 -- Kits and packages: every sq/build/kit_*.lua (a kit's, generated), then
 -- every sq/build/package_*.lua (a package's), returns what it adds ({id,
 -- flags, link, srcs}); they are added in the order of their names.
 
-local s = include("sq/build/app.lua").read{template = "template.terminal.cpp", std = "c++20"}
+local s = include("sq/build/app.lua").read{template = "template.terminal.cpp"}
 local name = s.name
 local optimise = s.optimise and not mode.debug
 local opt = optimise and "-O2" or {"-O0", "-g", "-fno-omit-frame-pointer"}
 
-toolchain.cxxflags = {"-std=" .. s.std, opt}
+-- C++23 with libc++ and `import std;`, as squared is, whether or not the
+-- app uses squared's modules.
+toolchain.cxxflags = {"-std=" .. s.std, "-stdlib=libc++", opt}
 toolchain.cflags = {opt}
+toolchain.ldflags = {"-stdlib=libc++", "-pthread"}
 
 -- squared's modules, when uses names them: built for this machine (no
--- graphics, no Android sources), only what is linked, with libc++ and
--- threads as squared is.
+-- graphics, no Android sources), only what is linked.
 local squared_deps = {}
 if s.root then
   squared_settings = {root = s.root, platform = "host", graphics = "null", debug = not optimise}
   squared_deps = s.link(include(s.root .. "/build/squared.lua"))
-  toolchain.cxxflags[#toolchain.cxxflags + 1] = "-stdlib=libc++"
-  toolchain.ldflags = {"-stdlib=libc++", "-pthread"}
 end
 
 -- What the kits and packages add.

@@ -3,10 +3,10 @@
   "format_version": 3,
   "kind": "template",
   "id": "template.terminal.cpp",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "tree": "tree/",
   "title": "C++ terminal application",
-  "description": "A C++20 terminal application workspace that builds with sqmake and a compiler, nothing else. Runs on sqterm, Termux and Linux. Optionally scriptable with kit.lua.",
+  "description": "A C++23 terminal application workspace that builds with sqmake and a compiler, nothing else. Runs on sqterm, Termux and Linux. Optionally scriptable with kit.lua.",
   "requires_features": [],
   "license": "MIT",
   "authors": [
@@ -68,7 +68,7 @@
           "name": "description",
           "type": "string",
           "required": false,
-          "default": "A C++20 terminal application built on the Squared framework.",
+          "default": "A C++23 terminal application built on the Squared framework.",
           "description": "One-line project description for the README."
         }
       ],

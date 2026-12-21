@@ -15,7 +15,8 @@ Conventions for this workspace. Seeded by squared-pg; yours to change.
 
 ## Language
 
-C++20. The build sets `-std=c++20 -Wall -Wextra -Wpedantic`; keep it warning-free.
+C++23, as squared is: `import std;` works. The build sets
+`-std=c++23 -stdlib=libc++ -Wall -Wextra -Wpedantic`; keep it warning-free.
 
 Prefer the standard library. The kits deliberately add nothing that `<algorithm>`,
 `<filesystem>`, `<regex>` or `<string>` already do well — they exist to make the
