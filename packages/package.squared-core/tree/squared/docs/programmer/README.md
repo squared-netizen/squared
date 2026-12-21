@@ -29,6 +29,7 @@ internal: for that, see [../developer/README.md](../developer/README.md).
 - [nvim](nvim.md) &mdash; neovim's UI as `nvim --embed` draws it, kept as sq.term's cells: a frontend's grid (1.38.0; sqIDE's CodeEditor, Sprint 5)
 - [text](text.md) &mdash; UTF-8, a byte's line and column, and patterns (parsing expression grammars) to find and rewrite text with
 - [tool](tool.md) &mdash; the SDK's tools called: one JSON request to a tool's program (`TOOL call`), its response read
+- [declare](declare.md) &mdash; what cartridges declare (a plugin's commands, its settings), merged by kind and id, each item's source kept
 - [term](term.md) &mdash; a terminal emulator's core: bytes from a program in, a screen of 12-byte cells out (ECMA-48 over UTF-8), and a program in a pseudo-terminal (`Pty`); sqterm's, Sprint 12
 - [messaging](messaging.md) &mdash; the Telegraph: names, addresses, keys, the 32-byte telegram and its text form, the rings, the cache, lists, both ends, and the model's thread
 - [math](math.md) &mdash; small value types used across the framework
@@ -40,6 +41,7 @@ internal: for that, see [../developer/README.md](../developer/README.md).
 | `assets` | 1 | 8 | `import sq.assets;` |
 | `console` | 16 | 10 | `import sq.console;` |
 | `data` | 2 | 6 | `import sq.data;` |
+| `declare` | 1 | 0 | `import sq.declare;` |
 | `dev` | 3 | 1 | `import sq.dev;` |
 | `errors` | 2 | 0 | `import sq.errors;` |
 | `files` | 5 | 5 | `import sq.files;` |

@@ -100,6 +100,7 @@ local tests = {
   {"text", "pattern_test", {"text"}},
   {"text", "change_test", {"text"}},
   {"tool", "call_test", {"tool"}},
+  {"declare", "declarations_test", {"declare"}},
 
   {"dev", "dev_log_test", {"dev"}},
   {"dev", "frame_allocations_test", {"dev"}},

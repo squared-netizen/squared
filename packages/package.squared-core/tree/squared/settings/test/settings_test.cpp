@@ -217,11 +217,38 @@ int main()
         CHECK( plugins.size() == 1 && plugins[0].id == "plugin.game" &&
                plugins[0].title == "Game" && plugins[0].program == "sqgame" );
         CHECK( preferences.read( "plugins/plugin.game/tiles.json" ).has_value() );
-        CHECK( settings
-                   .import_plugin( plugin_cartridge(
-                       "plugin.mine", R"({"program":"mine","apps":["dev.squared.test"]})" ) )
-                   .has_value() &&
-               settings.plugins().size() == 2 && told == 2 );
+        // One that declares nothing: what its program described kept for it,
+        // so the app need not ask again.
+        CHECK( plugins[0].declares.is_null() );
+        auto described = sq::data::parse_json( R"({"command":[{"id":"map.open"}]})" );
+        CHECK( described.has_value() &&
+               settings.keep_described( "plugin.game", *described ).has_value() );
+        plugins = settings.plugins();
+        CHECK( plugins.size() == 1 && plugins[0].declares.find( "command" ) != nullptr );
+        CHECK( !settings.keep_described( "plugin.none", *described ).has_value() );
+        // One that declares: its manifest's, and nothing kept over it.
+        CHECK(
+            settings
+                .import_plugin( plugin_cartridge(
+                    "plugin.mine",
+                    R"({"program":"mine","apps":["dev.squared.test"]},)"
+                    R"("declares":{"setting":[{"id":"speed","type":"integer","default":3,"most":10},)"
+                    R"({"id":"odd","type":"colour"}]})" ) )
+                .has_value() &&
+            settings.plugins().size() == 2 && told == 2 );
+        CHECK( settings.keep_described( "plugin.mine", *described ).has_value() );
+        plugins = settings.plugins();
+        CHECK( plugins.size() == 2 && plugins[1].id == "plugin.mine" &&
+               plugins[1].declares.find( "setting" ) != nullptr &&
+               plugins[1].declares.find( "command" ) == nullptr );
+        // Its declared settings as entries, under plugin.<id>.: one of a
+        // type the screen does not draw left out.
+        const std::vector<const sq::SettingEntry *> declared =
+            settings.declared_settings( plugins[1] );
+        CHECK( declared.size() == 1 && declared[0]->key == "plugin.plugin.mine.speed" &&
+               declared[0]->type == sq::SettingType::number && declared[0]->most == 10.0 &&
+               declared[0]->get_number( &preferences ) == 3.0 );
+        CHECK( settings.declared_settings( plugins[0] ).empty() );
         const auto elsewhere = settings.import_plugin(
             plugin_cartridge( "plugin.other", R"({"program":"other","apps":["dev.other"]})" ) );
         CHECK( !elsewhere.has_value() &&

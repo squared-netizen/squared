@@ -126,6 +126,9 @@ module("data", {"errors", yyjson, zstd})
 module("text", {"errors"})
 -- The SDK's tools called (docs/developer/sdk-tools.md): sq.data for the JSON.
 module("tool", {"errors", "data"})
+-- What cartridges declare (a plugin's commands, its settings), merged by
+-- kind and id: sq.data for the JSON (docs/plans/extensions.md, Sprint 1).
+module("declare", {"errors", "data"})
 libs.zstd = zstd
 module("time", {})
 module("dev", {"errors"})

@@ -139,6 +139,19 @@ int main()
         const ToolCommand *run = described->find( "game.run" );
         check( run != nullptr && run->arguments.empty(), "a command with no arguments" );
         check( described->find( "map.close" ) == nullptr, "a command not offered: null" );
+        // As a cartridge declares it, kept at import: each command's id its name.
+        const sq::data::JsonValue kept = declared( *described );
+        const sq::data::JsonValue *commands = kept.find( "command" );
+        const sq::data::JsonValue::Array *list =
+            commands != nullptr ? commands->array_if() : nullptr;
+        check( list != nullptr && list->size() == 2, "declared: one item per command" );
+        if( list != nullptr && list->size() == 2 ) {
+            const sq::data::JsonValue *id = ( *list )[0].find( "id" );
+            const sq::data::JsonValue *args = ( *list )[0].find( "arguments" );
+            check( id != nullptr && id->string_if() != nullptr && !id->string_if()->empty() &&
+                       args != nullptr && args->array_if() != nullptr,
+                   "declared: an id and arguments" );
+        }
     }
     const std::string newer =
         tool( dir, "newer", "printf '{\"sq\":1,\"tool\":\"x\",\"speaks\":[2],\"commands\":{}}'" );

@@ -12,6 +12,7 @@ and later sqmake for a build or pkg for a package, the same way.
 | `ToolResponse` | `squared/tool/call.cppm` | `ok` with `result`, or the tool's own `code` and `message`; the exit status |
 | `describe_tool(ToolDescribe)` | `squared/tool/call.cppm` | `TOOL describe` run, its description read: what the tool offers |
 | `ToolDescription`, `ToolCommand`, `ToolArgument` | `squared/tool/call.cppm` | The tool's name and version; each command (`noun.verb`) with its summary and arguments, each with its JSON type and whether it is required |
+| `declared(ToolDescription)` | `squared/tool/call.cppm` | What a description offers as a cartridge declares it ([declare](declare.md)): an app keeps it at import and asks no more at launch |
 | `ToolErrorCode`, `ToolError`, `ToolResult` | `squared/tool/call.cppm` | Why there is no response: not found, not JSON, not a response (or a description), too large, too long, no process |
 
 ```cpp

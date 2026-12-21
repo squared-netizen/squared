@@ -481,12 +481,132 @@ std::optional<PluginName> Settings::plugin( std::string_view id ) const
         }
     }
     const data::JsonValue *title = manifest->find( "title" );
+    // What it adds: its manifest's, or else what its program described once.
+    data::JsonValue declares;
+    if( const data::JsonValue *own = squared->find( "declares" ); own != nullptr ) {
+        declares = *own;
+    } else if( const files::FileReadResult described = preferences_.read(
+                   std::format( "{}/{}/{}", plugins_folder, id, described_file ) );
+               described.has_value() ) {
+        data::JsonParseResult kept = data::parse_json( std::string_view(
+            reinterpret_cast<const char *>( described->data() ), described->size() ) );
+        if( kept.has_value() ) {
+            declares = std::move( *kept );
+        }
+    }
     return PluginName{ .id = std::string( id ),
                        .title = title != nullptr && title->string_if() != nullptr &&
                                         !title->string_if()->empty()
                                     ? *title->string_if()
                                     : std::string( id ),
-                       .program = *name };
+                       .program = *name,
+                       .declares = std::move( declares ) };
+}
+
+preferences::PreferencesResult Settings::keep_described( std::string_view id,
+                                                         const data::JsonValue &declares )
+{
+    using preferences::PreferencesError;
+    using preferences::PreferencesErrorCode;
+    const std::optional<PluginName> one = plugin( id );
+    if( !one.has_value() ) {
+        return std::unexpected( PreferencesError{ PreferencesErrorCode::WrongKind, 0, 0 } );
+    }
+    if( !one->declares.is_null() ) {
+        return {}; // its own, or one kept already
+    }
+    const data::JsonWriteResult text = data::write_json( declares );
+    if( !text.has_value() ) {
+        return std::unexpected( PreferencesError{ PreferencesErrorCode::SettingsNotJson, 0, 0 } );
+    }
+    return preferences_.write( std::format( "{}/{}/{}", plugins_folder, id, described_file ),
+                               std::as_bytes( std::span( *text ) ) );
+}
+
+std::vector<const SettingEntry *> Settings::declared_settings( const PluginName &plugin )
+{
+    // Its `setting` items (sq.declare's shape): {"id", "title", "type":
+    // "boolean" | "integer" | "number" | "text" | "choice", "default",
+    // "least", "most", "step", "choices"}, kept under plugin.<id>.<setting>.
+    std::vector<const SettingEntry *> out;
+    const data::JsonValue *list = plugin.declares.find( "setting" );
+    const data::JsonValue::Array *items = list != nullptr ? list->array_if() : nullptr;
+    if( items == nullptr ) {
+        return out;
+    }
+    const auto text_of = []( const data::JsonValue &item, std::string_view name ) {
+        const data::JsonValue *v = item.find( name );
+        return v != nullptr && v->string_if() != nullptr ? *v->string_if() : std::string();
+    };
+    const auto number_of = []( const data::JsonValue &item, std::string_view name,
+                               double fallback ) {
+        const data::JsonValue *v = item.find( name );
+        if( v == nullptr ) {
+            return fallback;
+        }
+        if( const double *d = v->real_if() ) {
+            return *d;
+        }
+        if( const std::int64_t *i = v->signed_integer_if() ) {
+            return static_cast<double>( *i );
+        }
+        if( const std::uint64_t *u = v->unsigned_integer_if() ) {
+            return static_cast<double>( *u );
+        }
+        return fallback;
+    };
+    for( const data::JsonValue &item : *items ) {
+        const std::string id = text_of( item, "id" );
+        const std::string type = text_of( item, "type" );
+        const std::string key = std::format( "plugin.{}.{}", plugin.id, id );
+        if( id.empty() || !SettingSection{ .plugin = plugin.id }.owns( key ) ) {
+            continue;
+        }
+        // Kept by key, so an entry a row's callback holds stays where it is.
+        DeclaredSetting &kept = declared_[key];
+        kept.key = key;
+        kept.label = text_of( item, "title" );
+        if( kept.label.empty() ) {
+            kept.label = id;
+        }
+        const data::JsonValue *fallback = item.find( "default" );
+        if( type == "boolean" ) {
+            const bool *on = fallback != nullptr ? fallback->boolean_if() : nullptr;
+            kept.entry = SettingEntry::toggle( kept.key, kept.label, on != nullptr && *on );
+        } else if( type == "integer" || type == "number" ) {
+            const bool whole = type == "integer";
+            kept.entry = SettingEntry::number(
+                kept.key, kept.label, number_of( item, "least", 0.0 ),
+                number_of( item, "most", 100.0 ), number_of( item, "step", whole ? 1.0 : 0.1 ),
+                number_of( item, "default", 0.0 ) );
+        } else if( type == "choice" ) {
+            kept.choices.clear();
+            const data::JsonValue *choices = item.find( "choices" );
+            if( const data::JsonValue::Array *names =
+                    choices != nullptr ? choices->array_if() : nullptr ) {
+                for( const data::JsonValue &name : *names ) {
+                    if( const std::string *one = name.string_if() ) {
+                        kept.choices.push_back( *one );
+                    }
+                }
+            }
+            if( kept.choices.empty() ) {
+                continue;
+            }
+            kept.views.assign( kept.choices.begin(), kept.choices.end() );
+            kept.text_fallback = text_of( item, "default" );
+            kept.entry = SettingEntry::choice( kept.key, kept.label, kept.views,
+                                               kept.text_fallback.empty() ? kept.views.front()
+                                                                          : kept.text_fallback );
+        } else if( type == "text" ) {
+            kept.text_fallback = text_of( item, "default" );
+            kept.entry = SettingEntry::text( kept.key, kept.label, kept.text_fallback );
+        } else {
+            continue; // a type this screen does not draw
+        }
+        out.push_back( &kept.entry );
+    }
+    return out;
 }
 
 std::vector<PluginName> Settings::plugins() const
@@ -678,78 +798,82 @@ std::unique_ptr<gui::Widget> Settings::make_view()
         } );
     }
 
+    // One entry's row: the app's sections' and a plugin's declared settings alike.
+    const auto entry_row = [this, &rows]( const SettingEntry &entry ) {
+        switch( entry.type ) {
+            case SettingType::toggle: {
+                auto &box = rows.across( std::make_unique<gui::CheckBox>(
+                    std::string( entry.label ), entry.get_bool( &preferences_ ) ) );
+                box.set_on_change( [this, &entry]( bool on ) {
+                    static_cast<void>( entry.set_bool( preferences_, on ) );
+                } );
+                break;
+            }
+            case SettingType::number: {
+                const double value = entry.get_number( &preferences_ );
+                auto shows =
+                    std::make_unique<gui::Label>( number_text( entry.label, value, entry.step ) );
+                gui::Label *text = shows.get();
+                auto &slider =
+                    rows.pair( std::move( shows ),
+                               std::make_unique<gui::Slider>( static_cast<float>( entry.least ),
+                                                              static_cast<float>( entry.most ),
+                                                              static_cast<float>( value ) ) );
+                slider.set_step( static_cast<float>( entry.step ) );
+                slider.set_on_change( [this, &entry, text]( float now ) {
+                    static_cast<void>( entry.set_number( preferences_, now ) );
+                    text->set_text(
+                        number_text( entry.label, entry.get_number( &preferences_ ), entry.step ) );
+                } );
+                break;
+            }
+            case SettingType::choice: {
+                // What the app reads: a kept value that is no longer one of
+                // the choices shows as the default, as the app takes it.
+                const std::string_view now = entry.get_choice( &preferences_ );
+                std::vector<std::string> items( entry.choices.begin(), entry.choices.end() );
+                const auto at = std::ranges::find( entry.choices, now );
+                const std::size_t index =
+                    at == entry.choices.end()
+                        ? gui::Choice::none
+                        : static_cast<std::size_t>( at - entry.choices.begin() );
+                auto &box = rows.pair( std::make_unique<gui::Label>( std::string( entry.label ) ),
+                                       std::make_unique<gui::Choice>( std::move( items ), index ) );
+                if( index == gui::Choice::none ) {
+                    box.set_placeholder(
+                        std::string( now ) ); // a default that is none of the choices
+                }
+                // The callback's context is void *; choice_changed only reads the entry.
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+                box.set_on_change( &choice_changed, const_cast<SettingEntry *>( &entry ) );
+                break;
+            }
+            case SettingType::text: {
+                auto &field = rows.pair(
+                    std::make_unique<gui::Label>( std::string( entry.label ) ),
+                    std::make_unique<gui::TextField>( entry.get_text( &preferences_ ) ) );
+                // The callback's context is void *; text_committed only reads the entry.
+                // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+                field.set_on_commit( &text_committed, const_cast<SettingEntry *>( &entry ) );
+                break;
+            }
+            case SettingType::action: {
+                auto &button =
+                    rows.across( std::make_unique<gui::Button>( std::string( entry.label ) ) );
+                button.set_on_click( [act = entry.act, context = entry.context] {
+                    if( act != nullptr ) {
+                        act( context );
+                    }
+                } );
+                break;
+            }
+        }
+    };
+
     for( const SettingSection &section : sections() ) {
         rows.heading( section.title );
         for( const SettingEntry &entry : section.entries ) {
-            switch( entry.type ) {
-                case SettingType::toggle: {
-                    auto &box = rows.across( std::make_unique<gui::CheckBox>(
-                        std::string( entry.label ), entry.get_bool( &preferences_ ) ) );
-                    box.set_on_change( [this, &entry]( bool on ) {
-                        static_cast<void>( entry.set_bool( preferences_, on ) );
-                    } );
-                    break;
-                }
-                case SettingType::number: {
-                    const double value = entry.get_number( &preferences_ );
-                    auto shows = std::make_unique<gui::Label>(
-                        number_text( entry.label, value, entry.step ) );
-                    gui::Label *text = shows.get();
-                    auto &slider =
-                        rows.pair( std::move( shows ),
-                                   std::make_unique<gui::Slider>( static_cast<float>( entry.least ),
-                                                                  static_cast<float>( entry.most ),
-                                                                  static_cast<float>( value ) ) );
-                    slider.set_step( static_cast<float>( entry.step ) );
-                    slider.set_on_change( [this, &entry, text]( float now ) {
-                        static_cast<void>( entry.set_number( preferences_, now ) );
-                        text->set_text( number_text( entry.label, entry.get_number( &preferences_ ),
-                                                     entry.step ) );
-                    } );
-                    break;
-                }
-                case SettingType::choice: {
-                    // What the app reads: a kept value that is no longer one of
-                    // the choices shows as the default, as the app takes it.
-                    const std::string_view now = entry.get_choice( &preferences_ );
-                    std::vector<std::string> items( entry.choices.begin(), entry.choices.end() );
-                    const auto at = std::ranges::find( entry.choices, now );
-                    const std::size_t index =
-                        at == entry.choices.end()
-                            ? gui::Choice::none
-                            : static_cast<std::size_t>( at - entry.choices.begin() );
-                    auto &box =
-                        rows.pair( std::make_unique<gui::Label>( std::string( entry.label ) ),
-                                   std::make_unique<gui::Choice>( std::move( items ), index ) );
-                    if( index == gui::Choice::none ) {
-                        box.set_placeholder(
-                            std::string( now ) ); // a default that is none of the choices
-                    }
-                    // The callback's context is void *; choice_changed only reads the entry.
-                    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-                    box.set_on_change( &choice_changed, const_cast<SettingEntry *>( &entry ) );
-                    break;
-                }
-                case SettingType::text: {
-                    auto &field = rows.pair(
-                        std::make_unique<gui::Label>( std::string( entry.label ) ),
-                        std::make_unique<gui::TextField>( entry.get_text( &preferences_ ) ) );
-                    // The callback's context is void *; text_committed only reads the entry.
-                    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-                    field.set_on_commit( &text_committed, const_cast<SettingEntry *>( &entry ) );
-                    break;
-                }
-                case SettingType::action: {
-                    auto &button =
-                        rows.across( std::make_unique<gui::Button>( std::string( entry.label ) ) );
-                    button.set_on_click( [act = entry.act, context = entry.context] {
-                        if( act != nullptr ) {
-                            act( context );
-                        }
-                    } );
-                    break;
-                }
-            }
+            entry_row( entry );
         }
         if( !section.plugin.empty() ) {
             // A plugin's settings reset alone, the app's and other plugins' kept.
@@ -765,6 +889,10 @@ std::unique_ptr<gui::Widget> Settings::make_view()
     if( has( standard_, StandardSettings::plugins ) ) {
         rows.heading( "Plugins" );
         for( PluginName &one : plugins() ) {
+            // Its declared settings first, then its Remove.
+            for( const SettingEntry *entry : declared_settings( one ) ) {
+                entry_row( *entry );
+            }
             auto &remove = rows.pair( std::make_unique<gui::Label>( std::move( one.title ) ),
                                       std::make_unique<gui::Button>( "Remove" ) );
             remove.set_on_click( [this, id = std::move( one.id )] {
