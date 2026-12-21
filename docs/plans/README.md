@@ -28,4 +28,4 @@ speed, developer ergonomics, extensibility.
 | Standard extension facilities | [extensions.md](extensions.md) | vision confirmed 2026-12-20; all questions answered |
 | sqIDE's code editor | sqIDE `sq_app/docs/plans/code-editor.md` | vision confirmed 2026-12-17 |
 | The GUI editor | sqgui `docs/plans/gui-editor.md` | vision confirmed 2026-12-20 |
-| sqgame and its plugin | sqgame `docs/plans/sqgame.md` | revised vision of 2026-12-17 not yet confirmed; rewrite decided |
+| sqgame and its plugin | sqgame `docs/plans/sqgame.md` | vision confirmed 2026-12-21; rewrite decided |
