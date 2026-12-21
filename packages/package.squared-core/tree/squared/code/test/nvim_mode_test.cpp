@@ -270,6 +270,7 @@ void recovered( const std::filesystem::path &dir, files::PosixFileSystem &fs )
     view.set_key_sink( &mode );
     CHECK( until( mode, view, [&] { return text->line( 0 ) == "changed"; } ) );
     CHECK( text->line( 1 ) == "two" && text->modified() );
+    CHECK( text->line_count() == 3 && text->line( 2 ).empty() ); // its last newline kept
     // One opened later (:edit), recovered the same way.
     const std::filesystem::path other = dir / "other.txt";
     std::unique_ptr<code::EditText> later = left( other );
