@@ -9,7 +9,9 @@
 --    they require, build (and run) with sqmake: as they come, with
 --    uses = {"sq.data"} (squared from this checkout, app.squared), and with
 --    square's list (sq/build/uses.lua); a test that imports a module passes.
--- 3. What is wrong is refused with its message: a misspelt setting, uses at
+-- 3. Every template is C++23 as it comes: `import std;` and std::println
+--    build with no std setting.
+-- 4. What is wrong is refused with its message: a misspelt setting, uses at
 --    c++20, a module squared does not have, a version not installed.
 --
 -- SQMAKE is sqmake (default: sqmake on PATH); $CXX and $CC are the compiler,
@@ -78,7 +80,7 @@ for _, t in ipairs(templates) do
   end
 end
 
--- 2 and 3. The terminal templates, made and built.
+-- 2, 3 and 4. The terminal templates, made and built.
 local scratch = os.tmpname()
 os.remove(scratch)
 assert(run("mkdir -p " .. q(scratch)) == 0)
@@ -114,6 +116,13 @@ int main() {
 }
 ]]
 
+local std_main = [[
+import std;
+int main() {
+    std::println("C++{}", __cplusplus >= 202302L ? 23 : 20);
+}
+]]
+
 local here = 'squared = ' .. string.format("%q", squared)
 -- What each requires, and whether its program can run here: sq.tui's take
 -- the whole screen, so they are built, not run, as they come.
@@ -130,6 +139,11 @@ for _, entry in ipairs(terminal) do
   -- sq.tui's are always on squared: this checkout's.
   local status, out = build(ws, 'name = "hello"' .. (runs and "" or ", " .. here), runs and "run" or "")
   check(t .. (runs and ": builds and runs as it comes" or ": builds as it comes"), status == 0, out)
+
+  -- C++23 as it comes, with `import std;`, whether or not squared is used.
+  write(ws .. "/sq_app/src/main.cpp", std_main)
+  status, out = build(ws, 'name = "hello"' .. (runs and "" or ", " .. here))
+  check(t .. ": C++23 with import std as it comes", status == 0 and out:find("C++23", 1, true), out)
 
   write(ws .. "/sq_app/src/main.cpp", json_main)
   status, out = build(ws, 'name = "hello", std = "c++23", optimize = false, uses = {"sq.data"}, ' .. here)

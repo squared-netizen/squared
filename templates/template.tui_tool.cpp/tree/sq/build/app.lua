@@ -6,8 +6,8 @@
 -- The settings every template takes:
 --   app = {
 --     name = "hello",       -- what is built
---     std = nil,            -- the language standard: c++23 or later where
---                           -- squared is used, else the template's own
+--     std = nil,            -- the language standard: c++23 (the default,
+--                           -- as squared is) or c++26
 --     optimize = true,      -- false: -O0 -g (`optimise` is the same setting)
 --     uses = {},            -- squared's modules the app imports, by name:
 --                           -- {"sq.data"}, then `import sq.data;`
@@ -30,7 +30,6 @@
 --     template = "template.x",  -- for the messages
 --     extra = {"min_sdk"},      -- the template's own settings
 --     squared = true,           -- it always builds on squared (else only with uses)
---     std = "c++20",            -- its standard when squared is not used
 --   }
 --   ... include(settings.root .. "/build/squared.lua") ...
 --   deps = settings.link(squared)  -- the libraries `uses` names
@@ -134,11 +133,13 @@ function M.read(spec)
   end
   s.uses = uses
 
+  -- Every template is C++23, as squared is, with `import std;`. An older
+  -- standard is the app's own choice (app.std), and only without squared.
   local with_squared = spec.squared or #uses > 0
-  s.std = a.std or (with_squared and "c++23" or spec.std or "c++20")
-  if type(s.std) ~= "string" then error('build.lua: app.std: "c++20", "c++23" or "c++26"', 0) end
+  s.std = a.std or "c++23"
+  if type(s.std) ~= "string" then error('build.lua: app.std: "c++23" or "c++26"', 0) end
   local year = tonumber(s.std:match("^c%+%+(%d%d)$") or s.std:match("^gnu%+%+(%d%d)$") or "")
-  if not year then error('build.lua: app.std: "c++20", "c++23" or "c++26", not ' .. s.std, 0) end
+  if not year then error('build.lua: app.std: "c++23" or "c++26", not ' .. s.std, 0) end
   if with_squared and year < 23 then
     error("build.lua: app.std " .. s.std .. ": squared's modules are C++23" ..
           (#uses > 0 and " (app.uses)" or "") .. ": c++23 or later", 0)

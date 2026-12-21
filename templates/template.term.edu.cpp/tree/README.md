@@ -40,8 +40,8 @@ app = {name = "{{project_name}}", uses = {"sq.data"}}
 include("sq/build/template.lua")
 ```
 
-then `import sq.data;` (and `import std;`) in your code. `uses` makes the
-program C++23, as squared is. `squared = "1.5.0"` picks an installed version;
+then `import sq.data;` (and `import std;`) in your code. The program is
+C++23 either way, as squared is. `squared = "1.5.0"` picks an installed version;
 a `squared/` folder beside `build.lua` is used before the installed one.
 Every setting is listed at the top of `sq/build/app.lua`.
 
