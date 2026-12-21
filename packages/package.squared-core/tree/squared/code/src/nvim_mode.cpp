@@ -110,11 +110,14 @@ local function cursor()
   vim.rpcnotify(chan, 'sq_cursor', at[1] - 1, at[2], mode, other[2] - 1, math.max(other[3] - 1, 0),
     vim.fn.line('w0') - 1, typed)
 end
+local told = {} -- a buffer whose changes on_lines has told since it was followed
 local function attach(buf)
   if attached[buf] then return end
   attached[buf] = true
+  told[buf] = nil
   vim.api.nvim_buf_attach(buf, false, {
     on_lines = function(_, b, _, first, old_last, new_last)
+      told[b] = true
       local lines = vim.api.nvim_buf_get_lines(b, first, new_last, false)
       vim.rpcnotify(chan, 'sq_lines', key_of(b), first, old_last - first, lines)
     end,
@@ -122,10 +125,14 @@ local function attach(buf)
   })
   -- Changed as it opened, which on_lines does not tell (a swap file's
   -- changes recovered, after BufEnter for :edit): once the open is done,
-  -- all its lines, so the app shows what nvim has and would write.
+  -- and before any change it has told, all its lines, so the app shows what
+  -- nvim has and would write. The app's text keeps an empty last line for
+  -- a file that ends in a newline ('eol'), as nvim does not.
   vim.schedule(function()
-    if vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].modified then
-      vim.rpcnotify(chan, 'sq_lines', key_of(buf), 0, -1, vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+    if vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].modified and not told[buf] then
+      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+      if vim.bo[buf].eol then lines[#lines + 1] = '' end
+      vim.rpcnotify(chan, 'sq_lines', key_of(buf), 0, -1, lines)
     end
   end)
 end
