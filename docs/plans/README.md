@@ -4,7 +4,7 @@ Plans for the squared system, written as [../guidelines/planning.md](../guidelin
 says: Jesse's vision first, then research, an end goal, and sprints and
 tasks. A plan marked draft is not built from.
 
-## The squared system (draft vision, for Jesse to confirm)
+## The squared system (vision confirmed 2026-12-21)
 
 Jesse, 2026-12-15: "We are working on the squared system, which includes
 the sdk, the framework, and development and debugging tools." 2026-12-11:
@@ -20,12 +20,26 @@ speed, developer ergonomics, extensibility.
 > once, and is used the same way everywhere, so knowing one part means
 > knowing how the next one works.
 
+Confirmed 2026-12-21: "yes love the vision. We will have to start axeing
+third-party repos. Plus the platform layer doesnt count i guess." So the
+platform layer (Android's system libraries and headers, the NDK's
+native_app_glue, GLES and the like) is not third-party code for this rule.
+
+Third-party code that stays, in Jesse's words: "no replacing clang and
+neovim, or lua for now. i draw the line at those. maybe yyjson later? Not
+now we have enough to do".
+
+- **Kept:** clang and the LLVM toolchain, neovim, and Lua.
+- **Later candidate:** yyjson. Not now.
+- The rest of the third-party code is to be removed over time. No audit or
+  replacement work starts until Jesse asks for it.
+
 ## Plans
 
 | Plan | Where | Status |
 |---|---|---|
-| GUI components, one behaviour each | [gui-components.md](gui-components.md) | draft |
+| GUI components, one behaviour each | [gui-components.md](gui-components.md) | vision confirmed 2026-12-20 |
 | Standard extension facilities | [extensions.md](extensions.md) | vision confirmed 2026-12-20; all questions answered |
-| sqIDE's code editor | sqIDE `sq_app/docs/plans/code-editor.md` | draft |
-| The GUI editor | sqgui `docs/plans/gui-editor.md` | draft |
-| sqgame and its plugin | sqgame `docs/plans/sqgame.md` | draft |
+| sqIDE's code editor | sqIDE `sq_app/docs/plans/code-editor.md` | vision confirmed 2026-12-17 |
+| The GUI editor | sqgui `docs/plans/gui-editor.md` | vision confirmed 2026-12-20 |
+| sqgame and its plugin | sqgame `docs/plans/sqgame.md` | vision confirmed 2026-12-21; rewrite decided |
