@@ -180,7 +180,7 @@ commands only, Jesse pins), and where a workspace's own plugins live
 (proposed: `sq/plugins/<id>/`).
 
 - [x] `sq.declare` (`docs/programmer/declare.md`).
-- [ ] sq.settings: declarations from kept plugin manifests; `describe` once at import.
+- [x] sq.settings: declarations from kept plugin manifests (`PluginName::declares`), and `keep_described` for an app to keep what `describe` said once (`sq::tool::declared`).
 - [ ] sq.settings: a plugin's declared settings in its section.
 - [ ] sqIDE: PluginCatalog from declarations, no `describe` at launch.
 - [ ] Launch time and RSS with and without a test plugin.

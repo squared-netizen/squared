@@ -1,6 +1,7 @@
 export module sq.settings:settings;
 
 import std;
+import sq.data;
 import sq.gui;
 import sq.preferences;
 import sq.stage;
@@ -168,16 +169,22 @@ struct LookName final
 };
 
 /**
- * @brief A plugin the person imported: its cartridge id, its title, and the
- * program the app calls as an SDK tool (sq.tool: `describe` for its
- * commands, `call` to run one), a name looked up on PATH as Packages
- * installs it.
+ * @brief A plugin the person imported: its cartridge id, its title, the
+ * program the app calls as an SDK tool (sq.tool: `call` to run a command), a
+ * name looked up on PATH as Packages installs it, and what it declares.
  */
 struct PluginName final
 {
         std::string id;
         std::string title;
         std::string program;
+        /**
+         * @brief What it adds, by kind (sq.declare's shape): its manifest's
+         * `consumers.squared.declares`, or else what the app kept for it
+         * (`keep_described`); null when neither, and the app asks its
+         * program (`describe`) once.
+         */
+        data::JsonValue declares;
 };
 
 /**
@@ -288,6 +295,8 @@ class Settings final
         static constexpr std::string_view looks_folder = "looks";
         /** @brief The preferences' folder imported plugin cartridges are kept in. */
         static constexpr std::string_view plugins_folder = "plugins";
+        /** @brief What a plugin that declares nothing was described as, beside its manifest. */
+        static constexpr std::string_view described_file = "sq-described.json";
 
         /**
          * @brief The settings of `stage`'s app, kept in `preferences`, with
@@ -419,6 +428,16 @@ class Settings final
          */
         errors::Result<std::string, preferences::PreferencesErrorCode>
         import_plugin( const std::filesystem::path &cartridge );
+
+        /**
+         * @brief What a kept plugin that declares nothing offers, as its
+         * program described it (sq.tool's `declared`), kept beside its
+         * cartridge so the app need not ask again at launch: plugins() gives
+         * it as the plugin's `declares`. Importing the plugin again forgets
+         * it. Changes nothing for a plugin whose manifest declares.
+         */
+        preferences::PreferencesResult keep_described( std::string_view id,
+                                                       const data::JsonValue &declares );
 
         /** @brief A plugin forgotten: its cartridge and its settings (`reset_plugin`); false when none is kept by `id`. */
         bool forget_plugin( std::string_view id ) noexcept;

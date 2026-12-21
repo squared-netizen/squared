@@ -409,4 +409,24 @@ ToolResult<ToolResponse> call( const ToolCall &call )
     return response_of( ran->output, ran->status );
 }
 
+JsonValue declared( const ToolDescription &description )
+{
+    JsonValue::Array commands;
+    commands.reserve( description.commands.size() );
+    for( const ToolCommand &c : description.commands ) {
+        JsonValue::Array arguments;
+        arguments.reserve( c.arguments.size() );
+        for( const ToolArgument &a : c.arguments ) {
+            arguments.emplace_back( JsonValue::Object{ { "name", JsonValue( a.name ) },
+                                                       { "type", JsonValue( a.type ) },
+                                                       { "required", JsonValue( a.required ) } } );
+        }
+        commands.emplace_back(
+            JsonValue::Object{ { "id", JsonValue( c.name ) },
+                               { "summary", JsonValue( c.summary ) },
+                               { "arguments", JsonValue( std::move( arguments ) ) } } );
+    }
+    return JsonValue( JsonValue::Object{ { "command", JsonValue( std::move( commands ) ) } } );
+}
+
 } // namespace sq::tool

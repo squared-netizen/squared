@@ -217,11 +217,27 @@ int main()
         CHECK( plugins.size() == 1 && plugins[0].id == "plugin.game" &&
                plugins[0].title == "Game" && plugins[0].program == "sqgame" );
         CHECK( preferences.read( "plugins/plugin.game/tiles.json" ).has_value() );
+        // One that declares nothing: what its program described kept for it,
+        // so the app need not ask again.
+        CHECK( plugins[0].declares.is_null() );
+        auto described = sq::data::parse_json( R"({"command":[{"id":"map.open"}]})" );
+        CHECK( described.has_value() &&
+               settings.keep_described( "plugin.game", *described ).has_value() );
+        plugins = settings.plugins();
+        CHECK( plugins.size() == 1 && plugins[0].declares.find( "command" ) != nullptr );
+        CHECK( !settings.keep_described( "plugin.none", *described ).has_value() );
+        // One that declares: its manifest's, and nothing kept over it.
         CHECK( settings
                    .import_plugin( plugin_cartridge(
-                       "plugin.mine", R"({"program":"mine","apps":["dev.squared.test"]})" ) )
+                       "plugin.mine", R"({"program":"mine","apps":["dev.squared.test"]},)"
+                                      R"("declares":{"setting":[{"id":"speed"}]})" ) )
                    .has_value() &&
                settings.plugins().size() == 2 && told == 2 );
+        CHECK( settings.keep_described( "plugin.mine", *described ).has_value() );
+        plugins = settings.plugins();
+        CHECK( plugins.size() == 2 && plugins[1].id == "plugin.mine" &&
+               plugins[1].declares.find( "setting" ) != nullptr &&
+               plugins[1].declares.find( "command" ) == nullptr );
         const auto elsewhere = settings.import_plugin(
             plugin_cartridge( "plugin.other", R"({"program":"other","apps":["dev.other"]})" ) );
         CHECK( !elsewhere.has_value() &&

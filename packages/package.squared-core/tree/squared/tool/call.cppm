@@ -153,4 +153,13 @@ struct ToolDescription
  */
 [[nodiscard]] ToolResult<ToolDescription> describe_tool( const ToolDescribe &describe );
 
+/**
+ * @brief What `description` offers, as a cartridge declares it
+ * (`consumers.squared.declares`, sq.declare's shape): `{"command": [...]}`,
+ * each command's `id` its name, with its `summary` and its `arguments`
+ * (`name`, `type`, `required`). An app keeps it at import, so it need not
+ * ask the tool again at launch.
+ */
+[[nodiscard]] data::JsonValue declared( const ToolDescription &description );
+
 } // namespace sq::tool

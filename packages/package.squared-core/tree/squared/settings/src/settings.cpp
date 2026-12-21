@@ -481,12 +481,46 @@ std::optional<PluginName> Settings::plugin( std::string_view id ) const
         }
     }
     const data::JsonValue *title = manifest->find( "title" );
+    // What it adds: its manifest's, or else what its program described once.
+    data::JsonValue declares;
+    if( const data::JsonValue *own = squared->find( "declares" ); own != nullptr ) {
+        declares = *own;
+    } else if( const files::FileReadResult described = preferences_.read(
+                   std::format( "{}/{}/{}", plugins_folder, id, described_file ) );
+               described.has_value() ) {
+        data::JsonParseResult kept = data::parse_json( std::string_view(
+            reinterpret_cast<const char *>( described->data() ), described->size() ) );
+        if( kept.has_value() ) {
+            declares = std::move( *kept );
+        }
+    }
     return PluginName{ .id = std::string( id ),
                        .title = title != nullptr && title->string_if() != nullptr &&
                                         !title->string_if()->empty()
                                     ? *title->string_if()
                                     : std::string( id ),
-                       .program = *name };
+                       .program = *name,
+                       .declares = std::move( declares ) };
+}
+
+preferences::PreferencesResult Settings::keep_described( std::string_view id,
+                                                         const data::JsonValue &declares )
+{
+    using preferences::PreferencesError;
+    using preferences::PreferencesErrorCode;
+    const std::optional<PluginName> one = plugin( id );
+    if( !one.has_value() ) {
+        return std::unexpected( PreferencesError{ PreferencesErrorCode::WrongKind, 0, 0 } );
+    }
+    if( !one->declares.is_null() ) {
+        return {}; // its own, or one kept already
+    }
+    const data::JsonWriteResult text = data::write_json( declares );
+    if( !text.has_value() ) {
+        return std::unexpected( PreferencesError{ PreferencesErrorCode::SettingsNotJson, 0, 0 } );
+    }
+    return preferences_.write( std::format( "{}/{}/{}", plugins_folder, id, described_file ),
+                               std::as_bytes( std::span( *text ) ) );
 }
 
 std::vector<PluginName> Settings::plugins() const
