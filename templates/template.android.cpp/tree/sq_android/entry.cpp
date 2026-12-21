@@ -965,7 +965,7 @@ struct Platform {
     std::array<char, 512> data_path{};
     std::array<char, 512> push_path{};
 #ifdef SQUARED_BRIDGE_PORT
-    /// The Console from Termux: `make console` (about 17 KB, no allocation).
+    /// The Console from Termux: `sqmake console` (about 17 KB, no allocation).
     sq::console::Bridge bridge;
     ALooper* looper{nullptr};
 #endif
@@ -1409,7 +1409,7 @@ struct Platform {
                     static_cast<sq::console::Bridge*>(b)->send(level, line);
                 },
                 &bridge);
-            SQ_LOGI("bridge: listening on 127.0.0.1:%d; make console in Termux reaches it",
+            SQ_LOGI("bridge: listening on 127.0.0.1:%d; sqmake console reaches it",
                     static_cast<int>(bridge.port()));
         } else {
             SQ_LOGW("bridge: not open (%s)",
@@ -1446,13 +1446,13 @@ struct Platform {
         auto& self = *static_cast<Platform*>(context);
         self.console.run(line);
         // A `dump` goes on after its command returns: its end mark waits
-        // until the dump is done, so `make console CMD='dump sys'` prints
+        // until the dump is done, so `sqmake console` with `dump sys` prints
         // every line before it exits.
         self.bridge.set_busy(self.console.dumping());
     }
     static void bridge_connected(void* context, bool replay) noexcept {
         auto& self = *static_cast<Platform*>(context);
-        // A scripted client (make console CMD=...) asks for no replay, and
+        // A scripted client (sqconsole with a command) asks for no replay, and
         // gets only its command's lines: no note of its coming either.
         if (!replay) return;
         const sq::console::Scrollback& lines = self.console.lines();

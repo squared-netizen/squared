@@ -10,8 +10,9 @@ Conventions for this workspace. Seeded by squared-pg; yours to change.
   generator-owned and are rewritten on update; changes there are lost.
   Project-wide build settings go in `build.lua`, which is yours
   (`sq/build/template.lua` lists every setting).
-- **The build globs.** Every `.cpp` under `sq_app/src/` is compiled. There is
-  no source list to keep in sync.
+- **The build globs.** Every `.cpp` and `.cppm` under `sq_app/src/`, and every
+  `.cppm` under `sq_app/modules/`, is compiled. There is no source list to keep
+  in sync.
 
 ## Language
 

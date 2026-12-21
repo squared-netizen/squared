@@ -12,8 +12,8 @@ Conventions for this workspace. Seeded by squared-pg; yours to change.
   must, and an update says where it and the package differ.
 - **`third_party/sqedit/` is a copy of sqedit's `peg.cppm`**: take a newer
   one by copying it again, never by editing it.
-- **The build globs.** Every `.cppm` and `.cpp` under `sq_app/src/` is
-  compiled; there is no list to keep.
+- **The build globs.** Every `.cppm` and `.cpp` under `sq_app/src/`, and
+  every `.cppm` under `sq_app/modules/`, is compiled; there is no list to keep.
 
 ## Language and style
 

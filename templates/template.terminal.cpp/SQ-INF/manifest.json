@@ -3,7 +3,7 @@
   "format_version": 3,
   "kind": "template",
   "id": "template.terminal.cpp",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "tree": "tree/",
   "title": "C++ terminal application",
   "description": "A C++23 terminal application workspace that builds with sqmake and a compiler, nothing else. Runs on sqterm, Termux and Linux. Optionally scriptable with kit.lua.",
@@ -34,9 +34,7 @@
         "framework": [
           "sq_kit"
         ],
-        "platform": [
-          "sq_app/src/platform"
-        ],
+        "platform": [],
         "build": [
           "build.lua",
           "sq/build"

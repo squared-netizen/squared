@@ -10,8 +10,8 @@ Conventions for this workspace. Seeded by squared-pg; yours to change.
   lists every setting).
 - **`sq_pkg/squared_tui/` is package.squared-tui's, shared**: change it if you
   must, and an update says where it and the package differ.
-- **The build globs.** Every `.cppm` and `.cpp` under `sq_app/src/` is
-  compiled; there is no list to keep.
+- **The build globs.** Every `.cppm` and `.cpp` under `sq_app/src/`, and
+  every `.cppm` under `sq_app/modules/`, is compiled; there is no list to keep.
 
 ## Language
 

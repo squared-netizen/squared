@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tools/device.sh: put this project's APK on an Android device, start it,
-# read its log, through adb. make's and sqmake's `install`, `run`, `logcat`,
+# read its log, through adb. sqmake's `install`, `run`, `logcat`,
 # `devices` and `uninstall` call it; you can too.
 #
 #   tools/device.sh devices                 what adb reaches, and which is this phone
@@ -261,7 +261,7 @@ cmd_uninstall() {
 # reaches the device, else through Termux's own `am` (termux-am), which needs
 # no adb: Termux is in front, so Android lets it start an activity. An app
 # that is still running only comes to the front and never sees the extra;
-# `make console-only` quits a running CONSOLE build first, through the bridge.
+# `tools/device.sh console-only` quits a running CONSOLE build first, through the bridge.
 cmd_console_only() {
   local package=$1 serial
   local intent=(start -n "$package/android.app.NativeActivity" --ez squared.console_only true)

@@ -1,6 +1,6 @@
 # The build's output: this project's build/ and the vendored framework's
 # release and debug trees. Not every build/: squared/build/ also holds
-# common.mk, the framework's build settings, which a clone needs to build.
+# squared.lua and the toolchain, the framework's build, which a clone needs.
 /build/
 squared/build/release/
 squared/build/debug/
