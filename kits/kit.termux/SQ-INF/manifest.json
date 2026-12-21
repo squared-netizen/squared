@@ -3,10 +3,10 @@
   "format_version": 3,
   "kind": "kit",
   "id": "kit.termux",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "tree": "tree/",
   "title": "Termux:API Kit",
-  "description": "Header-only bridge to the Termux:API command-line tools: battery, clipboard, notifications, dialogs, speech, location, sensors.",
+  "description": "The Termux:API bridge, as the module `termux` (namespace sq::termux): battery, clipboard, notifications, dialogs, speech, location, sensors, by running the termux-api programs and reading their JSON. No exceptions.",
   "requires_features": [],
   "license": "MIT",
   "authors": [
@@ -49,13 +49,12 @@
         ]
       },
       "integration_areas": [
-        "app.include",
         "build.lua.fragments"
       ],
       "conflicts_with": [],
       "ownership": {
         "generated": [
-          "sq_kit/include/termux/termux.hpp",
+          "sq_kit/termux/termux.cppm",
           "sq/build/kit_termux.lua"
         ],
         "user": [],
