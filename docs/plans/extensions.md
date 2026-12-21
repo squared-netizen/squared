@@ -257,6 +257,9 @@ the blacklist's age shown when offline.
 
 ## Tasks
 
+- Add `square plugin` (add, list, remove a workspace's plugins) once the
+  sqgame plugin exists; until then `square explode` into `plugins/<id>/`
+  (Jesse, 2026-12-21: "Wait for a real plugin").
 - Read `requires` in `import_plugin`.
 - Let more than one plugin call run at a time, each cancellable.
 - Measure a tool spawn on the phone and record it here.
