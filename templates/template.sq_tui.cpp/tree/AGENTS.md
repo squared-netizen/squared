@@ -18,6 +18,10 @@ Conventions for this workspace. Seeded by squared-pg; yours to change.
 C++23 with `import std;` and squared's modules (`import sq.tui;`). The build
 sets `-Wall -Wextra -Wpedantic`; keep it warning-free.
 
+Layout: squared's, in `.clang-format`: Allman braces, the return type on
+the line above the name, 60 columns, 4-space indent.
+
+
 ## The shape of the program
 
 - `main.cpp` runs the loop and nothing else: open the terminal, draw, show,

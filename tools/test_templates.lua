@@ -3,7 +3,8 @@
 --   lua tools/test_templates.lua [SQMAKE]
 --
 -- 1. Every template's sq/build/app.lua (the settings every template reads:
---    name, std, optimize, uses, squared, ...) is the same file.
+--    name, std, optimize, uses, squared, ...) is the same file, and so is
+--    every template's .clang-format (squared's layout).
 -- 2. The terminal templates (template.terminal.cpp, template.term.edu.cpp,
 --    template.sq_tui.cpp and its .edu, template.tui_tool.cpp), made in a scratch folder with what
 --    they require, build (and run) with sqmake: as they come, with
@@ -66,6 +67,21 @@ for _, t in ipairs(templates) do
       first, first_name = text, t
     else
       check(t .. "'s app.lua is " .. first_name .. "'s", text == first)
+    end
+  end
+end
+
+-- One layout: every template's .clang-format is the same file (squared's
+-- layout, Jesse 2026-12-21).
+local first_format, format_name
+for _, t in ipairs(templates) do
+  local text = read("templates/" .. t .. "/tree/.clang-format")
+  check(t .. " has .clang-format", text ~= nil)
+  if text then
+    if not first_format then
+      first_format, format_name = text, t
+    else
+      check(t .. "'s .clang-format is " .. format_name .. "'s", text == first_format)
     end
   end
 end

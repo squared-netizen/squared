@@ -19,8 +19,9 @@ Conventions for this workspace. Seeded by squared-pg; yours to change.
 
 - C++23 with modules and `import std;`; the standard library first.
 - The C++ Core Guidelines wherever they apply (`.clang-tidy` turns them on).
-- Allman braces, and a function's return type on its own line
-  (`.clang-format`); `sqmake format` lays a file out, `sqmake lint` checks.
+- squared's layout (`.clang-format`): Allman braces, the return type on the
+  line above the name, 60 columns, 4-space indent; `sqmake format` lays a
+  file out, `sqmake lint` checks.
 - Parse text with sqedit's PEG (`import sqedit.peg;`), never `<regex>`.
 - The build sets `-Wall -Wextra -Wpedantic -Wconversion -Wshadow`; keep it
   warning-free.

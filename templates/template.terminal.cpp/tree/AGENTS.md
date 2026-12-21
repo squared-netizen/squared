@@ -23,6 +23,10 @@ Prefer the standard library. The kits deliberately add nothing that `<algorithm>
 `<filesystem>`, `<regex>` or `<string>` already do well — they exist to make the
 call sites shorter, not to replace the library.
 
+Layout: squared's, in `.clang-format`: Allman braces, the return type on
+the line above the name, 60 columns, 4-space indent.
+
+
 ## Kits
 
 `#include <terminal/terminal.hpp>` for console I/O, regex helpers and

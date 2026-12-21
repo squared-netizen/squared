@@ -27,6 +27,10 @@ C++23, as squared is (`import squared;` brings `std` too). `-Wall -Wextra
 Nothing on the main thread may block. Android kills an unresponsive process
 without warning.
 
+Layout: squared's, in `.clang-format`: Allman braces, the return type on
+the line above the name, 60 columns, 4-space indent.
+
+
 ## Rendering
 
 Your code draws through the framework (`sq::App`'s Stage), never through GL or
