@@ -8,5 +8,5 @@ working in it:
 - Keep to the standard library and to what the lessons have introduced. The
   program is C++23: `import std;` works.
 - Code goes in `sq_app/`.
-- Keep the build warning-free (`-Wall -Wextra`) and explain any warning rather
+- Keep the build warning-free (`-Wall -Wextra -Wpedantic`) and explain any warning rather
   than silencing it.
