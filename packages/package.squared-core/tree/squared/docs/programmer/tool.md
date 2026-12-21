@@ -7,11 +7,13 @@ and later sqmake for a build or pkg for a package, the same way.
 
 | Type or function | Header | Purpose |
 |---|---|---|
-| `call(ToolCall)` | `squared/tool/call.cppm` | The program run, the request written as its response is read, the response parsed |
+| `call(ToolCall)` | `squared/tool/call.cppm` | The program run, the request written as its response is read, the response parsed; stopped when `ToolCall::stop` asks (Cancelled) |
 | `ToolCall` | `squared/tool/call.cppm` | Program (a path, or a name on PATH), command, args; the most bytes and time it may take |
 | `ToolResponse` | `squared/tool/call.cppm` | `ok` with `result`, or the tool's own `code` and `message`; the exit status |
 | `describe_tool(ToolDescribe)` | `squared/tool/call.cppm` | `TOOL describe` run, its description read: what the tool offers |
 | `ToolDescription`, `ToolCommand`, `ToolArgument` | `squared/tool/call.cppm` | The tool's name and version; each command (`noun.verb`) with its summary and arguments, each with its JSON type and whether it is required |
+| `answer_of(JsonValue)`, `ToolAnswer`, `AnswerKind`, `AnswerItem` | `squared/tool/call.cppm` | A result read by its `kind`: text, open a file, edits for a yes, a list, a program to run; text when it has none |
+| `version_in(version, range)` | `squared/tool/call.cppm` | Whether a version is in a range such as `>=0.2 <0.3` |
 | `declared(ToolDescription)` | `squared/tool/call.cppm` | What a description offers as a cartridge declares it ([declare](declare.md)): an app keeps it at import and asks no more at launch |
 | `ToolErrorCode`, `ToolError`, `ToolResult` | `squared/tool/call.cppm` | Why there is no response: not found, not JSON, not a response (or a description), too large, too long, no process |
 

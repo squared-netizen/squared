@@ -117,6 +117,78 @@ int main()
                std::chrono::steady_clock::now() - started < std::chrono::seconds{ 10 },
            "a tool past most_time: TimedOut, the tool stopped" );
 
+    // Context: sent as the request's `context`, when there is one.
+    auto told = call( { .program = echo,
+                        .command = "thing.do",
+                        .context = JsonValue(
+                            JsonValue::Object{ { "file", JsonValue( "src/main.cpp" ) },
+                                               { "line", JsonValue( std::uint64_t{ 12 } ) } } ) } );
+    check( told.has_value() && told->result.find( "context" ) != nullptr &&
+               told->result.find( "context" )->find( "file" ) != nullptr,
+           "the request's context, as sent" );
+    check( answered.has_value() && answered->result.find( "context" ) == nullptr,
+           "no context: none sent" );
+
+    // A version said in the response is kept.
+    const std::string versioned = tool(
+        dir, "versioned",
+        "cat >/dev/null; printf '{\"sq\":1,\"ok\":true,\"version\":\"0.2.1\",\"result\":1}'" );
+    auto said_version = call( { .program = versioned, .command = "x" } );
+    check( said_version.has_value() && said_version->version == "0.2.1", "the tool's version" );
+
+    // Stopped by the caller: the program is stopped, the call Cancelled, soon.
+    std::stop_source stopping;
+    std::thread later( [&stopping] {
+        std::this_thread::sleep_for( std::chrono::milliseconds{ 200 } );
+        stopping.request_stop();
+    } );
+    const auto stop_started = std::chrono::steady_clock::now();
+    auto cancelled = call( { .program = slow, .command = "x", .stop = stopping.get_token() } );
+    later.join();
+    check( !cancelled.has_value() && cancelled.error().code == ToolErrorCode::Cancelled &&
+               std::chrono::steady_clock::now() - stop_started < std::chrono::seconds{ 5 },
+           "a call stopped: Cancelled, the tool stopped" );
+
+    // Answers: by kind, or as text.
+    const auto answer = []( std::string_view json ) {
+        auto parsed = sq::data::parse_json( json );
+        return answer_of( parsed.has_value() ? *parsed : JsonValue() );
+    };
+    check( answer( R"("plain")" ).kind == AnswerKind::text &&
+               answer( R"("plain")" ).text == "plain",
+           "a string: text" );
+    check( answer( R"({"n": 1})" ).kind == AnswerKind::text &&
+               answer( R"({"n": 1})" ).text.find( "\"n\"" ) != std::string::npos,
+           "no kind: its JSON as text" );
+    const ToolAnswer opened = answer( R"({"kind": "open", "path": "a.cpp", "line": 3})" );
+    check( opened.kind == AnswerKind::open && opened.path == "a.cpp" && opened.line == 3 &&
+               opened.column == 0,
+           "open" );
+    check( answer( R"({"kind": "open"})" ).kind == AnswerKind::text, "open with no path: text" );
+    const ToolAnswer edits = answer( R"({"kind": "edits", "plan": {"files": []}})" );
+    check( edits.kind == AnswerKind::edits && edits.plan.find( "files" ) != nullptr, "edits" );
+    const ToolAnswer listed = answer(
+        R"({"kind": "list", "title": "Maps", "items": ["one", {"label": "two", "path": "b", "line": 2}]})" );
+    check( listed.kind == AnswerKind::list && listed.title == "Maps" && listed.items.size() == 2 &&
+               listed.items[1].path == "b" && listed.items[1].line == 2,
+           "list" );
+    const ToolAnswer ran = answer( R"({"kind": "run", "argv": ["sqgame", "--map", "town"]})" );
+    check( ran.kind == AnswerKind::run && ran.argv.size() == 3, "run" );
+    check( answer( R"({"kind": "run", "argv": []})" ).kind == AnswerKind::text,
+           "run with nothing: text" );
+    check( answer( R"({"kind": "dance"})" ).kind == AnswerKind::text, "an unknown kind: text" );
+
+    // Versions in a range.
+    check( version_in( "0.2.1", ">=0.2 <0.3" ) && version_in( "0.2", ">=0.2 <0.3" ) &&
+               !version_in( "0.3.0", ">=0.2 <0.3" ) && !version_in( "0.1.9", ">=0.2 <0.3" ),
+           "a version in a range" );
+    check( version_in( "1.0.0", "1" ) && version_in( "1.2.3", "=1.2.3" ) &&
+               version_in( "2.0", ">1.9.9" ) && version_in( "1.0", "<=1" ),
+           "each operator" );
+    check( !version_in( "x", ">=0" ) && !version_in( "1.0", ">=y" ) && !version_in( "1.0", "" ) &&
+               !version_in( "1.2.3.4", ">=1" ),
+           "what does not read: false" );
+
     // describe: what a tool offers, read from `TOOL describe`.
     const std::string describes = tool(
         dir, "describes",

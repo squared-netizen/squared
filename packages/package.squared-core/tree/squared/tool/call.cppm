@@ -29,6 +29,8 @@ enum class ToolErrorCode : std::uint8_t {
     /// `describe`'s output is JSON but not a description (`sq` 1, `tool`,
     /// `speaks` with 1, `commands`).
     NotDescription,
+    /// The caller stopped the call (`ToolCall::stop`); the program was stopped.
+    Cancelled,
 };
 
 /** @brief Fixed text for `code` (what `ToolError::what()` gives). */
@@ -53,6 +55,8 @@ enum class ToolErrorCode : std::uint8_t {
             return "the tool's output is not a response";
         case ToolErrorCode::NotDescription:
             return "the tool's output is not a description";
+        case ToolErrorCode::Cancelled:
+            return "the call was stopped";
     }
     return "unknown tool error";
 }
@@ -73,6 +77,15 @@ struct ToolCall
         std::string command;
         /// Its arguments: an object, or null for none.
         data::JsonValue args{};
+        /**
+         * @brief Where the person is, sent as the request's `context` (an
+         * object, or null for none): `workspace`, `file`, `line`, `column`,
+         * `selection` (`from`, `to`, `text`) and `settings` (the caller's
+         * own: a plugin's, without their prefix). A tool may ignore it.
+         */
+        data::JsonValue context{};
+        /// Asked to stop: the program is stopped and the call is Cancelled.
+        std::stop_token stop{};
         /// The most response read; past it the program is stopped (TooLarge).
         std::size_t most_bytes = std::size_t{ 64 } << 20;
         /// The longest the call may take; past it the program is stopped (TimedOut).
@@ -91,7 +104,61 @@ struct ToolResponse
         std::string message{};
         /// The program's exit status (0 when ok, 1 when not, 2 an unreadable request).
         int status = 0;
+        /// The tool's version, when the response says it (`version`); empty when not.
+        std::string version{};
 };
+
+/** @brief What a tool's result asks the caller to do (its `kind`). */
+enum class AnswerKind : std::uint8_t {
+    /// Show `text`; a result with no `kind` is this, as JSON unless a string.
+    text,
+    /// Open `path` at `line` and `column` (1-based; 0: not said).
+    open,
+    /// Propose `plan` (sqedit's `replace.plan` shape) for a yes before it applies.
+    edits,
+    /// Show `title` and `items`; an item with a `path` opens it.
+    list,
+    /// Run `argv`, titled `title`, as the app runs its own (a build).
+    run,
+};
+
+/** @brief One item of a `list` answer: its label, and the place it opens, if any. */
+struct AnswerItem
+{
+        std::string label;
+        std::string path{};
+        std::int64_t line = 0;
+};
+
+/** @brief A result read as an answer (`answer_of`). */
+struct ToolAnswer
+{
+        AnswerKind kind = AnswerKind::text;
+        std::string text{};
+        std::string title{};
+        std::string path{};
+        std::int64_t line = 0;
+        std::int64_t column = 0;
+        data::JsonValue plan{};
+        std::vector<AnswerItem> items{};
+        std::vector<std::string> argv{};
+};
+
+/**
+ * @brief `result` as an answer: by its `kind` (`text`, `open`, `edits`,
+ * `list`, `run`) with that kind's members, or as text when it has no kind,
+ * an unknown one, or one without the members it needs (a tool written
+ * before kinds still shows what it said).
+ */
+[[nodiscard]] ToolAnswer answer_of( const data::JsonValue &result );
+
+/**
+ * @brief Whether `version` (`1.2.3`, missing parts 0) is in `range`: terms
+ * split by spaces, each an operator (`>=`, `>`, `<=`, `<`, `=`; none is
+ * `=`) and a version, all of which must hold (`>=0.2 <0.3`). False when
+ * either does not read.
+ */
+[[nodiscard]] bool version_in( std::string_view version, std::string_view range ) noexcept;
 
 /**
  * @brief `call.program call`, sent `call`'s request, its response read.

@@ -481,6 +481,7 @@ std::optional<PluginName> Settings::plugin( std::string_view id ) const
         }
     }
     const data::JsonValue *title = manifest->find( "title" );
+    const data::JsonValue *versions = plugin->find( "versions" );
     // What it adds: its manifest's, or else what its program described once.
     data::JsonValue declares;
     if( const data::JsonValue *own = squared->find( "declares" ); own != nullptr ) {
@@ -500,7 +501,10 @@ std::optional<PluginName> Settings::plugin( std::string_view id ) const
                                     ? *title->string_if()
                                     : std::string( id ),
                        .program = *name,
-                       .declares = std::move( declares ) };
+                       .declares = std::move( declares ),
+                       .versions = versions != nullptr && versions->string_if() != nullptr
+                                       ? *versions->string_if()
+                                       : std::string{} };
 }
 
 preferences::PreferencesResult Settings::keep_described( std::string_view id,

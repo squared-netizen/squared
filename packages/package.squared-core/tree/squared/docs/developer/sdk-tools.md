@@ -93,6 +93,27 @@ or:
   returns a response as `sq::data::JsonValue`, so one tool can call
   another's library directly, or run its program, and get the same answer
   either way. The program's `call` is a thin layer over the library's.
+- **Optional members of protocol 1** (an older tool ignores them, and an
+  older caller ignores what it does not know):
+  - `context` in a request: where the person is, when a person asked
+    (a plugin's command in sqIDE): `workspace`, `file`, `line`,
+    `column`, `selection` (`from`, `to`, `text`), and the caller's own
+    `settings` (a plugin's, without their `plugin.<id>.` prefix).
+  - `version` in a response: the tool's version, so a caller can check it
+    against the range a cartridge names (`>=0.2 <0.3`) without asking
+    `describe`.
+  - A result's `kind`, for a caller that acts on it: `text` (`text`),
+    `open` (`path`, `line`, `column`), `edits` (`plan`, sqedit's
+    `replace.plan` shape, shown for a yes before it applies), `list`
+    (`title`, `items`: each a string or `label`, `path`, `line`), `run`
+    (`argv`, `title`). A result without one is shown as text.
+  - `health`: a command a tool may offer, answering a `list` of what is
+    wrong with its setup (none: an empty list).
+  - A caller may stop a call; the tool must leave nothing half-written
+    (sqedit's all-or-nothing `replace.apply` is the pattern).
+
+  sq.tool reads these (`ToolCall::context`, `ToolCall::stop`,
+  `ToolResponse::version`, `answer_of`, `version_in`).
 - **Dependencies go one way.** A tool calls only tools below it. sqmake is
   called by others and calls none of them (sqmake's spec §1); square calls
   sqmake and sqcart, never the reverse.
