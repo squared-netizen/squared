@@ -10,6 +10,7 @@
   "license": "MIT",
   "consumers": {
     "squared_pg": {
+      "processor": "copy",
       "runtime": {
         "model": "none"
       },

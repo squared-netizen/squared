@@ -16,6 +16,7 @@
   ],
   "consumers": {
     "squared_pg": {
+      "processor": "copy",
       "external": {
         "id": "android-ndk",
         "version": ">=25.0.0",
