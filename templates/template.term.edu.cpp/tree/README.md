@@ -47,6 +47,7 @@ Every setting is listed at the top of `sq/build/app.lua`.
 
 ## Adding files
 
-Every `.cpp` file directly inside `sq_app/src/` is compiled together into one
-program, and exactly one of them may contain `main`. Headers go in
-`sq_app/src/`.
+Every `.cpp` file under `sq_app/src/` is compiled together into one program,
+and exactly one of them may contain `main`. Code you want to use from more
+than one file goes in a module: `sq_app/modules/greet.cppm` starts with
+`export module greet;`, and a file that needs it says `import greet;`.

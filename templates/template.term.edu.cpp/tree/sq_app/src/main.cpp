@@ -5,9 +5,11 @@
 // Everything after `//` on a line is a comment. The computer ignores it; it is
 // for people. Change the message below, save, and run again.
 
-#include <iostream>
+import std;
 
-int main() {
-    std::cout << "Hello, world!\n";
+int
+main()
+{
+    std::println("Hello, world!");
     return 0;
 }

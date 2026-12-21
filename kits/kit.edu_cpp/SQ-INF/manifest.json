@@ -3,7 +3,7 @@
   "format_version": 3,
   "kind": "kit",
   "id": "kit.edu_cpp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "tree": "tree/",
   "title": "C++ lessons for teaching workspaces",
   "description": "Four short C++ lessons (output, variables and input, decisions and loops, functions) that land in lessons/cpp/ of a teaching workspace. Text only: no code, no build changes.",
