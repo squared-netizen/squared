@@ -185,6 +185,13 @@ struct PluginName final
          * program (`describe`) once.
          */
         data::JsonValue declares;
+        /**
+         * @brief The program versions the cartridge was made for, as
+         * sq.tool's `version_in` reads a range (`>=0.2 <0.3`): its
+         * manifest's `consumers.squared.plugin.versions`; empty when it
+         * names none, which any version meets.
+         */
+        std::string versions;
 };
 
 /**

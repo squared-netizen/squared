@@ -88,11 +88,12 @@ section: each imported plugin with a Remove, then Import a plugin....
 `Preferences::keep_cartridge(path, "plugin", "plugins")`; its manifest's
 `consumers.squared.plugin` names the `program` the app calls as an SDK tool
 (sq.tool's `describe` and `call`), and may list the `apps` (app ids) it is
-for:
+for and the program `versions` it was made for (a range, as sq.tool's
+`version_in` reads it; `PluginName::versions`):
 
 ```json
 {"kind": "plugin", "id": "plugin.sqgame", "title": "sqgame",
- "consumers": {"squared": {"plugin": {"program": "sqgame", "apps": ["dev.squared.sqide"]}}}}
+ "consumers": {"squared": {"plugin": {"program": "sqgame", "apps": ["dev.squared.sqide"], "versions": ">=0.2 <0.3"}}}}
 ```
 
 The program is a name on PATH, as Packages installs it, never a path into
