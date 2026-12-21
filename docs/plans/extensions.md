@@ -168,6 +168,23 @@ program at launch.
   launch without it, measured on the phone.
 - Built in squared, used by sqIDE first; sqterm and sqgui later (question 4).
 
+Design (2026-12-21, drafted for Jesse in the Claude Doc "Plugin Sprint 1:
+declarations, merged and kept"): a cartridge lists what it adds under
+`consumers.squared.declares`, one array per kind (`command` in `describe`'s
+shape, `setting`). `sq.declare` merges sources in add order: new by kind
+and id adds, the same patches the fields it names, `overwrite` replaces,
+`disable` removes, a bad item is skipped and told with its source. A plugin
+imported with no `declares` is asked `describe` once, at import, and its
+answer kept. Open: whether plugins add right-drawer entries (proposed: no,
+commands only, Jesse pins), and where a workspace's own plugins live
+(proposed: `sq/plugins/<id>/`).
+
+- [x] `sq.declare` (`docs/programmer/declare.md`).
+- [ ] sq.settings: declarations from kept plugin manifests; `describe` once at import.
+- [ ] sq.settings: a plugin's declared settings in its section.
+- [ ] sqIDE: PluginCatalog from declarations, no `describe` at launch.
+- [ ] Launch time and RSS with and without a test plugin.
+
 ### Sprint 2: Tool protocol, version 1 additions
 
 Optional `context` in every request; typed answers (`text`, `open`,

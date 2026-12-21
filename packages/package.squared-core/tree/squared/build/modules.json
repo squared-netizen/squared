@@ -52,6 +52,14 @@
       ]
     },
     {
+      "name": "sq.declare",
+      "summary": "what cartridges declare (a plugin's commands, its settings), merged by kind and id, each item's source kept",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
       "name": "sq.dev",
       "summary": "for development: the dev log, crash traces, frame allocations",
       "kinds": [
