@@ -150,7 +150,7 @@ sqterm, in Termux, and on a desktop terminal.
 
 Three steps, each a complete thing to learn with:
 
-1. **Lines**: `kit.terminal` as it is (`print`, `input`, `prompt`).
+1. **Lines**: `kit.cli` (renamed from kit.terminal on 2026-12-21: `read_line`, `ask`, colour codes).
 2. **Cells**: draw and read keys with no event plumbing, in the spirit of
    conio and of BASIC's `LOCATE` and `INKEY$`:
 
@@ -180,7 +180,7 @@ Three steps, each a complete thing to learn with:
 
 The second step has a template of its own, `template.sq_tui.cpp.edu`, which
 starts from it; `template.term.edu.cpp` stays the first step's (decided
-2026-11-26). `kit.terminal` says a TUI belongs here.
+2026-11-26). `kit.cli` says a TUI belongs here.
 
 ## Platforms
 

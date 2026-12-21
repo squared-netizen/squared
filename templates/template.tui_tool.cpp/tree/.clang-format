@@ -1,41 +1,61 @@
-# {{project_name}}: how its C++ is laid out (clang-format 18 or later).
+# {{project_name}}: how its C++ is laid out: squared's layout (clang-format 18
+# or later). Every squared template carries this same file.
 #
-# Allman braces, and a function's return type on a line of its own, so the
-# name starts every definition and declaration at the left:
+# Jesse, 2026-12-21: "Allman with the return type on the line above the
+# identifier. And whatever format makes the most sense on a phone in portrait
+# view", with 60 columns and a 4-space indent:
 #
 #   [[nodiscard]] std::expected<Command, Error>
-#   parse(std::string_view keys)
+#   parse(std::string_view keys,
+#         Options options)
 #   {
 #       ...
 #   }
 #
-# `sqmake lint` checks every source against this file; `sqmake format`
-# rewrites them to it.
+# Everything else serves a narrow screen: an argument list that does not fit
+# puts one argument on each line, and a broken expression starts its next
+# line with the operator. Yours to change.
 ---
 Language: Cpp
 BasedOnStyle: LLVM
 Standard: Latest
-ColumnLimit: 100
+ColumnLimit: 60
 IndentWidth: 4
+ContinuationIndentWidth: 4
 TabWidth: 4
 UseTab: Never
+
+# Allman braces; the return type on its own line above the name.
 BreakBeforeBraces: Allman
 AlwaysBreakAfterReturnType: All
 AlwaysBreakTemplateDeclarations: Yes
-AccessModifierOffset: -4
-IndentCaseLabels: true
-NamespaceIndentation: None
-FixNamespaceComments: true
-AllowShortFunctionsOnASingleLine: None
+InsertBraces: true
+
+# A list that does not fit: one item to a line.
+BinPackArguments: false
+BinPackParameters: false
+AllowAllArgumentsOnNextLine: false
+AllowAllParametersOfDeclarationOnNextLine: false
+AlignAfterOpenBracket: AlwaysBreak
+BreakBeforeBinaryOperators: All
+BreakBeforeTernaryOperators: true
+BreakConstructorInitializers: BeforeComma
+PackConstructorInitializers: Never
+BreakStringLiterals: true
+
+# Nothing hidden on one line.
+AllowShortFunctionsOnASingleLine: Empty
 AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
 AllowShortBlocksOnASingleLine: Never
 AllowShortCaseLabelsOnASingleLine: false
 AllowShortLambdasOnASingleLine: Inline
-InsertBraces: true
-BreakConstructorInitializers: BeforeComma
-PackConstructorInitializers: Never
-PointerAlignment: Left
-ReferenceAlignment: Left
+
+AccessModifierOffset: -4
+IndentCaseLabels: true
+NamespaceIndentation: None
+FixNamespaceComments: true
+PointerAlignment: Right
+ReferenceAlignment: Right
 SpaceBeforeParens: ControlStatements
 SortIncludes: CaseSensitive

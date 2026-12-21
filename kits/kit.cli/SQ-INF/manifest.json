@@ -2,11 +2,11 @@
   "format": "squared-cartridge",
   "format_version": 3,
   "kind": "kit",
-  "id": "kit.terminal",
-  "version": "0.4.0",
+  "id": "kit.cli",
+  "version": "1.0.0",
   "tree": "tree/",
-  "title": "Terminal Kit",
-  "description": "A single header of simple terminal utilities: console I/O, a small regex facade, and a libGDX-style FileHandle. Standard library only.",
+  "title": "CLI Kit",
+  "description": "A command-line program's toolkit, as the module `cli` (namespace sq::cli): ANSI colour, style and clear codes, reading and asking at the console, a typed line split into words and run from a table of commands, and a program's own --options. Words and options are read with squared's sq.text patterns; errors are sq.errors codes, never exceptions. Renamed from kit.terminal.",
   "requires_features": [],
   "license": "MIT",
   "authors": [
@@ -18,15 +18,15 @@
     "squared_pg": {
       "provides": [
         "console.io",
-        "text.regex",
-        "files.handle"
+        "console.colour",
+        "cli.commands",
+        "cli.options"
       ],
       "compatible_templates": [
         "template.terminal.cpp",
         "template.term.edu.cpp"
       ],
       "integration_areas": [
-        "app.include",
         "build.lua.fragments"
       ],
       "conflicts_with": [
@@ -39,7 +39,7 @@
       "ownership": {
         "generated": [
           "sq_kit/**",
-          "sq/build/kit_terminal.lua"
+          "sq/build/kit_cli.lua"
         ],
         "user": [],
         "shared": []

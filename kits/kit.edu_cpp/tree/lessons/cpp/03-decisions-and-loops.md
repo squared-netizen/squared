@@ -1,14 +1,20 @@
 # 3. Decisions and loops
 
 ```cpp
-#include <iostream>
+import std;
 
-int main() {
-    for (int i = 1; i <= 10; ++i) {
-        if (i % 2 == 0) {
-            std::cout << i << " is even\n";
-        } else {
-            std::cout << i << " is odd\n";
+int
+main()
+{
+    for (int i = 1; i <= 10; ++i)
+    {
+        if (i % 2 == 0)
+        {
+            std::println("{} is even", i);
+        }
+        else
+        {
+            std::println("{} is odd", i);
         }
     }
 }

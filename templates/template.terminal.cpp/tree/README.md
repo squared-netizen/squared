@@ -14,18 +14,18 @@ sqmake run    # build and run
 sqmake test   # build and run each test/*.cpp
 ```
 
-No CMake, no make, no package manager, no network: a compiler and sqmake
-are the whole dependency list, which is the point of this template: it is
-meant to work on a phone. `sqmake --debug run` builds with `-O0 -g` into
+No CMake, no make, no network: a compiler, sqmake and squared (`pkg install
+squared`, for kit.cli's patterns) are the whole dependency list, which is the
+point of this template: it is meant to work on a phone. `sqmake --debug run` builds with `-O0 -g` into
 `build/debug`.
 
 ## Layout
 
 ```text
-sq_app/    your code — sources and headers in src/, modules in modules/, assets/
+sq_app/    your code: main.cpp in src/, the program in modules/app.cppm, assets/
 test/      your tests (sqmake test)
 docs/      your notes
-sq_kit/    kit-provided headers (generator-owned)
+sq_kit/    the kits' modules: kit.cli's `cli` (generator-owned)
 build.lua  yours: sqmake's build; includes sq/build/template.lua
 sq/build/  the template's and each kit's build, in Lua (generator-owned)
 SQ-INF/    what this workspace is and was made from (square reads it)
@@ -56,6 +56,8 @@ installed to build, run, test or distribute what it produced.
 
 ## Where to start
 
-`sq_app/src/app.cpp`. It has a small command loop demonstrating the terminal
-kit — console I/O, the regex helpers, and `FileHandle`. Delete what you do not
-want.
+`sq_app/modules/app.cppm`. Its commands are a table: add a row and the
+function it runs, and `help` lists it. kit.cli (`import cli;`) splits what is
+typed into words, with quotes, runs the command, and says why when it cannot;
+`test/commands_test.cpp` runs the commands with no terminal. Delete what you
+do not want.

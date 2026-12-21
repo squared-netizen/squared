@@ -3,7 +3,8 @@
 --   lua tools/test_templates.lua [SQMAKE]
 --
 -- 1. Every template's sq/build/app.lua (the settings every template reads:
---    name, std, optimize, uses, squared, ...) is the same file.
+--    name, std, optimize, uses, squared, ...) is the same file, and so is
+--    every template's .clang-format (squared's layout).
 -- 2. The terminal templates (template.terminal.cpp, template.term.edu.cpp,
 --    template.sq_tui.cpp and its .edu, template.tui_tool.cpp), made in a scratch folder with what
 --    they require, build (and run) with sqmake: as they come, with
@@ -70,6 +71,21 @@ for _, t in ipairs(templates) do
   end
 end
 
+-- One layout: every template's .clang-format is the same file (squared's
+-- layout, Jesse 2026-12-21).
+local first_format, format_name
+for _, t in ipairs(templates) do
+  local text = read("templates/" .. t .. "/tree/.clang-format")
+  check(t .. " has .clang-format", text ~= nil)
+  if text then
+    if not first_format then
+      first_format, format_name = text, t
+    else
+      check(t .. "'s .clang-format is " .. format_name .. "'s", text == first_format)
+    end
+  end
+end
+
 -- Every template's build files are Lua that loads (template.android.cpp's
 -- is built by the SDK's toolchain alone, so here it is only read).
 for _, t in ipairs(templates) do
@@ -86,7 +102,7 @@ os.remove(scratch)
 assert(run("mkdir -p " .. q(scratch)) == 0)
 
 -- A template's tree, and the kits and packages it requires
--- (template.terminal.cpp: kit.terminal), filled in as sqpg fills them.
+-- (template.terminal.cpp: kit.cli), filled in as sqpg fills them.
 local function make(t, kits)
   local ws = scratch .. "/" .. t
   assert(run("cp -r " .. q("templates/" .. t .. "/tree") .. " " .. q(ws)) == 0)
@@ -124,26 +140,36 @@ int main() {
 ]]
 
 local here = 'squared = ' .. string.format("%q", squared)
--- What each requires, and whether its program can run here: sq.tui's take
--- the whole screen, so they are built, not run, as they come.
+-- What each requires, whether its program can run here (sq.tui's take the
+-- whole screen, so they are built, not run, as they come), and whether it
+-- builds on squared as it comes (sq.tui's, and kit.cli's sq.text).
 local terminal = {
-  {"template.terminal.cpp", {"kits/kit.terminal"}, true},
-  {"template.term.edu.cpp", {}, true},
-  {"template.sq_tui.cpp", {"packages/package.squared-tui"}, false},
-  {"template.sq_tui.cpp.edu", {"packages/package.squared-tui"}, false},
-  {"template.tui_tool.cpp", {"packages/package.squared-tui"}, false},
+  {"template.terminal.cpp", {"kits/kit.cli"}, true, true},
+  {"template.term.edu.cpp", {}, true, false},
+  {"template.sq_tui.cpp", {"packages/package.squared-tui"}, false, true},
+  {"template.sq_tui.cpp.edu", {"packages/package.squared-tui"}, false, true},
+  {"template.tui_tool.cpp", {"packages/package.squared-tui"}, false, true},
 }
 for _, entry in ipairs(terminal) do
-  local t, needs, runs = entry[1], entry[2], entry[3]
+  local t, needs, runs, on_squared = entry[1], entry[2], entry[3], entry[4]
   local ws = make(t, needs)
   -- sq.tui's are always on squared: this checkout's.
-  local status, out = build(ws, 'name = "hello"' .. (runs and "" or ", " .. here), runs and "run" or "")
+  local as_it_comes = 'name = "hello"' .. (on_squared and ", " .. here or "")
+  local status, out = build(ws, as_it_comes, runs and "run" or "")
   check(t .. (runs and ": builds and runs as it comes" or ": builds as it comes"), status == 0, out)
 
   -- C++23 as it comes, with `import std;`, whether or not squared is used.
   write(ws .. "/sq_app/src/main.cpp", std_main)
-  status, out = build(ws, 'name = "hello"' .. (runs and "" or ", " .. here))
+  status, out = build(ws, as_it_comes)
   check(t .. ": C++23 with import std as it comes", status == 0 and out:find("C++23", 1, true), out)
+
+  -- kit.cli's own test, run in the workspace that requires it.
+  if t == "template.terminal.cpp" then
+    run("cp kits/kit.cli/test/cli_test.cpp " .. q(ws .. "/test/"))
+    status, out = build(ws, as_it_comes, "test")
+    check(t .. ": kit.cli's test and the template's pass", status == 0 and out:find("tests passed", 1, true), out)
+    os.remove(ws .. "/test/cli_test.cpp")
+  end
 
   write(ws .. "/sq_app/src/main.cpp", json_main)
   status, out = build(ws, 'name = "hello", std = "c++23", optimize = false, uses = {"sq.data"}, ' .. here)

@@ -12,3 +12,5 @@ screen with `sq::tui::Simple`. If you are an AI assistant working in it:
   generator's.
 - Keep the build warning-free (`-Wall -Wextra -Wpedantic`) and explain any
   warning rather than silencing it.
+- Layout: squared's, in `.clang-format`: Allman braces, the return type on
+  the line above the name, 60 columns, 4-space indent.
