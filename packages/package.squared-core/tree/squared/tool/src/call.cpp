@@ -164,6 +164,10 @@ ToolResult<ToolResponse> response_of( std::string_view text, int status )
         return std::unexpected( fail( ToolErrorCode::NotResponse ) );
     }
     ToolResponse response{ .ok = *yes, .status = status };
+    if( const JsonValue *said = r.find( "version" );
+        said != nullptr && said->string_if() != nullptr ) {
+        response.version = *said->string_if();
+    }
     if( *yes ) {
         if( const JsonValue *result = r.find( "result" ); result != nullptr ) {
             response.result = *result;
@@ -198,7 +202,8 @@ struct Ran
 /// cannot stall it), until it exits or is stopped: past `most_bytes`
 /// (TooLarge) or `deadline` (TimedOut).
 ToolResult<Ran> run( const std::string &program, const char *verb, std::string_view input,
-                     std::size_t most_bytes, std::chrono::steady_clock::time_point deadline )
+                     std::size_t most_bytes, std::chrono::steady_clock::time_point deadline,
+                     const std::stop_token &stopped = {} )
 {
     Fd in_read, in_write, out_read, out_write;
     if( !make_pipe( in_read, in_write ) || !make_pipe( out_read, out_write ) ) {
@@ -256,14 +261,20 @@ ToolResult<Ran> run( const std::string &program, const char *verb, std::string_v
                 stop = true;
                 break;
             }
+            if( stopped.stop_requested() ) {
+                why = ToolErrorCode::Cancelled;
+                stop = true;
+                break;
+            }
             std::array<pollfd, 2> fds{
                 { { .fd = out_read.get(), .events = POLLIN, .revents = 0 },
                   { .fd = in_write.get(), .events = POLLOUT, .revents = 0 } }
             };
             const nfds_t count = in_write.get() >= 0 ? 2 : 1;
-            const int ready =
-                ::poll( fds.data(), count,
-                        static_cast<int>( std::min<std::int64_t>( left.count(), 1000 ) ) );
+            const int ready = ::poll( fds.data(), count,
+                                      // A call that can be stopped looks every tenth of a second.
+                                      static_cast<int>( std::min<std::int64_t>(
+                                          left.count(), stopped.stop_possible() ? 100 : 1000 ) ) );
             if( ready < 0 && errno != EINTR ) {
                 why = ToolErrorCode::Spawn;
                 stop = true;
@@ -398,11 +409,14 @@ ToolResult<ToolResponse> call( const ToolCall &call )
     if( !call.args.is_null() ) {
         request.emplace( "args", call.args );
     }
+    if( !call.context.is_null() ) {
+        request.emplace( "context", call.context );
+    }
     auto written = data::write_json( JsonValue( std::move( request ) ) );
     if( !written.has_value() ) {
         return std::unexpected( fail( ToolErrorCode::Request ) );
     }
-    auto ran = run( call.program, "call", *written, call.most_bytes, deadline );
+    auto ran = run( call.program, "call", *written, call.most_bytes, deadline, call.stop );
     if( !ran.has_value() ) {
         return std::unexpected( ran.error() );
     }
@@ -427,6 +441,159 @@ JsonValue declared( const ToolDescription &description )
                                { "arguments", JsonValue( std::move( arguments ) ) } } );
     }
     return JsonValue( JsonValue::Object{ { "command", JsonValue( std::move( commands ) ) } } );
+}
+
+namespace
+{
+
+/// The string `name` of `object`; empty when it is none.
+std::string text_member( const JsonValue &object, std::string_view name )
+{
+    const JsonValue *value = object.find( name );
+    const std::string *text = value != nullptr ? value->string_if() : nullptr;
+    return text != nullptr ? *text : std::string();
+}
+
+/// The whole number `name` of `object`; 0 when it is none.
+std::int64_t number_member( const JsonValue &object, std::string_view name ) noexcept
+{
+    const JsonValue *value = object.find( name );
+    if( value == nullptr ) {
+        return 0;
+    }
+    if( const std::int64_t *n = value->signed_integer_if() ) {
+        return *n;
+    }
+    if( const std::uint64_t *n = value->unsigned_integer_if() ) {
+        return static_cast<std::int64_t>( std::min<std::uint64_t>(
+            *n, static_cast<std::uint64_t>( std::numeric_limits<std::int64_t>::max() ) ) );
+    }
+    return 0;
+}
+
+/// `result` shown as it is: a string as itself, anything else as JSON.
+ToolAnswer as_text( const JsonValue &result )
+{
+    if( const std::string *text = result.string_if() ) {
+        return { .text = *text };
+    }
+    const auto written = data::write_json( result, { .pretty = true } );
+    return { .text = written.has_value() ? *written : std::string() };
+}
+
+/// `text` as a version's three numbers, missing ones 0; none when it does not read.
+std::optional<std::array<std::uint64_t, 3>> version_of( std::string_view text ) noexcept
+{
+    std::array<std::uint64_t, 3> parts{};
+    for( std::size_t i = 0; i < parts.size() && !text.empty(); ++i ) {
+        const auto [end, error] =
+            std::from_chars( text.data(), text.data() + text.size(), parts[i] );
+        if( error != std::errc{} ) {
+            return std::nullopt;
+        }
+        text.remove_prefix( static_cast<std::size_t>( end - text.data() ) );
+        if( !text.empty() ) {
+            if( text.front() != '.' || i + 1 == parts.size() ) {
+                return std::nullopt;
+            }
+            text.remove_prefix( 1 );
+        }
+    }
+    return text.empty() ? std::optional( parts ) : std::nullopt;
+}
+
+} // namespace
+
+ToolAnswer answer_of( const JsonValue &result )
+{
+    if( result.object_if() == nullptr ) {
+        return as_text( result );
+    }
+    const std::string kind = text_member( result, "kind" );
+    if( kind == "text" && result.find( "text" ) != nullptr ) {
+        return as_text( *result.find( "text" ) );
+    }
+    if( kind == "open" && !text_member( result, "path" ).empty() ) {
+        return { .kind = AnswerKind::open,
+                 .path = text_member( result, "path" ),
+                 .line = number_member( result, "line" ),
+                 .column = number_member( result, "column" ) };
+    }
+    if( kind == "edits" && result.find( "plan" ) != nullptr ) {
+        return { .kind = AnswerKind::edits,
+                 .title = text_member( result, "title" ),
+                 .plan = *result.find( "plan" ) };
+    }
+    if( const JsonValue *items = result.find( "items" );
+        kind == "list" && items != nullptr && items->array_if() != nullptr ) {
+        ToolAnswer answer{ .kind = AnswerKind::list, .title = text_member( result, "title" ) };
+        for( const JsonValue &item : *items->array_if() ) {
+            if( const std::string *label = item.string_if() ) {
+                answer.items.push_back( { .label = *label } );
+            } else if( item.object_if() != nullptr ) {
+                answer.items.push_back( { .label = text_member( item, "label" ),
+                                          .path = text_member( item, "path" ),
+                                          .line = number_member( item, "line" ) } );
+            }
+        }
+        return answer;
+    }
+    if( const JsonValue *argv = result.find( "argv" ); kind == "run" && argv != nullptr &&
+                                                       argv->array_if() != nullptr &&
+                                                       !argv->array_if()->empty() ) {
+        ToolAnswer answer{ .kind = AnswerKind::run, .title = text_member( result, "title" ) };
+        for( const JsonValue &word : *argv->array_if() ) {
+            const std::string *text = word.string_if();
+            if( text == nullptr ) {
+                return as_text( result );
+            }
+            answer.argv.push_back( *text );
+        }
+        return answer;
+    }
+    return as_text( result );
+}
+
+bool version_in( std::string_view version, std::string_view range ) noexcept
+{
+    const auto have = version_of( version );
+    if( !have ) {
+        return false;
+    }
+    bool any = false;
+    while( !range.empty() ) {
+        const std::size_t start = range.find_first_not_of( ' ' );
+        if( start == std::string_view::npos ) {
+            break;
+        }
+        range.remove_prefix( start );
+        const std::size_t end = std::min( range.find( ' ' ), range.size() );
+        std::string_view term = range.substr( 0, end );
+        range.remove_prefix( end );
+        std::string_view op = "=";
+        for( const std::string_view o : { ">=", "<=", ">", "<", "=" } ) {
+            if( term.starts_with( o ) ) {
+                op = o;
+                term.remove_prefix( o.size() );
+                break;
+            }
+        }
+        const auto want = version_of( term );
+        if( !want ) {
+            return false;
+        }
+        const auto order = *have <=> *want;
+        const bool holds = op == ">="   ? order >= 0
+                           : op == "<=" ? order <= 0
+                           : op == ">"  ? order > 0
+                           : op == "<"  ? order < 0
+                                        : order == 0;
+        if( !holds ) {
+            return false;
+        }
+        any = true;
+    }
+    return any;
 }
 
 } // namespace sq::tool
