@@ -174,7 +174,7 @@ local tests = {
   {"font", "font_test", {"font"},
    flags = {"-I" .. root .. "/font/src/freetype", "-I" .. root .. "/third_party/freetype/include"}},
 
-  -- gles_test (and console_renderer_test, below) are the gles backend's: an
+  -- gles_test and console's gl_command_test are the gles backend's: an
   -- Android build's, as they were make's.
 
   {"graphics", "image_decode_test", {"graphics"}, flags = {"-I" .. root .. "/third_party/stb"}},
@@ -188,6 +188,7 @@ local tests = {
   {"console", "console_test", {"console"}},
   {"console", "layout_test", {"console"}},
   {"console", "dump_test", {"console"}},
+  {"console", "renderer_test", {"console"}},
   {"console", "telegraph_tools_test", {"console", "messaging"}},
   {"console", "crash_file_test", {"console"}},
   {"console", "bridge_test", {"console"}, needs = {sqconsole},

@@ -170,6 +170,12 @@ bool SpriteBatch::set_projection( const OrthographicCamera &camera ) noexcept
     glUniformMatrix4fv( projection_uniform_, 1, GL_FALSE, camera.combined().data() );
     glUniform1i( texture_uniform_, 0 );
 
+    // A 2D batch tests no depth and culls nothing, whatever a renderer of
+    // the app's own (through sq.gles) left on: its quads face either way once
+    // a TopLeft camera flips y.
+    glDisable( GL_DEPTH_TEST );
+    glDisable( GL_CULL_FACE );
+
     // Straight alpha, which is what the decoder produces and what a skin's
     // PNGs contain.
     glEnable( GL_BLEND );
