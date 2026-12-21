@@ -175,9 +175,10 @@ shape, `setting`). `sq.declare` merges sources in add order: new by kind
 and id adds, the same patches the fields it names, `overwrite` replaces,
 `disable` removes, a bad item is skipped and told with its source. A plugin
 imported with no `declares` is asked `describe` once, at import, and its
-answer kept. Open: whether plugins add right-drawer entries (proposed: no,
-commands only, Jesse pins), and where a workspace's own plugins live
-(proposed: `sq/plugins/<id>/`).
+answer kept. Plugins add no right-drawer entries: commands only, under the
+plugin's title in Commands, and Jesse pins (2026-12-21: "Commands only, I
+pin"). A workspace's own plugins live in `plugins/<id>/` at its top, each with
+its `SQ-INF/manifest.json` (2026-12-21: "Top-level plugins/").
 
 - [x] `sq.declare` (`docs/programmer/declare.md`).
 - [x] sq.settings: declarations from kept plugin manifests (`PluginName::declares`), and `keep_described` for an app to keep what `describe` said once (`sq::tool::declared`).
@@ -256,6 +257,9 @@ the blacklist's age shown when offline.
 
 ## Tasks
 
+- Add `square plugin` (add, list, remove a workspace's plugins) once the
+  sqgame plugin exists; until then `square explode` into `plugins/<id>/`
+  (Jesse, 2026-12-21: "Wait for a real plugin").
 - Read `requires` in `import_plugin`.
 - Let more than one plugin call run at a time, each cancellable.
 - Measure a tool spawn on the phone and record it here.
