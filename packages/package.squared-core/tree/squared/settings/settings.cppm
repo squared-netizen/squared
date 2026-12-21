@@ -442,6 +442,18 @@ class Settings final
         /** @brief A plugin forgotten: its cartridge and its settings (`reset_plugin`); false when none is kept by `id`. */
         bool forget_plugin( std::string_view id ) noexcept;
 
+        /**
+         * @brief A plugin's declared settings (its `setting` items: `id`,
+         * `title`, `type` boolean, integer, number, text or choice,
+         * `default`, `least`, `most`, `step`, `choices`) as entries, each
+         * kept under `plugin.<id>.<setting>`: the Settings screen draws them
+         * in the plugin's row, and the app reads them as any entry. An item
+         * of another type, or a choice with none, is left out. The entries
+         * stay where they are until this Settings goes.
+         */
+        [[nodiscard]] std::vector<const SettingEntry *>
+        declared_settings( const PluginName &plugin );
+
         /** @brief Told on the UI thread when a plugin is imported or removed. */
         using PluginsChanged = void ( * )( void *context ) noexcept;
 
@@ -497,6 +509,19 @@ class Settings final
         [[nodiscard]] std::string export_name( std::string_view folder ) const;
 
     private:
+        /// A plugin's declared setting as the screen draws it: its strings
+        /// kept here, beside the entry that names them.
+        struct DeclaredSetting
+        {
+                std::string key;
+                std::string label;
+                std::string text_fallback;
+                std::vector<std::string> choices;
+                std::vector<std::string_view> views;
+                SettingEntry entry;
+        };
+        std::map<std::string, DeclaredSetting, std::less<>> declared_;
+
         static void exported( void *context, std::string_view path ) noexcept;
         static void look_picked( void *context, std::string_view path ) noexcept;
         void look_dialog();
