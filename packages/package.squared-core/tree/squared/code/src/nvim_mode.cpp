@@ -120,6 +120,14 @@ local function attach(buf)
     end,
     on_detach = function(_, b) attached[b] = nil end,
   })
+  -- Changed as it opened, which on_lines does not tell (a swap file's
+  -- changes recovered, after BufEnter for :edit): once the open is done,
+  -- all its lines, so the app shows what nvim has and would write.
+  vim.schedule(function()
+    if vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].modified then
+      vim.rpcnotify(chan, 'sq_lines', key_of(buf), 0, -1, vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+    end
+  end)
 end
 vim.api.nvim_create_autocmd('BufEnter', { group = group, callback = function(a)
   attach(a.buf)
@@ -377,7 +385,8 @@ local ok, err
 if buf then
   ok, err = pcall(vim.api.nvim_set_current_buf, tonumber(buf))
 else
-  ok, err = pcall(vim.cmd.edit, vim.fn.fnameescape(path))
+  -- :silent: a swap file's recovery is told by the app, not in nvim's lines
+  ok, err = pcall(vim.cmd.edit, { args = { vim.fn.fnameescape(path) }, mods = { silent = true } })
 end
 if not ok then
   local said = tostring(err):match('E%d+: [^\n]*') or tostring(err)
@@ -542,7 +551,17 @@ term::PtyResult NvimMode::start( const Options &options, EditText &text )
     nvim::NvimClient::Options o;
     o.program = options.program;
     o.arguments = options.arguments;
-    o.arguments.push_back( options.path );
+    // Opened as show() opens the rest: with :silent, so a swap file's
+    // recovery is told by the app, not as nvim's lines in its output.
+    std::string quoted;
+    for( const char c : options.path ) {
+        quoted += c;
+        if( c == '\'' ) {
+            quoted += c;
+        }
+    }
+    o.arguments.emplace_back( "-c" );
+    o.arguments.push_back( "exe 'silent edit' fnameescape('" + quoted + "')" );
     o.environment = options.environment;
     o.directory = options.directory;
     if( term::PtyResult started = nvim_.start( o ); !started.has_value() ) {
@@ -697,7 +716,7 @@ local function said(err)
 end
 if vim.bo.buftype ~= '' then return end
 if vim.api.nvim_buf_get_name(0) ~= '' then
-  local ok, err = pcall(vim.cmd, 'update')
+  local ok, err = pcall(vim.cmd, 'silent update') -- the tab shows it saved
   if not ok then said(err) end
   return
 end

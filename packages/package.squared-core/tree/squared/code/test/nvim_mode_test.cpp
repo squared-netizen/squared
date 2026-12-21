@@ -231,6 +231,58 @@ void folds( const std::filesystem::path &dir, files::PosixFileSystem &fs )
     mode.stop();
 }
 
+/// A swap file's changes, recovered as nvim opens the file (Android ends
+/// an app's nvim with it): the view shows nvim's lines, not the file's, so
+/// what is seen is what a :w writes.
+void recovered( const std::filesystem::path &dir, files::PosixFileSystem &fs )
+{
+    const std::string swaps = ( dir / "swaps" ).string();
+    std::filesystem::create_directories( swaps );
+    // A file an nvim changed, kept a swap file for and was killed over.
+    const auto left = [&]( const std::filesystem::path &file ) {
+        {
+            std::ofstream out( file );
+            out << "one\ntwo\n";
+        }
+        const std::string killed = "nvim --headless --clean --cmd 'set directory=" + swaps +
+                                   "' -c 'call setline(1, \"changed\")' -c preserve -c "
+                                   "'lua (vim.uv or vim.loop).kill(vim.fn.getpid(), 9)' " +
+                                   file.string() + " >/dev/null 2>&1";
+        static_cast<void>( std::system( killed.c_str() ) );
+        files::MapResult mapped = fs.map( files::FileType::Absolute, file.string() );
+        CHECK( mapped.has_value() );
+        auto lines = std::make_unique<code::MappedText>( std::move( *mapped ) );
+        lines->wait();
+        return std::make_unique<code::EditText>( std::move( lines ) );
+    };
+    const std::filesystem::path file = dir / "kept.txt";
+    std::unique_ptr<code::EditText> text = left( file );
+    CHECK( text->line( 0 ) == "one" ); // the file's
+    code::CodeView view;
+    view.set_text( text.get() );
+    code::NvimMode mode;
+    code::NvimMode::Options options;
+    options.arguments = { "--clean", "--cmd", "set directory=" + swaps, "--cmd",
+                          "autocmd SwapExists * let v:swapchoice = 'r'" };
+    options.directory = dir.string();
+    options.path = file.string();
+    CHECK( mode.start( options, *text ).has_value() );
+    view.set_key_sink( &mode );
+    CHECK( until( mode, view, [&] { return text->line( 0 ) == "changed"; } ) );
+    CHECK( text->line( 1 ) == "two" && text->modified() );
+    // One opened later (:edit), recovered the same way.
+    const std::filesystem::path other = dir / "other.txt";
+    std::unique_ptr<code::EditText> later = left( other );
+    view.set_text( later.get() );
+    mode.follow( other.string(), *later );
+    mode.show( other.string() );
+    CHECK( until( mode, view, [&] { return later->line( 0 ) == "changed"; } ) );
+    CHECK( later->line( 1 ) == "two" && later->modified() );
+    // Told by the app (nvim-sqide), not as nvim's lines in the output.
+    CHECK( mode.output().find( "swap file" ) == std::string_view::npos );
+    mode.stop();
+}
+
 /// nvim's screen is the view's, one window at a time: a command that opens
 /// one (:split, :copen, :new, :help) has it alone, :q shows the buffer
 /// before, the page keys move as far as the view shows, the view follows
@@ -1020,6 +1072,7 @@ int main()
     mode.stop();
     screen( dir, fs );
     folds( dir, fs );
+    recovered( dir, fs );
     std::filesystem::remove_all( dir );
     std::puts( "nvim_mode_test: ok" );
     return 0;
