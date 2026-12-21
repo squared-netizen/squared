@@ -169,6 +169,16 @@ for _, entry in ipairs(terminal) do
     status, out = build(ws, as_it_comes, "test")
     check(t .. ": kit.cli's test and the template's pass", status == 0 and out:find("tests passed", 1, true), out)
     os.remove(ws .. "/test/cli_test.cpp")
+
+    -- kit.termux, added to the same workspace: its module builds and
+    -- its JSON reader and quoting pass their test.
+    assert(run("cp -r kits/kit.termux/tree/. " .. q(ws)) == 0)
+    run("cp kits/kit.termux/test/termux_test.cpp " .. q(ws .. "/test/"))
+    status, out = build(ws, as_it_comes, "test")
+    check(t .. ": with kit.termux, its test passes", status == 0 and out:find("tests passed", 1, true), out)
+    os.remove(ws .. "/test/termux_test.cpp")
+    os.remove(ws .. "/sq/build/kit_termux.lua")
+    run("rm -rf " .. q(ws .. "/sq_kit/termux"))
   end
 
   write(ws .. "/sq_app/src/main.cpp", json_main)
