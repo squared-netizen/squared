@@ -1,13 +1,10 @@
-// {{project_name}} — entry point.
-//
-// This file is YOURS (ownership class: seeded). The
-// generator wrote it once and will not touch it again.
+// {{project_name}}: the entry point. The program is
+// sq_app/modules/app.cppm; this only starts it.
 
-#include "app.hpp"
+import app;
 
 int
 main(int argc, char **argv)
 {
-    {{project_name}}::App app;
-    return app.run(argc, argv);
+    return app::run(argc, argv);
 }

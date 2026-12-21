@@ -12,7 +12,7 @@ Architecture §2.7.3):
 ## Layout
 
 ```text
-sq_app/src/      your sources (*.cpp, and any headers): all compiled
+sq_app/src/      your sources (*.cpp): main.cpp starts the program
 sq_app/modules/  your modules (*.cppm), ordered by what they import
 sq_app/assets/   files the app reads at run time (its settings.json, images)
 test/            tests, each a .cpp with its own main: `sqmake test`
@@ -23,8 +23,13 @@ Add files freely. The build globs; there is no list to maintain.
 
 ## What you can use
 
-`#include <terminal/terminal.hpp>` — from kit.terminal. Console I/O, a
-small regex facade, and a libGDX-style `FileHandle`. Header-only.
+`import cli;` from kit.cli (namespace `sq::cli`): a typed line split into
+words (`split_words`, with "quotes" and \ escapes), a table of commands
+(`run_command`, `print_help`), a program's own options (`read_options`:
+`--name=value`, `-v`, `--`), ANSI colour and clear codes (`foreground`,
+`ansi::clear`, and `colour_enabled()`, false in a pipe or under `NO_COLOR`),
+and the console (`read_line`, `ask`, `confirm`, `parse_number`). Built on
+squared's `sq.text`, so squared must be installed (`pkg install squared`).
 
 `import lua;` — from kit.lua, if it was applied: Lua 5.4's whole C API
 (`luaL_newstate`, `luaL_dostring`, `lua_tostring`, ...), as a Lua tutorial

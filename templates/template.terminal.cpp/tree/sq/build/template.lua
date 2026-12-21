@@ -18,9 +18,24 @@
 --
 -- Kits and packages: every sq/build/kit_*.lua (a kit's, generated), then
 -- every sq/build/package_*.lua (a package's), returns what it adds ({id,
--- flags, link, srcs}); they are added in the order of their names.
+-- flags, link, srcs, deps, uses}); they are added in the order of their
+-- names. `uses` names squared's modules the kit is built on.
 
-local s = include("sq/build/app.lua").read{template = "template.terminal.cpp"}
+-- The kits and packages first: the squared modules they use (a kit's
+-- `uses`, as kit.cli's sq.text) join the app's.
+local parts, part_uses = {}, {}
+local files = glob("sq/build/kit_*.lua")
+for _, f in ipairs(glob("sq/build/package_*.lua")) do files[#files + 1] = f end
+for _, file in ipairs(files) do
+  local k = include(file)
+  if type(k) ~= "table" then
+    error(file .. ": a kit's or package's build file returns {id, flags, link, srcs, deps, uses}", 0)
+  end
+  parts[#parts + 1] = k
+  for _, u in ipairs(k.uses or {}) do part_uses[#part_uses + 1] = u end
+end
+
+local s = include("sq/build/app.lua").read{template = "template.terminal.cpp", uses = part_uses}
 local name = s.name
 local optimise = s.optimise and not mode.debug
 local opt = optimise and "-O2" or {"-O0", "-g", "-fno-omit-frame-pointer"}
@@ -39,13 +54,9 @@ if s.root then
   squared_deps = s.link(include(s.root .. "/build/squared.lua"))
 end
 
--- What the kits and packages add.
+-- What the kits and packages add (read above).
 local kit_flags, kit_link, kit_srcs = {}, {}, {}
-local parts = glob("sq/build/kit_*.lua")
-for _, f in ipairs(glob("sq/build/package_*.lua")) do parts[#parts + 1] = f end
-for _, file in ipairs(parts) do
-  local k = include(file)
-  if type(k) ~= "table" then error(file .. ": a kit's or package's build file returns {id, flags, link, srcs, deps}", 0) end
+for _, k in ipairs(parts) do
   kit_flags[#kit_flags + 1] = k.flags or {}
   kit_link[#kit_link + 1] = k.link or {}
   for _, d in ipairs(k.deps or {}) do squared_deps[#squared_deps + 1] = d end

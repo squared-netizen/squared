@@ -19,18 +19,19 @@ Conventions for this workspace. Seeded by squared-pg; yours to change.
 C++23, as squared is: `import std;` works. The build sets
 `-std=c++23 -stdlib=libc++ -Wall -Wextra -Wpedantic`; keep it warning-free.
 
-Prefer the standard library. The kits deliberately add nothing that `<algorithm>`,
-`<filesystem>`, `<regex>` or `<string>` already do well — they exist to make the
-call sites shorter, not to replace the library.
+Prefer the standard library, and modules: `import std;`, `import cli;`, no
+headers of your own. Parse text with patterns (kit.cli's words, squared's
+`sq.text`), never `<regex>`. Errors are returned (`sq.errors` codes), never
+thrown.
 
 Layout: squared's, in `.clang-format`: Allman braces, the return type on
 the line above the name, 60 columns, 4-space indent.
 
-
 ## Kits
 
-`#include <terminal/terminal.hpp>` for console I/O, regex helpers and
-`FileHandle`.
+`import cli;` (kit.cli, namespace `sq::cli`): words, a command table, options,
+colour and clear codes, and the console. The program's commands are a table
+in `sq_app/modules/app.cppm`.
 
 If `kit.lua` was applied, `import lua;` gives Lua 5.4's C API (built with
 the app) and `sq_app/lua/` holds the scripts.
