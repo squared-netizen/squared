@@ -221,6 +221,32 @@ void EditText::replace_lines( std::size_t first, std::size_t count, std::vector<
     }
     replace( first, count, std::move( lines ) );
     ++outside_;
+    told( from, to, text );
+}
+
+std::size_t EditText::add_mark( TextPosition at, bool after )
+{
+    marks_.push_back( { clamp( at ), after } );
+    return marks_.size() - 1;
+}
+
+void EditText::told( TextPosition from, TextPosition to, std::string_view text )
+{
+    if( !marks_.empty() ) {
+        const TextPosition end = after( from, text ); // where the new text ends
+        for( Mark &m : marks_ ) {
+            if( m.at < from || ( m.at == from && from == to && !m.after ) ) {
+                continue; // before it, or a start the text goes after
+            }
+            if( m.at < to ) {
+                m.at = from; // its text taken out
+            } else if( m.at.line == to.line ) {
+                m.at = { end.line, end.column + ( m.at.column - to.column ) };
+            } else {
+                m.at.line = m.at.line + end.line - to.line;
+            }
+        }
+    }
     if( edited_ != nullptr ) {
         edited_( edited_context_, from, to, text );
     }
@@ -266,9 +292,7 @@ TextPosition EditText::put( TextPosition at, std::string_view text )
     lines.front().insert( 0, head );
     lines.back() += tail;
     replace( at.line, 1, std::move( lines ) );
-    if( edited_ != nullptr ) {
-        edited_( edited_context_, at, at, text );
-    }
+    told( at, at, text );
     return after( at, text );
 }
 
@@ -279,9 +303,7 @@ void EditText::take( TextPosition from, TextPosition to )
     std::vector<std::string> lines;
     lines.push_back( std::move( joined ) );
     replace( from.line, to.line - from.line + 1, std::move( lines ) );
-    if( edited_ != nullptr ) {
-        edited_( edited_context_, from, to, {} );
-    }
+    told( from, to, {} );
 }
 
 std::optional<TextPosition> EditText::replace_all( std::span<const TextEdit> edits )

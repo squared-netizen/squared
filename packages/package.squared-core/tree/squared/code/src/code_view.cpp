@@ -305,6 +305,7 @@ std::size_t each_glyph( std::string_view line, std::size_t from, std::size_t to,
 
 void CodeView::set_text( EditText *text ) noexcept
 {
+    end_snippet(); // its stops were the old text's
     set_model( text );
     text_ = text;
 }
@@ -393,6 +394,106 @@ void CodeView::insert( std::string_view text )
         return;
     }
     changed( type_over( text ) );
+}
+
+bool CodeView::put_snippet( const Snippet &snippet, std::size_t typed )
+{
+    if( !editable() || sink_ != nullptr || text_ == nullptr ) {
+        return false;
+    }
+    end_snippet();
+    const gui::TextPosition at = caret_;
+    const std::string_view line = text_->line( at.line );
+    const std::size_t indent_end = std::min( line.find_first_not_of( " \t" ), line.size() );
+    const std::string_view indent = line.substr( 0, indent_end );
+    // Its text, each line after the first at this line's indent; each of its
+    // bytes' place in that text, for the stops.
+    std::string text;
+    std::vector<std::size_t> moved( snippet.text.size() + 1, 0 );
+    for( std::size_t k = 0; k < snippet.text.size(); ++k ) {
+        moved[k] = text.size();
+        text += snippet.text[k];
+        if( snippet.text[k] == '\n' ) {
+            text += indent;
+        }
+    }
+    moved[snippet.text.size()] = text.size();
+    const gui::TextPosition start{ at.line, at.column - std::min( typed, at.column ) };
+    const auto place = [&]( std::size_t offset ) {
+        gui::TextPosition p = start;
+        for( std::size_t k = 0; k < offset; ++k ) {
+            if( text[k] == '\n' ) {
+                ++p.line;
+                p.column = 0;
+            } else {
+                ++p.column;
+            }
+        }
+        return p;
+    };
+    anchor_ = start;
+    caret_ = at;
+    changed( type_over( text ) );
+    for( const SnippetStop &stop : snippet.stops ) {
+        stops_.push_back( { text_->add_mark( place( moved[stop.begin] ) ),
+                            text_->add_mark( place( moved[stop.end] ), true ) } );
+    }
+    stop_at_ = 0;
+    select_stop();
+    if( stops_.size() == 1 ) {
+        end_snippet(); // only its end: nothing to visit
+    }
+    return true;
+}
+
+void CodeView::select_stop()
+{
+    if( stop_at_ >= stops_.size() || text_ == nullptr ) {
+        return;
+    }
+    const gui::TextPosition from = text_->mark( stops_[stop_at_].begin );
+    const gui::TextPosition to = text_->mark( stops_[stop_at_].end );
+    if( from == to ) {
+        set_caret( from );
+    } else {
+        select( from, to );
+    }
+    request_frame();
+}
+
+bool CodeView::next_stop()
+{
+    if( stops_.empty() ) {
+        return false;
+    }
+    if( stop_at_ + 1 < stops_.size() ) {
+        ++stop_at_;
+    }
+    select_stop();
+    if( stop_at_ + 1 == stops_.size() ) {
+        end_snippet(); // the last stop ($0): the form is done
+        return false;
+    }
+    return true;
+}
+
+bool CodeView::previous_stop()
+{
+    if( stops_.empty() || stop_at_ == 0 ) {
+        return false;
+    }
+    --stop_at_;
+    select_stop();
+    return true;
+}
+
+void CodeView::end_snippet() noexcept
+{
+    stops_.clear();
+    stop_at_ = 0;
+    if( text_ != nullptr ) {
+        text_->clear_marks();
+    }
 }
 
 void CodeView::show_cursor( gui::TextPosition caret,
@@ -1923,6 +2024,12 @@ bool CodeView::key_down( app::Key key, app::KeyModifiers modifiers )
         touch_selected_ = false; // a key takes it from here (Vim's y, d, c)
         return sink_->key( key, modifiers );
     }
+    if( key == app::Key::escape && snippet_active() ) {
+        end_snippet(); // the form left as it is, its stops forgotten
+        anchor_ = caret_;
+        request_frame();
+        return true;
+    }
     const std::size_t last = lines() - 1;
     const auto page = static_cast<std::size_t>( std::max( 1.0F, height() / line_h_ ) - 1.0F );
     if( !editable() ) {
@@ -2192,6 +2299,20 @@ void CodeView::typed( std::string_view text )
 
 bool CodeView::key_text( std::string_view text, app::KeyModifiers modifiers )
 {
+    // A form's stops: Alt and the ghost's key on, Alt and the back key back
+    // (a ghost shown takes the first, below).
+    if( snippet_active() && ghost_.empty() && modifiers.alt && !modifiers.control &&
+        !modifiers.meta && text.size() == 1 ) {
+        const char key = static_cast<char>( text[0] | 0x20 );
+        if( key == ( ghost_key_ | 0x20 ) ) {
+            static_cast<void>( next_stop() );
+            return true;
+        }
+        if( key == ( back_key_ | 0x20 ) ) {
+            static_cast<void>( previous_stop() );
+            return true;
+        }
+    }
     if( !ghost_.empty() && ghost_taken_ != nullptr && enabled() && modifiers.alt &&
         !modifiers.control && !modifiers.meta && text.size() == 1 &&
         ( text[0] | 0x20 ) == ( ghost_key_ | 0x20 ) ) {

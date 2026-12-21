@@ -106,6 +106,21 @@ class EditText final : public gui::TextModel
         }
 
         /**
+         * @brief A place kept through every edit (a snippet's stop, its start
+         * or end): moved on as text is put in or taken out before it; taken
+         * to the edit's start when its text is taken out. Text put in exactly
+         * at it goes before it when `after` (an end, which grows as typing
+         * fills it), else after it (a start, which stays). Its id.
+         */
+        std::size_t add_mark( gui::TextPosition at, bool after = false );
+        [[nodiscard]] gui::TextPosition mark( std::size_t id ) const noexcept
+        {
+            return id < marks_.size() ? marks_[id].at : gui::TextPosition{};
+        }
+        /** @brief Every mark let go of (their ids then name none). */
+        void clear_marks() noexcept { marks_.clear(); }
+
+        /**
          * @brief Lines [`first`, `first + count`) replaced by `lines`, as
          * another editor that owns the text changed them (Vim mode: nvim's
          * buffer, mirrored). No undo step (the other editor keeps its own);
@@ -190,6 +205,14 @@ class EditText final : public gui::TextModel
         std::uint64_t saved_outside_ = 0;
         Edited edited_ = nullptr;
         void *edited_context_ = nullptr;
+        struct Mark
+        {
+                gui::TextPosition at;
+                bool after = false;
+        };
+        std::vector<Mark> marks_;
+        /// An edit told: the marks moved, then `edited_`.
+        void told( gui::TextPosition from, gui::TextPosition to, std::string_view text );
         std::uint64_t next_id_ = 0;
         std::uint64_t saved_ = 0;
         /// The state the text is in with every kept edit undone.

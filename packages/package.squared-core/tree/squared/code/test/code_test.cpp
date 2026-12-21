@@ -2122,9 +2122,71 @@ void snippets()
     CHECK( code::read_snippet_file( "{", why ).empty() && why == "not JSON" );
 }
 
+void snippet_stops()
+{
+    // Marks: kept through edits before them; a start stays and an end
+    // moves on when text goes in exactly at them.
+    {
+        const std::string text = "abc\ndef\n";
+        auto file = std::make_unique<code::MappedText>( held( text ) );
+        file->wait();
+        code::EditText edit( std::move( file ) );
+        const std::size_t start = edit.add_mark( { 1, 1 } );
+        const std::size_t end = edit.add_mark( { 1, 1 }, true );
+        const std::size_t later = edit.add_mark( { 1, 2 } );
+        static_cast<void>( edit.insert( { 1, 1 }, "XY" ) );
+        CHECK( ( edit.mark( start ) == gui::TextPosition{ 1, 1 } ) &&
+               ( edit.mark( end ) == gui::TextPosition{ 1, 3 } ) &&
+               ( edit.mark( later ) == gui::TextPosition{ 1, 4 } ) );
+        static_cast<void>( edit.insert( { 0, 0 }, "a\nb" ) ); // a line more above
+        CHECK( ( edit.mark( later ) == gui::TextPosition{ 2, 4 } ) );
+        edit.erase( { 2, 0 }, { 2, 3 } ); // around `end`: taken to the edit's start
+        CHECK( ( edit.mark( end ) == gui::TextPosition{ 2, 0 } ) &&
+               ( edit.mark( later ) == gui::TextPosition{ 2, 1 } ) );
+        edit.clear_marks();
+        CHECK( ( edit.mark( later ) == gui::TextPosition{} ) );
+    }
+    // A form put in without a key sink: clangd's for loop, its stops visited
+    // with Alt+l and Alt+h, typing filling each, the block last.
+    const std::string text = "int main() {\n    fo\n}\n";
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    code::CodeView view;
+    view.set_text( &edit );
+    view.set_caret( { 1, 6 } );
+    const code::Snippet loop = code::parse_snippet( code::shape_snippet(
+        "for (${1:init-statement}; ${2:condition}; ${3:inc-expression}) {\n$0\n}", {} ) );
+    CHECK( view.put_snippet( loop, 2 ) && view.snippet_active() );
+    CHECK( edit.line( 1 ) == "    for (init-statement; condition; inc-expression) {" &&
+           edit.line( 2 ) == "        " && edit.line( 3 ) == "    }" );
+    CHECK( view.selected_text() == "init-statement" );
+    CHECK( view.text_input( "i = 0" ) && view.key_text( "l", { .alt = true } ) );
+    CHECK( view.selected_text() == "condition" );
+    CHECK( view.text_input( "i < n" ) && view.key_text( "l", { .alt = true } ) );
+    CHECK( view.selected_text() == "inc-expression" );
+    CHECK( view.text_input( "++i" ) && view.key_text( "h", { .alt = true } ) );
+    CHECK( view.selected_text() == "i < n" ); // back: the stop as it was filled
+    CHECK( view.key_text( "l", { .alt = true } ) && view.selected_text() == "++i" );
+    CHECK( view.key_text( "l", { .alt = true } ) && !view.snippet_active() ); // the block: done
+    CHECK( ( view.caret() == gui::TextPosition{ 2, 8 } ) && !view.has_selection() );
+    CHECK( view.text_input( "go;" ) );
+    CHECK( edit.line( 1 ) == "    for (i = 0; i < n; ++i) {" && edit.line( 2 ) == "        go;" &&
+           edit.line( 3 ) == "    }" );
+    // Alt+l with no form open: not taken (a key sink, or nothing, has it).
+    CHECK( !view.key_text( "l", { .alt = true } ) );
+    // Escape leaves a form where it is.
+    view.set_caret( { 2, 11 } );
+    CHECK( view.put_snippet( code::parse_snippet( "f(${1:a}, ${2:b})" ), 0 ) &&
+           view.selected_text() == "a" );
+    CHECK( view.key_down( app::Key::escape ) && !view.snippet_active() );
+    CHECK( edit.line( 2 ) == "        go;f(a, b)" );
+}
+
 int main()
 {
     snippets();
+    snippet_stops();
     mapped();
     ram();
     edited();

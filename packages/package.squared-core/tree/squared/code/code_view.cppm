@@ -4,6 +4,7 @@ export import :code_glyphs;
 export import :edit_text;
 export import :lexer;
 export import :lsp_client;
+export import :snippet;
 import sq.app;
 import sq.gui;
 import std;
@@ -158,9 +159,31 @@ class CodeView final : public gui::Widget
             ghost_taken_ = taken;
             ghost_context_ = context;
         }
-        /** @brief The letter typed with Alt that takes the ghost (`l`: Alt+L). */
-        void set_ghost_key( char key ) noexcept { ghost_key_ = key; }
+        /** @brief The letter typed with Alt that takes the ghost (`l`: Alt+l),
+         *  and moves to a form's next stop; `back` (`h`) to its previous. */
+        void set_ghost_key( char key, char back = 'h' ) noexcept
+        {
+            ghost_key_ = key;
+            back_key_ = back;
+        }
         [[nodiscard]] char ghost_key() const noexcept { return ghost_key_; }
+
+        /**
+         * @brief A form (a snippet) put in at the caret, its `typed` bytes
+         * before the caret (the word typed so far) replaced: its text, each
+         * line after the first at the caret line's indent, as one undo step,
+         * and its first stop selected so typing replaces it. Alt and the
+         * ghost's key then move to the next stop, Alt and the back key to the
+         * one before; reaching the last (`$0`) ends it, as Escape does. Stops
+         * are kept through every edit (EditText's marks). For a view with no
+         * key sink (with one, its editor has its own: nvim's vim.snippet).
+         */
+        bool put_snippet( const Snippet &snippet, std::size_t typed );
+        [[nodiscard]] bool snippet_active() const noexcept { return !stops_.empty(); }
+        /** @brief To the next stop (true), or past the last: ended. */
+        bool next_stop();
+        bool previous_stop();
+        void end_snippet() noexcept;
         [[nodiscard]] CaretShape caret_shape() const noexcept { return shape_; }
         /** @brief The caret where a sink's editor has it, and its selection (`anchor`: Vim's visual mode). */
         void show_cursor( gui::TextPosition caret,
@@ -511,6 +534,17 @@ class CodeView final : public gui::Widget
         GhostTaken ghost_taken_ = nullptr;
         void *ghost_context_ = nullptr;
         char ghost_key_ = 'l';
+        char back_key_ = 'h';
+        /// A form's stops being visited: each one's start and end, as
+        /// EditText marks, and the one at.
+        struct StopMarks
+        {
+                std::size_t begin;
+                std::size_t end;
+        };
+        std::vector<StopMarks> stops_;
+        std::size_t stop_at_ = 0;
+        void select_stop();
         void *diagnostic_context_ = nullptr;
         std::vector<std::uint32_t> breakpoints_; ///< sorted, no repeats
         std::size_t execution_ = no_line;
