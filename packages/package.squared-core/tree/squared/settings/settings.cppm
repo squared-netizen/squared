@@ -195,8 +195,9 @@ struct PluginName final
         /**
          * @brief The package of the compiled library it loads into the app
          * (sq.plugin; sqgame's engine, sqtile): its manifest's
-         * `consumers.squared.plugin.library`, a package name, which the app
-         * finds through that package's pkg record. Empty when it loads none.
+         * `consumers.squared.plugin.library`, a package name: Packages
+         * installs its library as `lib/sqplugin/lib<package>.so` in the
+         * prefix. Empty when it loads none.
          */
         std::string library;
 };

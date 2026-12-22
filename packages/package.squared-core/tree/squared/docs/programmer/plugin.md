@@ -76,8 +76,11 @@ inside, so nothing of the library's squared or libc++ binds to the app's.
 
 ## Naming one in a plugin cartridge
 
-A plugin cartridge names the package of its library beside its program,
-and the app finds the library's file through that package's pkg record:
+A plugin cartridge names the package of its library beside its program.
+Packages installs a library package's library as
+`lib/sqplugin/lib<package>.so` in the prefix, the one place an app looks,
+so the name is all the app needs; a missing file means the package is not
+installed (`pkg install <package>`):
 
 ```json
 "consumers": {"squared": {"plugin": {"program": "sqgame", "library": "sqtile"}}}
