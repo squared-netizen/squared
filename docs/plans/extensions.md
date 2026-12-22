@@ -243,8 +243,9 @@ own build.lua peaks at 348 KB and 209 thousand steps, sqIDE's at 314 KB and
 
 - Question 1, answered 2026-12-22: build files run under the same caps as
   recipes ("Yes, same caps").
-- Done: squared PR 260 (sq.lua), sqedit PR 13, sqmake PR 25. Left: sqterm's
-  sqedit and sqmake packages at new tags.
+- Done: squared PR 260 (sq.lua), sqedit PR 13, sqmake PR 25; sqedit v0.4.1
+  and sqmake v0.13.3 tagged, and sqterm PR 198 and sqIDE PR 215 ship them
+  (2026-12-22). Sprint 5 is done.
 
 ### Sprint 6: Removal, health and safe start
 
