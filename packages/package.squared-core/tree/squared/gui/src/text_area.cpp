@@ -11,11 +11,6 @@ using namespace detail;
 namespace
 {
 
-/// Further than this a finger moves, and it scrolls instead of tapping.
-constexpr float slop = 12.0F;
-/// Held this long without moving, a finger selects the word under it.
-constexpr double long_press = 0.5;
-
 [[nodiscard]] bool continuation( char c ) noexcept
 {
     return ( static_cast<unsigned char>( c ) & 0xC0U ) == 0x80U;
@@ -258,61 +253,6 @@ bool TextArea::paste()
     return true;
 }
 
-namespace
-{
-
-/// The menu's items.
-enum MenuItem : std::uint8_t {
-    cut_item = 1,
-    copy_item,
-    paste_item,
-    select_all_item,
-};
-
-} // namespace
-
-void TextArea::show_menu()
-{
-    auto menu = std::make_unique<ContextMenu>();
-    if( !read_only() ) {
-        menu->add( cut_item, "Cut" );
-        menu->set_enabled( cut_item, has_selection() );
-    }
-    menu->add( copy_item, "Copy" );
-    menu->set_enabled( copy_item, has_selection() );
-    if( !read_only() ) {
-        menu->add( paste_item, "Paste" );
-    }
-    menu->add( select_all_item, "Select all" );
-    menu->set_on_choose( &TextArea::chosen, this );
-    static_cast<void>( ContextMenu::open( std::move( menu ), *this, down_x_, down_y_ ) );
-}
-
-void TextArea::chosen( void *context, std::uint32_t id )
-{
-    auto &area = *static_cast<TextArea *>( context );
-    switch( id ) {
-        case cut_item:
-            static_cast<void>( area.cut() );
-            break;
-        case copy_item:
-            static_cast<void>( area.copy() );
-            break;
-        case paste_item:
-            static_cast<void>( area.paste() );
-            break;
-        case select_all_item:
-            area.select_all();
-            break;
-        default:
-            break;
-    }
-    if( Popups *popups = popups_of( area ) ) {
-        static_cast<void>( popups->focus( area ) );
-    }
-    area.invalidate_layout();
-}
-
 void TextArea::insert( std::string_view text )
 {
     if( read_only() ) {
@@ -432,19 +372,84 @@ void TextArea::scroll_to_caret( Painter &painter, const FontResource *font ) noe
     clamp_scroll();
 }
 
-void TextArea::select_word() noexcept
+TextPosition TextArea::selection_place( Painter &painter, const Skin &skin, float x, float y ) const
 {
-    const std::string_view line = model().line( caret_.line );
-    std::size_t from = caret_.column;
-    std::size_t to = caret_.column;
+    return position_at( painter, skin.text_field_style( style_ ).font.get(), x, y );
+}
+
+std::pair<float, float> TextArea::selection_point( Painter &painter, const Skin &skin,
+                                                   TextPosition at ) const
+{
+    const TextModel &text = model();
+    const std::string_view line = at.line < text.line_count() ? text.line( at.line ) : "";
+    const float along = painter
+                            .measure_text( line.substr( 0, std::min( at.column, line.size() ) ),
+                                           skin.text_field_style( style_ ).font.get() )
+                            .width;
+    return { text_left() - scroll_x_ + along,
+             padding_ + ( static_cast<float>( at.line ) * line_height_ ) - scroll_y_ };
+}
+
+std::pair<TextPosition, TextPosition> TextArea::selection_word( TextPosition at ) const noexcept
+{
+    const TextModel &text = model();
+    if( at.line >= text.line_count() ) {
+        return { at, at };
+    }
+    const std::string_view line = text.line( at.line );
+    std::size_t from = std::min( at.column, line.size() );
+    std::size_t to = from;
+    if( to < line.size() && !word_byte( line[to] ) ) {
+        return { { at.line, to }, { at.line, next( line, to ) } }; // one character
+    }
     while( from > 0 && word_byte( line[from - 1] ) ) {
         --from;
     }
     while( to < line.size() && word_byte( line[to] ) ) {
         ++to;
     }
-    anchor_ = { caret_.line, from };
-    caret_ = clamp( { caret_.line, to } );
+    return { { at.line, from }, { at.line, to } };
+}
+
+std::pair<TextPosition, TextPosition> TextArea::selection_line( TextPosition at ) const noexcept
+{
+    const TextModel &text = model();
+    const std::size_t size = at.line < text.line_count() ? text.line( at.line ).size() : 0;
+    return { { at.line, 0 }, { at.line, size } };
+}
+
+TextPosition TextArea::selection_end() const noexcept
+{
+    const TextModel &text = model();
+    const std::size_t last = text.line_count() == 0 ? 0 : text.line_count() - 1;
+    return { last, text.line_count() == 0 ? 0 : text.line( last ).size() };
+}
+
+bool TextArea::selection_offers( SelectionCommand command ) const noexcept
+{
+    return ( command != SelectionCommand::cut && command != SelectionCommand::paste ) ||
+           !read_only();
+}
+
+void TextArea::selection_command( SelectionCommand command )
+{
+    switch( command ) {
+        case SelectionCommand::cut:
+            static_cast<void>( cut() );
+            break;
+        case SelectionCommand::copy:
+            static_cast<void>( copy() );
+            break;
+        case SelectionCommand::paste:
+            static_cast<void>( paste() );
+            break;
+        case SelectionCommand::select_all:
+            break;
+    }
+    if( Popups *popups = popups_of( *this ) ) {
+        static_cast<void>( popups->focus( *this ) );
+    }
+    invalidate_layout();
 }
 
 void TextArea::layout( Painter &painter, const Skin &skin )
@@ -471,17 +476,8 @@ void TextArea::layout( Painter &painter, const Skin &skin )
         widest_ = std::max( widest_, painter.measure_text( text.line( i ), font ).width );
     }
 
-    if( tap_ ) {
-        caret_ = anchor_ = position_at( painter, font, tap_->first, tap_->second );
-        if( tap_word_ ) {
-            select_word();
-        }
-        tap_.reset();
-        reveal_ = true;
-    }
-    if( menu_on_layout_ ) {
-        menu_on_layout_ = false;
-        show_menu();
+    if( selection_.layout( painter, skin ) ) {
+        reveal_ = true; // a tap: the caret where it landed, in view
     }
     if( reveal_ ) {
         reveal_ = false;
@@ -496,17 +492,7 @@ void TextArea::act( double delta_seconds )
     if( model_ != nullptr && model_->version() != seen_version_ ) {
         invalidate_layout();
     }
-    if( finger_ && !moved_ && !pressed_long_ ) {
-        held_ += delta_seconds;
-        if( held_ >= long_press ) {
-            pressed_long_ = true;
-            tap_ = std::pair{ down_x_, down_y_ };
-            tap_word_ = true;
-            invalidate_layout();
-        } else {
-            request_frame_in( long_press - held_ ); // held still: a frame when it is a long press
-        }
-    }
+    selection_.act( delta_seconds );
 }
 
 void TextArea::paint( Painter &painter, const Skin &skin, float x, float y ) const
@@ -562,6 +548,7 @@ void TextArea::paint( Painter &painter, const Skin &skin, float x, float y ) con
         }
         painter.fill_rectangle( { at, top, 1.0F, line_height_ }, style.cursor );
     }
+    selection_.paint_handles( painter, skin, x, y ); // inside the text's clip
     painter.pop_clip();
 
     if( line_numbers_ ) {
@@ -581,51 +568,17 @@ bool TextArea::pointer_event( const PointerEvent &event )
     if( !enabled() ) {
         return false;
     }
-    switch( event.action ) {
-        case PointerAction::down:
-            if( !contains( event.x, event.y ) ) {
-                return false;
-            }
-            finger_ = event.pointer_id;
-            down_x_ = event.x;
-            down_y_ = event.y;
-            down_scroll_x_ = scroll_x_;
-            down_scroll_y_ = scroll_y_;
-            held_ = 0.0;
-            moved_ = false;
-            pressed_long_ = false;
-            return true;
-        case PointerAction::move:
-            if( finger_ != event.pointer_id ) {
-                return false;
-            }
-            if( std::abs( event.x - down_x_ ) > slop || std::abs( event.y - down_y_ ) > slop ) {
-                moved_ = true;
-            }
-            if( moved_ && !pressed_long_ ) {
-                set_scroll( down_scroll_x_ - ( event.x - down_x_ ),
-                            down_scroll_y_ - ( event.y - down_y_ ) );
-            }
-            return true;
-        case PointerAction::up:
-            if( finger_ != event.pointer_id ) {
-                return false;
-            }
-            if( !moved_ && !pressed_long_ ) {
-                tap_ = std::pair{ down_x_, down_y_ };
-                tap_word_ = false;
-                invalidate_layout();
-            } else if( pressed_long_ ) {
-                menu_on_layout_ = true; // the word is selected: the menu, once laid out
-                invalidate_layout();
-            }
-            finger_.reset();
-            return true;
-        case PointerAction::cancel:
-            finger_.reset();
-            return false;
+    if( !selection_.pointer_event( event ) ) {
+        return false;
     }
-    return false;
+    if( event.action == PointerAction::down ) {
+        down_scroll_x_ = scroll_x_;
+        down_scroll_y_ = scroll_y_;
+    } else if( event.action == PointerAction::move && selection_.scrolling() ) {
+        set_scroll( down_scroll_x_ - ( event.x - selection_.down_x() ),
+                    down_scroll_y_ - ( event.y - selection_.down_y() ) );
+    }
+    return true;
 }
 
 bool TextArea::key_down( app::Key key, app::KeyModifiers modifiers )

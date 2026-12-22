@@ -1,6 +1,7 @@
 export module sq.gui:text_field;
 
 export import :src.size;
+export import :text_selection;
 export import :widget;
 import sq.app;
 import std;
@@ -23,7 +24,7 @@ struct PointerEvent;
  * pasting and deleting replace what is selected. The clipboard is the Ui's
  * (`clipboard_of`, the Stage's), unless `set_clipboard` gives another.
  */
-class TextField final : public Widget
+class TextField final : public Widget, private SelectionHost
 {
     public:
         static constexpr ActorInterfaceId actor_interface_id = 0x54'58'54'46U;
@@ -61,19 +62,19 @@ class TextField final : public Widget
      * @brief Read the cursor position.
      * @return Byte offset into the UTF-8 text, or text length at the end.
      */
-        [[nodiscard]] std::size_t cursor() const noexcept { return cursor_; }
+        [[nodiscard]] std::size_t cursor() const noexcept { return selection_.caret().column; }
 
         /** @brief The caret at byte `at` (kept inside the text, on a character), nothing selected. */
         void set_cursor( std::size_t at ) noexcept;
 
         /** @brief Whether some text is selected (between the anchor and the cursor). */
-        [[nodiscard]] bool has_selection() const noexcept { return anchor_ != cursor_; }
+        [[nodiscard]] bool has_selection() const noexcept { return selection_.has_selection(); }
 
         /** @brief Bytes `from` to `to` selected, the cursor at `to` (both kept inside the text). */
         void select( std::size_t from, std::size_t to ) noexcept;
 
         /** @brief All of the text selected. */
-        void select_all() noexcept { select( 0, text_.size() ); }
+        void select_all() noexcept { selection_.select_all(); }
 
         /** @brief What is selected; empty when nothing is. */
         [[nodiscard]] std::string_view selected_text() const noexcept;
@@ -237,7 +238,10 @@ class TextField final : public Widget
         [[nodiscard]] bool keeps_drag( float dx, float dy ) const noexcept override;
 
         /** @brief How long a finger is held still before it selects (seconds). */
-        static constexpr double long_press = 0.5;
+        static constexpr double long_press = TextSelection::long_press;
+
+        /** @brief The selection's handles, taps and menu (also for a test). */
+        [[nodiscard]] TextSelection &selection() noexcept { return selection_; }
 
     private:
         /// The byte nearest `x` (the field's own units).
@@ -247,36 +251,42 @@ class TextField final : public Widget
         /// The caret moved by a key: with Shift the selection grows, else it goes.
         void move_cursor( std::size_t to, bool extend ) noexcept;
         [[nodiscard]] app::ClipboardService *clipboard() noexcept;
-        /// The menu, after a long press: Cut, Copy, Paste and Select all.
-        void show_menu();
-        static void chosen( void *context, std::uint32_t id );
+
+        // What the selection asks (SelectionHost).
+        [[nodiscard]] TextPosition selection_place( Painter &painter, const Skin &skin, float x,
+                                                    float y ) const override;
+        [[nodiscard]] std::pair<float, float> selection_point( Painter &painter, const Skin &skin,
+                                                               TextPosition at ) const override;
+        [[nodiscard]] float selection_row_height() const noexcept override
+        {
+            return std::max( 1.0F, height() - ( 2.0F * text_top_ ) );
+        }
+        [[nodiscard]] std::pair<TextPosition, TextPosition>
+        selection_word( TextPosition at ) const noexcept override;
+        [[nodiscard]] std::pair<TextPosition, TextPosition>
+        selection_line( TextPosition /*at*/ ) const noexcept override
+        {
+            return { {}, selection_end() };
+        }
+        [[nodiscard]] TextPosition selection_end() const noexcept override
+        {
+            return { 0, text_.size() };
+        }
+        [[nodiscard]] bool selection_offers( SelectionCommand command ) const noexcept override;
+        void selection_command( SelectionCommand command ) override;
 
         std::string text_;
         std::string style_{ "default" };
         void commit();
 
-        std::size_t cursor_{ 0 };
-        std::size_t anchor_{ 0 };
         app::ClipboardService *clipboard_{ nullptr };
         PasteCallback pasted_{ nullptr };
         void *pasted_context_{ nullptr };
         bool read_only_{ false };
         bool caret_shown_{ false };
-        /// A finger on the field: which, where it went down, and how it has gone.
-        std::optional<std::int64_t> finger_;
-        float down_x_{ 0.0F };
-        float down_y_{ 0.0F };
-        double held_{ 0.0 };
-        bool moved_{ false };
-        bool pressed_long_{ false };
-        /// Placed at the next layout, with the font: a tap's caret, a hold's
-        /// word, a drag's end; then the menu, once the lift is placed.
-        std::optional<float> tap_x_;
-        std::optional<float> hold_x_;
-        std::optional<float> drag_x_;
-        bool menu_on_layout_{ false };
-        /// The word a long press selected: a drag keeps it in.
-        std::pair<std::size_t, std::size_t> held_word_{ 0, 0 };
+        /// The text's top within the field, as the last layout centred it.
+        float text_top_{ 0.0F };
+        TextSelection selection_{ *this, *this };
         CommitCallback commit_{ nullptr };
         void *commit_context_{ nullptr };
         bool focused_{ false };

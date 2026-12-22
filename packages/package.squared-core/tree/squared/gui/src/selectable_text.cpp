@@ -35,7 +35,7 @@ SelectableText::SelectableText( std::string text )
 void SelectableText::set_text( std::string text )
 {
     text_ = std::move( text );
-    anchor_ = caret_ = 0;
+    selection_.set_caret( {} );
     laid_width_ = -1.0F;
     invalidate_layout();
 }
@@ -50,14 +50,13 @@ void SelectableText::select( std::size_t from, std::size_t to ) noexcept
         }
         return at;
     };
-    anchor_ = at_char( from );
-    caret_ = at_char( to );
+    selection_.select( { 0, at_char( from ) }, { 0, at_char( to ) } );
 }
 
 std::string_view SelectableText::selected_text() const noexcept
 {
-    const std::size_t from = std::min( anchor_, caret_ );
-    const std::size_t to = std::max( anchor_, caret_ );
+    const std::size_t from = std::min( selection_.from().column, text_.size() );
+    const std::size_t to = std::min( selection_.to().column, text_.size() );
     return std::string_view( text_ ).substr( from, to - from );
 }
 
@@ -150,23 +149,9 @@ void SelectableText::layout( Painter &painter, const Skin &skin )
         laid_width_ = width();
     }
     line_h_ = line_height( painter, skin );
-    if( hold_ ) {
-        hold_at( offset_at( painter, skin, hold_->first, hold_->second ) );
-        hold_.reset();
-    }
-    if( drag_ ) {
-        drag_to( offset_at( painter, skin, drag_->first, drag_->second ) );
-        drag_.reset();
-    }
-    if( copy_on_layout_ ) {
-        copy_on_layout_ = false;
-        copy();
-    }
-    if( tap_ ) {
-        const std::size_t at = offset_at( painter, skin, tap_->first, tap_->second );
-        tap_.reset();
+    if( const std::optional<TextPosition> tapped = selection_.layout( painter, skin ) ) {
         if( tapped_ != nullptr ) {
-            tapped_( tapped_context_, *this, at ); // last: it may change this text
+            tapped_( tapped_context_, *this, tapped->column ); // last: it may change this text
         }
     }
 }
@@ -217,53 +202,86 @@ std::pair<std::size_t, std::size_t> SelectableText::word_at( std::size_t at ) co
     return { from, to };
 }
 
-void SelectableText::hold_at( std::size_t at ) noexcept
+std::size_t SelectableText::row_of( std::size_t at ) const noexcept
 {
-    held_word_ = word_at( at );
-    anchor_ = held_word_.first;
-    caret_ = held_word_.second;
+    // The first row it is inside, or ends; the last one past the text.
+    for( std::size_t r = 0; r < rows_.size(); ++r ) {
+        if( at < rows_[r].last ||
+            ( at == rows_[r].last && ( r + 1 == rows_.size() || rows_[r + 1].first > at ) ) ) {
+            return r;
+        }
+    }
+    return rows_.empty() ? 0 : rows_.size() - 1;
 }
 
-void SelectableText::drag_to( std::size_t at ) noexcept
+TextPosition SelectableText::selection_place( Painter &painter, const Skin &skin, float x,
+                                              float y ) const
 {
-    // A word at a time, the held word always in.
-    const auto [from, to] = word_at( at );
-    if( from < held_word_.first ) {
-        anchor_ = held_word_.second;
-        caret_ = from;
-    } else {
-        anchor_ = held_word_.first;
-        caret_ = std::max( to, held_word_.second );
+    return { 0, offset_at( painter, skin, x, y ) };
+}
+
+std::pair<float, float> SelectableText::selection_point( Painter &painter, const Skin &skin,
+                                                         TextPosition at ) const
+{
+    if( rows_.empty() ) {
+        return { 0.0F, 0.0F };
+    }
+    const std::size_t r = row_of( at.column );
+    const Row row = rows_[r];
+    const std::size_t stop = std::clamp( at.column, row.first, row.last );
+    const float x =
+        painter
+            .measure_text( std::string_view( text_ ).substr( row.first, stop - row.first ),
+                           skin.label_style( "default" ).font.get() )
+            .width;
+    return { x, static_cast<float>( r ) * line_h_ };
+}
+
+std::pair<TextPosition, TextPosition>
+SelectableText::selection_word( TextPosition at ) const noexcept
+{
+    const auto [from, to] = word_at( at.column );
+    return { { 0, from }, { 0, to } };
+}
+
+std::pair<TextPosition, TextPosition>
+SelectableText::selection_line( TextPosition at ) const noexcept
+{
+    // A line of the text, up to its line break: not a wrapped row.
+    const std::string_view text = text_;
+    const std::size_t where = std::min( at.column, text.size() );
+    const std::size_t before = where == 0 ? std::string_view::npos : text.rfind( '\n', where - 1 );
+    const std::size_t from = before == std::string_view::npos ? 0 : before + 1;
+    const std::size_t to = std::min( text.find( '\n', where ), text.size() );
+    return { { 0, from }, { 0, to } };
+}
+
+void SelectableText::selection_command( SelectionCommand command )
+{
+    if( command == SelectionCommand::copy ) {
+        static_cast<void>( copy() );
     }
 }
 
-void SelectableText::copy()
+bool SelectableText::copy()
 {
     const std::string_view copied = selected_text();
     if( copied.empty() ) {
-        return;
+        return false;
     }
     if( clipboard_ != nullptr && !clipboard_->set_text( copied ) ) {
-        return; // the platform refused: nothing was copied
+        return false; // the platform refused: nothing was copied
     }
     if( copied_ != nullptr ) {
         copied_( copied_context_, *this, copied );
     }
+    return true;
 }
 
 void SelectableText::act( double delta_seconds )
 {
     Widget::act( delta_seconds );
-    if( finger_ && !moved_ && !pressed_long_ ) {
-        held_ += delta_seconds;
-        if( held_ >= long_press ) {
-            pressed_long_ = true;
-            hold_ = std::pair{ down_x_, down_y_ };
-            invalidate_layout();
-        } else {
-            request_frame_in( long_press - held_ ); // held still: a frame when it is a hold
-        }
-    }
+    selection_.act( delta_seconds );
 }
 
 void SelectableText::paint( Painter &painter, const Skin &skin, float x, float y ) const
@@ -273,8 +291,8 @@ void SelectableText::paint( Painter &painter, const Skin &skin, float x, float y
     const graphics::Color color = color_.value_or( style.text.value_or( skin.text ) );
     graphics::Color selection = skin.accent;
     selection.alpha *= 0.35F;
-    const std::size_t from = std::min( anchor_, caret_ );
-    const std::size_t to = std::max( anchor_, caret_ );
+    const std::size_t from = selection_.from().column;
+    const std::size_t to = selection_.to().column;
     const std::string_view text = text_;
     float top = y;
     for( const Row &row : rows_ ) {
@@ -291,62 +309,17 @@ void SelectableText::paint( Painter &painter, const Skin &skin, float x, float y
         painter.draw_text( shown, x, top, font, color );
         top += line_h_;
     }
+    selection_.paint_handles( painter, skin, x, y );
 }
 
 bool SelectableText::pointer_event( const PointerEvent &event )
 {
-    switch( event.action ) {
-        case PointerAction::down:
-            if( finger_ || !contains( event.x, event.y ) ) {
-                return false;
-            }
-            finger_ = event.pointer_id;
-            down_x_ = event.x;
-            down_y_ = event.y;
-            held_ = 0.0;
-            moved_ = false;
-            pressed_long_ = false;
-            request_frame_in( long_press );
-            return true;
-        case PointerAction::move:
-            if( !finger_ || *finger_ != event.pointer_id ) {
-                return false;
-            }
-            if( pressed_long_ ) {
-                drag_ = std::pair{ event.x, event.y };
-                invalidate_layout();
-            } else if( std::abs( event.x - down_x_ ) > touch_slop ||
-                       std::abs( event.y - down_y_ ) > touch_slop ) {
-                moved_ = true; // a scroll, not a tap or a hold
-            }
-            return true;
-        case PointerAction::up:
-        case PointerAction::cancel: {
-            if( !finger_ || *finger_ != event.pointer_id ) {
-                return false;
-            }
-            finger_.reset();
-            if( event.action == PointerAction::cancel ) {
-                return true;
-            }
-            if( pressed_long_ ) {
-                // Copied once the layout has placed the hold and the drag.
-                copy_on_layout_ = true;
-                invalidate_layout();
-            } else if( !moved_ ) {
-                clear_selection();
-                tap_ = std::pair{ event.x, event.y };
-                invalidate_layout();
-            }
-            return true;
-        }
-    }
-    return false;
+    return selection_.pointer_event( event );
 }
 
 bool SelectableText::keeps_drag( float /*dx*/, float /*dy*/ ) const noexcept
 {
-    return pressed_long_;
+    return selection_.keeps_drag();
 }
 
 } // namespace sq::gui

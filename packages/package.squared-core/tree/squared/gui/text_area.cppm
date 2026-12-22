@@ -2,6 +2,7 @@ export module sq.gui:text_area;
 
 export import :src.size;
 export import :text_model;
+export import :text_selection;
 export import :widget;
 import sq.app;
 import std;
@@ -38,7 +39,7 @@ struct PointerEvent;
  * first (vim's modes: in normal mode a typed `d` is a command) and edit
  * through the protected calls below.
  */
-class TextArea : public Widget
+class TextArea : public Widget, private SelectionHost
 {
     public:
         static constexpr ActorInterfaceId actor_interface_id = 0x54'41'52'45U; // "TARE"
@@ -122,6 +123,8 @@ class TextArea : public Widget
         bool pointer_event( const PointerEvent &event ) override;
         /// A drag on it moves its text: a scroll pane around it leaves it.
         [[nodiscard]] bool keeps_drag( float, float ) const noexcept override { return true; }
+        /** @brief The selection's handles, taps and menu (also for a test). */
+        [[nodiscard]] TextSelection &selection() noexcept { return selection_; }
         bool key_down( app::Key key, app::KeyModifiers modifiers = {} ) override;
         bool text_input( std::string_view text ) override;
         /** @brief Ctrl+A, C, X, V, Z and Y. */
@@ -149,19 +152,31 @@ class TextArea : public Widget
         [[nodiscard]] TextPosition position_at( Painter &painter, const FontResource *font, float x,
                                                 float y ) const;
         void scroll_to_caret( Painter &painter, const FontResource *font ) noexcept;
-        void select_word() noexcept;
-        /// The menu after a long press is lifted: Cut, Copy, Paste and Select all.
-        void show_menu();
-        static void chosen( void *context, std::uint32_t id );
         [[nodiscard]] app::ClipboardService *clipboard() noexcept;
+
+        // What the selection asks (SelectionHost).
+        [[nodiscard]] TextPosition selection_place( Painter &painter, const Skin &skin, float x,
+                                                    float y ) const override;
+        [[nodiscard]] std::pair<float, float> selection_point( Painter &painter, const Skin &skin,
+                                                               TextPosition at ) const override;
+        [[nodiscard]] float selection_row_height() const noexcept override { return line_height_; }
+        [[nodiscard]] std::pair<TextPosition, TextPosition>
+        selection_word( TextPosition at ) const noexcept override;
+        [[nodiscard]] std::pair<TextPosition, TextPosition>
+        selection_line( TextPosition at ) const noexcept override;
+        [[nodiscard]] TextPosition selection_end() const noexcept override;
+        [[nodiscard]] bool selection_offers( SelectionCommand command ) const noexcept override;
+        void selection_command( SelectionCommand command ) override;
+
         app::ClipboardService *clipboard_ = nullptr;
-        bool menu_on_layout_ = false;
 
         TextBuffer own_;
         const TextModel *model_ = nullptr;
         std::uint64_t seen_version_ = 0;
-        TextPosition caret_{};
-        TextPosition anchor_{};
+        TextSelection selection_{ *this, *this };
+        /// The selection's own: every edit and key moves them there.
+        TextPosition &caret_ = selection_.caret_place();
+        TextPosition &anchor_ = selection_.anchor_place();
         std::string style_{ "default" };
         std::string composition_;
         Changed changed_ = nullptr;
@@ -176,21 +191,11 @@ class TextArea : public Widget
         bool read_only_ = false;
         bool line_numbers_ = false;
         bool focused_ = false;
-        /// Measured at the next layout: the caret brought into view; a tap's
-        /// place (a long press's: its word).
+        /// Measured at the next layout: the caret brought into view.
         bool reveal_ = false;
-        std::optional<std::pair<float, float>> tap_;
-        bool tap_word_ = false;
-        /// A finger down: which, where, and the scroll then; moved past a tap;
-        /// held long.
-        std::optional<std::int64_t> finger_;
-        float down_x_ = 0.0F;
-        float down_y_ = 0.0F;
+        /// The scroll when a finger went down: a drag scrolls from it.
         float down_scroll_x_ = 0.0F;
         float down_scroll_y_ = 0.0F;
-        double held_ = 0.0;
-        bool moved_ = false;
-        bool pressed_long_ = false;
 };
 
 } // namespace sq::gui
