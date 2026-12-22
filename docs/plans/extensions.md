@@ -228,6 +228,24 @@ and step budgets; both tools use it.
 
 - Repos: squared, sqedit, sqmake.
 
+Design (2026-12-22, from the Claude Doc "Plugin Sprint 5: one Lua
+sandbox"): squared carries Lua 5.4.7 (`third_party/lua`, compiled as C++ so
+an error unwinds) and `sq.lua`: a `Sandbox` on a `Budget` (64 MiB, 100
+million steps, sqedit's numbers; past the step cap the hook runs at every
+step so `pcall` cannot carry on), the shared environment (string, table,
+math, utf8, the base functions that reach nothing outside, `os.getenv`)
+plus a tool's own functions, `run` for text-only code, `read_settings` for
+settings files, and borrowing a host's state with no budget. sqedit and
+sqmake copy it into `third_party/squared-lua` as they copy sq.data
+(sqmake's copy carries sq.errors too). Measured before the move: squared's
+own build.lua peaks at 348 KB and 209 thousand steps, sqIDE's at 314 KB and
+132 thousand.
+
+- Question 1, answered 2026-12-22: build files run under the same caps as
+  recipes ("Yes, same caps").
+- Done: squared PR 260 (sq.lua), sqedit PR 13, sqmake PR 25. Left: sqterm's
+  sqedit and sqmake packages at new tags.
+
 ### Sprint 6: Removal, health and safe start
 
 Clean removal, `health` per tool, a health view listing each loaded
