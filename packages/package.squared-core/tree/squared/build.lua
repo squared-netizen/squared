@@ -141,6 +141,7 @@ local tests = {
             "-DOTHER_INTERFACE_PLUGIN=\"" .. here .. "/" .. other_interface_plugin .. "\"",
             "-DNO_ENTRY_PLUGIN=\"" .. here .. "/" .. no_entry_plugin .. "\"",
             "-DNOT_A_LIBRARY=\"" .. here .. "/" .. not_a_library .. "\""}},
+  {"lua", "sandbox_test", {"lua"}},
 
   {"dev", "dev_log_test", {"dev"}},
   {"dev", "frame_allocations_test", {"dev"}},

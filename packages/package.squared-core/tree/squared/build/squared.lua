@@ -96,6 +96,20 @@ for _, f in ipairs({"base/ftbase.c", "base/ftinit.c", "base/ftsystem.c", "base/f
                     "cff/cff.c", "psaux/psaux.c", "pshinter/pshinter.c", "psnames/psnames.c"}) do
   freetype_sources[#freetype_sources + 1] = tp .. "/freetype/src/" .. f
 end
+-- Lua 5.4.7 (third_party/lua/README.md): sq.lua's, the one copy sqedit's
+-- recipes and sqmake's build files run in (docs/plans/extensions.md, Sprint 5).
+-- Compiled as C++, as both tools compile theirs, so a Lua error unwinds
+-- through a tool's own frames (their destructors run). Built only for a
+-- program that imports sq.lua; no dlopen (people's Lua loads no C modules),
+-- so LUA_USE_POSIX alone.
+local lua_sources = {}
+for _, f in ipairs(glob(tp .. "/lua/*.c")) do
+  if not f:match("/luac?%.c$") then lua_sources[#lua_sources + 1] = f end
+end
+local lua_c = library{name = "squared_lua_c", srcs = lua_sources,
+                      flags = {"-x", "c++", optimise, codegen, "-w", "-DLUA_USE_POSIX"},
+                      public = {flags = {"-I" .. tp .. "/lua"}}}
+
 local freetype = library{name = "squared_freetype", srcs = freetype_sources,
                          flags = {c, "-DFT2_BUILD_LIBRARY"}, public = {flags = freetype_includes}}
 
@@ -134,6 +148,9 @@ module("declare", {"errors", "data"})
 -- The boundary a plugin library crosses, and its loader (docs/plans/extensions.md,
 -- Sprint 3): sq.errors alone; dlopen is libc's (-ldl on older systems).
 module("plugin", {"errors"})
+-- People's Lua, sandboxed and on a budget, and settings files (docs/programmer/
+-- lua.md): Lua itself, and sq.data for a settings file's values.
+module("lua", {"errors", "data", lua_c})
 libs.zstd = zstd
 module("time", {})
 module("dev", {"errors"})
