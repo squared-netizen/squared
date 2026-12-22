@@ -231,7 +231,7 @@ int main()
             settings
                 .import_plugin( plugin_cartridge(
                     "plugin.mine",
-                    R"({"program":"mine","apps":["dev.squared.test"],"versions":">=0.2 <0.3"},)"
+                    R"({"program":"mine","apps":["dev.squared.test"],"versions":">=0.2 <0.3","library":"sqtile"},)"
                     R"("declares":{"setting":[{"id":"speed","type":"integer","default":3,"most":10},)"
                     R"({"id":"odd","type":"colour"}]})" ) )
                 .has_value() &&
@@ -243,6 +243,8 @@ int main()
                plugins[1].declares.find( "command" ) == nullptr );
         // The program versions it was made for, and none named: any.
         CHECK( plugins[1].versions == ">=0.2 <0.3" && plugins[0].versions.empty() );
+        // The library it loads, by package; none named: none.
+        CHECK( plugins[1].library == "sqtile" && plugins[0].library.empty() );
         // Its declared settings as entries, under plugin.<id>.: one of a
         // type the screen does not draw left out.
         const std::vector<const sq::SettingEntry *> declared =
