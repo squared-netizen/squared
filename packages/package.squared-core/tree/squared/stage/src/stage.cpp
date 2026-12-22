@@ -721,6 +721,12 @@ void Stage::on_surface( SurfaceHook hook, void *context ) noexcept
     surface_context_ = hook != nullptr ? context : nullptr;
 }
 
+void Stage::after_next_frame( FrameHook hook, void *context ) noexcept
+{
+    frame_hook_ = hook;
+    frame_context_ = hook != nullptr ? context : nullptr;
+}
+
 void Stage::attach( app::Runtime &runtime )
 {
     files_ = &runtime.files;
@@ -1415,6 +1421,12 @@ void Stage::render( graphics::Context &graphics ) noexcept
         drawing_->ui.paint( drawing_->painter, area );
     }
     drawing_->batch.end();
+    if( frame_hook_ != nullptr ) {
+        // Forgotten first: the hook may ask for the next frame again.
+        const FrameHook hook = std::exchange( frame_hook_, nullptr );
+        void *const context = std::exchange( frame_context_, nullptr );
+        hook( context );
+    }
 }
 
 std::chrono::nanoseconds Stage::idle_wait() noexcept

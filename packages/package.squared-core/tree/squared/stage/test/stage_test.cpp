@@ -491,6 +491,16 @@ void count_surface( void *context, sq::graphics::Context & /*graphics*/ ) noexce
     surface_context = context;
 }
 
+/// How often the after-frame hook ran, and with what context.
+int frames = 0;
+void *frame_context = nullptr;
+
+void count_frame( void *context ) noexcept
+{
+    ++frames;
+    frame_context = context;
+}
+
 std::unique_ptr<sq::gui::Widget> make_opener( sq::Stage &stage )
 {
     made_on = &stage;
@@ -776,6 +786,7 @@ void squared_main( sq::App &app )
     CHECK( app.stage.custom( "opener", make_opener ) );
     CHECK( app.stage.custom( "pincher", make_pincher ) );
     app.stage.on_surface( &count_surface, &surfaces );
+    app.stage.after_next_frame( &count_frame, &frames );
     app.stage.push( landing.layout );
 }
 
@@ -1155,6 +1166,7 @@ void cpp_screens()
 {
     start = Start::no_model;
     reports.clear();
+    frames = 0; // each start asks for its own
     Platform platform( assets_directory() );
     sq::App &app = the_app;
     platform.open( app );
@@ -1190,6 +1202,8 @@ void cpp_screens()
     CHECK( app.stage.files() != nullptr );
     CHECK( app.stage.pixels_per_unit() == 1.5F ); // 1,080 pixels across 720 units
     CHECK( surfaces >= 1 && surface_context == &surfaces );
+    // The hook asked for in squared_main ran once, after the first frame.
+    CHECK( frames == 1 && frame_context == &frames );
     opening = &app.stage;
     tap_on( app, *root.child_at( 2 ) );
     CHECK( opener_opened && opener_saw == 2 );
@@ -1198,10 +1212,17 @@ void cpp_screens()
     opening = nullptr;
 
     // Back builds the C++ screen again, then the layout beneath it.
+    app.stage.after_next_frame( &count_frame, nullptr );
+    platform.frame( app ); // nothing changed: no frame drawn, the hook waits
+    CHECK( frames == 1 );
     press_back( app );
     CHECK( app.stage.showing<About>() && button( app, "Gauges" ) != nullptr );
+    platform.frame( app ); // a frame that changed something: the hook ran, and is forgotten
+    CHECK( frames == 2 && frame_context == nullptr );
     tap( app, "Back" );
     CHECK( app.stage.top() == &landing.layout && app.stage.depth() == 1 );
+    platform.frame( app );
+    CHECK( frames == 2 );
 
     // A name no layout or added screen has.
     tap( app, "Hidden" );
