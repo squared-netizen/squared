@@ -155,6 +155,7 @@ edit not finished ([What is kept](#what-is-kept)).
 | `files()` | the app's files, the platform's (`Internal` is what the APK bundles): what a custom widget reads its own from (`files()->internal( "fonts/a.ttf" ).map()`); nullptr before the first window (12.3d) |
 | `pixels_per_unit()` | pixels to a logical unit (the shorter side is 720 units at 100% zoom), for a widget that draws pixel-exact, as a terminal's glyphs; 0 before the first window (12.3d) |
 | `on_surface( hook, context )` | `hook( context, graphics )` each time the drawing surface is made, before the screen is built again: where an app's own textures come back (`texture.restore( graphics )`). One; null removes it (12.3d) |
+| `after_next_frame( hook, context )` | `hook( context )` once, after the next frame that drew something, then forgotten. Asked for in `squared_main`, it runs after the app's first frame: where sqIDE clears sq.plugin's safe-start marker (`SafeStart::started`). One; null removes it |
 | `bindings()` | how many widgets are bound now (below) |
 | `lists()` | how many lists are shown now (below) |
 | `failed()` | the skin did not load |

@@ -56,6 +56,13 @@ using CustomMaker = std::unique_ptr<gui::Widget> ( * )( Stage &stage );
 using SurfaceHook = void ( * )( void *context, graphics::Context &graphics ) noexcept;
 
 /**
+ * @brief Called once, after a frame was drawn (`Stage::after_next_frame`):
+ * what waits for the app to be on the screen, such as clearing a
+ * safe-start marker (sq.plugin's `SafeStart::started`).
+ */
+using FrameHook = void ( * )( void *context ) noexcept;
+
+/**
  * @brief Where a layout's icons come from (a button's `"icon": "md-pencil"`):
  * the drawable for a name, or nullptr for one it has none of. An app with
  * sq.icons gives its IconFont's (`sq::icons::IconFont::icon`).
@@ -384,6 +391,15 @@ class Stage final
          * null removes it. `context` must outlive the Stage or be removed.
          */
         void on_surface( SurfaceHook hook, void *context ) noexcept;
+
+        /**
+         * @brief Call `hook( context )` once, after the next frame is drawn
+         * (a frame that changed nothing on the screen does not count), then
+         * forget it. One; a later call replaces it, and null removes it.
+         * Called from squared_main, it runs after the app's first frame.
+         * `context` must outlive the Stage or be removed.
+         */
+        void after_next_frame( FrameHook hook, void *context ) noexcept;
 
         /**
          * @brief Where icons come from, for every layout built after this
@@ -760,6 +776,8 @@ class Stage final
         files::FileSystem *files_ = nullptr;
         SurfaceHook surface_hook_ = nullptr;
         void *surface_context_ = nullptr;
+        FrameHook frame_hook_ = nullptr;
+        void *frame_context_ = nullptr;
         IconSource icon_source_ = nullptr;
         void *icon_context_ = nullptr;
         std::unique_ptr<Drawing> drawing_;
@@ -816,6 +834,6 @@ class Stage final
 // the next window (1.59.0, 8: made only when one is set); reduce motion in
 // the flags' spare bit. The bindings, and
 // the fingers a pinch follows, are the window's, in its Drawing.
-static_assert( sizeof( Stage ) == 4176 );
+static_assert( sizeof( Stage ) == 4192 );
 
 } // namespace sq
