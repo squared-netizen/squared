@@ -1,0 +1,62 @@
+{
+  "format": "squared-cartridge",
+  "format_version": 3,
+  "kind": "kit",
+  "id": "kit.vulkan",
+  "version": "0.1.0",
+  "tree": "tree/",
+  "title": "Vulkan Kit",
+  "description": "Draws with Vulkan 1.3: chooses squared's vulkan graphics backend. Early: it clears and presents; sprites come next.",
+  "requires_features": [],
+  "license": "MIT",
+  "authors": [
+    {
+      "name": "squared-pg maintainers"
+    }
+  ],
+  "consumers": {
+    "squared_pg": {
+      "external": {
+        "id": "android-ndk",
+        "version": ">=25.0.0",
+        "acquisition": "system"
+      },
+      "runtime": {
+        "model": "none"
+      },
+      "provides": [
+        "render.vulkan"
+      ],
+      "platforms": [
+        "android"
+      ],
+      "compatible_templates": [
+        "template.android.cpp"
+      ],
+      "requires": {
+        "framework": ">=1.0.0 <2.0.0",
+        "packages": [],
+        "kits": [],
+        "engine": ">=0.1.0 <0.2.0",
+        "capabilities": [
+          "capability.template.substitute@^1.0"
+        ]
+      },
+      "integration_areas": [
+        "render.backend",
+        "build.lua.fragments"
+      ],
+      "conflicts_with": [
+        "kit.opengl",
+        "kit.sdl3"
+      ],
+      "ownership": {
+        "generated": [
+          "sq/build/kit_vulkan.lua"
+        ],
+        "user": [],
+        "shared": []
+      }
+    }
+  }
+}

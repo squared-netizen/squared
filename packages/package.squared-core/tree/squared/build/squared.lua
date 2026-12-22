@@ -21,7 +21,7 @@
 --     platform = "android",   -- or "host": no Android-only sources (a
 --                             -- build of squared's tools, such as sqconsole,
 --                             -- for this machine)
---     graphics = "gles",      -- or "null"; on Android, gles by default
+--     graphics = "gles",      -- or "null" or "vulkan"; on Android, gles by default
 --     debug = false,          -- -O0 -g instead of -O2 -DNDEBUG
 --     flags = {},             -- what the app and squared must agree on: the
 --                             -- Telegraph's and the Console's sizes
@@ -64,7 +64,9 @@ end
 local function sources(dir)
   local out = {}
   for _, f in ipairs(without_tests(glob(dir .. "/src/**/*.cpp"))) do
-    if not f:find("/src/gles/", 1, true) and not f:find("/src/null/", 1, true) then out[#out + 1] = f end
+    -- A backend's folder (gles, null, vulkan) comes in only when it is chosen.
+    if not f:find("/src/gles/", 1, true) and not f:find("/src/null/", 1, true) and
+       not f:find("/src/vulkan/", 1, true) then out[#out + 1] = f end
   end
   return out
 end

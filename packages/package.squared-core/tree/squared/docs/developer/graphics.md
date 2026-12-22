@@ -22,6 +22,7 @@ graphics/
     detail/      private: bitmap_font_detail.cppm, image_decode.cppm
     null/        the headless backend
     gles/        the EGL and GLES 3.0 backend
+    vulkan/      the Vulkan 1.3 backend (kit.vulkan's; early: clears only)
   test/
   Makefile
 ```
@@ -125,6 +126,68 @@ One deliberate deviation: the backend declares
 `data_space.h` and `rect.h` for declarations nothing here uses. The function
 has been public and stable since API 1, and a future change would be a compile
 error at that line rather than a silent mismatch.
+
+## The Vulkan backend
+
+`graphics/src/vulkan/`, chosen with `graphics = "vulkan"` (kit.vulkan's
+build file says so). Vulkan 1.3 only, as Jesse chose: dynamic rendering and
+synchronization2, no render passes. A phone without 1.3 gets no Context, and
+the log says to use kit.opengl. Its plan is squared-pg's
+`docs/plans/kit-vulkan.md`; the audit that made `sq.graphics` ready for it is
+`docs/design/research/graphics-facade.md` at the repository's root.
+
+It is at its first checkpoint: the Context brings Vulkan up, clears, presents
+and survives pause, resume and rotation. `texture.cpp` and
+`sprite_batch.cpp` are still the null backend's, so nothing but clears is
+drawn yet. The checkpoint's numbers (code size, frame time against gles)
+decide whether the sprite pipeline follows.
+
+**What lives how long.** The instance, the device, its queue and two frames
+in flight (a command pool, a fence and an acquire semaphore each) live as
+long as the Context: `suspend()` keeps them, so `resume()` reports
+resources preserved. The surface, the swapchain, its image views and one
+"rendered" semaphore per image go with the window.
+
+**Vulkan 1.3's commands come from `vkGetDeviceProcAddr`.** The loader's stub
+in sqterm's sysroot is API 28's, which exports 1.1's entry points; the device
+has 1.3's (`vkCmdBeginRendering`, `vkCmdEndRendering`,
+`vkCmdPipelineBarrier2`, `vkQueueSubmit2`).
+
+**Pre-rotation.** The swapchain takes the surface's current transform as its
+`preTransform`, and its images the display's natural orientation (Android
+reports `currentExtent` as the window is now, so a quarter turn is swapped
+back). The compositor then shows the images as they are, with no rotation
+pass of its own. `pixel_width()` and `pixel_height()` are the screen's, and
+`clear_area()` turns its rectangle into the image's with one table
+(`to_image`): if a phone shows a partial clear in the wrong place, that table
+is where to look.
+
+**A frame starts on its first clear (or, later, draw).** It waits for its
+slot's fence, acquires an image, begins its command buffer and starts
+rendering into the image with `loadOp` DONT_CARE (the image comes from
+UNDEFINED: `buffer_age()` is 0, so every frame is drawn whole). `present()`
+ends rendering, moves the image to PRESENT_SRC, submits and presents. A
+`present()` with nothing drawn presents nothing. The fence is reset just
+before the submit, so a frame begun and never presented (its window lost)
+leaves no fence waiting for ever, and its acquire semaphore is made again.
+
+**Rotation and resizing.** `refresh_viewport()`, which the platform layer
+calls every frame, compares the surface's transform and size with the
+swapchain's and makes the swapchain again when either changed. An
+out-of-date or suboptimal acquire or present marks it to be made again
+before the next frame. `VK_ERROR_SURFACE_LOST_KHR` returns false from
+`present()`, as gles does for a lost surface; a lost device drops
+everything, and the next `resume()` makes a new one with resources lost.
+
+**Not yet.** `buffer_age()` is 0 and `set_damage()` is ignored (audit F1,
+F2: Vulkan can count the age itself, and `VK_KHR_incremental_present` takes
+the damage). FIFO present mode only. The smallest number of images the
+surface allows.
+
+**Checked.** `SQUARED_GRAPHICS=vulkan sqmake` builds every library with this
+backend for the host, against Khronos's headers (CI installs libvulkan-dev):
+a compile check, since a host has no window for it. Running it needs a phone
+with Vulkan 1.3 and kit.vulkan.
 
 ## Texture
 
