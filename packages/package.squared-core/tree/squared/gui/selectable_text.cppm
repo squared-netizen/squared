@@ -1,5 +1,6 @@
 export module sq.gui:selectable_text;
 
+export import :text_selection;
 export import :widget;
 import sq.app;
 import std;
@@ -15,18 +16,22 @@ struct PointerEvent;
  * @brief Text to read and copy: wrapped at spaces to its width (a word wider
  * than it at a character), never cut, never edited, and never a button.
  *
- * A finger held on it selects the word under it; dragging then grows the
- * selection a word at a time; lifting copies what is selected to the
- * clipboard (`set_clipboard`) and says so (`set_on_copy`). A tap clears the
- * selection and tells its owner which byte it landed on (`set_on_tap`), so
- * a part of the text can act as a link: sqIDE opens a problem's file and
- * line from a tap on them. A drag that starts as a scroll stays the
- * scroller's; one after the hold is the text's.
+ * It selects as every squared text does (TextSelection): a finger held on
+ * it selects the word under it and shows a handle at each end; dragging
+ * then grows the selection a word at a time; lifting shows the menu, Copy
+ * and Select all. Each handle moves its end a character at a time, and a
+ * tap inside the selection grows it to the line, then all of it. Copy puts
+ * it on the clipboard (`set_clipboard`) and says so (`set_on_copy`);
+ * nothing is copied before. A tap outside the selection clears it and tells
+ * its owner which byte it landed on (`set_on_tap`), so a part of the text
+ * can act as a link: sqIDE opens a problem's file and line from a tap on
+ * them. A drag that starts as a scroll stays the scroller's; one after the
+ * hold, or on a handle, is the text's.
  *
  * Not focusable: the keyboard and the focus stay where they were. Allocates
  * when its text changes and when it lays out at a new width.
  */
-class SelectableText final : public Widget
+class SelectableText final : public Widget, private SelectionHost
 {
     public:
         /** @brief Told the byte of the text a tap landed on (its end: past the text). */
@@ -37,7 +42,7 @@ class SelectableText final : public Widget
                                    std::string_view copied ) noexcept;
 
         /** @brief How long a finger is held still before it selects, in seconds. */
-        static constexpr double long_press = 0.5;
+        static constexpr double long_press = TextSelection::long_press;
 
         explicit SelectableText( std::string text = {} );
 
@@ -59,9 +64,13 @@ class SelectableText final : public Widget
 
         /** @brief Bytes `from` up to `to` selected (either order), kept at characters. */
         void select( std::size_t from, std::size_t to ) noexcept;
-        void clear_selection() noexcept { anchor_ = caret_ = 0; }
-        [[nodiscard]] bool has_selection() const noexcept { return anchor_ != caret_; }
+        void clear_selection() noexcept { selection_.set_caret( {} ); }
+        [[nodiscard]] bool has_selection() const noexcept { return selection_.has_selection(); }
         [[nodiscard]] std::string_view selected_text() const noexcept;
+        /** @brief The selection onto the clipboard; false when nothing is selected or it refused. */
+        bool copy();
+        /** @brief The selection's handles, taps and menu (also for a test). */
+        [[nodiscard]] TextSelection &selection() noexcept { return selection_; }
         /** @brief The byte at `x`, `y` (local), as the last layout wrapped the text. */
         [[nodiscard]] std::size_t offset_at( Painter &painter, const Skin &skin, float x,
                                              float y ) const;
@@ -89,33 +98,38 @@ class SelectableText final : public Widget
         [[nodiscard]] float line_height( Painter &painter, const Skin &skin ) const;
         /// The word (letters, digits, `_`; else one character) around `at`.
         [[nodiscard]] std::pair<std::size_t, std::size_t> word_at( std::size_t at ) const noexcept;
-        void hold_at( std::size_t at ) noexcept;
-        void drag_to( std::size_t at ) noexcept;
-        void copy();
+        /// The row `at` is drawn on.
+        [[nodiscard]] std::size_t row_of( std::size_t at ) const noexcept;
+
+        // What the selection asks (SelectionHost).
+        [[nodiscard]] TextPosition selection_place( Painter &painter, const Skin &skin, float x,
+                                                    float y ) const override;
+        [[nodiscard]] std::pair<float, float> selection_point( Painter &painter, const Skin &skin,
+                                                               TextPosition at ) const override;
+        [[nodiscard]] float selection_row_height() const noexcept override { return line_h_; }
+        [[nodiscard]] std::pair<TextPosition, TextPosition>
+        selection_word( TextPosition at ) const noexcept override;
+        [[nodiscard]] std::pair<TextPosition, TextPosition>
+        selection_line( TextPosition at ) const noexcept override;
+        [[nodiscard]] TextPosition selection_end() const noexcept override
+        {
+            return { 0, text_.size() };
+        }
+        [[nodiscard]] bool selection_offers( SelectionCommand command ) const noexcept override
+        {
+            return command == SelectionCommand::copy || command == SelectionCommand::select_all;
+        }
+        void selection_command( SelectionCommand command ) override;
 
         std::string text_;
         std::optional<graphics::Color> color_;
         std::vector<Row> rows_;
         float laid_width_ = -1.0F;
         float line_h_ = 0.0F;
-        std::size_t anchor_ = 0;
-        std::size_t caret_ = 0;
-        /// The word first held: the selection never shrinks past it.
-        std::pair<std::size_t, std::size_t> held_word_{};
-        std::optional<std::int64_t> finger_;
-        float down_x_ = 0.0F;
-        float down_y_ = 0.0F;
-        double held_ = 0.0;
-        bool moved_ = false;
-        bool pressed_long_ = false;
-        /// A hold or a drag to place at the next layout, where the painter is.
-        std::optional<std::pair<float, float>> hold_;
-        std::optional<std::pair<float, float>> drag_;
-        bool copy_on_layout_ = false;
+        TextSelection selection_{ *this, *this };
         app::ClipboardService *clipboard_ = nullptr;
         Tapped tapped_ = nullptr;
         void *tapped_context_ = nullptr;
-        std::optional<std::pair<float, float>> tap_;
         Copied copied_ = nullptr;
         void *copied_context_ = nullptr;
 };

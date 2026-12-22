@@ -53,47 +53,35 @@ namespace
     return at;
 }
 
-/// The menu's items.
-enum MenuItem : std::uint8_t {
-    cut_item = 1,
-    copy_item,
-    paste_item,
-    select_all_item,
-};
-
 } // namespace
 
 TextField::TextField( std::string text )
     : text_( std::move( text ) )
 {
-    cursor_ = text_.size();
-    anchor_ = cursor_;
+    selection_.set_caret( { 0, text_.size() } );
 }
 
 void TextField::set_text( std::string_view text )
 {
     text_.assign( text );
-    cursor_ = text_.size();
-    anchor_ = cursor_;
+    selection_.set_caret( { 0, text_.size() } );
     invalidate_layout();
 }
 
 void TextField::set_cursor( std::size_t at ) noexcept
 {
-    cursor_ = on_character( text_, at );
-    anchor_ = cursor_;
+    selection_.set_caret( { 0, on_character( text_, at ) } );
 }
 
 void TextField::select( std::size_t from, std::size_t to ) noexcept
 {
-    anchor_ = on_character( text_, from );
-    cursor_ = on_character( text_, to );
+    selection_.select( { 0, on_character( text_, from ) }, { 0, on_character( text_, to ) } );
 }
 
 std::string_view TextField::selected_text() const noexcept
 {
-    const std::size_t from = std::min( anchor_, cursor_ );
-    const std::size_t to = std::max( anchor_, cursor_ );
+    const std::size_t from = std::min( selection_.from().column, text_.size() );
+    const std::size_t to = std::min( selection_.to().column, text_.size() );
     return std::string_view( text_ ).substr( from, to - from );
 }
 
@@ -147,20 +135,16 @@ bool TextField::erase_selection()
     if( !has_selection() ) {
         return false;
     }
-    const std::size_t from = std::min( anchor_, cursor_ );
-    text_.erase( from, std::max( anchor_, cursor_ ) - from );
-    cursor_ = from;
-    anchor_ = from;
+    const std::size_t from = selection_.from().column;
+    text_.erase( from, selection_.to().column - from );
+    selection_.set_caret( { 0, from } );
     edited_ = true;
     return true;
 }
 
 void TextField::move_cursor( std::size_t to, bool extend ) noexcept
 {
-    cursor_ = to;
-    if( !extend ) {
-        anchor_ = to;
-    }
+    selection_.select( extend ? selection_.anchor() : TextPosition{ 0, to }, { 0, to } );
 }
 
 void TextField::restore_edit( std::string_view text )
@@ -205,8 +189,8 @@ void TextField::paint( Painter &painter, const Skin &skin, float x, float y ) co
         graphics::Color selection = style.cursor;
         selection.alpha *= 0.35F;
         const std::string_view text = text_;
-        const std::size_t from = std::min( anchor_, cursor_ );
-        const std::size_t to = std::max( anchor_, cursor_ );
+        const std::size_t from = selection_.from().column;
+        const std::size_t to = selection_.to().column;
         const float a = painter.measure_text( text.substr( 0, from ), style.font.get() ).width;
         const float b = painter.measure_text( text.substr( 0, to ), style.font.get() ).width;
         const float line = painter.measure_text( "M", style.font.get() ).height;
@@ -215,7 +199,7 @@ void TextField::paint( Painter &painter, const Skin &skin, float x, float y ) co
     }
     painter.draw_text( text_, x + style.horizontal_padding, text_y, style.font.get(), style.text );
     if( focused_ || caret_shown_ ) {
-        const Size prefix = painter.measure_text( std::string_view( text_ ).substr( 0, cursor_ ),
+        const Size prefix = painter.measure_text( std::string_view( text_ ).substr( 0, cursor() ),
                                                   style.font.get() );
         if( !composition_.empty() ) {
             const float composition_x = x + style.horizontal_padding + prefix.width;
@@ -230,6 +214,7 @@ void TextField::paint( Painter &painter, const Skin &skin, float x, float y ) co
             { x + style.horizontal_padding + prefix.width, text_y, 1.0F, prefix.height },
             style.cursor );
     }
+    selection_.paint_handles( painter, skin, x, y );
 }
 
 bool TextField::pointer_event( const PointerEvent &event )
@@ -237,69 +222,18 @@ bool TextField::pointer_event( const PointerEvent &event )
     if( !enabled() ) {
         return false;
     }
-    switch( event.action ) {
-        case PointerAction::down:
-            if( finger_ || !contains( event.x, event.y ) ) {
-                return false;
-            }
-            finger_ = event.pointer_id;
-            down_x_ = event.x;
-            down_y_ = event.y;
-            held_ = 0.0;
-            moved_ = false;
-            pressed_long_ = false;
-            request_frame_in( long_press );
-            return true;
-        case PointerAction::move:
-            if( !finger_ || *finger_ != event.pointer_id ) {
-                return false;
-            }
-            if( pressed_long_ ) {
-                drag_x_ = event.x;
-                invalidate_layout();
-            } else if( std::abs( event.x - down_x_ ) > touch_slop ||
-                       std::abs( event.y - down_y_ ) > touch_slop ) {
-                moved_ = true; // a scroll, not a tap or a hold
-            }
-            return true;
-        case PointerAction::up:
-        case PointerAction::cancel:
-            if( !finger_ || *finger_ != event.pointer_id ) {
-                return false;
-            }
-            finger_.reset();
-            if( event.action == PointerAction::cancel ) {
-                return true;
-            }
-            if( pressed_long_ ) {
-                menu_on_layout_ = true; // once the hold and the drag are placed
-            } else if( !moved_ ) {
-                tap_x_ = event.x; // the caret where it landed
-            }
-            invalidate_layout();
-            return true;
-    }
-    return false;
+    return selection_.pointer_event( event );
 }
 
 void TextField::act( double delta_seconds )
 {
     Widget::act( delta_seconds );
-    if( finger_ && !moved_ && !pressed_long_ ) {
-        held_ += delta_seconds;
-        if( held_ >= long_press ) {
-            pressed_long_ = true;
-            hold_x_ = down_x_;
-            invalidate_layout();
-        } else {
-            request_frame_in( long_press - held_ ); // held still: a frame when it is a hold
-        }
-    }
+    selection_.act( delta_seconds );
 }
 
 bool TextField::keeps_drag( float /*dx*/, float /*dy*/ ) const noexcept
 {
-    return pressed_long_;
+    return selection_.keeps_drag();
 }
 
 std::size_t TextField::offset_at( Painter &painter, const Skin &skin, float x ) const
@@ -327,72 +261,69 @@ std::size_t TextField::offset_at( Painter &painter, const Skin &skin, float x ) 
 void TextField::layout( Painter &painter, const Skin &skin )
 {
     Widget::layout( painter, skin );
-    if( tap_x_ ) {
-        set_cursor( offset_at( painter, skin, *tap_x_ ) );
-        tap_x_.reset();
-    }
-    if( hold_x_ ) {
-        held_word_ = word_at( text_, offset_at( painter, skin, *hold_x_ ) );
-        select( held_word_.first, held_word_.second );
-        hold_x_.reset();
-    }
-    if( drag_x_ ) {
-        // A word kept in: the selection grows from it either way.
-        const std::size_t to = offset_at( painter, skin, *drag_x_ );
-        if( to < held_word_.first ) {
-            select( held_word_.second, to );
-        } else {
-            select( held_word_.first, std::max( to, held_word_.second ) );
-        }
-        drag_x_.reset();
-    }
-    if( menu_on_layout_ ) {
-        menu_on_layout_ = false;
-        show_menu();
-    }
+    text_top_ = std::max(
+        0.0F, ( height() -
+                painter.measure_text( "M", skin.text_field_style( style_ ).font.get() ).height ) *
+                  0.5F );
+    // A tap outside the selection is the caret, where it landed: placed there already.
+    static_cast<void>( selection_.layout( painter, skin ) );
 }
 
-void TextField::show_menu()
+TextPosition TextField::selection_place( Painter &painter, const Skin &skin, float x,
+                                         float /*y*/ ) const
 {
-    auto menu = std::make_unique<ContextMenu>();
-    if( !read_only_ ) {
-        menu->add( cut_item, "Cut" );
-        menu->set_enabled( cut_item, has_selection() );
-    }
-    menu->add( copy_item, "Copy" );
-    menu->set_enabled( copy_item, has_selection() );
-    if( !read_only_ || pasted_ != nullptr ) {
-        menu->add( paste_item, "Paste" );
-    }
-    menu->add( select_all_item, "Select all" );
-    menu->set_on_choose( &TextField::chosen, this );
-    static_cast<void>( ContextMenu::open( std::move( menu ), *this, down_x_, height() ) );
+    return { 0, offset_at( painter, skin, x ) };
 }
 
-void TextField::chosen( void *context, std::uint32_t id )
+std::pair<float, float> TextField::selection_point( Painter &painter, const Skin &skin,
+                                                    TextPosition at ) const
 {
-    auto &field = *static_cast<TextField *>( context );
-    switch( id ) {
-        case cut_item:
-            static_cast<void>( field.cut() );
-            break;
-        case copy_item:
-            static_cast<void>( field.copy() );
-            break;
-        case paste_item:
-            static_cast<void>( field.paste() );
-            break;
-        case select_all_item:
-            field.select_all();
-            break;
+    const auto &style = skin.text_field_style( style_ );
+    const std::size_t stop = std::min( at.column, text_.size() );
+    return { style.horizontal_padding +
+                 painter
+                     .measure_text( std::string_view( text_ ).substr( 0, stop ), style.font.get() )
+                     .width,
+             text_top_ };
+}
+
+std::pair<TextPosition, TextPosition> TextField::selection_word( TextPosition at ) const noexcept
+{
+    const auto [from, to] = word_at( text_, at.column );
+    return { { 0, from }, { 0, to } };
+}
+
+bool TextField::selection_offers( SelectionCommand command ) const noexcept
+{
+    switch( command ) {
+        case SelectionCommand::cut:
+            return !read_only_;
+        case SelectionCommand::paste:
+            return !read_only_ || pasted_ != nullptr;
         default:
+            return true;
+    }
+}
+
+void TextField::selection_command( SelectionCommand command )
+{
+    switch( command ) {
+        case SelectionCommand::cut:
+            static_cast<void>( cut() );
+            break;
+        case SelectionCommand::copy:
+            static_cast<void>( copy() );
+            break;
+        case SelectionCommand::paste:
+            static_cast<void>( paste() );
+            break;
+        case SelectionCommand::select_all:
             break;
     }
     // The edit goes on in the field, as before the menu (a read-only one never had the focus).
-    if( Popups *popups = field.read_only_ ? nullptr : popups_of( field ) ) {
-        static_cast<void>( popups->focus( field ) );
+    if( Popups *popups = read_only_ ? nullptr : popups_of( *this ) ) {
+        static_cast<void>( popups->focus( *this ) );
     }
-    field.invalidate_layout();
 }
 
 void TextField::set_on_commit( CommitCallback callback, void *context ) noexcept
@@ -421,13 +352,13 @@ bool TextField::key_down( app::Key key, app::KeyModifiers modifiers )
             return true;
         case app::Key::left:
             // A selection without Shift: the caret to its start.
-            move_cursor( has_selection() && !extend ? std::min( anchor_, cursor_ )
-                                                    : previous_codepoint( text_, cursor_ ),
+            move_cursor( has_selection() && !extend ? selection_.from().column
+                                                    : previous_codepoint( text_, cursor() ),
                          extend );
             return true;
         case app::Key::right:
-            move_cursor( has_selection() && !extend ? std::max( anchor_, cursor_ )
-                                                    : next_codepoint( text_, cursor_ ),
+            move_cursor( has_selection() && !extend ? selection_.to().column
+                                                    : next_codepoint( text_, cursor() ),
                          extend );
             return true;
         case app::Key::home:
@@ -437,18 +368,17 @@ bool TextField::key_down( app::Key key, app::KeyModifiers modifiers )
             move_cursor( text_.size(), extend );
             return true;
         case app::Key::backspace:
-            if( !erase_selection() && cursor_ > 0 ) {
-                const std::size_t previous = previous_codepoint( text_, cursor_ );
-                text_.erase( previous, cursor_ - previous );
-                cursor_ = previous;
-                anchor_ = previous;
+            if( !erase_selection() && cursor() > 0 ) {
+                const std::size_t previous = previous_codepoint( text_, cursor() );
+                text_.erase( previous, cursor() - previous );
+                selection_.set_caret( { 0, previous } );
                 edited_ = true;
             }
             invalidate_layout();
             return true;
         case app::Key::delete_key:
-            if( !erase_selection() && cursor_ < text_.size() ) {
-                text_.erase( cursor_, next_codepoint( text_, cursor_ ) - cursor_ );
+            if( !erase_selection() && cursor() < text_.size() ) {
+                text_.erase( cursor(), next_codepoint( text_, cursor() ) - cursor() );
                 edited_ = true;
             }
             invalidate_layout();
@@ -489,9 +419,9 @@ bool TextField::text_input( std::string_view text )
     }
     composition_.clear();
     erase_selection(); // typed over what is selected
-    text_.insert( cursor_, text );
-    cursor_ += text.size();
-    anchor_ = cursor_;
+    const std::size_t at = cursor();
+    text_.insert( at, text );
+    selection_.set_caret( { 0, at + text.size() } );
     edited_ = true;
     invalidate_layout();
     return true;

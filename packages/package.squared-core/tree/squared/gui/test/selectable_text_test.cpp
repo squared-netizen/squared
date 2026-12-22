@@ -1,7 +1,8 @@
 // SelectableText: wrapped at spaces to its width (a long word at a
 // character), never cut; a tap says which byte it landed on; a hold selects
 // the word under the finger, a drag grows it a word at a time, and lifting
-// copies it to the clipboard.
+// shows the menu, copying nothing; a handle moves its end a character at a
+// time; a tap inside the selection grows it to the line, then all of it.
 
 #include <stdio.h>
 
@@ -99,7 +100,7 @@ int main()
     text.layout( painter, skin );
     CHECK( tapped == 3 && !text.has_selection() ); // "mai|n": past the middle of 'i'
 
-    // A hold selects the word; a drag down grows it word by word; lifting copies.
+    // A hold selects the word; a drag down grows it word by word; lifting copies nothing.
     Board board;
     std::string said;
     text.set_clipboard( &board );
@@ -119,7 +120,50 @@ int main()
     static_cast<void>( text.pointer_event( at( PointerAction::up, 30.0F, 40.0F ) ) );
     text.layout( painter, skin );
     CHECK( text.selected_text() == "expected ';' after" );
+    CHECK( board.held.empty() && said.empty() ); // the menu's Copy copies
+    CHECK( text.selection().handles_shown() );
+    CHECK( text.copy() );
     CHECK( board.held == "expected ';' after" && said == "expected ';' after" );
+
+    // The end's handle, under "after" (row 2, x 72, its knob at y 57), drags
+    // the end a character at a time: to "expre|ssion" on row 3.
+    text.paint( painter, skin, 0.0F, 0.0F );
+    static_cast<void>( text.pointer_event( at( PointerAction::down, 70.0F, 55.0F ) ) );
+    CHECK( text.keeps_drag( 0.0F, 30.0F ) ); // on a handle: no hold needed
+    static_cast<void>( text.pointer_event( at( PointerAction::move, 40.0F, 57.0F ) ) );
+    static_cast<void>( text.pointer_event( at( PointerAction::up, 40.0F, 57.0F ) ) );
+    text.layout( painter, skin );
+    CHECK( text.selected_text() == "expected ';' after expre" );
+    // The start's handle, past the end: the two swap.
+    text.paint( painter, skin, 0.0F, 0.0F ); // "expected" starts at x 16 on row 1
+    static_cast<void>( text.pointer_event( at( PointerAction::down, 16.0F, 41.0F ) ) );
+    static_cast<void>( text.pointer_event( at( PointerAction::move, 64.0F, 57.0F ) ) );
+    static_cast<void>( text.pointer_event( at( PointerAction::up, 64.0F, 57.0F ) ) );
+    text.layout( painter, skin );
+    CHECK( text.selected_text() == "ssi" ); // "expre" + "ssi": x 64 is byte 39
+
+    // A tap inside the selection grows it: the line, then all of it.
+    SelectableText two( "one two\nthree four" );
+    two.set_bounds( 0.0F, 0.0F, 400.0F, 100.0F );
+    two.layout( painter, skin );
+    static_cast<void>( two.pointer_event( at( PointerAction::down, 44.0F, 4.0F ) ) );
+    two.act( SelectableText::long_press );
+    static_cast<void>( two.pointer_event( at( PointerAction::up, 44.0F, 4.0F ) ) );
+    two.layout( painter, skin );
+    CHECK( two.selected_text() == "two" );
+    const auto tap = [&]( float x, float y ) {
+        two.paint( painter, skin, 0.0F, 0.0F ); // where the handles are, as a frame has them
+        static_cast<void>( two.pointer_event( at( PointerAction::down, x, y ) ) );
+        static_cast<void>( two.pointer_event( at( PointerAction::up, x, y ) ) );
+        two.layout( painter, skin );
+    };
+    tap( 44.0F, 4.0F );
+    CHECK( two.selected_text() == "one two" );
+    tap( 20.0F, 4.0F );
+    CHECK( two.selected_text() == "one two\nthree four" );
+    // A tap outside it clears it, and is the owner's.
+    tap( 300.0F, 80.0F ); // under the text, clear of the handles
+    CHECK( !two.has_selection() && !two.selection().handles_shown() );
 
     // A finger that moves at once is a scroll: no tap, no hold.
     tapped = 1000;
