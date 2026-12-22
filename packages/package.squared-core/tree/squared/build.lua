@@ -40,7 +40,10 @@ toolchain.ldflags = {"-stdlib=libc++", "-pthread", "-ldl"}
 if os.getenv("SQUARED_GRAPHICS") == "vulkan" then
   toolchain.build = "build/sqmake-vulkan"
   squared_settings = {root = "../squared", platform = "host", graphics = "vulkan", debug = mode.debug}
-  default(include("build/squared.lua").all.out)
+  local libs = include("build/squared.lua")
+  -- Each library's archive, not only the umbrella's: that one needs its
+  -- dependencies' interfaces alone, so their sources would go uncompiled.
+  for _, name in ipairs(libs.modules) do default(libs[name].out) end
   return
 end
 -- build/ holds this build's own Lua (squared.lua, toolchain.lua): the
