@@ -251,7 +251,9 @@ struct SettingSection final
  * - **Preferences**: Reset all.
  * - **Plugins** (not in `all`: an app that runs plugins asks for it): the
  *   plugin cartridges the person imported (Import a plugin..., kept in the
- *   preferences' `tree/plugins/<id>/`), each with a Remove.
+ *   preferences' `tree/plugins/<id>/`), each with a Remove; one that
+ *   carries a library (PluginName::library) says that its library stays in
+ *   the app until the app starts again (sq.plugin never unloads one).
  */
 enum class StandardSettings : std::uint8_t {
     none = 0,

@@ -110,7 +110,9 @@ resolved at once, none shared), reads its entry and checks it:
 | `MakeFailed` | its `make()` threw | `why`: what it threw |
 
 A loaded library is never unloaded: pointers into its code would outlive
-it. Removing a library plugin takes effect at the app's next start.
+it. Removing a library plugin takes effect at the app's next start, and
+Settings says so under the plugin's Remove (sq.settings: a plugin whose
+cartridge names a `library`).
 
 ## Safe start
 

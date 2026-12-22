@@ -900,12 +900,20 @@ std::unique_ptr<gui::Widget> Settings::make_view()
             for( const SettingEntry *entry : declared_settings( one ) ) {
                 entry_row( *entry );
             }
+            const bool carries_library = !one.library.empty();
             auto &remove = rows.pair( std::make_unique<gui::Label>( std::move( one.title ) ),
                                       std::make_unique<gui::Button>( "Remove" ) );
             remove.set_on_click( [this, id = std::move( one.id )] {
                 static_cast<void>( forget_plugin( id ) );
                 static_cast<void>( stage_.replace<SettingsScreen>() );
             } );
+            if( carries_library ) {
+                // A loaded library is never unloaded (sq.plugin): said before the Remove is pressed.
+                auto &note = rows.across( std::make_unique<gui::Label>(
+                    "Its library stays in the app until the app starts again." ) );
+                note.set_overflow( gui::TextOverflow::wrap );
+                note.set_muted( true );
+            }
         }
         auto &take = rows.across( std::make_unique<gui::Button>( "Import a plugin..." ) );
         take.set_on_click( [this] { plugin_dialog(); } );
