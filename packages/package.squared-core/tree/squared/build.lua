@@ -70,6 +70,22 @@ local sqconsole = exe{name = "sqconsole", srcs = {root .. "/console/client/sqcon
 local dap_debuggee = exe{name = "code/dap_debuggee", srcs = {root .. "/code/test/dap_debuggee.cpp"},
                          flags = {warn, "-g", "-O0"}}
 
+-- loader_test's libraries (plugin/test): one as an author writes it, one whose
+-- make() throws, one built for another interface version, one with no entry,
+-- and a file that is no library at all.
+local plugin_test = function(name)
+  return squared.plugin_library{name = name, srcs = {root .. "/plugin/test/" .. name .. ".cppm"},
+                                plugin = name .. "::make"}
+end
+local hello_plugin = plugin_test("hello_plugin")
+local thrower_plugin = plugin_test("thrower_plugin")
+local other_interface_plugin = shlib{name = "other_interface_plugin",
+                                     srcs = {root .. "/plugin/test/other_interface_plugin.cpp"},
+                                     deps = {squared.plugin}, flags = {warn, "-fPIC"}}
+local no_entry_plugin = shlib{name = "no_entry_plugin", srcs = {root .. "/plugin/test/no_entry_plugin.cpp"},
+                              flags = {warn, "-fPIC"}}
+local not_a_library = write_file(toolchain.build .. "/plugin/not_a_library.so", "not a library\n")
+
 -- dexgen, the shim dex's writer (tools/dexgen.sh), and its self-test: the
 -- same source twice, so the self-test's is a source of its own.
 local dexgen = exe{name = "dexgen", srcs = {root .. "/tools/dexgen/dexgen.cpp"}, flags = warn}
@@ -101,6 +117,13 @@ local tests = {
   {"text", "change_test", {"text"}},
   {"tool", "call_test", {"tool"}},
   {"declare", "declarations_test", {"declare"}},
+  {"plugin", "loader_test", {"plugin"},
+   needs = {hello_plugin, thrower_plugin, other_interface_plugin, no_entry_plugin},
+   flags = {"-DHELLO_PLUGIN=\"" .. here .. "/" .. hello_plugin .. "\"",
+            "-DTHROWER_PLUGIN=\"" .. here .. "/" .. thrower_plugin .. "\"",
+            "-DOTHER_INTERFACE_PLUGIN=\"" .. here .. "/" .. other_interface_plugin .. "\"",
+            "-DNO_ENTRY_PLUGIN=\"" .. here .. "/" .. no_entry_plugin .. "\"",
+            "-DNOT_A_LIBRARY=\"" .. here .. "/" .. not_a_library .. "\""}},
 
   {"dev", "dev_log_test", {"dev"}},
   {"dev", "frame_allocations_test", {"dev"}},

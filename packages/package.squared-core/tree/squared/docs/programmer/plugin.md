@@ -1,0 +1,127 @@
+# sq.plugin: plugin libraries
+
+A plugin library is compiled C++ that an app loads into its own process:
+sqgame's engine and sqtile, the tile map editor, are the first. sq.plugin is
+the boundary between the app and such a library, and the only thing that
+crosses it (docs/plans/extensions.md, Sprint 3; the research is
+docs/design/research/native-plugins.md).
+
+## What crosses
+
+Each side carries its own libc++ and its own squared, so a new squared never
+breaks a library built against an older one. So only these cross:
+
+- `sq::plugin::Library`: an abstract class of pure virtual `noexcept`
+  functions and no data. Under one compiler and one ABI (clang, Itanium) its
+  layout is fixed, and a function is only ever added at the end.
+- Plain structs, and views (`std::string_view`, `std::span`) valid for the
+  call.
+- No `std::string`, container, squared model or exception. A library
+  catches its own; the entry turns one that escapes `make()` into a load
+  error with its text.
+
+The interface has a version, `sq::plugin::interface_version`, kept in an
+inline namespace (`sq::plugin::inline v1`) as libc++ keeps `std::__1`. A
+change that would break a library moves to `v2`, and an app refuses a
+library of another version by name instead of crashing. `Entry`, which says
+which version a library is, never changes layout.
+
+## Writing one
+
+The author writes plain C++ in a module of their own, with no `extern "C"`
+and no macro:
+
+```cpp
+export module sqtile;
+
+import sq.plugin;
+import std;
+
+export namespace sqtile
+{
+
+class Tiles final : public sq::plugin::Library
+{
+    public:
+        std::string_view id() const noexcept override { return "sqtile"; }
+        void *query( std::string_view, std::uint32_t ) noexcept override { return nullptr; }
+};
+
+sq::plugin::Library &make()
+{
+    static Tiles tiles;
+    return tiles;
+}
+
+}
+```
+
+and names `make` in build.lua (Jesse's pick, 2026-12-21: "Named in
+build.lua"):
+
+```lua
+local squared = include("squared/build/squared.lua")
+squared.plugin_library{name = "sqtile", srcs = glob("src/*.cppm"),
+                       plugin = "sqtile::make", deps = {squared.gui}}
+```
+
+squared writes the library's one exported C function, `sq_plugin_entry`,
+into the build folder. It imports the module named before the last `::`
+(`sqtile`; `sq::tile::make` imports `sq.tile`) and calls `make` through
+`sq::plugin::entry_for`. The library is linked with a version script that
+exports the entry alone, and with every static library's symbols kept
+inside, so nothing of the library's squared or libc++ binds to the app's.
+
+`make()` is called once; its object lives until the app exits.
+
+## Loading one
+
+```cpp
+std::string why;
+auto loaded = sq::plugin::load( path, &why );
+if( !loaded.has_value() ) {
+    show( std::format( "{}: {}", loaded.error().what(), why ) );
+}
+```
+
+`load` opens the library with `RTLD_NOW | RTLD_LOCAL` (every symbol
+resolved at once, none shared), reads its entry and checks it:
+
+| Error | When | Says more |
+|---|---|---|
+| `NotFound` | no file at the path | |
+| `NotALibrary` | the system's loader refused it | `why`: the loader's reason |
+| `NoEntry` | no `sq_plugin_entry`, or not a squared plugin's | |
+| `OtherInterface` | built for another interface version | `error().at`: the library's version |
+| `MakeFailed` | its `make()` threw | `why`: what it threw |
+
+A loaded library is never unloaded: pointers into its code would outlive
+it. Removing a library plugin takes effect at the app's next start.
+
+## Safe start
+
+A library runs in the app's process, so its crash is the app's. Before a
+load the app writes a marker naming the library, and clears it once it has
+started cleanly:
+
+```cpp
+sq::plugin::SafeStart marker( folder / "plugin-loading" );
+if( std::string crashed = marker.crashed(); !crashed.empty() ) {
+    // the last start crashed with this library: leave it off and say so
+}
+marker.loading( "sqtile" );
+// ... load, then once the first frame is drawn:
+marker.started();
+```
+
+sqIDE leaves a library that crashed it off and says so in the status line;
+`:SqPluginOn` turns it back on (Jesse, 2026-12-21: "Status line, left off").
+
+## Sharing the app's squared
+
+A library links its own squared by default. Jesse's answer (2026-12-21):
+"its own copy, but provide an opt out where a pluhin author can chose to
+share." That opt-out (`squared = "shared"` beside `plugin`, loaded only by
+an app of the very same squared revision) is planned in Sprint 3 and not
+built yet: the app has to keep squared's symbols visible to libraries, and
+what that costs in size and start time is measured first.

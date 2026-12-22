@@ -1,0 +1,99 @@
+// sq.plugin: a library loaded through its entry, and each way a load is
+// refused: no file, not a library, no entry, another interface version, a
+// make() that threw. And the safe-start marker kept and cleared.
+
+#include <cstdio>
+
+import std;
+import sq.plugin;
+
+namespace
+{
+
+int failures = 0;
+
+void check( bool ok, std::string_view what )
+{
+    if( !ok ) {
+        ++failures;
+        std::fprintf( stderr, "FAIL %.*s\n", static_cast<int>( what.size() ), what.data() );
+    }
+}
+
+using sq::plugin::PluginErrorCode;
+
+void loads()
+{
+    std::string detail;
+    const auto loaded = sq::plugin::load( HELLO_PLUGIN, &detail );
+    check( loaded.has_value(), "the hello library loads" );
+    if( !loaded.has_value() ) {
+        std::fprintf( stderr, "  %s: %s\n", loaded.error().what(), detail.c_str() );
+        return;
+    }
+    sq::plugin::Library *library = *loaded;
+    check( library->id() == "hello", "its id" );
+    const auto *greeting = static_cast<const char *>( library->query( "test.greeting", 1 ) );
+    check( greeting != nullptr && std::string_view( greeting ) == "hello from a plugin library",
+           "a later interface through query" );
+    check( library->query( "test.greeting", 2 ) == nullptr, "a version it does not give" );
+    // Loaded twice: the same object, as the library stays loaded.
+    const auto again = sq::plugin::load( HELLO_PLUGIN );
+    check( again.has_value() && *again == library, "loaded again: the same object" );
+}
+
+void refuses()
+{
+    const auto none = sq::plugin::load( "no/such/library.so" );
+    check( !none.has_value() && none.error().code == PluginErrorCode::NotFound, "no file" );
+
+    std::string detail;
+    const auto text = sq::plugin::load( NOT_A_LIBRARY, &detail );
+    check( !text.has_value() && text.error().code == PluginErrorCode::NotALibrary &&
+               !detail.empty(),
+           "not a library, with the loader's reason" );
+
+    const auto no_entry = sq::plugin::load( NO_ENTRY_PLUGIN );
+    check( !no_entry.has_value() && no_entry.error().code == PluginErrorCode::NoEntry, "no entry" );
+
+    const auto other = sq::plugin::load( OTHER_INTERFACE_PLUGIN );
+    check( !other.has_value() && other.error().code == PluginErrorCode::OtherInterface &&
+               other.error().at == 2,
+           "another interface version, which it names" );
+
+    detail.clear();
+    const auto threw = sq::plugin::load( THROWER_PLUGIN, &detail );
+    check( !threw.has_value() && threw.error().code == PluginErrorCode::MakeFailed &&
+               detail == "no tiles to draw",
+           "a make() that threw, with its text" );
+}
+
+void safe_start()
+{
+    const std::filesystem::path file =
+        std::filesystem::temp_directory_path() / "sq-plugin-safe-start";
+    std::filesystem::remove( file );
+    const sq::plugin::SafeStart marker( file );
+    check( marker.crashed().empty(), "no marker: no crash" );
+    check( marker.loading( "sqtile" ), "the marker written" );
+    // The next start, after a crash: the marker names the library.
+    check( sq::plugin::SafeStart( file ).crashed() == "sqtile", "a crash names its library" );
+    marker.started();
+    check( marker.crashed().empty() && !std::filesystem::exists( file ),
+           "cleared after a clean start" );
+}
+
+} // namespace
+
+int main()
+{
+    loads();
+    refuses();
+    safe_start();
+    if( failures != 0 ) {
+        std::fprintf( stderr, "loader_test: %d failure(s)\n", failures );
+        return 1;
+    }
+    std::puts( "loader_test: ok" );
+    return 0;
+}

@@ -60,6 +60,14 @@
       ]
     },
     {
+      "name": "sq.plugin",
+      "summary": "the boundary a plugin library crosses: its interface, its entry, the loader and safe start",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
       "name": "sq.dev",
       "summary": "for development: the dev log, crash traces, frame allocations",
       "kinds": [
