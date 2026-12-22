@@ -192,6 +192,13 @@ struct PluginName final
          * names none, which any version meets.
          */
         std::string versions;
+        /**
+         * @brief The package of the compiled library it loads into the app
+         * (sq.plugin; sqgame's engine, sqtile): its manifest's
+         * `consumers.squared.plugin.library`, a package name, which the app
+         * finds through that package's pkg record. Empty when it loads none.
+         */
+        std::string library;
 };
 
 /**

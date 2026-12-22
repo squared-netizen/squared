@@ -482,6 +482,7 @@ std::optional<PluginName> Settings::plugin( std::string_view id ) const
     }
     const data::JsonValue *title = manifest->find( "title" );
     const data::JsonValue *versions = plugin->find( "versions" );
+    const data::JsonValue *library = plugin->find( "library" );
     // What it adds: its manifest's, or else what its program described once.
     data::JsonValue declares;
     if( const data::JsonValue *own = squared->find( "declares" ); own != nullptr ) {
@@ -495,16 +496,18 @@ std::optional<PluginName> Settings::plugin( std::string_view id ) const
             declares = std::move( *kept );
         }
     }
-    return PluginName{ .id = std::string( id ),
-                       .title = title != nullptr && title->string_if() != nullptr &&
-                                        !title->string_if()->empty()
-                                    ? *title->string_if()
-                                    : std::string( id ),
-                       .program = *name,
-                       .declares = std::move( declares ),
-                       .versions = versions != nullptr && versions->string_if() != nullptr
-                                       ? *versions->string_if()
-                                       : std::string{} };
+    return PluginName{
+        .id = std::string( id ),
+        .title = title != nullptr && title->string_if() != nullptr && !title->string_if()->empty()
+                     ? *title->string_if()
+                     : std::string( id ),
+        .program = *name,
+        .declares = std::move( declares ),
+        .versions = versions != nullptr && versions->string_if() != nullptr ? *versions->string_if()
+                                                                            : std::string{},
+        .library = library != nullptr && library->string_if() != nullptr ? *library->string_if()
+                                                                         : std::string{}
+    };
 }
 
 preferences::PreferencesResult Settings::keep_described( std::string_view id,
