@@ -194,6 +194,21 @@ Size Sheet::preferred_size( Painter &painter, const Skin &skin ) const
     return { width + ( 2.0F * margin ), height };
 }
 
+float Sheet::height_for_width( Painter &painter, const Skin &skin, float width ) const
+{
+    // As layout() places them: the body, the title and the actions at the
+    // width inside the margins, so wrapped text is as tall as its lines.
+    const float inner = std::max( 0.0F, width - ( 2.0F * margin ) );
+    float height = margin + body_->height_for_width( painter, skin, inner ) + margin;
+    if( title_ != nullptr && !title_->text().empty() ) {
+        height += title_->height_for_width( painter, skin, inner ) + title_gap;
+    }
+    if( !actions_.empty() ) {
+        height += actions_row_->preferred_size( painter, skin ).height + margin;
+    }
+    return height;
+}
+
 void Sheet::layout( Painter &painter, const Skin &skin )
 {
     const float inner = std::max( 0.0F, width() - ( 2.0F * margin ) );

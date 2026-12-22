@@ -179,7 +179,25 @@ void placement()
     CHECK( close.y + close.height <= 480.0F - Sheet::margin + 0.5F && close.height > 0.0F );
     CHECK( ui.focused() == nullptr ); // nothing to type in: nothing focused
     CHECK( ui.key_down( Key::escape ) && ui.count() == 0 && told.closed == 2 );
-    std::printf( "placement: at the foot, field focused, the body squeezed\n" );
+
+    // A note: wrapped text in the body is as tall as all its lines (it once
+    // got the height of one, so only its first word showed).
+    auto note = std::make_unique<Sheet>();
+    note->set_title( "Load a plugin library" );
+    auto text = std::make_unique<Label>(
+        "Loaded usr/lib/sqplugin/libsqplugin-hello.so from this app's files. It answered: "
+        "hello from a library, built for plugin step 1" );
+    text->set_overflow( TextOverflow::wrap );
+    Label *said = text.get();
+    note->body().add( std::move( text ) ).fill_x().grow_x();
+    note->add_close();
+    sheet = Sheet::open( std::move( note ), owner, &closed, &told );
+    ui.layout( painter );
+    // 120 characters at 8 a character in under 400: three lines and more.
+    CHECK( said->height() >= 3.0F * 16.0F );
+    CHECK( root_bounds( *sheet->action_at( 0 ) ).y >= root_bounds( *said ).y + said->height() );
+    sheet->close();
+    std::printf( "placement: at the foot, field focused, the body squeezed, wrapped text whole\n" );
 }
 
 void keys()
