@@ -25,6 +25,16 @@ TextInputHost *text_input_host_of( Actor &actor ) noexcept
     return root != nullptr ? root->text_input : nullptr;
 }
 
+app::ClipboardService *clipboard_of( Actor &actor ) noexcept
+{
+    Actor *top = &actor;
+    while( top->parent() != nullptr ) {
+        top = top->parent();
+    }
+    auto *root = actor_cast<RootGroup>( top );
+    return root != nullptr ? root->clipboard : nullptr;
+}
+
 LayoutClass layout_class_of( const Actor &actor ) noexcept
 {
     const Actor *top = &actor;

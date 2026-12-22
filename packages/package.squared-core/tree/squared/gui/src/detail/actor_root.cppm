@@ -5,6 +5,7 @@ export import :group;
 export import :layout_class;
 export import :popups;
 export import :text_input_host;
+import sq.app;
 import std;
 
 export namespace sq::gui
@@ -35,6 +36,8 @@ class RootGroup final : public Group
         Popups *popups = nullptr;
         /** @brief The Ui's text input, or null. */
         TextInputHost *text_input = nullptr;
+        /** @brief The platform's clipboard (`clipboard_of`), or null. */
+        app::ClipboardService *clipboard = nullptr;
         /** @brief The window's size classes (`layout_class_of`). */
         LayoutClass layout_class{};
         /** @brief Keys moved the focus last, not a touch (`focus_visible`). */
@@ -161,6 +164,12 @@ class ActorRoot
 
         /** @brief Let the tree's actors find `host` (`text_input_host_of`). */
         void set_text_input_host( TextInputHost *host ) noexcept { root_.text_input = host; }
+
+        /** @brief Let the tree's actors find the clipboard (`clipboard_of`). */
+        void set_clipboard( app::ClipboardService *clipboard ) noexcept
+        {
+            root_.clipboard = clipboard;
+        }
 
         /** @brief The window's size classes, for the tree's actors (`layout_class_of`). */
         void set_layout_class( LayoutClass classes ) noexcept { root_.layout_class = classes; }

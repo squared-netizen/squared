@@ -158,6 +158,9 @@ class Sheet final : public Widget
 
         /** @brief Its body's and actions' preferred sizes, the title and margins around them. */
         [[nodiscard]] Size preferred_size( Painter &painter, const Skin &skin ) const override;
+        /** @brief Its height at `width`: wrapped text in its title and body counted line by line. */
+        [[nodiscard]] float height_for_width( Painter &painter, const Skin &skin,
+                                              float width ) const override;
         /** @brief The title and actions their height; the body what is left. */
         void layout( Painter &painter, const Skin &skin ) override;
         void paint( Painter &painter, const Skin &skin, float x, float y ) const override;

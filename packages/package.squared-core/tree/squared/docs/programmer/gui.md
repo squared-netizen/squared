@@ -329,7 +329,7 @@ own type.
 | `CheckBox` | `squared/gui/check_box.cppm` | Toggle button rendering a checkbox glyph and label |
 | `RadioButton` | `squared/gui/radio_button.cppm` | CheckBox-shaped choice intended for a one-of-many ButtonGroup |
 | `ButtonGroup` | `squared/gui/button_group.cppm` | Non-owning coordinator for toggle buttons and radio-style choices |
-| `TextField` | `squared/gui/text_field.cppm` | Single-line editable text input with cursor and composition support |
+| `TextField` | `squared/gui/text_field.cppm` | Single-line editable text input with cursor and composition support; selection and the clipboard (below) |
 | `TextArea` | `squared/gui/text_area.cppm` | Lines of text to read or edit: its own `TextBuffer`, or the app's `TextModel` (`set_model`), shown read-only. Only the lines in view are drawn; a drag scrolls, a tap puts the caret, a long press selects a word; keys move the caret (Shift selects), Enter, Backspace and Delete edit across lines; `undo`, `redo`, `select_all`, `selected_text` for a screen's buttons; optional line numbers; `set_on_change` with a function and a context. Drawn with the text field style (1.25.0) |
 | `TextModel`, `TextBuffer`, `TextPosition` | `squared/gui/text_model.cppm` | Text as lines: the model a TextArea reads (line count, a line, a version that changes with it); `TextBuffer` the editable one, with insert and erase across lines and 256 steps of undo (1.25.0) |
 | `Choice` | `squared/gui/choice.cppm` | One value from a short list: a box showing it, which opens the list as a popup (scene2d's `SelectBox`, ImGui's `Combo`; 1.10.0) |
@@ -366,6 +366,27 @@ void named( void *context, sq::gui::TextField &field ) { /* field.text() */ }
 
 field.set_on_commit( &named, &player );
 ```
+
+**Selecting, copying and pasting** (2026-12-22). A tap puts a
+`TextField`'s caret where it lands. A finger held still for
+`TextField::long_press` (half a second) selects the word under it, a drag
+then grows the selection, and lifting shows the menu: Cut, Copy, Paste and
+Select all (on text a long press selects first, then shows the menu; Jesse,
+2026-12-18). Shift with the arrows, Home and End selects, and Ctrl+A, C, X
+and V do what the menu does. Typing, pasting and deleting replace the
+selection; a pasted line break becomes a space, since Enter ends the edit.
+`select( from, to )`, `select_all()`, `selected_text()`, `set_cursor( at )`,
+`copy()`, `cut()` and `paste()` are for a screen's own buttons. The
+clipboard is the Ui's (`Ui::set_clipboard_service`, which the Stage sets
+from the platform's; a widget finds it with `clipboard_of( actor )`), unless
+`set_clipboard( board )` gives the field another. A field that shows
+another's text (sqIDE's `:` line shows nvim's) is `set_read_only( true )`:
+it takes no focus or typing but selects and copies, `set_caret_shown( true )`
+draws the other's cursor, and `set_on_paste( callback, context )` hands a
+Paste to its owner. A `TextArea` does the
+same: a long press selects the word and, once lifted, shows Cut, Copy,
+Paste and Select all (Copy and Select all when it is read-only), and Ctrl+A,
+C, X, V, Z and Y select all, copy, cut, paste, undo and redo.
 
 `Label::set_text` and `TextField::set_text` take a `std::string_view` and
 copy it into the widget's own text, which keeps its storage: setting a text

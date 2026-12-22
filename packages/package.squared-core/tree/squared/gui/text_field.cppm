@@ -14,6 +14,14 @@ struct PointerEvent;
 
 /**
  * @brief Single-line editable text input with cursor and composition support.
+ *
+ * A tap puts the caret where it lands. A finger held still selects the word
+ * under it, dragging then grows the selection, and lifting shows the menu:
+ * Cut, Copy, Paste and Select all (a long press on text selects first, then
+ * shows the menu; Jesse, 2026-12-18). Shift with the arrows, Home and End
+ * selects; Ctrl+A, Ctrl+C, Ctrl+X and Ctrl+V do the same as the menu. Typing,
+ * pasting and deleting replace what is selected. The clipboard is the Ui's
+ * (`clipboard_of`, the Stage's), unless `set_clipboard` gives another.
  */
 class TextField final : public Widget
 {
@@ -54,6 +62,58 @@ class TextField final : public Widget
      * @return Byte offset into the UTF-8 text, or text length at the end.
      */
         [[nodiscard]] std::size_t cursor() const noexcept { return cursor_; }
+
+        /** @brief The caret at byte `at` (kept inside the text, on a character), nothing selected. */
+        void set_cursor( std::size_t at ) noexcept;
+
+        /** @brief Whether some text is selected (between the anchor and the cursor). */
+        [[nodiscard]] bool has_selection() const noexcept { return anchor_ != cursor_; }
+
+        /** @brief Bytes `from` to `to` selected, the cursor at `to` (both kept inside the text). */
+        void select( std::size_t from, std::size_t to ) noexcept;
+
+        /** @brief All of the text selected. */
+        void select_all() noexcept { select( 0, text_.size() ); }
+
+        /** @brief What is selected; empty when nothing is. */
+        [[nodiscard]] std::string_view selected_text() const noexcept;
+
+        /** @brief The clipboard Copy, Cut and Paste use instead of the Ui's; null: the Ui's. */
+        void set_clipboard( app::ClipboardService *clipboard ) noexcept { clipboard_ = clipboard; }
+
+        /**
+         * @brief Read-only: a line that shows another's text (nvim's command
+         * line in sqIDE). It takes no focus and no typing, but selects and
+         * copies; its menu offers Paste only when `set_on_paste` is set.
+         */
+        void set_read_only( bool read_only ) noexcept { read_only_ = read_only; }
+        [[nodiscard]] bool read_only() const noexcept { return read_only_; }
+
+        /** @brief The caret drawn though the field has no focus: where another's cursor is. */
+        void set_caret_shown( bool shown ) noexcept { caret_shown_ = shown; }
+
+        /** @brief What `set_on_paste` takes: `context`, the field, and the clipboard's text. */
+        using PasteCallback = void ( * )( void *context, TextField &field, std::string_view text );
+
+        /**
+         * @brief Paste hands the clipboard's text to `callback` instead of
+         * putting it in: for a read-only field whose text is another's
+         * (sqIDE sends it to nvim). Null: Paste puts it in, as usual.
+         */
+        void set_on_paste( PasteCallback callback, void *context ) noexcept
+        {
+            pasted_ = callback;
+            pasted_context_ = context;
+        }
+
+        /** @brief The selection onto the clipboard; false when nothing is selected or there is no clipboard. */
+        bool copy();
+
+        /** @brief The selection onto the clipboard and out of the text; false as `copy`. */
+        bool cut();
+
+        /** @brief The clipboard's text in at the caret, over the selection; false when it holds none. */
+        bool paste();
 
         /** @brief What `set_on_commit` takes: `context`, and the field, whose `text()` is the edit. */
         using CommitCallback = void ( * )( void *context, TextField &field );
@@ -137,6 +197,9 @@ class TextField final : public Widget
      */
         bool text_input( std::string_view ) override;
 
+        /** @brief Ctrl+A, Ctrl+C, Ctrl+X and Ctrl+V: select all, copy, cut, paste. */
+        bool key_text( std::string_view text, app::KeyModifiers modifiers ) override;
+
         /**
      * @brief Update the in-progress composition span.
      * @note Parameters match the Widget::text_editing signature: the current
@@ -162,14 +225,58 @@ class TextField final : public Widget
      * @brief Request the platform text-input service while focused.
      * @return true; a focused text field always wants text input.
      */
-        [[nodiscard]] bool wants_text_input() const noexcept override { return true; }
+        [[nodiscard]] bool wants_text_input() const noexcept override { return !read_only_; }
+
+        /** @brief Where a tap, a hold or a drag landed, as bytes: they need the font to place. */
+        void layout( Painter &painter, const Skin &skin ) override;
+
+        /** @brief Counts a held finger toward a long press. */
+        void act( double delta_seconds ) override;
+
+        /** @brief A drag after a long press grows the selection: it is the field's, not a scroll. */
+        [[nodiscard]] bool keeps_drag( float dx, float dy ) const noexcept override;
+
+        /** @brief How long a finger is held still before it selects (seconds). */
+        static constexpr double long_press = 0.5;
 
     private:
+        /// The byte nearest `x` (the field's own units).
+        [[nodiscard]] std::size_t offset_at( Painter &painter, const Skin &skin, float x ) const;
+        /// What is selected out of the text; the cursor where it began. False when nothing was.
+        bool erase_selection();
+        /// The caret moved by a key: with Shift the selection grows, else it goes.
+        void move_cursor( std::size_t to, bool extend ) noexcept;
+        [[nodiscard]] app::ClipboardService *clipboard() noexcept;
+        /// The menu, after a long press: Cut, Copy, Paste and Select all.
+        void show_menu();
+        static void chosen( void *context, std::uint32_t id );
+
         std::string text_;
         std::string style_{ "default" };
         void commit();
 
         std::size_t cursor_{ 0 };
+        std::size_t anchor_{ 0 };
+        app::ClipboardService *clipboard_{ nullptr };
+        PasteCallback pasted_{ nullptr };
+        void *pasted_context_{ nullptr };
+        bool read_only_{ false };
+        bool caret_shown_{ false };
+        /// A finger on the field: which, where it went down, and how it has gone.
+        std::optional<std::int64_t> finger_;
+        float down_x_{ 0.0F };
+        float down_y_{ 0.0F };
+        double held_{ 0.0 };
+        bool moved_{ false };
+        bool pressed_long_{ false };
+        /// Placed at the next layout, with the font: a tap's caret, a hold's
+        /// word, a drag's end; then the menu, once the lift is placed.
+        std::optional<float> tap_x_;
+        std::optional<float> hold_x_;
+        std::optional<float> drag_x_;
+        bool menu_on_layout_{ false };
+        /// The word a long press selected: a drag keeps it in.
+        std::pair<std::size_t, std::size_t> held_word_{ 0, 0 };
         CommitCallback commit_{ nullptr };
         void *commit_context_{ nullptr };
         bool focused_{ false };

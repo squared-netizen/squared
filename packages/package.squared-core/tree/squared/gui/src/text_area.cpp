@@ -221,6 +221,98 @@ void TextArea::changed()
     }
 }
 
+app::ClipboardService *TextArea::clipboard() noexcept
+{
+    return clipboard_ != nullptr ? clipboard_ : clipboard_of( *this );
+}
+
+bool TextArea::copy()
+{
+    app::ClipboardService *board = clipboard();
+    return has_selection() && board != nullptr && board->set_text( selected_text() );
+}
+
+bool TextArea::cut()
+{
+    if( read_only() || !copy() ) {
+        return false;
+    }
+    erase_selection();
+    changed();
+    return true;
+}
+
+bool TextArea::paste()
+{
+    app::ClipboardService *board = clipboard();
+    if( read_only() || board == nullptr ) {
+        return false;
+    }
+    std::string pasted( board->text( {} ), '\0' );
+    pasted.resize( board->text( pasted ) );
+    std::erase( pasted, '\r' );
+    if( pasted.empty() ) {
+        return false;
+    }
+    insert( pasted );
+    return true;
+}
+
+namespace
+{
+
+/// The menu's items.
+enum MenuItem : std::uint8_t {
+    cut_item = 1,
+    copy_item,
+    paste_item,
+    select_all_item,
+};
+
+} // namespace
+
+void TextArea::show_menu()
+{
+    auto menu = std::make_unique<ContextMenu>();
+    if( !read_only() ) {
+        menu->add( cut_item, "Cut" );
+        menu->set_enabled( cut_item, has_selection() );
+    }
+    menu->add( copy_item, "Copy" );
+    menu->set_enabled( copy_item, has_selection() );
+    if( !read_only() ) {
+        menu->add( paste_item, "Paste" );
+    }
+    menu->add( select_all_item, "Select all" );
+    menu->set_on_choose( &TextArea::chosen, this );
+    static_cast<void>( ContextMenu::open( std::move( menu ), *this, down_x_, down_y_ ) );
+}
+
+void TextArea::chosen( void *context, std::uint32_t id )
+{
+    auto &area = *static_cast<TextArea *>( context );
+    switch( id ) {
+        case cut_item:
+            static_cast<void>( area.cut() );
+            break;
+        case copy_item:
+            static_cast<void>( area.copy() );
+            break;
+        case paste_item:
+            static_cast<void>( area.paste() );
+            break;
+        case select_all_item:
+            area.select_all();
+            break;
+        default:
+            break;
+    }
+    if( Popups *popups = popups_of( area ) ) {
+        static_cast<void>( popups->focus( area ) );
+    }
+    area.invalidate_layout();
+}
+
 void TextArea::insert( std::string_view text )
 {
     if( read_only() ) {
@@ -387,6 +479,10 @@ void TextArea::layout( Painter &painter, const Skin &skin )
         tap_.reset();
         reveal_ = true;
     }
+    if( menu_on_layout_ ) {
+        menu_on_layout_ = false;
+        show_menu();
+    }
     if( reveal_ ) {
         reveal_ = false;
         scroll_to_caret( painter, font );
@@ -519,6 +615,9 @@ bool TextArea::pointer_event( const PointerEvent &event )
                 tap_ = std::pair{ down_x_, down_y_ };
                 tap_word_ = false;
                 invalidate_layout();
+            } else if( pressed_long_ ) {
+                menu_on_layout_ = true; // the word is selected: the menu, once laid out
+                invalidate_layout();
             }
             finger_.reset();
             return true;
@@ -622,6 +721,35 @@ bool TextArea::key_down( app::Key key, app::KeyModifiers modifiers )
                 return true;
             }
             changed();
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool TextArea::key_text( std::string_view text, app::KeyModifiers modifiers )
+{
+    if( !enabled() || !modifiers.control || modifiers.alt || modifiers.meta || text.size() != 1 ) {
+        return false;
+    }
+    switch( text[0] | 0x20 ) {
+        case 'a':
+            select_all();
+            return true;
+        case 'c':
+            static_cast<void>( copy() );
+            return true;
+        case 'x':
+            static_cast<void>( cut() );
+            return true;
+        case 'v':
+            static_cast<void>( paste() );
+            return true;
+        case 'z':
+            static_cast<void>( modifiers.shift ? redo() : undo() );
+            return true;
+        case 'y':
+            static_cast<void>( redo() );
             return true;
         default:
             return false;

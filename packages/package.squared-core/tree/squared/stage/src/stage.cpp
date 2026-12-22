@@ -767,7 +767,9 @@ void Stage::attach( app::Runtime &runtime )
     // 2026-12-16: 2424, the skin's reduce motion (1, padded to 8).
     // 2026-12-18: 2432, the atlas texture's native context (8): a texture
     // that outlived its activity knows to upload again.
-    static_assert( sizeof( Drawing ) == 2432 + tables );
+    // 2026-12-22: 2440, the Ui's root holds the clipboard (8): text fields'
+    // Copy, Cut and Paste find it.
+    static_assert( sizeof( Drawing ) == 2440 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
@@ -786,6 +788,7 @@ void Stage::attach( app::Runtime &runtime )
     drawing_ = std::move( drawing );
     drawing_->ui.skin().reduce_motion = reduce_motion_;
     drawing_->ui.set_text_input_service( text_input_ );
+    drawing_->ui.set_clipboard_service( clipboard_ );
     resize( runtime.graphics.pixel_width(), runtime.graphics.pixel_height() );
     show_top();
 }
@@ -852,6 +855,14 @@ void Stage::clear() noexcept
     custom_count_ = 0;
     if( drawing_ != nullptr ) {
         show_top();
+    }
+}
+
+void Stage::set_clipboard( app::ClipboardService *service ) noexcept
+{
+    clipboard_ = service;
+    if( gui::Ui *widgets = ui() ) {
+        widgets->set_clipboard_service( service ); // its text fields' Copy, Cut and Paste
     }
 }
 

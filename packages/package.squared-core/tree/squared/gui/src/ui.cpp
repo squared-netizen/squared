@@ -328,9 +328,12 @@ void Ui::place_popup( Popup &popup, Painter &painter )
         at.x = std::clamp( a.x, left, right - at.width );
         at.y = wanted.height <= below ? a.y + a.height : a.y - wanted.height;
     } else {
-        // A sheet: the screen's width, at its bottom, at most most of it.
+        // A sheet: the screen's width, at its bottom, at most most of it; as
+        // tall as it is at that width, so wrapped text shows every line.
         at.width = right - left;
-        at.height = std::min( wanted.height, ( bottom - top ) * 0.6F );
+        at.height = std::min(
+            std::max( wanted.height, widget.height_for_width( painter, skin_, at.width ) ),
+            ( bottom - top ) * 0.6F );
         at.x = left;
         at.y = bottom - at.height;
     }

@@ -615,7 +615,7 @@ class Stage final
         void surface_created( graphics::Context &graphics ) noexcept;
         void set_report( app::Report report ) noexcept { report_ = report; }
         void set_text_input_service( app::TextInputService *service ) noexcept;
-        void set_clipboard( app::ClipboardService *service ) noexcept { clipboard_ = service; }
+        void set_clipboard( app::ClipboardService *service ) noexcept;
         /// The platform's system gestures: each drawer tag's touch area is
         /// kept clear of them (the back gesture's edges), told at each layout.
         void set_system_gestures( app::SystemGestureService *service ) noexcept;
