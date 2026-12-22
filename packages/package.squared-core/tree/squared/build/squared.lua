@@ -148,7 +148,7 @@ module("keys", {})
 module("app", {"keys", "graphics", "files", "assets"})
 module("messaging", {"time"})
 module("gui", {"app", "graphics", "math", "data", "dev", "files", "messaging"})
-module("console", {"app", "dev", "messaging", "time"},
+module("console", {"app", "dev", "graphics", "messaging", "time"},
        only(graphics == "gles", glob(root .. "/console/src/gles/*.cpp")))
 module("term", {"errors", "keys"})
 module("font", {"errors", freetype}, {}, {flags = freetype_includes})

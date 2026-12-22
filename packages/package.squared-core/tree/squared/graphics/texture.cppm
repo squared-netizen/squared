@@ -21,7 +21,7 @@ export namespace sq::graphics
 /**
  * @brief Move-only texture owned by the selected graphics backend.
  *
- * A valid graphics context must be current whenever a texture is created,
+ * The graphics Context must be ready to draw whenever a texture is created,
  * released, restored, or destroyed. Asset paths and RGBA source data are
  * retained according to the selected portable recovery policy.
  */
@@ -156,7 +156,7 @@ class Texture final
         void invalidate() noexcept;
 
         /**
-     * @brief Recreate a released GPU object in the current graphics context.
+     * @brief Recreate a released GPU object for the graphics Context.
      * @param context_preserved Whether the GPU context survived loss; true
      * skips recomputing fast-path state where possible.
      * @return true when the backend object was restored.

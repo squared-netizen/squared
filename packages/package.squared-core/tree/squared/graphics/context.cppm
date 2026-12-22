@@ -25,11 +25,11 @@ class Context final
         ~Context();
 
         /**
-     * @brief Adopt or create a window and make its rendering context current.
+     * @brief Adopt or create a window and get it ready to draw.
      *
      * @param config Native window handle, or the size and title for a backend
      * that creates its own.
-     * @return `true` when the window and context are ready.
+     * @return `true` when the window is ready to draw.
      */
         [[nodiscard]] bool create( const ContextConfig &config ) noexcept;
 
@@ -39,8 +39,8 @@ class Context final
         /**
      * @brief Release the native rendering context while retaining the window.
      *
-     * Callers may release GPU objects before this call while the context is
-     * current. On Android this is driven by the platform layer losing the
+     * Callers may release GPU objects before this call, while drawing is
+     * still possible. On Android this is driven by the platform layer losing the
      * surface, not by application code.
      */
         void suspend() noexcept;

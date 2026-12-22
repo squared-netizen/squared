@@ -211,13 +211,13 @@ make's `$(shell`.
 
 ## Drawing
 
-Three parts, from data to pixels: the **font** and its atlas (`console/src/font8x8.*`), the **layout** (`console/layout.cppm`, headless), and the **renderer** (`console/renderer.cppm`, `console/src/gles/renderer.cpp`, gles backend only). The template's entry point puts them on screen (below).
+Three parts, from data to pixels: the **font** and its atlas (`console/src/font8x8.*`), the **layout** (`console/layout.cppm`, headless), and the **renderer** (`console/renderer.cppm`, `console/src/renderer.cpp`, on `sq.graphics`, every backend). The template's entry point puts them on screen (below).
 
 ### The font
 
 `font8x8`: the 128 ASCII glyphs of Daniel Hepper's font8x8 (`font8x8_basic.h`, public domain, credited in the file), 8 bytes a glyph, 1 KB of read-only data. Bit 0 of each row byte is the leftmost pixel. Glyph 127 (DEL, blank in the font) is drawn as a filled square, `solid_glyph`: the background and the cursor are that glyph stretched, so the renderer needs no second shader or texture for rectangles.
 
-`build_atlas()` expands it into a 128 by 64 texture of one byte a texel (16 glyphs by 8, 255 where a glyph has a pixel): 8 KB, made on the stack in `Renderer::create()`, uploaded as `GL_R8` and dropped. Sampled with `GL_NEAREST`, and the cell is always a whole multiple of 8 pixels, so every glyph pixel is a whole square of screen pixels.
+`build_atlas()` expands it into a 128 by 64 texture of one byte a texel (16 glyphs by 8, 255 where a glyph has a pixel): 8 KB, made on the stack in `Renderer::create()`, uploaded as an `Alpha8` texture and dropped.
 
 ### Layout
 
@@ -239,29 +239,27 @@ Three parts, from data to pixels: the **font** and its atlas (`console/src/font8
 
 ### Renderer
 
+The renderer is a `sq.graphics` `SpriteBatch` and one `Alpha8` `Texture`, so it draws on every graphics backend (gles today, Vulkan next); it has no shader or GL call of its own. Each quad from `layout()` is one sprite: the glyph's 8 × 8 region of the atlas, stretched to the quad, tinted with its palette colour.
+
 **What it holds.**
 
 | Object | Where | Bytes |
 |---|---|---:|
-| The vertex staging array (512 quads × 4 vertices × 8 bytes) | inside `Renderer` | 16,384 |
-| GL names, uniform locations, a count | inside `Renderer` | 32 |
-| **`sizeof(Renderer)`** | | **16,416** |
-| The vertex buffer (`GL_STREAM_DRAW`, full size once) | driver | 16,384 |
-| The index buffer (512 × 6 `uint16`, `GL_STATIC_DRAW`) | driver | 6,144 |
-| The font atlas (`GL_R8`, 128 × 64) | driver | 8,192 |
-| One program | driver | |
+| The batch's vertex array (128 sprites × 4 corners × 32 bytes), made once in `create()` | heap | 16,384 |
+| The batch's vertex buffer (full size once) | driver | 16,384 |
+| The batch's index buffer (128 × 6 `uint16`) | driver | 1,536 |
+| The font atlas (`Alpha8`, 128 × 64) | driver | 8,192 |
+| The batch's program | driver | |
 
-Transient, in `create()` only: the atlas texels (8 KB) and the indices (6 KB), on the stack.
+Transient, in `create()` only: the atlas texels (8 KB), on the stack. The atlas keeps no copy (`TextureRecoveryOptions::discard()`): after a lost context, `create()` builds it again from the font.
 
-**The vertex** is 8 bytes: position as two `int16` pixels, the glyph's texel corner as two `uint8` (the atlas is 128 by 64, so a corner fits a byte), the palette index, a pad byte. The sprite batch's 32-byte float vertex would be four times the upload for text that never rotates or scales by a fraction. The shader turns pixels into clip space from a `u_screen` uniform and looks the colour up in a 7-entry `u_palette` uniform in the vertex shader; the fragment shader is one texture read: `alpha = colour.a × texel`. Priority 1 (a quarter of the bytes) and 3.
+**The batch** holds 128 sprites. A sprite batch's corner is 32 bytes of floats (position, texel, colour), four times the old GLES renderer's 8-byte corner, so 128 sprites cost the 16 KB its 512 quads did. A full phone screen of text (45 by 100 cells, about 1,900 quads) is 15 draws rather than 4, which a frame does not notice; a bigger batch would spend RAM first (priority 1 over 2).
 
-**Batching.** `layout()` feeds `add()`, which writes four vertices into the staging array; at 512 quads it flushes: one `glBufferSubData` of what is filled and one `glDrawElements`. A full phone screen of text (45 by 100 cells, about 1,900 quads) is four draws. The indices never change (quad n is always 4n, 4n+1, 4n+2, 4n, 4n+2, 4n+3), so they are uploaded once.
+**The palette** is 7 straight-alpha colours in `Colour`'s order. The atlas is sampled as white with the texel as alpha, so a glyph's pixel is the colour times the texel: the old fragment shader's `alpha = colour.a × texel`. Sampled with `Nearest`, and the cell is always a whole multiple of 8 pixels, so every glyph pixel is a whole square of screen pixels.
 
-**GL state.** `draw()` uses the program, the atlas on unit 0, and the default vertex array with attributes 0 to 2 (the sprite batch's own arrangement, which re-specifies its attributes on every flush); turns blending on with straight alpha and the scissor, depth test and face culling off. It leaves no program, array buffer or texture bound. It never touches the viewport: the caller's, the whole surface, is used.
+**State.** `draw()` uses an `OrthographicCamera` the size of the viewport with a top-left origin, clears any clip a widget left, and draws with the sprite batch's state: blending on with straight alpha, no depth test, no culling. It never touches the viewport: the caller's, the whole surface, is used.
 
-**Raw GL, not the gles module's wrappers**, as the sprite batch does. `gles::VertexArray` takes float attributes only, and `gles::GlesError` owns a `std::string`; a failure here is a `false`, and its causes (a context without GLES 3.0, out of memory) need no text. The cost is about 40 lines of shader setup the wrappers would have saved. Priority 1 over 4.
-
-**Context loss.** `invalidate()` forgets the names without deleting them (they belong to the lost context; deleting them would free unrelated objects in the new one); `create()` makes everything again. `destroy()`, also the destructor, deletes them.
+**Context loss.** `invalidate()` forgets the batch's and the atlas's objects without deleting them (they belong to the lost context; deleting them would free unrelated objects in the new one); `create()` makes everything again. `destroy()`, also the destructor, releases them.
 
 ### On screen: the template
 
@@ -285,7 +283,7 @@ The Android template's `entry.cpp` holds the Console under `#ifdef SQUARED_CONSO
 
 `console/test/layout_test.cpp`: the atlas (blank space, solid glyph 127, the bit order of `A`, only 0 and 255); the title, prompt and cursor of an empty console; lines in order and coloured by level; a 45-character line cut into three rows of 20; an empty line still a row; `é` and `€` each one `?` cell; tab and control characters; the newest at the bottom; scrolling back, clamped at the oldest and at 0; a wrapped line cut at the top and at the bottom of the view; the input row scrolled to keep the cursor in view, at both ends, with UTF-8; frames too small; the `[x]` hit test at its edges; 50 layouts of a full screen allocate nothing. Mutations of the row window, the cursor scroll, the `[x]` column, the size floor, the scroll clamp, the character range and the wrap bound each fail it.
 
-`console/test/renderer_test.cpp`, with the gles backend, against `console/test/gl_stub.cpp`, a fake driver defined against the real GLES headers that keeps counters and fixed arrays only (so the draw's own allocations can be counted): nothing is called before `create()`; `create()` makes an R8 128 × 64 texture, a 16 KB and a 6 KB buffer, and puts the unpack alignment back; a 1,885-quad screen is drawn as four draws of every quad once, uploading at most 16 KB at a time, with no allocation; the first vertex is the background at the frame's corner; the state left is blending on, no scissor, no program, no array buffer; `invalidate()` deletes nothing and `create()` builds again; a shader that does not compile leaves nothing behind. Mutations of the flush, the batch limit, the final unbinds, the scissor, the unpack alignment, the font's bit order and the shader clean-up each fail it. It proves the call sequence, not the picture: that is the device check's job.
+`console/test/renderer_test.cpp`, on the host's null graphics backend, which counts what a sprite batch would have drawn: nothing draws before `create()`; a 1,885-quad screen is drawn as every quad once, in batches of 128, with no allocation; a clip a widget left is cleared; an empty console is one draw whose first quad samples the solid glyph; a zero viewport draws nothing; after `invalidate()` nothing draws and `create()` builds again. It proves the batching, not the picture: that is the device check's job. The `gl` command has its own test, `gl_command_test.cpp`, against `console/test/gl_stub.cpp` (a fake driver defined against the real GLES headers), built with the gles backend.
 
 ## Scrollback
 
@@ -313,4 +311,4 @@ The Android template's `entry.cpp` holds the Console under `#ifdef SQUARED_CONSO
 
 **Standard library.** `std::span` for the storage; `std::string_view` for lines. A `std::deque<std::string>` would allocate a node per line and a buffer per long line, and its size would depend on what was logged; the ring's is fixed at compile time.
 
-**Tested** (`console/test/scrollback_test.cpp`, and `console_test.cpp` for the rest of the module: words, the table and its refusals, UTF-8 editing, history, completion, keys, the built-ins, cut `printf` output, no allocation, the shown flag and `close`, and the system commands against the real `/proc` and C library (every `mem` figure found, `threads: 1`, `fds` rising by one after a `dup`, the kernel line, and on bionic the device line); `renderer_test.cpp` also runs `gl` against the fake driver; `sqmake test`): against a plain model (a deque with the same byte budget) over 20,000 random pushes into five storage sizes from 64 to 4096 bytes: the ring always holds a suffix of the model's lines, with the right levels, and every push is accounted for as held or dropped. Exact-fit records are all kept, before and after a wrap; an over-long line is cut; pushing 2,000 lines and walking them allocates nothing (the frame counter). Mutations that break the wrap, the end marker, or the exact-fit comparison each fail the test.
+**Tested** (`console/test/scrollback_test.cpp`, and `console_test.cpp` for the rest of the module: words, the table and its refusals, UTF-8 editing, history, completion, keys, the built-ins, cut `printf` output, no allocation, the shown flag and `close`, and the system commands against the real `/proc` and C library (every `mem` figure found, `threads: 1`, `fds` rising by one after a `dup`, the kernel line, and on bionic the device line); `gl_command_test.cpp` runs `gl` against the fake driver; `sqmake test`): against a plain model (a deque with the same byte budget) over 20,000 random pushes into five storage sizes from 64 to 4096 bytes: the ring always holds a suffix of the model's lines, with the right levels, and every push is accounted for as held or dropped. Exact-fit records are all kept, before and after a wrap; an over-long line is cut; pushing 2,000 lines and walking them allocates nothing (the frame counter). Mutations that break the wrap, the end marker, or the exact-fit comparison each fail the test.

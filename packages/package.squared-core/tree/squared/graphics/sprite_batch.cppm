@@ -55,7 +55,7 @@ class SpriteBatch final
         void invalidate() noexcept;
 
         /**
-     * @brief Rebuild released shaders and buffers in the current context.
+     * @brief Rebuild released shaders and buffers for the graphics Context.
      * @param context_preserved Whether the GPU context survived loss; true
      * skips recomputing fast-path state where possible.
      * @return true when backend objects were restored.
@@ -190,7 +190,7 @@ class SpriteBatch final
         int projection_uniform_{ -1 };
         int texture_uniform_{ -1 };
         // The texture the current batch is drawing from, by address rather than
-        // by GL name. Identity is what a flush decision actually asks about, and
+        // by the backend's handle. Identity is what a flush decision actually asks about, and
         // the name is private to Texture anyway - the backend binds through its
         // public bind().
         const Texture *active_texture_{ nullptr };
