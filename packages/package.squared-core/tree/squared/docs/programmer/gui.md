@@ -379,7 +379,10 @@ selection; a pasted line break becomes a space, since Enter ends the edit.
 `copy()`, `cut()` and `paste()` are for a screen's own buttons. The
 clipboard is the Ui's (`Ui::set_clipboard_service`, which the Stage sets
 from the platform's; a widget finds it with `clipboard_of( actor )`), unless
-`set_clipboard( board )` gives the field another.
+`set_clipboard( board )` gives the field another. A `TextArea` does the
+same: a long press selects the word and, once lifted, shows Cut, Copy,
+Paste and Select all (Copy and Select all when it is read-only), and Ctrl+A,
+C, X, V, Z and Y select all, copy, cut, paste, undo and redo.
 
 `Label::set_text` and `TextField::set_text` take a `std::string_view` and
 copy it into the widget's own text, which keeps its storage: setting a text

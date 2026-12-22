@@ -19,11 +19,14 @@ struct PointerEvent;
  * app's (`set_model`: a build's log, nvim's grid), shown read-only.
  *
  * Only the lines in view are drawn. A drag scrolls it either way; a tap puts
- * the caret where it lands; a long press selects the word there. Keys move
- * the caret (with Shift, they select), Enter breaks the line, Backspace and
- * Delete join lines. `select_all`, `undo`, `redo` and `selected_text` are
- * for a screen's buttons and the clipboard. Drawn with the skin's text field
- * style.
+ * the caret where it lands; a long press selects the word there and, once
+ * lifted, shows the menu: Cut, Copy, Paste and Select all (Copy and Select
+ * all when read-only). Keys move the caret (with Shift, they select), Enter
+ * breaks the line, Backspace and Delete join lines; Ctrl+A, C, X, V, Z and
+ * Y select all, copy, cut, paste, undo and redo. `select_all`, `undo`,
+ * `redo`, `copy`, `cut`, `paste` and `selected_text` are for a screen's
+ * buttons. The clipboard is the Ui's (`clipboard_of`) unless
+ * `set_clipboard` gives another. Drawn with the skin's text field style.
  *
  * UI thread only, like every widget: nothing in it waits, locks or starts a
  * thread. A model it shows is the UI's too: the app's model thread sends
@@ -81,6 +84,15 @@ class TextArea : public Widget
         void select( TextPosition from, TextPosition to ) noexcept;
         void select_all() noexcept;
         [[nodiscard]] std::string selected_text() const;
+        /** @brief The clipboard Copy, Cut and Paste use instead of the Ui's; null: the Ui's. */
+        void set_clipboard( app::ClipboardService *clipboard ) noexcept { clipboard_ = clipboard; }
+        /** @brief The selection onto the clipboard; false when nothing is selected or there is no clipboard. */
+        bool copy();
+        /** @brief The selection onto the clipboard and out of the text (not when read-only). */
+        bool cut();
+        /** @brief The clipboard's text in at the caret, over the selection (not when read-only). */
+        bool paste();
+
         /** @brief Typed or pasted: put in at the caret, over what is selected. */
         void insert( std::string_view text );
 
@@ -112,6 +124,8 @@ class TextArea : public Widget
         [[nodiscard]] bool keeps_drag( float, float ) const noexcept override { return true; }
         bool key_down( app::Key key, app::KeyModifiers modifiers = {} ) override;
         bool text_input( std::string_view text ) override;
+        /** @brief Ctrl+A, C, X, V, Z and Y. */
+        bool key_text( std::string_view text, app::KeyModifiers modifiers ) override;
         bool text_editing( std::string_view text, int, int ) override;
         void focus_changed( bool focused ) override;
         [[nodiscard]] bool focusable() const noexcept override;
@@ -136,6 +150,12 @@ class TextArea : public Widget
                                                 float y ) const;
         void scroll_to_caret( Painter &painter, const FontResource *font ) noexcept;
         void select_word() noexcept;
+        /// The menu after a long press is lifted: Cut, Copy, Paste and Select all.
+        void show_menu();
+        static void chosen( void *context, std::uint32_t id );
+        [[nodiscard]] app::ClipboardService *clipboard() noexcept;
+        app::ClipboardService *clipboard_ = nullptr;
+        bool menu_on_layout_ = false;
 
         TextBuffer own_;
         const TextModel *model_ = nullptr;
