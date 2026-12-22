@@ -49,10 +49,10 @@ bool Renderer::create() noexcept
     // so the texture keeps no copy.
     std::array<std::uint8_t, atlas_bytes> texels{};
     build_atlas( texels );
-    const bool made = batch_.initialize( batch_quads ) &&
-                      atlas_.create_alpha( static_cast<int>( atlas_width ),
-                                           static_cast<int>( atlas_height ), texels.data(),
-                                           graphics::TextureRecoveryOptions::discard() );
+    const bool made =
+        batch_.initialize( batch_quads ) &&
+        atlas_.create_alpha( static_cast<int>( atlas_width ), static_cast<int>( atlas_height ),
+                             texels.data(), graphics::TextureRecoveryOptions::discard() );
     if( !made ) {
         destroy();
         return false;
