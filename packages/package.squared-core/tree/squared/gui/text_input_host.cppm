@@ -1,6 +1,7 @@
 export module sq.gui:text_input_host;
 
 export import :widget;
+import sq.app;
 
 export namespace sq::gui
 {
@@ -43,5 +44,12 @@ class TextInputHost
 
 /** @brief The text input of the Ui `actor` is in, or null while it is in none. */
 [[nodiscard]] TextInputHost *text_input_host_of( Actor &actor ) noexcept;
+
+/**
+ * @brief The platform's clipboard, as the Ui `actor` is in was given it
+ * (`Ui::set_clipboard_service`, the Stage's), or null: what a text field's
+ * Copy, Cut and Paste use.
+ */
+[[nodiscard]] app::ClipboardService *clipboard_of( Actor &actor ) noexcept;
 
 } // namespace sq::gui
