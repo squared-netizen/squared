@@ -9,7 +9,7 @@ the others take it up as each is next changed.
 
 | Who writes it | Language | Read with |
 | --- | --- | --- |
-| **People** | **Lua 5.4** | each tool's own sandboxed loader (below) |
+| **People** | **Lua 5.4** | sq.lua's sandbox, which each tool runs its Lua in (below) |
 | **Tools, for each other** | **JSON** | `sq.data` (`parse_json`, `write_json`) |
 
 - **People write Lua**: `build.lua`, a project's or a workspace's settings,
@@ -26,8 +26,10 @@ the others take it up as each is next changed.
 
 ## Lua that people write
 
-- **Lua 5.4**, vendored (as sqmake does: `third_party/lua`, compiled as C++
-  so an error unwinds), offline, on the phone as on a desktop.
+- **Lua 5.4**, squared's copy (`third_party/lua`, compiled as C++ so an
+  error unwinds), offline, on the phone as on a desktop. The sandbox below is
+  sq.lua's (docs/programmer/lua.md): a tool runs its Lua there, on one
+  memory and step budget.
 - **Sandboxed.** A file runs in an environment of its own: the tool's API,
   and Lua's safe libraries only (`string`, `table`, `math`, `utf8`,
   `os.getenv`). No `io`, `os.execute`, `require` or `load`, and none of a

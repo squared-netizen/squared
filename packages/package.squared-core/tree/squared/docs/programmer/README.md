@@ -31,6 +31,7 @@ internal: for that, see [../developer/README.md](../developer/README.md).
 - [tool](tool.md) &mdash; the SDK's tools called: one JSON request to a tool's program (`TOOL call`), its response read
 - [declare](declare.md) &mdash; what cartridges declare (a plugin's commands, its settings), merged by kind and id, each item's source kept
 - [plugin](plugin.md) &mdash; the boundary a plugin library crosses: compiled C++ an app loads into its process, its one hidden entry, the loader and safe start
+- [lua](lua.md) &mdash; people's Lua: a Lua 5.4 sandbox on a memory and step budget, a tool's own functions in it, and settings files read as values only
 - [term](term.md) &mdash; a terminal emulator's core: bytes from a program in, a screen of 12-byte cells out (ECMA-48 over UTF-8), and a program in a pseudo-terminal (`Pty`); sqterm's, Sprint 12
 - [messaging](messaging.md) &mdash; the Telegraph: names, addresses, keys, the 32-byte telegram and its text form, the rings, the cache, lists, both ends, and the model's thread
 - [math](math.md) &mdash; small value types used across the framework
@@ -44,6 +45,7 @@ internal: for that, see [../developer/README.md](../developer/README.md).
 | `data` | 2 | 6 | `import sq.data;` |
 | `declare` | 1 | 0 | `import sq.declare;` |
 | `plugin` | 2 | 0 | `import sq.plugin;` |
+| `lua` | 2 | 0 | `import sq.lua;` |
 | `dev` | 3 | 1 | `import sq.dev;` |
 | `errors` | 2 | 0 | `import sq.errors;` |
 | `files` | 5 | 5 | `import sq.files;` |
