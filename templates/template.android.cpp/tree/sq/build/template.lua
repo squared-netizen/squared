@@ -122,7 +122,38 @@ end
 local optimise = s.optimise
 
 local t = toolchain.sdk(sq .. "/build/toolchain.lua")
-squared_settings = {root = sq, platform = "android", graphics = "gles", debug = not optimise, flags = a.shared or {}}
+-- Kits and packages: every sq/build/kit_*.lua (a kit's, generated;
+-- kit.opengl's, say), then every sq/build/package_*.lua (a package's),
+-- returns what it adds, {id, flags, link, srcs, deps, graphics}, in the
+-- order of their names: square adds and updates one by its file, never this
+-- one. They are read before squared, because a rendering kit chooses
+-- squared's graphics backend: kit.opengl says graphics = "gles".
+local kit_parts = {}
+local parts = glob("sq/build/kit_*.lua")
+for _, f in ipairs(glob("sq/build/package_*.lua")) do parts[#parts + 1] = f end
+for _, file in ipairs(parts) do
+  local k = include(file)
+  if type(k) ~= "table" then
+    error(file .. ": a kit's or package's build file returns {id, flags, link, srcs, deps, graphics}", 0)
+  end
+  kit_parts[#kit_parts + 1] = k
+end
+
+-- The graphics backend: the one a rendering kit chooses, or gles, as before
+-- there were rendering kits. Two kits that choose differently are refused
+-- (square refuses them too: both take render.backend).
+local graphics, chosen_by = "gles", nil
+for _, k in ipairs(kit_parts) do
+  if k.graphics then
+    if chosen_by and k.graphics ~= graphics then
+      error((k.id or "a kit") .. " chooses graphics = \"" .. k.graphics .. "\", but " .. chosen_by ..
+            " chose \"" .. graphics .. "\": a project has one rendering kit", 0)
+    end
+    graphics, chosen_by = k.graphics, k.id or "a kit"
+  end
+end
+
+squared_settings = {root = sq, platform = "android", graphics = graphics, debug = not optimise, flags = a.shared or {}}
 local squared = include(sq .. "/build/squared.lua")
 
 -- The app's sources: its own, the platform side, the C it carries; and
@@ -145,16 +176,9 @@ local glue = sq .. "/third_party/native_app_glue"
 -- build compiles it so too), and linked as an object, not from an archive.
 local glue_obj = rules.cc(glue .. "/android_native_app_glue.c", {optimise and {"-O2"} or {"-O0", "-g"}, "-fPIC", "-w", "-I" .. glue})
 
--- Kits and packages: every sq/build/kit_*.lua (a kit's, generated;
--- kit.opengl's, say), then every sq/build/package_*.lua (a package's),
--- returns what it adds, {id, flags, link, srcs, deps}, in the order of their
--- names: square adds and updates one by its file, never this one.
+-- Kits and packages (read above): what each adds.
 local kit_flags, kit_link, kit_deps = {}, {}, {}
-local parts = glob("sq/build/kit_*.lua")
-for _, f in ipairs(glob("sq/build/package_*.lua")) do parts[#parts + 1] = f end
-for _, file in ipairs(parts) do
-  local k = include(file)
-  if type(k) ~= "table" then error(file .. ": a kit's or package's build file returns {id, flags, link, srcs, deps}", 0) end
+for _, k in ipairs(kit_parts) do
   kit_flags[#kit_flags + 1] = k.flags or {}
   kit_link[#kit_link + 1] = k.link or {}
   for _, d in ipairs(k.deps or {}) do kit_deps[#kit_deps + 1] = d end

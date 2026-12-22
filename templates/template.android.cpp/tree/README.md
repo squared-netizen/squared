@@ -114,12 +114,12 @@ under other templates with a different platform layer. Keeping Android out of
 ## Rendering
 
 The renderer is chosen when the framework is linked: `sq::graphics::Context`
-always exists, and with no GLES backend the null one draws nothing, so this
-project builds and runs without one — you get a black window and a log line
-saying so.
+always exists, and a rendering kit chooses which backend answers it.
+`kit.opengl` chooses gles (OpenGL ES 3.0), which is also what a project with
+no rendering kit gets. Your code draws through `sq.graphics` either way.
 
-With `kit.opengl` you get `sq::gl`: EGL context management and GLES 3.0.
-Shaders are GLSL ES 3.00 (`#version 300 es`), which needs explicit precision
+For a renderer of your own, `import sq.gles;` is the way down to GL. Shaders
+are GLSL ES 3.00 (`#version 300 es`), which needs explicit precision
 qualifiers in fragment shaders.
 
 ## Why the SDK version is not in the manifest

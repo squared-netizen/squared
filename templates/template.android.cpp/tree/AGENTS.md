@@ -37,9 +37,9 @@ Your code draws through the framework (`sq::App`'s Stage), never through GL or
 EGL directly, so a rendering backend can be added or swapped without editing
 code you have already written.
 
-`sq::gl::Context::present()` returns false when the surface is lost — normal
-every time the app is backgrounded. Do not ignore it; stop drawing and wait for
-a new window.
+`sq::graphics::Context::present()` returns false when the surface is lost —
+normal every time the app is backgrounded. Do not ignore it; stop drawing and
+wait for a new window.
 
 ## Before committing
 

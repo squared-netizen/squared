@@ -18,12 +18,12 @@ res/mipmap-*/          adaptive icon and legacy fallback
 ## `entry.cpp`
 
 Runs the `android_native_app_glue` event loop, translates lifecycle and input
-events into calls on your `App`, and brings up a rendering surface if a
-rendering kit was applied.
+events into calls on your `App`, and brings up the rendering surface through
+`sq::graphics::Context`.
 
-The renderer import is guarded, so this file compiles with no kit at all.
-That guard is what makes `kit.opengl` and a future rendering kit alternatives
-rather than one of them being baked in.
+It names no graphics API. A rendering kit chooses squared's backend at link
+time (`kit.opengl` chooses gles, as does a project with no rendering kit), so
+this file is the same whichever one is applied.
 
 **What the device lacks is decided from its API level**, read once at start
 from the configuration NativeActivity already holds
