@@ -287,6 +287,15 @@ class Ui final : public Popups, public TextInputHost
         void set_text_input_service( app::TextInputService *service ) noexcept;
 
         /**
+     * @brief Install the platform clipboard, for the tree's text fields
+     * (`clipboard_of`). Non-owning; may be null. Must outlive the Ui while set.
+     */
+        void set_clipboard_service( app::ClipboardService *service ) noexcept
+        {
+            root_.set_clipboard( service );
+        }
+
+        /**
      * @brief Clear keyboard focus to no widget.
      */
         void clear_focus();

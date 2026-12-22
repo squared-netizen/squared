@@ -1,7 +1,8 @@
 // TextBuffer: lines edited, across lines too, undone and redone. TextArea: a
 // tap puts the caret where it lands; typing, Enter, Backspace and Delete edit
 // it; Shift with the arrows selects, and typing replaces what is selected; a
-// long press selects a word; a drag scrolls; only the lines in view are
+// long press selects a word, then the menu shows; Ctrl with a letter copies,
+// cuts, pastes, selects all and undoes, through the Ui's clipboard; a drag scrolls; only the lines in view are
 // drawn; a model of the app's is shown read-only. Taps move a little, as a
 // finger does.
 
@@ -54,6 +55,22 @@ void tap( Ui &ui, float x, float y )
     static_cast<void>( ui.pointer( PointerAction::move, x + 1.0F, y + 1.0F ) );
     static_cast<void>( ui.pointer( PointerAction::up, x + 1.0F, y + 1.0F ) );
 }
+
+class Board final : public sq::app::ClipboardService
+{
+    public:
+        std::string held;
+        [[nodiscard]] std::size_t text( std::span<char> out ) override
+        {
+            std::ranges::copy( held.substr( 0, out.size() ), out.begin() );
+            return held.size();
+        }
+        bool set_text( std::string_view utf8 ) override
+        {
+            held = utf8;
+            return true;
+        }
+};
 
 /// Lines of a log the app keeps.
 class Log final : public TextModel
@@ -151,6 +168,31 @@ int main()
     ui.layout( painter );
     static_cast<void>( ui.pointer( PointerAction::up, wx, wy ) );
     CHECK( area.selected_text() == "third" );
+    // Lifted: the menu (Cut, Copy, Paste, Select all), once laid out.
+    CHECK( ui.count() == 0 );
+    ui.layout( painter );
+    CHECK( ui.count() == 1 );
+    CHECK( ui.key_down( Key::escape ) && ui.count() == 0 );
+
+    // The clipboard: the Ui's, Ctrl with a letter as the menu's items.
+    Board board;
+    ui.set_clipboard_service( &board );
+    sq::app::KeyModifiers control{};
+    control.control = true;
+    CHECK( area.copy() && board.held == "third" );
+    CHECK( area.key_text( "x", control ) && board.held == "third" &&
+           !area.text().contains( "third" ) );
+    CHECK( area.key_text( "z", control ) && area.text().contains( "third" ) ); // undone
+    area.set_caret( { 0, 0 } );
+    board.held = "one\r\ntwo\n";
+    CHECK( area.key_text( "V", control ) && area.text().starts_with( "one\ntwo\nJllo" ) );
+    CHECK( area.key_text( "a", control ) && area.selected_text() == area.text() );
+    // Read-only: Copy still works, Cut and Paste do nothing.
+    area.set_read_only( true );
+    board.held = "kept";
+    CHECK( !area.cut() && !area.paste() && board.held == "kept" );
+    CHECK( area.copy() && board.held == area.text() );
+    area.set_read_only( false );
 
     // Many lines: only those in view are drawn; a drag scrolls, the caret stays.
     std::string many;
