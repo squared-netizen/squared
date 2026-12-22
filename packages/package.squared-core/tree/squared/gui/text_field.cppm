@@ -81,6 +81,31 @@ class TextField final : public Widget
         /** @brief The clipboard Copy, Cut and Paste use instead of the Ui's; null: the Ui's. */
         void set_clipboard( app::ClipboardService *clipboard ) noexcept { clipboard_ = clipboard; }
 
+        /**
+         * @brief Read-only: a line that shows another's text (nvim's command
+         * line in sqIDE). It takes no focus and no typing, but selects and
+         * copies; its menu offers Paste only when `set_on_paste` is set.
+         */
+        void set_read_only( bool read_only ) noexcept { read_only_ = read_only; }
+        [[nodiscard]] bool read_only() const noexcept { return read_only_; }
+
+        /** @brief The caret drawn though the field has no focus: where another's cursor is. */
+        void set_caret_shown( bool shown ) noexcept { caret_shown_ = shown; }
+
+        /** @brief What `set_on_paste` takes: `context`, the field, and the clipboard's text. */
+        using PasteCallback = void ( * )( void *context, TextField &field, std::string_view text );
+
+        /**
+         * @brief Paste hands the clipboard's text to `callback` instead of
+         * putting it in: for a read-only field whose text is another's
+         * (sqIDE sends it to nvim). Null: Paste puts it in, as usual.
+         */
+        void set_on_paste( PasteCallback callback, void *context ) noexcept
+        {
+            pasted_ = callback;
+            pasted_context_ = context;
+        }
+
         /** @brief The selection onto the clipboard; false when nothing is selected or there is no clipboard. */
         bool copy();
 
@@ -200,7 +225,7 @@ class TextField final : public Widget
      * @brief Request the platform text-input service while focused.
      * @return true; a focused text field always wants text input.
      */
-        [[nodiscard]] bool wants_text_input() const noexcept override { return true; }
+        [[nodiscard]] bool wants_text_input() const noexcept override { return !read_only_; }
 
         /** @brief Where a tap, a hold or a drag landed, as bytes: they need the font to place. */
         void layout( Painter &painter, const Skin &skin ) override;
@@ -233,6 +258,10 @@ class TextField final : public Widget
         std::size_t cursor_{ 0 };
         std::size_t anchor_{ 0 };
         app::ClipboardService *clipboard_{ nullptr };
+        PasteCallback pasted_{ nullptr };
+        void *pasted_context_{ nullptr };
+        bool read_only_{ false };
+        bool caret_shown_{ false };
         /// A finger on the field: which, where it went down, and how it has gone.
         std::optional<std::int64_t> finger_;
         float down_x_{ 0.0F };

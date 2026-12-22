@@ -110,7 +110,7 @@ bool TextField::copy()
 
 bool TextField::cut()
 {
-    if( !copy() ) {
+    if( read_only_ || !copy() ) {
         return false;
     }
     erase_selection();
@@ -126,6 +126,13 @@ bool TextField::paste()
     }
     std::string pasted( board->text( {} ), '\0' );
     pasted.resize( board->text( pasted ) );
+    if( pasted_ != nullptr ) {
+        pasted_( pasted_context_, *this, pasted ); // another's text: the owner puts it in
+        return !pasted.empty();
+    }
+    if( read_only_ ) {
+        return false;
+    }
     // One line: a pasted line break would end the field's edit.
     std::ranges::replace( pasted, '\n', ' ' );
     std::erase( pasted, '\r' );
@@ -207,7 +214,7 @@ void TextField::paint( Painter &painter, const Skin &skin, float x, float y ) co
                                 selection );
     }
     painter.draw_text( text_, x + style.horizontal_padding, text_y, style.font.get(), style.text );
-    if( focused_ ) {
+    if( focused_ || caret_shown_ ) {
         const Size prefix = painter.measure_text( std::string_view( text_ ).substr( 0, cursor_ ),
                                                   style.font.get() );
         if( !composition_.empty() ) {
@@ -348,12 +355,16 @@ void TextField::layout( Painter &painter, const Skin &skin )
 void TextField::show_menu()
 {
     auto menu = std::make_unique<ContextMenu>();
-    menu->add( cut_item, "Cut" );
+    if( !read_only_ ) {
+        menu->add( cut_item, "Cut" );
+        menu->set_enabled( cut_item, has_selection() );
+    }
     menu->add( copy_item, "Copy" );
-    menu->add( paste_item, "Paste" );
-    menu->add( select_all_item, "Select all" );
-    menu->set_enabled( cut_item, has_selection() );
     menu->set_enabled( copy_item, has_selection() );
+    if( !read_only_ || pasted_ != nullptr ) {
+        menu->add( paste_item, "Paste" );
+    }
+    menu->add( select_all_item, "Select all" );
     menu->set_on_choose( &TextField::chosen, this );
     static_cast<void>( ContextMenu::open( std::move( menu ), *this, down_x_, height() ) );
 }
@@ -377,8 +388,8 @@ void TextField::chosen( void *context, std::uint32_t id )
         default:
             break;
     }
-    // The edit goes on in the field, as before the menu.
-    if( Popups *popups = popups_of( field ) ) {
+    // The edit goes on in the field, as before the menu (a read-only one never had the focus).
+    if( Popups *popups = field.read_only_ ? nullptr : popups_of( field ) ) {
         static_cast<void>( popups->focus( field ) );
     }
     field.invalidate_layout();
@@ -400,7 +411,7 @@ void TextField::commit()
 
 bool TextField::key_down( app::Key key, app::KeyModifiers modifiers )
 {
-    if( !enabled() ) {
+    if( !enabled() || read_only_ ) {
         return false;
     }
     const bool extend = modifiers.shift;
@@ -473,7 +484,7 @@ bool TextField::key_text( std::string_view text, app::KeyModifiers modifiers )
 
 bool TextField::text_input( std::string_view text )
 {
-    if( !enabled() || text.empty() ) {
+    if( !enabled() || read_only_ || text.empty() ) {
         return false;
     }
     composition_.clear();
@@ -508,7 +519,7 @@ void TextField::focus_changed( bool focused )
 
 bool TextField::focusable() const noexcept
 {
-    return enabled();
+    return enabled() && !read_only_;
 }
 
 } // namespace sq::gui

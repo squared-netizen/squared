@@ -161,12 +161,38 @@ void touch()
     CHECK( field.cursor() == 0 && !field.has_selection() && !field.keeps_drag( 0.0F, 30.0F ) );
 }
 
+void read_only()
+{
+    Board board;
+    TextField line( ":edit main.cpp" );
+    line.set_clipboard( &board );
+    line.set_read_only( true );
+    line.set_caret_shown( true );
+    // No focus, no typing, no cutting; selecting and copying still work.
+    CHECK( !line.focusable() && !line.wants_text_input() );
+    CHECK( !line.text_input( "x" ) && !line.key_down( Key::backspace ) &&
+           line.text() == ":edit main.cpp" );
+    line.select( 1, 5 );
+    CHECK( !line.cut() && line.copy() && board.held == "edit" && line.text() == ":edit main.cpp" );
+    // Paste: nothing, until an owner takes it (sqIDE sends it to nvim).
+    board.held = "lib.cpp";
+    CHECK( !line.paste() && line.text() == ":edit main.cpp" );
+    std::string given;
+    line.set_on_paste(
+        []( void *context, TextField &, std::string_view text ) {
+            *static_cast<std::string *>( context ) = text;
+        },
+        &given );
+    CHECK( line.paste() && given == "lib.cpp" && line.text() == ":edit main.cpp" );
+}
+
 } // namespace
 
 int main()
 {
     keys();
     touch();
+    read_only();
     std::puts( "text_field_test: passed" );
     return 0;
 }

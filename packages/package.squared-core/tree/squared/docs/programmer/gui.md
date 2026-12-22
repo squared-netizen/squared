@@ -379,7 +379,11 @@ selection; a pasted line break becomes a space, since Enter ends the edit.
 `copy()`, `cut()` and `paste()` are for a screen's own buttons. The
 clipboard is the Ui's (`Ui::set_clipboard_service`, which the Stage sets
 from the platform's; a widget finds it with `clipboard_of( actor )`), unless
-`set_clipboard( board )` gives the field another. A `TextArea` does the
+`set_clipboard( board )` gives the field another. A field that shows
+another's text (sqIDE's `:` line shows nvim's) is `set_read_only( true )`:
+it takes no focus or typing but selects and copies, `set_caret_shown( true )`
+draws the other's cursor, and `set_on_paste( callback, context )` hands a
+Paste to its owner. A `TextArea` does the
 same: a long press selects the word and, once lifted, shows Cut, Copy,
 Paste and Select all (Copy and Select all when it is read-only), and Ctrl+A,
 C, X, V, Z and Y select all, copy, cut, paste, undo and redo.
