@@ -87,6 +87,14 @@ jobs:
           sqmake -j4 test
           sqmake headers
 
+      - name: The vulkan backend compiles (SQUARED_GRAPHICS=vulkan)
+        working-directory: ${{ env.SQUARED }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends libvulkan-dev
+          CXX=clang++ CC=clang SQUARED_GRAPHICS=vulkan sqmake -j4
+
       - name: Templates (tools/test_templates.lua)
         shell: bash
         run: |

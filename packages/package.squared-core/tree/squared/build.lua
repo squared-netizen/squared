@@ -5,6 +5,9 @@
 --   sqmake test     the tests, each run from its module's folder
 --   sqmake --debug  -O0 (build/sqmake-debug; else build/sqmake)
 --
+--   SQUARED_GRAPHICS=vulkan sqmake
+--                   the libraries with the vulkan backend, a compile check
+--                   (build/sqmake-vulkan; Vulkan's headers installed)
 --   SQUARED_TARGET=android sqmake
 --                   the libraries for Android (the gles backend and the
 --                   Android-only sources), by the SDK's toolchain
@@ -29,6 +32,20 @@ local opt = mode.debug and {"-O0", "-g"} or {"-O1", "-g"}
 toolchain.cxxflags = {"-std=c++23", "-stdlib=libc++", opt}
 toolchain.cflags = {opt}
 toolchain.ldflags = {"-stdlib=libc++", "-pthread", "-ldl"}
+
+-- SQUARED_GRAPHICS=vulkan sqmake: every library for this machine with the
+-- vulkan graphics backend (kit.vulkan's), in build/sqmake-vulkan: a compile
+-- check, since this machine has no window for it to draw in. It needs
+-- Khronos's Vulkan headers on the include path (CI: libvulkan-dev).
+if os.getenv("SQUARED_GRAPHICS") == "vulkan" then
+  toolchain.build = "build/sqmake-vulkan"
+  squared_settings = {root = "../squared", platform = "host", graphics = "vulkan", debug = mode.debug}
+  local libs = include("build/squared.lua")
+  -- Each library's archive, not only the umbrella's: that one needs its
+  -- dependencies' interfaces alone, so their sources would go uncompiled.
+  for _, name in ipairs(libs.modules) do default(libs[name].out) end
+  return
+end
 -- build/ holds this build's own Lua (squared.lua, toolchain.lua): the
 -- outputs go in a folder of their own there.
 toolchain.build = mode.debug and "build/sqmake-debug" or "build/sqmake"

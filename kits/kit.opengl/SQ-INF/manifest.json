@@ -47,7 +47,8 @@
         "build.lua.fragments"
       ],
       "conflicts_with": [
-        "kit.sdl3"
+        "kit.sdl3",
+        "kit.vulkan"
       ],
       "ownership": {
         "generated": [

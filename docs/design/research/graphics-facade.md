@@ -70,5 +70,7 @@ squared; they are not changed by hand.
    on December 22: the kit's build file says `graphics = "gles"`, the
    template reads kits before squared to take it, and `sq::gl` goes
    (kit.opengl 1.0.0).
-4. Then the Vulkan sprints: headers and clang's SPIR-V target in sqterm,
-   the backend, `sq.vulkan` (F4), kit.vulkan.
+4. Then the Vulkan sprints: headers and clang's SPIR-V target in sqterm
+   (sqterm #194), the backend's first checkpoint (Context only: clear,
+   present, pause, rotation; kit.vulkan 0.1.0),
+   then its sprites and textures, and `sq.vulkan` (F4).

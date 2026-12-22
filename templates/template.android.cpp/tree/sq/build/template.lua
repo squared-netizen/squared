@@ -219,6 +219,14 @@ end
 -- Android's libraries, named by path in the sysroot (a bare -lEGL could bind
 -- another EGL, such as libglvnd's X11 one on a desktop sysroot).
 local platform = t.sysroot .. "/usr/lib/aarch64-linux-android/" .. api
+-- The graphics API's own libraries: EGL and GLES 3 for gles, the Vulkan
+-- loader for vulkan (kit.vulkan); none for null.
+local graphics_libs = {}
+if graphics == "gles" then
+  graphics_libs = {platform .. "/libEGL.so", platform .. "/libGLESv3.so"}
+elseif graphics == "vulkan" then
+  graphics_libs = {platform .. "/libvulkan.so"}
+end
 -- squared's libraries the app uses (app.uses, sq/build/uses.lua), before
 -- squared.all: what they use is in it.
 local deps = s.link(squared)
@@ -234,7 +242,7 @@ local so = shlib{
   link = {"-Wl,--hash-style=both", "-Wl,--gc-sections", "-Wl,--no-undefined",
           "-Wl,--exclude-libs,libsquared_font.a",
           "-Wl,--exclude-libs,libsquared_freetype.a", "-Wl,--exclude-libs,libc++.a:libc++abi.a:libunwind.a", "-pthread", "-landroid", "-llog",
-          platform .. "/libEGL.so", platform .. "/libGLESv3.so", kit_link, a.link or {}},
+          graphics_libs, kit_link, a.link or {}},
 }
 
 -- The APK's copy is stripped (--strip-unneeded keeps the dynamic symbols the
