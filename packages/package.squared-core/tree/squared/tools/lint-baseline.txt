@@ -19,6 +19,7 @@ exceptions gui/src/stack.cpp 1
 exceptions gui/src/table.cpp 4
 exceptions gui/src/toggle_button.cpp 2
 exceptions gui/src/ui.cpp 10
+exceptions plugin/src/library.cpp 3  # the plugin boundary: an author's exception from make() is caught and kept as text, so none crosses into the app
 raw-delete dev/src/frame_allocations.cpp 12  # the replacement operator delete definitions (dev builds only)
 raw-new dev/src/frame_allocations.cpp 4  # the replacement operator new definitions (dev builds only)
 std-function assets/asset_manager.cppm 1

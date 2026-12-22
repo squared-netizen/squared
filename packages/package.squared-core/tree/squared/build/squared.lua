@@ -129,6 +129,9 @@ module("tool", {"errors", "data"})
 -- What cartridges declare (a plugin's commands, its settings), merged by
 -- kind and id: sq.data for the JSON (docs/plans/extensions.md, Sprint 1).
 module("declare", {"errors", "data"})
+-- The boundary a plugin library crosses, and its loader (docs/plans/extensions.md,
+-- Sprint 3): sq.errors alone; dlopen is libc's (-ldl on older systems).
+module("plugin", {"errors"})
 libs.zstd = zstd
 module("time", {})
 module("dev", {"errors"})
@@ -194,6 +197,52 @@ module("code", {"gui", "font", "graphics", "files", "app", "term", "data", "nvim
 -- against the libraries named.
 libs.modules = listed
 libs.add_module = function(name, dir, deps) return module(name, deps, {}, {dir = dir}) end
+
+-- A plugin library (docs/programmer/plugin.md): the author's own sources and
+-- the function that makes its object, named as `plugin = "sqtile::make"`.
+-- squared writes the library's one exported C function, sq_plugin_entry,
+-- which imports the module named before the last "::" ("sqtile";
+-- "sq::tile::make" imports sq.tile) and calls `make` through
+-- sq::plugin::entry_for. The library links its own squared (deps) and
+-- libc++, and exports the entry alone (a version script), so nothing of
+-- either binds to the app's.
+--
+--   squared.plugin_library{name = "sqtile", srcs = glob("src/*.cpp"),
+--                          plugin = "sqtile::make", deps = {squared.gui}}
+libs.plugin_library = function(p)
+  local make = p.plugin or error("plugin_library: no plugin (the function that makes its object)", 0)
+  local space = make:match("^(.+)::[%w_]+$") or error("plugin_library: plugin \"" .. make ..
+                "\" names no namespace (\"sqtile::make\")", 0)
+  local module_name = space:gsub("::", ".")
+  local dir = toolchain.build .. "/plugin/" .. p.name
+  local entry = dir .. "/entry.cpp"
+  write_file(entry, table.concat({
+    "// Written by squared's build/squared.lua (plugin_library): the library's",
+    "// one exported function. Not to edit: build.lua's `plugin` says what it calls.",
+    "",
+    "import sq.plugin;",
+    "import " .. module_name .. ";",
+    "",
+    "extern \"C\" [[gnu::visibility(\"default\")]] const sq::plugin::Entry *sq_plugin_entry() noexcept",
+    "{",
+    "    return sq::plugin::entry_for( " .. make .. " );",
+    "}",
+    "",
+  }, "\n"))
+  local exports = write_file(dir .. "/exports.map", "{ global: sq_plugin_entry; local: *; };\n")
+  local srcs = {{entry, imports = {"sq.plugin", module_name}}}
+  for _, f in ipairs(p.srcs or {}) do srcs[#srcs + 1] = f end
+  local deps = {libs.plugin}
+  for _, d in ipairs(p.deps or {}) do deps[#deps + 1] = d end
+  return shlib{
+    name = p.name,
+    srcs = srcs,
+    deps = deps,
+    flags = {cxx, p.flags or {}},
+    link = {"-Wl,--version-script=" .. exports, "-Wl,--exclude-libs,ALL", "-Wl,--no-undefined",
+            p.link or {}},
+  }
+end
 
 -- The umbrella: `import squared;`, and every library in one dependency.
 local every = {}
