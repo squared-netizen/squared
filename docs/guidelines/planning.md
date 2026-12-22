@@ -113,3 +113,4 @@ The squared system's own draft vision is in [../plans/README.md](../plans/README
 | sqIDE's code editor | sqIDE `sq_app/docs/research/code-editor.md` | sqIDE `sq_app/docs/plans/code-editor.md` |
 | The GUI editor | sqgui `docs/research/gui-editor.md` | sqgui `docs/plans/gui-editor.md` |
 | sqgame | sqgame `docs/research/sqgame.md` | sqgame `docs/plans/sqgame.md` |
+| squared's widgets on Vulkan, render targets, texture view | [vulkan-drawing.md](../design/research/vulkan-drawing.md) | [vulkan-drawing.md](../plans/vulkan-drawing.md) |
