@@ -56,12 +56,12 @@ int
 main()
 {
     const auto parser = command::Parser::make();
-    if (!parser)
+    if (!parser.has_value())
     {
         std::println(
             std::cerr,
             "prompt_test: {}",
-            parser.error());
+            parser.error().what());
         return 1;
     }
     sq::tui::Test test(48, 8);

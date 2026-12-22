@@ -14,9 +14,11 @@ docs/                 your notes: design, decisions, how-tos (this file is one)
 
 ## What you can use
 
-`import sqedit.peg;`: parsing expression grammars (third_party/sqedit,
-its syntax there). `Pattern::compile(grammar)`, then `match` or `find`;
-`Match::named("name")` for a capture.
+`import sq.text;`: squared's parsing expression grammars (the syntax is in
+squared's docs, `developer/text.md`). `sq::text::Pattern::compile(grammar)`,
+then `match` or `find`; `PatternMatch::named("name")` for a capture. A
+failure is an error code (`PatternError`, `what()` for its words), never a
+string.
 
 
 `import sq.tui;`, squared-tui (package.squared-tui, in `sq_pkg/squared_tui/`):

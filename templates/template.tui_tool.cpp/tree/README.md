@@ -32,7 +32,6 @@ sq_app/modules/core/        the core: no terminal, no drawing (command.cppm pars
 sq_app/modules/prompt.cppm  the frontend: what the screen shows and how a key changes it
 sq_app/src/main.cpp         the loop: open the terminal, draw, show, wait for a key
 test/                       tests: the core alone, and the frontend drawn with no terminal
-third_party/sqedit/         sqedit's PEG (import sqedit.peg;), MIT
 docs/                       design documents
 sq_pkg/squared_tui/         squared-tui (sq.tui), package.squared-tui's: shared
 build.lua                   yours: sqmake's build; includes sq/build/template.lua
@@ -56,7 +55,7 @@ SQ-INF/                     what this workspace is and was made from (square rea
   }
   ```
 
-- **Parsing with sqedit's PEG, never `<regex>`.** A grammar says what it
+- **Parsing with squared's patterns (`import sq.text;`), never `<regex>`.** A grammar says what it
   matches and fails where it cannot; every build refuses `std::regex`.
 - **The core never knows the frontend.** Keys go in, structured results come
   out; only `prompt.cppm` and `main.cpp` import `sq.tui`.
@@ -67,7 +66,6 @@ SQ-INF/                     what this workspace is and was made from (square rea
 |---|---|---|
 | `sq_app/**`, `docs/**` | you | never touched |
 | `build.lua`, `README.md`, `.gitignore`, `.clang-format`, `.clang-tidy` | you | never touched |
-| `third_party/sqedit/**` | you (a copy of sqedit's) | never touched |
 | `sq_pkg/squared_tui/**` | package.squared-tui, shared | changes of yours kept; an update says where they differ |
 | `sq/build/**` | generator | rewritten |
 | `SQ-INF/**` | generator, then square | rewritten |
