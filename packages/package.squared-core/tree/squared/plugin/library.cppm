@@ -65,6 +65,8 @@ class Library
         Library() = default;
         Library( const Library & ) = default;
         Library &operator=( const Library & ) = default;
+        Library( Library && ) = default;
+        Library &operator=( Library && ) = default;
         /// Never deleted through this type: a library's object lives until the app exits.
         ~Library() = default;
 };
