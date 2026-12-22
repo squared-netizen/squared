@@ -63,8 +63,12 @@ squared; they are not changed by hand.
 
 ## Order
 
-1. Words: F3, F6 (no behaviour changes).
-2. F5: the console on `SpriteBatch`, tested on gles.
-3. F8: kit.opengl thin, `sq.gles` as its way down (F9).
+1. Words: F3, F6 (no behaviour changes). Done in PR 250.
+2. F5: the console on `SpriteBatch`, tested on gles. Done in PR 250: a
+   128-sprite batch, the same 16 KB as before, tested on the null backend.
+3. F8: kit.opengl thin, `sq.gles` as its way down (F9). Jesse chose it
+   on December 22: the kit's build file says `graphics = "gles"`, the
+   template reads kits before squared to take it, and `sq::gl` goes
+   (kit.opengl 1.0.0).
 4. Then the Vulkan sprints: headers and clang's SPIR-V target in sqterm,
    the backend, `sq.vulkan` (F4), kit.vulkan.

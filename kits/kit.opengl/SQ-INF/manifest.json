@@ -3,10 +3,10 @@
   "format_version": 3,
   "kind": "kit",
   "id": "kit.opengl",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "tree": "tree/",
   "title": "OpenGL ES Kit",
-  "description": "EGL context management and an OpenGL ES 3.0 surface for Android NativeActivity projects.",
+  "description": "Draws with OpenGL ES 3.0: chooses squared's gles graphics backend, with sq.gles as the way down to GL.",
   "requires_features": [],
   "license": "MIT",
   "authors": [
@@ -25,8 +25,7 @@
         "model": "none"
       },
       "provides": [
-        "render.gles3",
-        "render.egl"
+        "render.gles3"
       ],
       "platforms": [
         "android"
@@ -45,7 +44,6 @@
       },
       "integration_areas": [
         "render.backend",
-        "app.include",
         "build.lua.fragments"
       ],
       "conflicts_with": [
@@ -53,7 +51,6 @@
       ],
       "ownership": {
         "generated": [
-          "sq_kit/include/opengl/gl.hpp",
           "sq/build/kit_opengl.lua"
         ],
         "user": [],

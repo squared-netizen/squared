@@ -7,7 +7,7 @@
 // A bridge: it connects a squared program to the Android
 // facilities Termux exposes (battery, clipboard,
 // notifications, dialogs, speech, location, sensors), as
-// kit.opengl connects one to EGL.
+// kit.opengl connects one to OpenGL ES.
 //
 // Termux:API is not a library. It is a set of programs
 // that talk to a companion Android app and print JSON, so
