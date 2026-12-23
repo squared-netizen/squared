@@ -92,8 +92,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get install -y --no-install-recommends libvulkan-dev
-          CXX=clang++ CC=clang SQUARED_GRAPHICS=vulkan sqmake -j4
+          sudo apt-get install -y --no-install-recommends libvulkan-dev clang-tools-$LLVM
+          # The shaders are HLSL, which clang compiles with its HLSL headers
+          # (hlsl.h). apt.llvm.org's clang ships none, so they come from
+          # llvm-project at this clang's own release tag, with the two
+          # generated ones made by its clang-tblgen, beside a copy of its
+          # own headers (a shader compile reads no more of the folder). sqterm's clang has them (sqterm 200).
+          version=$(clang++ --version | sed -nE '1s/.*clang version ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+          src="$RUNNER_TEMP/llvm-hlsl"
+          git clone --quiet --depth 1 --filter=blob:none --no-checkout \
+            --branch "llvmorg-$version" https://github.com/llvm/llvm-project "$src"
+          git -C "$src" sparse-checkout set --no-cone /clang/lib/Headers/hlsl.h \
+            /clang/lib/Headers/hlsl/ /clang/include/clang/Basic/HLSLIntrinsics.td
+          git -C "$src" checkout --quiet
+          resource="$RUNNER_TEMP/hlsl-resource"
+          mkdir -p "$resource"
+          cp -R "$(clang++ -print-resource-dir)/include" "$resource/"
+          cp "$src/clang/lib/Headers/hlsl.h" "$resource/include/"
+          mkdir -p "$resource/include/hlsl"
+          cp "$src"/clang/lib/Headers/hlsl/*.h "$resource/include/hlsl/"
+          td="$src/clang/include/clang/Basic/HLSLIntrinsics.td"
+          for kind in alias inline; do
+            clang-tblgen -gen-hlsl-$kind-intrinsics -I "$src/clang/include/clang/Basic" "$td" \
+              -o "$resource/include/hlsl/hlsl_${kind}_intrinsics_gen.inc"
+          done
+          CXX=clang++ CC=clang SQUARED_GRAPHICS=vulkan SQUARED_HLSL_RESOURCE_DIR="$resource" sqmake -j4
 
       - name: Templates (tools/test_templates.lua)
         shell: bash

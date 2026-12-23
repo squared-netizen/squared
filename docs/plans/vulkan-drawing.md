@@ -1,11 +1,10 @@
 # Plan: squared's widgets on Vulkan, and a texture view widget
 
-Status: draft, 2026-12-22; all three questions answered 2026-12-23,
-waiting for Jesse to accept it. Research:
+Status: accepted 2026-12-23 ("Start Sprint 1"); all three questions
+answered 2026-12-23. Sprint 1 done 2026-12-23. Research:
 [../design/research/vulkan-drawing.md](../design/research/vulkan-drawing.md).
 Continues squared-pg `docs/plans/kit-vulkan.md` (its Sprint 2 open items
 "Sprites and textures on Vulkan" and "The raw way down" are planned here).
-Nothing is built until Jesse accepts this plan.
 
 ## Vision
 
@@ -166,8 +165,30 @@ sqterm's clang and CI's, and `sq.graphics` built with `vulkan` carries
 them. Waits on: Jesse accepting the plan (question 1 answered: the kit is
 the switch).
 
-- [ ] `sprite.hlsl`, and the build step in `build/squared.lua`.
-- [ ] Checkpoint 1 on the phone: `clang --driver-mode=dxc -T ps_6_6 -E main -spirv`.
+- [x] Checkpoint 1 on the phone, 2026-12-23: sqterm's clang 23 compiles
+  both stages once it ships the HLSL headers (sqterm 200 adds the
+  `hlsl-resource-headers` component to its llvm package).
+- [x] `graphics/src/vulkan/shaders/sprite.hlsl`, and the build step in
+  `build/squared.lua`: each `.hlsl` there becomes one `.spv` a stage
+  before `sq.graphics` compiles, and `src/vulkan/shaders.cpp` takes them
+  in with `#embed`.
+- [x] The 8-bit integer: clang 23 keeps each texture's and sampler's name
+  as an unused array of 8-bit integers, which makes the pixel shader
+  declare the Int8 capability (LLVM 24 no longer does). Jesse's pick,
+  2026-12-23: "Strip it in the build". `src/detail/spirv_clean.cppm`
+  takes them out at compile time and stops the build if an 8-bit integer
+  is really used; `graphics/test/spirv_clean_test.cpp` checks it on
+  clang 23's own output. Once sqterm's clang is 24, the cleaner has
+  nothing to do and can go.
+- [x] CI: apt.llvm.org's clang has no HLSL headers, so the vulkan step
+  fetches them from llvm-project at clang's own tag
+  (`SQUARED_HLSL_RESOURCE_DIR`).
+
+What the compile needs, found on the way: `--no-default-config` (sqterm's
+`clang.cfg` adds `--sysroot`, which the HLSL mode refuses),
+`-fspv-target-env=vulkan1.3`, `-fspv-extension=SPV_KHR_non_semantic_info`
+(otherwise clang may use extensions a phone lacks), and one stage a
+compile (clang 23 crashes compiling both entry points of one file).
 
 ### Sprint 2: textures on Vulkan
 
