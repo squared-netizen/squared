@@ -1,7 +1,7 @@
 # Plan: squared's widgets on Vulkan, and a texture view widget
 
 Status: accepted 2026-12-23 ("Start Sprint 1"); all three questions
-answered 2026-12-23. Sprint 1 done 2026-12-23. Research:
+answered 2026-12-23. Sprints 1 and 2 done 2026-12-23. Research:
 [../design/research/vulkan-drawing.md](../design/research/vulkan-drawing.md).
 Continues squared-pg `docs/plans/kit-vulkan.md` (its Sprint 2 open items
 "Sprites and textures on Vulkan" and "The raw way down" are planned here).
@@ -198,9 +198,29 @@ Done when: `texture_test` passes on the vulkan build where CI has a
 device (lavapipe, Mesa's CPU Vulkan, if CI can install it) and the null
 build still passes; memory per texture measured.
 
-- [ ] Images, views, samplers, a descriptor set per texture.
-- [ ] Staging and the upload command buffer; deferred destruction.
-- [ ] Recovery on device loss through the existing recipes.
+- [x] Images, views, samplers, a descriptor set per texture
+  (`src/vulkan/texture.cpp`). The Context and the textures share the
+  device through `src/vulkan/device.cppm`, an internal partition that
+  `build/squared.lua` compiles only for the vulkan backend.
+- [x] Staging and the upload command buffer; deferred destruction
+  (`src/vulkan/resources.cpp`).
+- [x] Recovery on device loss through the existing recipes: a texture
+  made under a lost device lets go of nothing, and restores onto the
+  new one.
+
+How it is tested: with no window the Context makes a device alone
+(headless), and `graphics/test/vulkan_texture_test.cpp` reads each
+texture's texels back from the GPU. CI runs it on lavapipe with Khronos's
+validation layer (synchronization checks on); a validation error fails
+the run. `texture_test` itself stays the null backend's: it checks the
+recovery bookkeeping, which is the same code on every backend.
+
+Memory per texture: the image itself (width x height x 4 bytes, or x 1
+for an alpha texture, rounded up by the driver), one descriptor set, and
+a 64-byte entry in the table. No copy of the pixels is kept unless the
+texture's recovery policy keeps one. Samplers are shared (36 at most),
+and each frame keeps one 256 KB staging block (more only for a frame
+that needs it, given back the next time round).
 
 ### Sprint 3: the sprite batch on Vulkan
 

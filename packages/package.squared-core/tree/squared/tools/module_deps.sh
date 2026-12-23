@@ -42,7 +42,9 @@ for unit in "$@"; do
     else
         want="sq.$module:$(printf '%s' "$name" | tr '/' '.')"
     fi
-    declared=$({ "$SQEDIT" pick -x '"export module " {[^;]*} ";" .*' "$dir/$unit" || [ $? = 1 ]; } | head -n 1)
+    # `export module` for an interface, `module` for an internal partition
+    # (graphics/src/vulkan/device.cppm).
+    declared=$({ "$SQEDIT" pick -x '("export ")? "module " {[^;]*} ";" .*' "$dir/$unit" || [ $? = 1 ]; } | head -n 1)
     if [ "$declared" != "$want" ]; then
         echo "module_deps: $module/$unit declares '${declared:-no module}', its path says '$want'" >&2
         status=1
