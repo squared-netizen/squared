@@ -20,6 +20,15 @@ rather than a tree of branches.
     the GUI editor (1.53.0).
   - sqterm uses the screen, with its own Terminal section (the font's
     size).
+- **Changed 2026-12-23: used packaged.** The preferences cartridge is
+  one `.sq` mounted read-write through sqdrive, not a folder exploded
+  while in use (Jesse: the old line was "an oversight";
+  [design/preferences.md](design/preferences.md), section 1). The built
+  `sq.preferences` still explodes it and changes to match: open and keep
+  through `sq::drive::Drive`, settings written and synced through it,
+  commits at an opportunity and on close, export and import without a
+  staging folder, and a way for fonts and skins to load from the Drive in
+  place of `path(name)`. Applies to sqIDE and sqgame's player.
 - **Still to do** (planned in
   [design/default-settings.md](design/default-settings.md), 2026-12-12)
   - Appearance and Text: load fonts (TTF, and bitmap `.fnt`) and skins,
