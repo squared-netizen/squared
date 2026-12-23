@@ -12,9 +12,13 @@
 // at the device below while there is one).
 //
 // With no window (ContextConfig::native_window null) it makes a device
-// alone, headless: textures load and update, present() submits their
-// copies, and nothing is drawn. squared's vulkan tests run so, on a CPU
-// Vulkan (Mesa's lavapipe) on CI.
+// alone, headless, drawing into an image of its own the logical size:
+// textures load, the batch draws, present() submits, and a test reads the
+// picture back. squared's vulkan tests run so, on a CPU Vulkan (Mesa's
+// lavapipe) on CI.
+//
+// A whole-screen clear() before anything else in a frame is the frame's
+// load op, not a draw: a tiler then never reads the old picture.
 //
 // Not yet (the checkpoint measures the bring-up first): buffer_age() is 0,
 // so every frame is drawn whole, and set_damage() is ignored, as the gles
@@ -88,8 +92,16 @@ Device g_device;
 Surface g_surface;
 Open g_open;
 std::size_t g_next_frame = 0;
-/// A device and no window: nothing to present into (see the top).
+/// A device and no window: the frame is drawn into g_offscreen (see the top).
 bool g_headless = false;
+
+/// The headless frame's image: g_surface.images[0] then.
+struct Offscreen final
+{
+        VkImage image{ VK_NULL_HANDLE };
+        VkDeviceMemory memory{ VK_NULL_HANDLE };
+};
+Offscreen g_offscreen;
 
 [[nodiscard]] bool ok( VkResult result ) noexcept
 {
@@ -103,8 +115,9 @@ bool g_headless = false;
 ///
 /// ROTATE_90 is read as the Vulkan spec words it, "image content is rotated
 /// 90 degrees clockwise": a point (x, y) of the screen lands at
-/// (screen height - y, x) of the image. If a phone shows clear_area's
-/// rectangles mirrored, this table is the one place to fix.
+/// (screen height - y, x) of the image. If a phone shows the picture
+/// mirrored, fix this table and sprite_batch.cpp's to_image_space together:
+/// vulkan_sprite_test checks that the two agree under every turn.
 [[nodiscard]] VkRect2D to_image( int x, int y, int width, int height, int logical_width,
                                  int logical_height ) noexcept
 {
@@ -518,7 +531,12 @@ void destroy_surface() noexcept
         if( g_surface.swapchain != VK_NULL_HANDLE ) {
             vkDestroySwapchainKHR( g_device.device, g_surface.swapchain, nullptr );
         }
+        if( g_offscreen.image != VK_NULL_HANDLE ) {
+            vkDestroyImage( g_device.device, g_offscreen.image, nullptr );
+            vkFreeMemory( g_device.device, g_offscreen.memory, nullptr );
+        }
     }
+    g_offscreen = {};
     if( g_surface.surface != VK_NULL_HANDLE ) {
         vkDestroySurfaceKHR( g_device.instance, g_surface.surface, nullptr );
     }
@@ -531,6 +549,7 @@ void destroy_device() noexcept
     destroy_surface();
     if( g_device.device != VK_NULL_HANDLE ) {
         static_cast<void>( vkDeviceWaitIdle( g_device.device ) );
+        vulkan::destroy_sprite_pipelines();
         // What the frames held first: retired sets belong to the textures'
         // pools.
         for( Frame &frame : g_device.frames ) {
@@ -608,12 +627,23 @@ void image_barrier( VkCommandBuffer commands, VkImageLayout from, VkImageLayout 
 
 /// Start the frame, on its first clear or draw: wait for this slot's last
 /// use, take an image, begin recording and rendering into it.
-bool begin_frame() noexcept
+bool open_frame( std::uint32_t image, const Color *clear ) noexcept;
+
+bool begin_frame( const Color *clear = nullptr ) noexcept
 {
     if( g_open.open ) {
         return true;
     }
-    if( g_device.device == VK_NULL_HANDLE || g_surface.swapchain == VK_NULL_HANDLE ) {
+    if( g_device.device == VK_NULL_HANDLE ) {
+        return false;
+    }
+    if( g_headless ) {
+        if( g_offscreen.image == VK_NULL_HANDLE || !prepare_frame( g_next_frame ) ) {
+            return false;
+        }
+        return open_frame( 0, clear );
+    }
+    if( g_surface.swapchain == VK_NULL_HANDLE ) {
         return false;
     }
     if( g_surface.stale && !make_swapchain() ) {
@@ -641,6 +671,15 @@ bool begin_frame() noexcept
     } else if( acquired != VK_SUCCESS ) {
         return false;
     }
+    return open_frame( image, clear );
+}
+
+/// Begin recording the frame into `image`, and rendering into it: cleared
+/// to `clear` by the load op when given, its old contents not wanted
+/// otherwise.
+bool open_frame( std::uint32_t image, const Color *clear ) noexcept
+{
+    Frame &frame = g_device.frames[g_next_frame];
     VkCommandBufferBeginInfo begin{};
     begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -660,7 +699,10 @@ bool begin_frame() noexcept
     color.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
     color.imageView = g_surface.views[image];
     color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-    color.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    color.loadOp = clear != nullptr ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    if( clear != nullptr ) {
+        color.clearValue.color = { { clear->red, clear->green, clear->blue, clear->alpha } };
+    }
     color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     VkRenderingInfo rendering{};
     rendering.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
@@ -688,6 +730,58 @@ void clear_rect( Color color, VkRect2D rect ) noexcept
     vkCmdClearAttachments( g_device.frames[g_open.frame].commands, 1, &attachment, 1, &clear );
 }
 
+/// The headless frame's image, `width` by `height`: drawn into, then read
+/// back by a test.
+bool make_offscreen( int width, int height ) noexcept
+{
+    if( width <= 0 || height <= 0 ) {
+        return false;
+    }
+    constexpr VkFormat format = VK_FORMAT_R8G8B8A8_UNORM;
+    VkImageCreateInfo info{};
+    info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    info.imageType = VK_IMAGE_TYPE_2D;
+    info.format = format;
+    info.extent = { static_cast<std::uint32_t>( width ), static_cast<std::uint32_t>( height ), 1 };
+    info.mipLevels = 1;
+    info.arrayLayers = 1;
+    info.samples = VK_SAMPLE_COUNT_1_BIT;
+    info.tiling = VK_IMAGE_TILING_OPTIMAL;
+    info.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    if( !ok( vkCreateImage( g_device.device, &info, nullptr, &g_offscreen.image ) ) ) {
+        g_offscreen = {};
+        return false;
+    }
+    VkMemoryRequirements needs{};
+    vkGetImageMemoryRequirements( g_device.device, g_offscreen.image, &needs );
+    const auto type =
+        vulkan::memory_type( needs.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT );
+    VkMemoryAllocateInfo allocate{};
+    allocate.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    allocate.allocationSize = needs.size;
+    allocate.memoryTypeIndex = type.value_or( 0 );
+    VkImageViewCreateInfo view{};
+    view.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    view.image = g_offscreen.image;
+    view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view.format = format;
+    view.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+    if( !type ||
+        !ok( vkAllocateMemory( g_device.device, &allocate, nullptr, &g_offscreen.memory ) ) ||
+        !ok( vkBindImageMemory( g_device.device, g_offscreen.image, g_offscreen.memory, 0 ) ) ||
+        !ok( vkCreateImageView( g_device.device, &view, nullptr, &g_surface.views[0] ) ) ) {
+        destroy_surface();
+        return false;
+    }
+    g_surface.images[0] = g_offscreen.image;
+    g_surface.image_count = 1;
+    g_surface.format = format;
+    g_surface.extent = { info.extent.width, info.extent.height };
+    g_surface.transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+    return true;
+}
+
 } // namespace
 
 namespace vulkan
@@ -710,6 +804,77 @@ Frame *recording_frame() noexcept
     return &g_device.frames[index];
 }
 
+Target drawing_target() noexcept
+{
+    if( !begin_frame() ) {
+        return {};
+    }
+    const bool turned = quarter_turn();
+    const auto width = static_cast<int>( g_surface.extent.width );
+    const auto height = static_cast<int>( g_surface.extent.height );
+    return { g_device.frames[g_open.frame].commands,
+             g_surface.format,
+             g_surface.extent,
+             g_surface.transform,
+             turned ? height : width,
+             turned ? width : height };
+}
+
+VkRect2D screen_to_image( int x, int y, int width, int height ) noexcept
+{
+    const bool turned = quarter_turn();
+    const auto image_width = static_cast<int>( g_surface.extent.width );
+    const auto image_height = static_cast<int>( g_surface.extent.height );
+    const int screen_width = turned ? image_height : image_width;
+    const int screen_height = turned ? image_width : image_height;
+    const int left = std::clamp( x, 0, screen_width );
+    const int top = std::clamp( y, 0, screen_height );
+    const int right = std::clamp( x + width, 0, screen_width );
+    const int bottom = std::clamp( y + height, 0, screen_height );
+    if( right <= left || bottom <= top ) {
+        return {};
+    }
+    return to_image( left, top, right - left, bottom - top, screen_width, screen_height );
+}
+
+bool read_frame( std::vector<std::uint8_t> &texels ) noexcept
+{
+    if( !g_headless || g_offscreen.image == VK_NULL_HANDLE || g_open.open ) {
+        return false;
+    }
+    // After present(): the image is in TRANSFER_SRC, and the frame that drew
+    // it is submitted; the copy goes in the next frame's uploads.
+    const VkDeviceSize bytes = VkDeviceSize{ g_surface.extent.width } * g_surface.extent.height * 4;
+    VkCommandBuffer commands = upload_commands();
+    const StagedBytes staged = stage( bytes );
+    if( commands == VK_NULL_HANDLE || staged.mapped == nullptr ) {
+        return false;
+    }
+    VkBufferImageCopy copy{};
+    copy.bufferOffset = staged.offset;
+    copy.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+    copy.imageExtent = { g_surface.extent.width, g_surface.extent.height, 1 };
+    vkCmdCopyImageToBuffer( commands, g_offscreen.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                            staged.buffer, 1, &copy );
+    VkMemoryBarrier2 to_host{};
+    to_host.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+    to_host.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+    to_host.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    to_host.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT;
+    to_host.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+    VkDependencyInfo dependency{};
+    dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    dependency.memoryBarrierCount = 1;
+    dependency.pMemoryBarriers = &to_host;
+    g_device.barrier2( commands, &dependency );
+    if( !submit_and_wait() ) {
+        return false;
+    }
+    texels.assign( reinterpret_cast<const std::uint8_t *>( staged.mapped ),
+                   reinterpret_cast<const std::uint8_t *>( staged.mapped ) + bytes );
+    return true;
+}
+
 bool submit_and_wait() noexcept
 {
     if( g_device.device == VK_NULL_HANDLE || g_open.open ) {
@@ -727,6 +892,33 @@ bool submit_and_wait() noexcept
 
 } // namespace vulkan
 
+namespace detail
+{
+// Tests only, through extern "C++" (a test declares it itself): the
+// headless frame's pixels after present(), RGBA, rows from the top.
+extern "C++" {
+bool vulkan_read_frame( std::vector<std::uint8_t> &texels ) noexcept
+{
+    return vulkan::read_frame( texels );
+}
+
+// The headless image turned as a phone's surface turns (pre-rotation), by
+// `quarter_turns` of 90 degrees: a square image only, so its size stays.
+bool vulkan_headless_turn( int quarter_turns ) noexcept
+{
+    if( !g_headless || g_open.open || g_surface.extent.width != g_surface.extent.height ) {
+        return false;
+    }
+    constexpr std::array<VkSurfaceTransformFlagBitsKHR, 4> turns = {
+        VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR,
+        VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR, VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR
+    };
+    g_surface.transform = turns[static_cast<std::size_t>( quarter_turns & 3 )];
+    return true;
+}
+} // extern "C++"
+} // namespace detail
+
 Context::~Context()
 {
     destroy();
@@ -741,6 +933,10 @@ bool Context::create( const ContextConfig &config ) noexcept
             return false;
         }
         g_headless = true;
+        if( !make_offscreen( config.logical_width, config.logical_height ) ) {
+            destroy_device();
+            return false;
+        }
         window_ = nullptr;
         native_context_ = &g_device;
         serial_ = next_serial();
@@ -855,6 +1051,11 @@ void Context::refresh_viewport() noexcept
 
 void Context::clear( Color color ) noexcept
 {
+    if( !g_open.open ) {
+        // The first thing in the frame: the load op clears (see the top).
+        static_cast<void>( begin_frame( &color ) );
+        return;
+    }
     clear_rect( color, { { 0, 0 }, g_surface.extent } );
 }
 
@@ -891,12 +1092,25 @@ void Context::set_damage( int x, int y, int width, int height ) noexcept
 bool Context::present() noexcept
 {
     if( g_headless && g_device.device != VK_NULL_HANDLE ) {
-        // Nothing to show: the copies made since the last present go.
-        Frame &frame = g_device.frames[g_next_frame];
-        if( !frame.uploading ) {
+        // No window: what was drawn stays in the image, ready to be read
+        // back, and the copies made since the last present go too.
+        Frame &frame = g_device.frames[g_open.open ? g_open.frame : g_next_frame];
+        const bool drawing = g_open.open;
+        if( drawing ) {
+            if( g_open.rendering ) {
+                g_device.end_rendering( frame.commands );
+            }
+            image_barrier( frame.commands, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                           VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                           VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                           VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
+                           VK_ACCESS_2_TRANSFER_READ_BIT );
+            static_cast<void>( vkEndCommandBuffer( frame.commands ) );
+            g_open = {};
+        } else if( !frame.uploading ) {
             return true;
         }
-        const VkResult submitted = submit( frame, false, nullptr, nullptr );
+        const VkResult submitted = submit( frame, drawing, nullptr, nullptr );
         g_next_frame = ( g_next_frame + 1 ) % k_frames_in_flight;
         if( submitted == VK_ERROR_DEVICE_LOST ) {
             say( "the device was lost" );
