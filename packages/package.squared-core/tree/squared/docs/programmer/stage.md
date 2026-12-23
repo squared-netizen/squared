@@ -137,7 +137,8 @@ edit not finished ([What is kept](#what-is-kept)).
 |---|---|
 | `push( layout )` | show `layout` over the screen there is. False, and reported, when the stack holds `max_depth` (16), or `layout` is a pane |
 | `replace( layout )` | show `layout` instead of the screen there is, or as the first. False, and reported, for a pane |
-| `back()` | what the back button does: close the top pane if one is open, or else back to the screen beneath. False at the first screen with no pane open: nothing to go back to |
+| `back()` | what the back button does: close the top pane if one is open; else what the screen took Back for (`take_back`), if it takes it; or else back to the screen beneath. False at the first screen with no pane open and nothing taken: nothing to go back to |
+| `take_back( hook, context )` | the screen shown takes Back first, once no pane is open: `hook( context )` true means it took it (a tab of its own closed). Set by the screen's widget as it is built; forgotten when the screen is built again or another is shown |
 | `open( layout )` | open the pane `layout` over the screen shown (below). False, and reported, when `max_panes` (4) are open or `layout` is a screen |
 | `open<S>()` | open the C++ screen `S` as a pane |
 | `close()` | close the top pane. False when none is open |

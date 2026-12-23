@@ -385,6 +385,9 @@ struct Stage::Drawing final
         std::shared_ptr<gui::FontResource> font;
         graphics::SpriteBatch batch;
         gui::Ui ui{ logical_short_side, logical_short_side };
+        /// What the screen shown takes Back for (Stage::take_back), and its context.
+        BackHook back_hook = nullptr;
+        void *back_context = nullptr;
         /// The pixels to a unit the font was baked at (0: the atlas's font,
         /// never baked again). Before `loaded`, whose making sets it.
         float baked_at = 0.0F;
@@ -775,7 +778,9 @@ void Stage::attach( app::Runtime &runtime )
     // that outlived its activity knows to upload again.
     // 2026-12-22: 2440, the Ui's root holds the clipboard (8): text fields'
     // Copy, Cut and Paste find it.
-    static_assert( sizeof( Drawing ) == 2440 + tables );
+    // 2026-12-23: 2456, what the screen shown takes Back for, and its
+    // context (16; plugin Sprint 6b).
+    static_assert( sizeof( Drawing ) == 2456 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
@@ -1522,11 +1527,24 @@ bool Stage::replace( const gui::Layout &layout ) noexcept
 bool Stage::back() noexcept
 {
     const Counts counts = after();
+    // The screen first, once no pane is over it: a tab of its own it closes.
+    if( counts.panes == 0 && drawing_ != nullptr && drawing_->back_hook != nullptr &&
+        drawing_->back_hook( drawing_->back_context ) ) {
+        return true;
+    }
     if( counts.panes == 0 && counts.depth <= 1 ) {
         return false;
     }
     change( { gui::TapKind::back, top_pane, {} } );
     return true;
+}
+
+void Stage::take_back( BackHook hook, void *context ) noexcept
+{
+    if( drawing_ != nullptr ) {
+        drawing_->back_hook = hook;
+        drawing_->back_context = context;
+    }
 }
 
 bool Stage::open( const gui::Layout &layout ) noexcept
@@ -1808,6 +1826,9 @@ void Stage::show_top() noexcept
     }
     auto table = std::make_unique<gui::Table>();
     gui::Table &root = *table;
+    // The old screen's widgets go: what took Back with them. The new one's
+    // own widget sets it again as it is built.
+    take_back( nullptr, nullptr );
     // The bound widgets go with the old content, and the panes' windows: the
     // ones that stay are built again below.
     unbind_all();

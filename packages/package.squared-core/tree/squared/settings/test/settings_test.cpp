@@ -13,6 +13,7 @@ import sq.gui;
 import sq.preferences;
 import sq.settings;
 import sq.stage;
+import sq.tool;
 
 import std;
 
@@ -632,6 +633,45 @@ int main()
                                { .standard = sq::StandardSettings::zoom,
                                  .default_look = "look.motif-light",
                                  .sections = none } ) == nullptr );
+
+    // Plugin health: facts, then the tool's lines, as one text.
+    {
+        sq::PluginHealth fine{ .id = "plugin.maps",
+                               .title = "Maps",
+                               .program = "maps",
+                               .version = "0.2.4",
+                               .versions = ">=0.2 <0.3",
+                               .library = "sqtile",
+                               .library_state = sq::LibraryState::loaded,
+                               .answered = true };
+        const std::string ok = sq::health_text( fine );
+        CHECK( ok.find( "Program: maps 0.2.4." ) != std::string::npos &&
+               ok.find( "Library: sqtile, loaded." ) != std::string::npos &&
+               ok.find( "Key: not signed." ) != std::string::npos &&
+               ok.find( "OK: it found nothing wrong." ) != std::string::npos );
+        fine.version = "0.3.0";
+        fine.library_state = sq::LibraryState::off;
+        fine.library_note = "The last start stopped while it loaded.";
+        fine.lines = { { .level = sq::tool::HealthLevel::warn,
+                         .text = "old map",
+                         .advice = "Run :MapsUpgrade." } };
+        const std::string warned = sq::health_text( fine );
+        CHECK( warned.find( "made for >=0.2 <0.3" ) != std::string::npos &&
+               warned.find( "Warning: its library, sqtile, is off." ) != std::string::npos &&
+               warned.find( "  The last start stopped" ) != std::string::npos &&
+               warned.find( "Warning: old map\n  Run :MapsUpgrade." ) != std::string::npos &&
+               warned.find( "nothing wrong" ) == std::string::npos );
+        const sq::PluginHealth missing{
+            .id = "plugin.x", .title = "X", .program = "x", .program_found = false
+        };
+        CHECK(
+            sq::health_text( missing ).starts_with( "Error: its program, x, is not installed." ) );
+        const sq::PluginHealth asking{ .id = "plugin.y", .title = "Y", .program = "y" };
+        CHECK( sq::health_text( asking ).find( "Asking..." ) != std::string::npos );
+        const std::array all{ fine, missing };
+        CHECK( sq::make_health_view( all ) != nullptr &&
+               sq::make_health_view( std::span<const sq::PluginHealth>() ) != nullptr );
+    }
 
     std::filesystem::remove_all( base );
     std::puts( "settings_test: ok" );

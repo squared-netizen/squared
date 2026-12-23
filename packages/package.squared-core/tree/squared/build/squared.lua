@@ -245,7 +245,7 @@ module("dialogs", {"stage", "gui", "files"})
 -- Every app's Settings screen, bound to its preferences: `import sq.settings;`
 -- (not in the umbrella's import, nor linked with it: an app that has the
 -- screen links squared.settings, which brings squared.dialogs).
-module("settings", {"stage", "gui", "preferences", "data", "files", "dialogs"})
+module("settings", {"stage", "gui", "preferences", "data", "files", "dialogs", "tool"})
 -- neovim's UI as sq.term's cells (`nvim --embed`, ext_linegrid): `import
 -- sq.nvim;` (not in the umbrella's import, nor linked with it: an app with
 -- an nvim frontend, sqIDE's CodeEditor, links squared.nvim).

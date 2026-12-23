@@ -504,6 +504,36 @@ std::optional<std::array<std::uint64_t, 3>> version_of( std::string_view text ) 
 
 } // namespace
 
+std::vector<HealthLine> health_of( const JsonValue &result )
+{
+    std::vector<HealthLine> out;
+    const JsonValue::Array *items = result.array_if();
+    if( items == nullptr ) {
+        if( !result.is_null() ) {
+            out.push_back( { .level = HealthLevel::info, .text = as_text( result ).text } );
+        }
+        return out;
+    }
+    for( const JsonValue &item : *items ) {
+        if( const std::string *wrong = item.string_if() ) {
+            out.push_back( { .level = HealthLevel::error, .text = *wrong } ); // before levels
+            continue;
+        }
+        if( item.object_if() == nullptr ) {
+            out.push_back( { .level = HealthLevel::info, .text = as_text( item ).text } );
+            continue;
+        }
+        const std::string level = text_member( item, "level" );
+        out.push_back( { .level = level == "ok"      ? HealthLevel::ok
+                                  : level == "warn"  ? HealthLevel::warn
+                                  : level == "error" ? HealthLevel::error
+                                                     : HealthLevel::info,
+                         .text = text_member( item, "text" ),
+                         .advice = text_member( item, "advice" ) } );
+    }
+    return out;
+}
+
 ToolAnswer answer_of( const JsonValue &result )
 {
     if( result.object_if() == nullptr ) {

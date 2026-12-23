@@ -152,6 +152,32 @@ struct ToolAnswer
  */
 [[nodiscard]] ToolAnswer answer_of( const data::JsonValue &result );
 
+/** @brief How a `health` line reads: fine, a fact, a warning, or something wrong. */
+enum class HealthLevel : std::uint8_t {
+    ok,
+    info,
+    warn,
+    error,
+};
+
+/** @brief One line of a tool's `health` answer: its level, what it says, and what to do. */
+struct HealthLine
+{
+        HealthLevel level = HealthLevel::info;
+        std::string text;
+        /// What to do about it; empty when there is nothing to say.
+        std::string advice{};
+};
+
+/**
+ * @brief A `health` result as lines: a list of `{"level": "ok" | "info" |
+ * "warn" | "error", "text", "advice"}` objects (a level it does not know
+ * reads as `info`); a list of strings, what is wrong as tools said it before
+ * levels, as errors; any other value as one info line of its text. An empty
+ * list is no lines: nothing wrong.
+ */
+[[nodiscard]] std::vector<HealthLine> health_of( const data::JsonValue &result );
+
 /**
  * @brief Whether `version` (`1.2.3`, missing parts 0) is in `range`: terms
  * split by spaces, each an operator (`>=`, `>`, `<=`, `<`, `=`; none is
