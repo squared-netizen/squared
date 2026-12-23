@@ -71,9 +71,9 @@ class Renderer final
  * @brief Add the `gl` command: the driver's vendor, renderer, version and
  * shading language, and the limits that decide what a program can draw
  * (texture and renderbuffer size, viewport, vertex attributes, texture
- * units), plus the extension count. Built with the gles backend only; it
- * must run where the context is current, as commands typed into
- * the Console do.
+ * units), plus the extension count, where it must run where the context
+ * is current, as commands typed into the Console do. With another backend
+ * (vulkan, null) `gl` says the build does not draw with OpenGL ES.
  */
 [[nodiscard]] Commands::AddResult add_gl_command( Console &console ) noexcept;
 
