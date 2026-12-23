@@ -1,0 +1,30 @@
+# FileDialog: a create mode, then Files' cards for every app
+
+squared's half of sqIDE's plan `sq_app/docs/plans/files-tab.md` (answered
+2026-12-23). Read that plan for Jesse's vision, research and answers.
+
+## Why it is in squared
+
+Jesse asked for sqIDE's + to open "a modified sqfiledialog", to "add all
+the cool features the sqfiles has to it". He picked squared's dialog for
+the wizard ("In squared's dialog") and Files' features for every app's
+dialog ("Yes, after the wizard"), so every squared app can offer New and
+browse the same way.
+
+## Sprint A: create mode in FileDialog
+
+- [ ] The app gives the dialog its kinds: a name, an extension, and the
+      first lines with the new name filled in. One kind is a folder; one
+      is any file (any extension, empty).
+- [ ] The dialog shows a Kind choice, the Name field, the folder (places
+      and the tree) and a preview of the first lines, then creates it.
+- [ ] Tests without a window, as FileDialog's are.
+- [ ] docs/programmer/dialogs.md.
+
+## Sprint B: Files' cards in sq.dialogs (after A)
+
+- [ ] The tree of cards, icons, the ls line, the i card and the hold menu
+      (New file, New folder, Import, Copy path, Rename, Delete) move from
+      sqIDE's Files pane into sq.dialogs.
+- [ ] FileDialog and sqIDE's Files tab both use it. RAM: cards are made
+      only for the folder in view.
