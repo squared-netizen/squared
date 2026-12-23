@@ -22,6 +22,9 @@
 --                             -- build of squared's tools, such as sqconsole,
 --                             -- for this machine)
 --     graphics = "gles",      -- or "null" or "vulkan"; on Android, gles by default
+--     hlsl_resource_dir = nil, -- vulkan: a clang resource folder holding
+--                             -- hlsl.h, for a clang whose own has none
+--                             -- (apt.llvm.org's; sqterm's has it)
 --     debug = false,          -- -O0 -g instead of -O2 -DNDEBUG
 --     flags = {},             -- what the app and squared must agree on: the
 --                             -- Telegraph's and the Console's sizes
@@ -126,11 +129,39 @@ local function module(name, deps, extra, more)
   for _, d in ipairs(deps) do use[#use + 1] = libs[d] or d end
   libs[name] = library{name = "squared_" .. name, srcs = srcs, deps = use,
                        flags = {cxx, (more or {}).flags or {}, "-I" .. dir .. "/src"},
-                       public = {flags = shared}}
+                       public = {flags = shared}, after = (more or {}).after}
   return libs[name]
 end
 local function only(cond, files) return cond and files or {} end
 
+-- The vulkan backend's shaders (graphics/src/vulkan/shaders/*.hlsl): HLSL
+-- made SPIR-V by clang, one stage a compile, before sq.graphics compiles;
+-- src/vulkan/shaders.cpp takes the words in with #embed
+-- (docs/plans/vulkan-drawing.md, Sprint 1). The compiler is the build's own
+-- clang in its HLSL mode. --no-default-config: sqterm's clang.cfg adds
+-- --sysroot, which that mode refuses. -fspv-extension: by default clang may
+-- use any SPIR-V extension, and a Vulkan 1.3 phone has few; this one only
+-- names what the module is, and adds no feature.
+local shader_dir = toolchain.build .. "/shaders"
+local shaders = {}
+if graphics == "vulkan" then
+  local function first(v) while type(v) == "table" do v = v[1] end return v end
+  local hlsl = first(toolchain.cxx) or "clang++"
+  local resource = s.hlsl_resource_dir and {"-resource-dir", s.hlsl_resource_dir} or {}
+  local stages = {{"vs", "vs_6_6", "vertex_main", "SQ_VERTEX"}, {"ps", "ps_6_6", "pixel_main", "SQ_PIXEL"}}
+  for _, src in ipairs(glob(root .. "/graphics/src/vulkan/shaders/*.hlsl")) do
+    local base = src:match("([^/]+)%.hlsl$")
+    for _, st in ipairs(stages) do
+      local out = shader_dir .. "/" .. base .. "." .. st[1] .. ".spv"
+      target{out = out, ins = {src}, desc = "hlsl " .. base .. "." .. st[1] .. ".spv",
+             cmd = {hlsl, "--no-default-config", "--driver-mode=dxc", resource,
+                    "-Wno-spirv-validation", "-fspv-target-env=vulkan1.3",
+                    "-fspv-extension=SPV_KHR_non_semantic_info", "-O3",
+                    "-D", st[4], "-T", st[2], "-E", st[3], "-spirv", src, "-Fo", out}}
+      shaders[#shaders + 1] = out
+    end
+  end
+end
 -- The order is make's (Makefile): what a module depends on comes first.
 module("math", {})
 -- What went wrong, said one way, and the guard on mapped files: every module's
@@ -164,7 +195,8 @@ libs.files = library{name = "squared_files",
                      flags = {cxx, "-I" .. root .. "/files/src"}, public = {flags = shared}}
 listed[#listed + 1] = "files"
 module("assets", {"errors", "files"})
-module("graphics", {"dev", "errors", "math", "files", stb}, glob(root .. "/graphics/src/" .. graphics .. "/*.cpp"))
+module("graphics", {"dev", "errors", "math", "files", stb}, glob(root .. "/graphics/src/" .. graphics .. "/*.cpp"),
+       {flags = only(graphics == "vulkan", {"--embed-dir=" .. shader_dir}), after = shaders})
 if graphics == "gles" then module("gles", {"graphics"}) end
 module("keys", {})
 module("app", {"keys", "graphics", "files", "assets"})

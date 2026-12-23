@@ -22,6 +22,8 @@ export import :src.context_config;
 export import :src.coordinate_origin;
 export import :src.detail.bitmap_font_detail;
 export import :src.detail.image_decode;
+export import :src.detail.spirv_clean;
+export import :src.detail.sprite_shaders;
 export import :src.glyph_alignment;
 export import :src.glyph_layout_options;
 export import :src.glyph_line;
