@@ -47,6 +47,22 @@ if os.getenv("SQUARED_GRAPHICS") == "vulkan" then
   -- Each library's archive, not only the umbrella's: that one needs its
   -- dependencies' interfaces alone, so their sources would go uncompiled.
   for _, name in ipairs(libs.modules) do default(libs[name].out) end
+  -- The backend's own tests, headless (a device, no window): `sqmake test`
+  -- with SQUARED_GRAPHICS=vulkan. CI runs them on Mesa's lavapipe.
+  local vulkan_tests = {}
+  for _, name in ipairs({"vulkan_texture_test"}) do
+    vulkan_tests[#vulkan_tests + 1] = exe{name = "graphics/" .. name, deps = {libs.graphics},
+      srcs = {"../squared/graphics/test/" .. name .. ".cpp"},
+      flags = {"-Wall", "-Wextra", "-Wpedantic"}, link = {"-lvulkan"}, default = false}
+  end
+  verb("test", {needs = vulkan_tests, call = function()
+    for _, program in ipairs(vulkan_tests) do
+      print("  test " .. program)
+      if exec{program} ~= 0 then print("FAILED: " .. program) return 1 end
+    end
+    print("all tests passed")
+    return 0
+  end})
   return
 end
 -- build/ holds this build's own Lua (squared.lua, toolchain.lua): the

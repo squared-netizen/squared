@@ -11,6 +11,11 @@
 // public header (window_ holds the ANativeWindow*, native_context_ points
 // at the device below while there is one).
 //
+// With no window (ContextConfig::native_window null) it makes a device
+// alone, headless: textures load and update, present() submits their
+// copies, and nothing is drawn. squared's vulkan tests run so, on a CPU
+// Vulkan (Mesa's lavapipe) on CI.
+//
 // Not yet (the checkpoint measures the bring-up first): buffer_age() is 0,
 // so every frame is drawn whole, and set_damage() is ignored, as the gles
 // backend does without its extensions (audit F1, F2).
@@ -30,6 +35,7 @@ module;
 
 module sq.graphics;
 
+import :src.vulkan.device;
 import std;
 
 namespace sq::graphics
@@ -38,9 +44,9 @@ namespace sq::graphics
 namespace
 {
 
-/// Frames recorded ahead of the GPU: two, the usual answer; each costs a
-/// command buffer, a fence and a semaphore.
-constexpr std::size_t k_frames_in_flight = 2;
+using vulkan::Device;
+using vulkan::Frame;
+using vulkan::k_frames_in_flight;
 
 /// Swapchain images: Android gives three at most in practice.
 constexpr std::size_t k_most_images = 8;
@@ -53,31 +59,6 @@ void say( const char *text ) noexcept
     fprintf( stderr, "vulkan: %s\n", text );
 #endif
 }
-
-struct Frame final
-{
-        VkCommandPool pool{ VK_NULL_HANDLE };
-        VkCommandBuffer commands{ VK_NULL_HANDLE };
-        VkFence done{ VK_NULL_HANDLE };
-        VkSemaphore acquired{ VK_NULL_HANDLE };
-};
-
-/// What lives as long as the device: across pause and resume.
-struct Device final
-{
-        VkInstance instance{ VK_NULL_HANDLE };
-        VkPhysicalDevice physical{ VK_NULL_HANDLE };
-        VkDevice device{ VK_NULL_HANDLE };
-        VkQueue queue{ VK_NULL_HANDLE };
-        std::uint32_t family{ 0 };
-        std::array<Frame, k_frames_in_flight> frames{};
-        // Vulkan 1.3's commands: through vkGetDeviceProcAddr, since the
-        // loader's stub at API 28 exports 1.1's only.
-        PFN_vkCmdBeginRendering begin_rendering{ nullptr };
-        PFN_vkCmdEndRendering end_rendering{ nullptr };
-        PFN_vkCmdPipelineBarrier2 barrier2{ nullptr };
-        PFN_vkQueueSubmit2 submit2{ nullptr };
-};
 
 /// What lives as long as the window: gone at suspend, made again at resume.
 struct Surface final
@@ -107,6 +88,8 @@ Device g_device;
 Surface g_surface;
 Open g_open;
 std::size_t g_next_frame = 0;
+/// A device and no window: nothing to present into (see the top).
+bool g_headless = false;
 
 [[nodiscard]] bool ok( VkResult result ) noexcept
 {
@@ -198,7 +181,8 @@ bool make_instance() noexcept
     const std::array<const char *, 2> extensions = { VK_KHR_SURFACE_EXTENSION_NAME,
                                                      VK_KHR_ANDROID_SURFACE_EXTENSION_NAME };
 #else
-    const std::array<const char *, 1> extensions = { VK_KHR_SURFACE_EXTENSION_NAME };
+    // Headless only, away from Android: no window system asked for.
+    const std::array<const char *, 0> extensions{};
 #endif
     VkInstanceCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -267,9 +251,12 @@ bool choose_device() noexcept
         auto family_count = static_cast<std::uint32_t>( families.size() );
         vkGetPhysicalDeviceQueueFamilyProperties( devices[d], &family_count, families.data() );
         for( std::uint32_t f = 0; f < family_count; ++f ) {
-            VkBool32 presents = VK_FALSE;
-            static_cast<void>( vkGetPhysicalDeviceSurfaceSupportKHR(
-                devices[d], f, g_surface.surface, &presents ) );
+            // Headless: any queue that draws will do.
+            VkBool32 presents = g_surface.surface == VK_NULL_HANDLE ? VK_TRUE : VK_FALSE;
+            if( g_surface.surface != VK_NULL_HANDLE ) {
+                static_cast<void>( vkGetPhysicalDeviceSurfaceSupportKHR(
+                    devices[d], f, g_surface.surface, &presents ) );
+            }
             if( ( families[f].queueFlags & VK_QUEUE_GRAPHICS_BIT ) != 0 && presents == VK_TRUE ) {
                 g_device.physical = devices[d];
                 g_device.family = f;
@@ -321,7 +308,7 @@ bool make_device() noexcept
     info.pNext = &v13;
     info.queueCreateInfoCount = 1;
     info.pQueueCreateInfos = &queue;
-    info.enabledExtensionCount = 1;
+    info.enabledExtensionCount = g_surface.surface == VK_NULL_HANDLE ? 0 : 1;
     info.ppEnabledExtensionNames = &swapchain;
     if( !ok( vkCreateDevice( g_device.physical, &info, nullptr, &g_device.device ) ) ) {
         g_device.device = VK_NULL_HANDLE;
@@ -329,6 +316,11 @@ bool make_device() noexcept
         return false;
     }
     vkGetDeviceQueue( g_device.device, g_device.family, 0, &g_device.queue );
+    vkGetPhysicalDeviceMemoryProperties( g_device.physical, &g_device.memory );
+    VkPhysicalDeviceProperties properties{};
+    vkGetPhysicalDeviceProperties( g_device.physical, &properties );
+    g_device.copy_alignment =
+        std::max<VkDeviceSize>( properties.limits.optimalBufferCopyOffsetAlignment, 16 );
 
     const auto load = []( const char *name ) {
         return vkGetDeviceProcAddr( g_device.device, name );
@@ -348,15 +340,21 @@ bool make_device() noexcept
         }
         VkCommandPoolCreateInfo pool{};
         pool.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-        pool.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+        // Each buffer reset on its own too: a frame begun and its window
+        // lost leaves its drawing half-recorded, beside copies still wanted.
+        pool.flags =
+            VK_COMMAND_POOL_CREATE_TRANSIENT_BIT | VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
         pool.queueFamilyIndex = g_device.family;
         made = ok( vkCreateCommandPool( g_device.device, &pool, nullptr, &frame.pool ) );
         VkCommandBufferAllocateInfo buffer{};
         buffer.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
         buffer.commandPool = frame.pool;
         buffer.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        buffer.commandBufferCount = 1;
-        made = made && ok( vkAllocateCommandBuffers( g_device.device, &buffer, &frame.commands ) );
+        buffer.commandBufferCount = 2;
+        std::array<VkCommandBuffer, 2> buffers{};
+        made = made && ok( vkAllocateCommandBuffers( g_device.device, &buffer, buffers.data() ) );
+        frame.commands = buffers[0];
+        frame.uploads = buffers[1];
         VkFenceCreateInfo fence{};
         fence.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
         fence.flags = VK_FENCE_CREATE_SIGNALED_BIT;
@@ -532,6 +530,13 @@ void destroy_device() noexcept
 {
     destroy_surface();
     if( g_device.device != VK_NULL_HANDLE ) {
+        static_cast<void>( vkDeviceWaitIdle( g_device.device ) );
+        // What the frames held first: retired sets belong to the textures'
+        // pools.
+        for( Frame &frame : g_device.frames ) {
+            vulkan::release_frame_memory( frame );
+        }
+        vulkan::destroy_textures();
         destroy_frames();
         vkDestroyDevice( g_device.device, nullptr );
     }
@@ -539,29 +544,66 @@ void destroy_device() noexcept
         vkDestroyInstance( g_device.instance, nullptr );
     }
     g_device = {};
+    g_headless = false;
+}
+
+/// Get a frame ready to record into: its last submit finished on the GPU
+/// (its fence), its commands reset, and what it held destroyed. Once a
+/// submit; uploads and the frame's first draw both start here.
+bool prepare_frame( std::size_t index ) noexcept
+{
+    Frame &frame = g_device.frames[index];
+    if( frame.prepared ) {
+        return true;
+    }
+    if( !ok( vkWaitForFences( g_device.device, 1, &frame.done, VK_TRUE,
+                              std::numeric_limits<std::uint64_t>::max() ) ) ) {
+        return false;
+    }
+    // The fence is reset just before the submit, not here: a frame begun
+    // and never presented must not leave it unsignalled for ever.
+    static_cast<void>( vkResetCommandPool( g_device.device, frame.pool, 0 ) );
+    vulkan::reclaim( frame );
+    frame.prepared = true;
+    return true;
+}
+
+/// Submit what `frame` recorded: its copies, then its drawing when
+/// `drawing`, signalling its fence. The frame is to be prepared again after.
+VkResult submit( Frame &frame, bool drawing, const VkSemaphoreSubmitInfo *wait,
+                 const VkSemaphoreSubmitInfo *signal ) noexcept
+{
+    std::array<VkCommandBufferSubmitInfo, 2> buffers{};
+    std::uint32_t count = 0;
+    if( frame.uploading ) {
+        static_cast<void>( vkEndCommandBuffer( frame.uploads ) );
+        buffers[count].sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
+        buffers[count++].commandBuffer = frame.uploads;
+        frame.uploading = false;
+    }
+    if( drawing ) {
+        buffers[count].sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
+        buffers[count++].commandBuffer = frame.commands;
+    }
+    VkSubmitInfo2 info{};
+    info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
+    info.waitSemaphoreInfoCount = wait != nullptr ? 1 : 0;
+    info.pWaitSemaphoreInfos = wait;
+    info.commandBufferInfoCount = count;
+    info.pCommandBufferInfos = buffers.data();
+    info.signalSemaphoreInfoCount = signal != nullptr ? 1 : 0;
+    info.pSignalSemaphoreInfos = signal;
+    static_cast<void>( vkResetFences( g_device.device, 1, &frame.done ) );
+    frame.prepared = false;
+    return g_device.submit2( g_device.queue, 1, &info, frame.done );
 }
 
 void image_barrier( VkCommandBuffer commands, VkImageLayout from, VkImageLayout to,
                     VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access,
                     VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access ) noexcept
 {
-    VkImageMemoryBarrier2 barrier{};
-    barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-    barrier.srcStageMask = src_stage;
-    barrier.srcAccessMask = src_access;
-    barrier.dstStageMask = dst_stage;
-    barrier.dstAccessMask = dst_access;
-    barrier.oldLayout = from;
-    barrier.newLayout = to;
-    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.image = g_surface.images[g_open.image];
-    barrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
-    VkDependencyInfo dependency{};
-    dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-    dependency.imageMemoryBarrierCount = 1;
-    dependency.pImageMemoryBarriers = &barrier;
-    g_device.barrier2( commands, &dependency );
+    vulkan::image_barrier( commands, g_surface.images[g_open.image], from, to, src_stage,
+                           src_access, dst_stage, dst_access );
 }
 
 /// Start the frame, on its first clear or draw: wait for this slot's last
@@ -577,9 +619,10 @@ bool begin_frame() noexcept
     if( g_surface.stale && !make_swapchain() ) {
         return false;
     }
+    if( !prepare_frame( g_next_frame ) ) {
+        return false;
+    }
     Frame &frame = g_device.frames[g_next_frame];
-    static_cast<void>( vkWaitForFences( g_device.device, 1, &frame.done, VK_TRUE,
-                                        std::numeric_limits<std::uint64_t>::max() ) );
 
     std::uint32_t image = 0;
     VkResult acquired = vkAcquireNextImageKHR( g_device.device, g_surface.swapchain,
@@ -598,13 +641,10 @@ bool begin_frame() noexcept
     } else if( acquired != VK_SUCCESS ) {
         return false;
     }
-    // The fence is reset just before the submit, not here: a frame begun
-    // and never presented must not leave it unsignalled for ever.
-    static_cast<void>( vkResetCommandPool( g_device.device, frame.pool, 0 ) );
-
     VkCommandBufferBeginInfo begin{};
     begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    static_cast<void>( vkResetCommandBuffer( frame.commands, 0 ) );
     static_cast<void>( vkBeginCommandBuffer( frame.commands, &begin ) );
 
     g_open = { true, g_next_frame, image, false };
@@ -650,6 +690,43 @@ void clear_rect( Color color, VkRect2D rect ) noexcept
 
 } // namespace
 
+namespace vulkan
+{
+
+Device &device() noexcept
+{
+    return g_device;
+}
+
+Frame *recording_frame() noexcept
+{
+    if( g_device.device == VK_NULL_HANDLE ) {
+        return nullptr;
+    }
+    const std::size_t index = g_open.open ? g_open.frame : g_next_frame;
+    if( !prepare_frame( index ) ) {
+        return nullptr;
+    }
+    return &g_device.frames[index];
+}
+
+bool submit_and_wait() noexcept
+{
+    if( g_device.device == VK_NULL_HANDLE || g_open.open ) {
+        return false;
+    }
+    Frame &frame = g_device.frames[g_next_frame];
+    if( frame.uploading ) {
+        if( submit( frame, false, nullptr, nullptr ) != VK_SUCCESS ) {
+            return false;
+        }
+        g_next_frame = ( g_next_frame + 1 ) % k_frames_in_flight;
+    }
+    return ok( vkDeviceWaitIdle( g_device.device ) );
+}
+
+} // namespace vulkan
+
 Context::~Context()
 {
     destroy();
@@ -657,6 +734,22 @@ Context::~Context()
 
 bool Context::create( const ContextConfig &config ) noexcept
 {
+    if( config.native_window == nullptr ) {
+        // Headless: a device and no window (see the top).
+        if( !make_instance() || !make_device() ) {
+            destroy_device();
+            return false;
+        }
+        g_headless = true;
+        window_ = nullptr;
+        native_context_ = &g_device;
+        serial_ = next_serial();
+        resources_preserved_ = generation_ == 0;
+        ++generation_;
+        pixel_width_ = config.logical_width;
+        pixel_height_ = config.logical_height;
+        return true;
+    }
     if( !make_instance() || !make_surface( config.native_window ) || !make_device() ||
         !make_swapchain() ) {
         destroy_device();
@@ -684,6 +777,9 @@ void Context::destroy() noexcept
 
 void Context::suspend() noexcept
 {
+    if( g_headless ) {
+        return; // no window to lose
+    }
     // The device and every object made on it live on; only the window's
     // surface and swapchain go, so resume() preserves resources.
     destroy_surface();
@@ -693,6 +789,11 @@ void Context::suspend() noexcept
 
 bool Context::resume() noexcept
 {
+    if( g_headless && g_device.device != VK_NULL_HANDLE ) {
+        resources_preserved_ = true;
+        ++generation_;
+        return true;
+    }
     if( g_device.device == VK_NULL_HANDLE ) {
         // Never created, or lost: a whole bring-up, and nothing preserved.
         if( !make_instance() || !make_surface( window_ ) || !make_device() || !make_swapchain() ) {
@@ -789,6 +890,22 @@ void Context::set_damage( int x, int y, int width, int height ) noexcept
 
 bool Context::present() noexcept
 {
+    if( g_headless && g_device.device != VK_NULL_HANDLE ) {
+        // Nothing to show: the copies made since the last present go.
+        Frame &frame = g_device.frames[g_next_frame];
+        if( !frame.uploading ) {
+            return true;
+        }
+        const VkResult submitted = submit( frame, false, nullptr, nullptr );
+        g_next_frame = ( g_next_frame + 1 ) % k_frames_in_flight;
+        if( submitted == VK_ERROR_DEVICE_LOST ) {
+            say( "the device was lost" );
+            destroy_device();
+            native_context_ = nullptr;
+            return false;
+        }
+        return submitted == VK_SUCCESS;
+    }
     if( g_surface.swapchain == VK_NULL_HANDLE ) {
         return false;
     }
@@ -815,19 +932,7 @@ bool Context::present() noexcept
     signal.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
     signal.semaphore = g_surface.rendered[g_open.image];
     signal.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-    VkCommandBufferSubmitInfo commands{};
-    commands.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
-    commands.commandBuffer = frame.commands;
-    VkSubmitInfo2 submit{};
-    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
-    submit.waitSemaphoreInfoCount = 1;
-    submit.pWaitSemaphoreInfos = &wait;
-    submit.commandBufferInfoCount = 1;
-    submit.pCommandBufferInfos = &commands;
-    submit.signalSemaphoreInfoCount = 1;
-    submit.pSignalSemaphoreInfos = &signal;
-    static_cast<void>( vkResetFences( g_device.device, 1, &frame.done ) );
-    const VkResult submitted = g_device.submit2( g_device.queue, 1, &submit, frame.done );
+    const VkResult submitted = submit( frame, true, &wait, &signal );
 
     VkPresentInfoKHR present{};
     present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
@@ -861,7 +966,7 @@ bool Context::present() noexcept
 
 bool Context::valid() const noexcept
 {
-    return native_context_ != nullptr && g_surface.swapchain != VK_NULL_HANDLE;
+    return native_context_ != nullptr && ( g_headless || g_surface.swapchain != VK_NULL_HANDLE );
 }
 
 int Context::pixel_width() const noexcept

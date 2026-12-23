@@ -124,7 +124,20 @@ local listed = {}
 local function module(name, deps, extra, more)
   listed[#listed + 1] = name
   local dir = (more or {}).dir or root .. "/" .. name
-  local srcs = join(without_tests(glob(dir .. "/**/*.cppm")), sources(dir), extra or {})
+  local units = without_tests(glob(dir .. "/**/*.cppm"))
+  if name == "graphics" then
+    -- A backend's own partitions (src/vulkan/device.cppm) are its alone:
+    -- the others are built without its headers.
+    local kept = {}
+    for _, u in ipairs(units) do
+      local backend = u:match("/src/(%a+)/[^/]+%.cppm$")
+      if not (backend == "gles" or backend == "null" or backend == "vulkan") or backend == graphics then
+        kept[#kept + 1] = u
+      end
+    end
+    units = kept
+  end
+  local srcs = join(units, sources(dir), extra or {})
   local use = {}
   for _, d in ipairs(deps) do use[#use + 1] = libs[d] or d end
   libs[name] = library{name = "squared_" .. name, srcs = srcs, deps = use,
