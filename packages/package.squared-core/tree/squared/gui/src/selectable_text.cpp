@@ -317,6 +317,24 @@ bool SelectableText::pointer_event( const PointerEvent &event )
     return selection_.pointer_event( event );
 }
 
+bool SelectableText::key_text( std::string_view text, app::KeyModifiers modifiers )
+{
+    if( !modifiers.control || modifiers.alt || modifiers.meta || text.size() != 1 ) {
+        return false;
+    }
+    switch( text[0] | 0x20 ) {
+        case 'a':
+            selection_.select_all();
+            invalidate_layout();
+            return true;
+        case 'c':
+            static_cast<void>( copy() );
+            return true;
+        default:
+            return false;
+    }
+}
+
 bool SelectableText::keeps_drag( float /*dx*/, float /*dy*/ ) const noexcept
 {
     return selection_.keeps_drag();

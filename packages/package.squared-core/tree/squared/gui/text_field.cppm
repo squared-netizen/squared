@@ -84,8 +84,9 @@ class TextField final : public Widget, private SelectionHost
 
         /**
          * @brief Read-only: a line that shows another's text (nvim's command
-         * line in sqIDE). It takes no focus and no typing, but selects and
-         * copies; its menu offers Paste only when `set_on_paste` is set.
+         * line in sqIDE). It takes no typing, and a touch leaves the focus
+         * (and the keyboard) where it was, but it selects and copies; its
+         * menu offers Paste only when `set_on_paste` is set.
          */
         void set_read_only( bool read_only ) noexcept { read_only_ = read_only; }
         [[nodiscard]] bool read_only() const noexcept { return read_only_; }

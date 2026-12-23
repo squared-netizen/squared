@@ -28,7 +28,9 @@ struct PointerEvent;
  * them. A drag that starts as a scroll stays the scroller's; one after the
  * hold, or on a handle, is the text's.
  *
- * Not focusable: the keyboard and the focus stay where they were. Allocates
+ * A touch leaves the focus and the keyboard where they were
+ * (focus_on_touch is false); keys can still bring the focus to it, where
+ * Ctrl+A selects all of it and Ctrl+C copies. Allocates
  * when its text changes and when it lays out at a new width.
  */
 class SelectableText final : public Widget, private SelectionHost
@@ -85,6 +87,9 @@ class SelectableText final : public Widget, private SelectionHost
         bool pointer_event( const PointerEvent &event ) override;
         /** @brief After the hold, a drag selects: no scroller around it takes it. */
         [[nodiscard]] bool keeps_drag( float dx, float dy ) const noexcept override;
+        [[nodiscard]] bool focusable() const noexcept override { return true; }
+        /** @brief Ctrl+A selects all of it, Ctrl+C copies, when it has the focus. */
+        bool key_text( std::string_view text, app::KeyModifiers modifiers ) override;
 
     private:
         /// A row as wrapped: the bytes [first, last) of the text.

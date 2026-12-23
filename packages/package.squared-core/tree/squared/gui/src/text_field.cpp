@@ -449,7 +449,11 @@ void TextField::focus_changed( bool focused )
 
 bool TextField::focusable() const noexcept
 {
-    return enabled() && !read_only_;
+    // Read-only too, though a touch never focuses it (focus_on_touch): so a
+    // touch to select leaves the focus, and its keyboard, where they were
+    // (sqIDE's `:` line under the code; Jesse, 2026-12-23), and keys can
+    // still reach it for Ctrl+A and Ctrl+C.
+    return enabled();
 }
 
 } // namespace sq::gui

@@ -168,8 +168,9 @@ void read_only()
     line.set_clipboard( &board );
     line.set_read_only( true );
     line.set_caret_shown( true );
-    // No focus, no typing, no cutting; selecting and copying still work.
-    CHECK( !line.focusable() && !line.wants_text_input() );
+    // No focus from a touch (the keyboard stays where it was), no typing, no
+    // cutting; selecting and copying still work, and keys can reach it.
+    CHECK( line.focusable() && !line.focus_on_touch() && !line.wants_text_input() );
     CHECK( !line.text_input( "x" ) && !line.key_down( Key::backspace ) &&
            line.text() == ":edit main.cpp" );
     line.select( 1, 5 );
