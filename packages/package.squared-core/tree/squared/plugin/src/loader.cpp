@@ -78,4 +78,85 @@ void SafeStart::started() const noexcept
     std::filesystem::remove( file_, error );
 }
 
+PluginSwitches::PluginSwitches( std::filesystem::path file )
+    : file_( std::move( file ) )
+{
+    std::ifstream in( file_ );
+    for( std::string line; std::getline( in, line ); ) {
+        if( line == "*" ) {
+            all_off_ = true;
+        } else if( !line.empty() && std::ranges::find( ids_, line ) == ids_.end() ) {
+            ids_.push_back( std::move( line ) );
+        }
+    }
+}
+
+bool PluginSwitches::set_all_off( bool off )
+{
+    all_off_ = off;
+    return keep();
+}
+
+bool PluginSwitches::off( std::string_view id ) const noexcept
+{
+    return all_off_ || std::ranges::find( ids_, id ) != ids_.end();
+}
+
+bool PluginSwitches::turn_off( std::string_view id )
+{
+    if( id.empty() || std::ranges::find( ids_, id ) != ids_.end() ) {
+        return !id.empty();
+    }
+    ids_.emplace_back( id );
+    return keep();
+}
+
+bool PluginSwitches::turn_on( std::string_view id )
+{
+    const auto at = std::ranges::find( ids_, id );
+    if( at == ids_.end() ) {
+        return false;
+    }
+    ids_.erase( at );
+    return keep();
+}
+
+bool PluginSwitches::keep() const
+{
+    std::error_code error;
+    if( !all_off_ && ids_.empty() ) {
+        std::filesystem::remove( file_, error );
+        return !std::filesystem::exists( file_, error );
+    }
+    std::ofstream out( file_, std::ios::trunc );
+    if( all_off_ ) {
+        out << "*\n";
+    }
+    for( const std::string &id : ids_ ) {
+        out << id << '\n';
+    }
+    out.flush();
+    return static_cast<bool>( out );
+}
+
+StartStreak::StartStreak( std::filesystem::path file )
+    : file_( std::move( file ) )
+{
+    {
+        std::ifstream in( file_ );
+        in >> failed_;
+        if( !in || failed_ < 0 ) {
+            failed_ = 0;
+        }
+    }
+    std::ofstream out( file_, std::ios::trunc );
+    out << failed_ + 1 << '\n'; // this start, until it is clean
+}
+
+void StartStreak::started() const noexcept
+{
+    std::error_code error;
+    std::filesystem::remove( file_, error );
+}
+
 } // namespace sq::plugin
