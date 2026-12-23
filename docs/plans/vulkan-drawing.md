@@ -1,6 +1,7 @@
 # Plan: squared's widgets on Vulkan, and a texture view widget
 
-Status: draft, 2026-12-22. Research:
+Status: draft, 2026-12-22; all three questions answered 2026-12-23,
+waiting for Jesse to accept it. Research:
 [../design/research/vulkan-drawing.md](../design/research/vulkan-drawing.md).
 Continues squared-pg `docs/plans/kit-vulkan.md` (its Sprint 2 open items
 "Sprites and textures on Vulkan" and "The raw way down" are planned here).
@@ -263,3 +264,7 @@ layout writer.
    backend, so today such a phone gets no screen. Keep one backend per
    build (a kit.opengl build for older phones), which I suggest; or build
    both and choose at start (the third reading of question 1).
+   **Jesse, 2026-12-23: "One backend per build".** So a kit.vulkan app on
+   a phone without Vulkan 1.3 shows no screen and says why in the log;
+   older phones get a kit.opengl build. squared-pg's kit-vulkan.md is
+   corrected to match.
