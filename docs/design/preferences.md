@@ -118,6 +118,19 @@ apps only, is refused and nothing is kept; its id names its settings too
 `set_plugins_changed` tells the app after either, so it asks the plugins
 what they offer again.
 
+**Remove leaves nothing** (plugin Sprint 6, 2026-12-23,
+`docs/plans/plugin-removal-health.md`). Each plugin has one folder of its
+own, `plugin-data/<id>/` in the tree (`Settings::plugin_data(id)`, a Local
+path the app names in each call's context); `forget_plugin` deletes it with
+the cartridge and the settings. It then tells the app what to drop
+(`set_plugin_removed`, with a `RemovedPlugin`: what the plugin declared, so
+the app drops pins to its commands, and its library package unless another
+kept plugin names it), before `set_plugins_changed`. The file kinds a plugin
+declares (`"file": [{"id": "map", "extension": "sqmap", "title": "Map"}]`)
+are kept by extension in `plugins-removed.json` when it is removed, so
+`Settings::removed_kind(extension)` can say which plugin made a file, until
+that plugin, or another that declares the kind, is kept again.
+
 squared gets the cartridge I/O by vendoring **sqdrive** (`third_party/
 sqdrive`, as square does): sqcart is the format, sqdrive the I/O, and
 squared adds only what a preferences cartridge is. The module is not part
