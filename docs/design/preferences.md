@@ -13,12 +13,23 @@ two users; sqIDE's Settings (docs/design.md there) is this screen.
 
 ## 1. The preferences cartridge
 
-An app's preferences are one squared cartridge (sqcart 3.0), as every
-workspace is one, and held the same way: **exploded** while in use, packed
-only to travel.
+An app's preferences are one squared cartridge (sqcart 3.0), **used
+packaged**: one `.sq` file, mounted read-write through sqdrive (Jesse,
+2026-12-22: "sqcart 3.0 cartridge are designed to be used packaged. If
+sqcarts where meant to only be used as archives then a simple zip would be
+better."). Reads come straight from the packed file. A change goes to
+sqdrive's journal, a file in the app's own storage that survives a crash,
+and sqdrive packs it into the `.sq` at an opportunity (a commit), as
+saves do in sqgame ("Saves get wrote to a temp file and packed at
+opportunity"). Packing is slow, which is the cost of the fast reads. This
+design said the cartridge was "exploded while in use, packed only to
+travel"; Jesse called that an oversight (2026-12-23), and it applies to
+sqIDE and sqgame's player alike. The code built on 2026-11-25 still
+explodes the cartridge, so it changes to match (see
+[../todo.md](../todo.md)).
 
 ```
-<app Local storage>/preferences/
+<app Local storage>/preferences.sq
   SQ-INF/manifest.json     kind "preferences", id "preferences.<app id>"
   tree/
     settings.json          the typed settings (below)
@@ -45,12 +56,12 @@ sent, as a part's argument or a telegram; it never opens the files).
 | | |
 |---|---|
 | `Preferences::open(files, app_id)` | the cartridge, made with the defaults when it is not there |
-| `get<T>(key, fallback)`, `set(key, value)`, `reset(key)` | a typed setting; `set` writes settings.json at once (whole, atomically: a new file renamed over the old) |
-| `path(name)`, `read(name)`, `write(name, bytes)`, `remove(name)` | a file of the app's, under `tree/` |
+| `get<T>(key, fallback)`, `set(key, value)`, `reset(key)` | a typed setting; `set` writes settings.json at once through the mounted Drive and syncs its journal, so a crash keeps it; the pack waits for a commit |
+| `path(name)`, `read(name)`, `write(name, bytes)`, `remove(name)` | a file of the app's, under `tree/`, through the Drive; a file in a packed cartridge has no path on disk, so what `path` gives (a font for FreeType, a skin's atlas) is settled when the code changes |
 | `generation()` | counts changes, as `term.theme_generation` does: what draws from a setting reads it again when it moves |
 | `keep_cartridge(file, kind, folder)`, `kept(folder)`, `forget_cartridge(folder, id)` | a cartridge of a kind the app keeps (a look; a plugin's, later) taken in whole: checked, and moved to `tree/<folder>/<id>/` with its manifest as `manifest.json`; the ids kept; one gone |
-| `export_to(file)` | the cartridge packed into one `.sq` (sq.drive's pack) |
-| `import_from(file, Replace or Merge)` | a `.sq` of kind preferences: checked, exploded into a staging folder beside the cartridge, then swapped in (Replace) or its files and keys laid over (Merge) |
+| `export_to(file)` | a commit, then a copy of the packed `.sq` |
+| `import_from(file, Replace or Merge)` | a `.sq` of kind preferences: checked, then put in place of the app's (Replace), or its files and keys written over the app's through the Drive (Merge) |
 
 Each call that can fail returns sq.errors' `Result` (`PreferencesResult`,
 or the `Preferences` from `open`): ask `has_value()`, and `error().what()`
