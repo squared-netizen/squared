@@ -41,6 +41,7 @@ now we have enough to do".
 | GUI components, one behaviour each | [gui-components.md](gui-components.md) | vision confirmed 2026-12-20 |
 | Standard extension facilities | [extensions.md](extensions.md) | vision confirmed 2026-12-20; all questions answered |
 | Text selection, one way in every app | [text-selection.md](text-selection.md) | all questions answered 2026-12-22; built in sq.gui:text_selection |
+| Widgets on Vulkan, render targets, texture view | [vulkan-drawing.md](vulkan-drawing.md) | draft 2026-12-22; all questions answered 2026-12-23; waits for Jesse to accept it |
 | sqIDE's code editor | sqIDE `sq_app/docs/plans/code-editor.md` | vision confirmed 2026-12-17 |
 | The GUI editor | sqgui `docs/plans/gui-editor.md` | vision confirmed 2026-12-20 |
 | sqgame and its plugin | sqgame `docs/plans/sqgame.md` | vision confirmed 2026-12-21; rewrite decided |
