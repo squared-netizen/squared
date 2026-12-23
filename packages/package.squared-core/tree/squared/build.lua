@@ -50,7 +50,7 @@ if os.getenv("SQUARED_GRAPHICS") == "vulkan" then
   -- The backend's own tests, headless (a device, no window): `sqmake test`
   -- with SQUARED_GRAPHICS=vulkan. CI runs them on Mesa's lavapipe.
   local vulkan_tests = {}
-  for _, name in ipairs({"vulkan_texture_test"}) do
+  for _, name in ipairs({"vulkan_texture_test", "vulkan_sprite_test"}) do
     vulkan_tests[#vulkan_tests + 1] = exe{name = "graphics/" .. name, deps = {libs.graphics},
       srcs = {"../squared/graphics/test/" .. name .. ".cpp"},
       flags = {"-Wall", "-Wextra", "-Wpedantic"}, link = {"-lvulkan"}, default = false}

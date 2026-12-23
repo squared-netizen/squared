@@ -1,7 +1,8 @@
 # Plan: squared's widgets on Vulkan, and a texture view widget
 
 Status: accepted 2026-12-23 ("Start Sprint 1"); all three questions
-answered 2026-12-23. Sprints 1 and 2 done 2026-12-23. Research:
+answered 2026-12-23. Sprints 1 and 2 done 2026-12-23; Sprint 3 built,
+waiting for Checkpoint 2 on the phone. Research:
 [../design/research/vulkan-drawing.md](../design/research/vulkan-drawing.md).
 Continues squared-pg `docs/plans/kit-vulkan.md` (its Sprint 2 open items
 "Sprites and textures on Vulkan" and "The raw way down" are planned here).
@@ -228,11 +229,20 @@ Delivers: every squared widget draws on Vulkan. Touches squared
 (`graphics/src/vulkan/sprite_batch.cpp`, `context.cpp`). Done when:
 Checkpoint 2 passes on the phone.
 
-- [ ] Pipeline, push-constant projection with rotation, vertex buffers per
-      frame, clipping through `to_image()`.
-- [ ] The whole-screen clear as the load op.
-- [ ] `sprite_batch_test` and `renderer_test` (console) on the vulkan
-      build where CI can run it.
+- [x] Pipeline, push-constant projection with rotation, vertex buffers per
+      frame, clipping through `to_image()`. The vertices go through each
+      frame's staging memory, which keeps one block as big as a busy frame
+      used (up to 1 MB).
+- [x] The whole-screen clear as the load op.
+- [x] Tested headless on lavapipe instead of `sprite_batch_test` and
+      `renderer_test`, which read the null backend's counters:
+      `graphics/test/vulkan_sprite_test.cpp` draws into the Context's own
+      image and reads the pixels back (the clear, an image the right way
+      up under both camera origins, an alpha texture tinted and blended,
+      a clip, more sprites than a batch holds, a lost device), and checks
+      sprites and cleared areas land in the same place under all four
+      turns of the surface.
+- [ ] Checkpoint 2 on the phone.
 
 ### Sprint 4: the way down for Vulkan
 

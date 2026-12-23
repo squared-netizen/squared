@@ -92,6 +92,28 @@ struct Device final
 /// no device.
 [[nodiscard]] Frame *recording_frame() noexcept;
 
+/// Where the batch draws: the open frame's command buffer, inside its
+/// rendering (the frame begun if it was not), the image's format and size,
+/// its turn (pre-rotation), and the screen's size, the image's turned back.
+/// Null `commands` when there is nothing to draw into.
+struct Target final
+{
+        VkCommandBuffer commands{ VK_NULL_HANDLE };
+        VkFormat format{ VK_FORMAT_UNDEFINED };
+        VkExtent2D extent{};
+        VkSurfaceTransformFlagBitsKHR transform{ VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR };
+        int screen_width{ 0 };
+        int screen_height{ 0 };
+};
+[[nodiscard]] Target drawing_target() noexcept;
+
+/// A rectangle of the screen (from its top left) as the image holds it,
+/// clamped to the screen; empty when nothing of it is on screen.
+[[nodiscard]] VkRect2D screen_to_image( int x, int y, int width, int height ) noexcept;
+
+/// The headless frame's pixels after present(), RGBA, rows from the top.
+[[nodiscard]] bool read_frame( std::vector<std::uint8_t> &texels ) noexcept;
+
 /// Submit the recording frame's copies now and wait for the device: a
 /// test's read back. False while a frame is being drawn, or with no device.
 [[nodiscard]] bool submit_and_wait() noexcept;
@@ -132,6 +154,12 @@ void release_frame_memory( Frame &frame ) noexcept;
 void image_barrier( VkCommandBuffer commands, VkImage image, VkImageLayout from, VkImageLayout to,
                     VkPipelineStageFlags2 src_stage, VkAccessFlags2 src_access,
                     VkPipelineStageFlags2 dst_stage, VkAccessFlags2 dst_access ) noexcept;
+
+// --- src/vulkan/sprite_batch.cpp --------------------------------------------
+
+/// The sprite pipelines and their layout, the shared index buffer: with
+/// the device idle, before it goes.
+void destroy_sprite_pipelines() noexcept;
 
 // --- src/vulkan/texture.cpp -------------------------------------------------
 

@@ -1,6 +1,9 @@
 // The Vulkan backend's uploads, and what waits to be destroyed
 // (docs/plans/vulkan-drawing.md, Sprint 2).
 //
+// The frame's staging memory carries the sprite batch's vertices too: one
+// stream a frame, written by the host and read once by the GPU.
+//
 // Copies into images go into the recording frame's upload command buffer,
 // which present() submits just ahead of the frame's own: so every draw of
 // that frame sees the new texels. Right for squared, whose atlases only
@@ -29,8 +32,14 @@ namespace
 {
 
 /// The first staging block of a frame: enough for a 256 x 256 RGBA atlas
-/// page, kept while the device lives (RAM first: no bigger by default).
+/// page, or 2048 sprites' vertices, kept while the device lives (RAM
+/// first: no bigger by default).
 constexpr VkDeviceSize k_first_staging = VkDeviceSize{ 256 } * 256 * 4;
+
+/// Most a frame keeps between uses: a frame that needed more than one
+/// block keeps one block as big as all it used, up to this; past it (an
+/// atlas made once) it goes back to the first size.
+constexpr VkDeviceSize k_most_kept_staging = VkDeviceSize{ 1024 } * 1024;
 
 [[nodiscard]] VkDeviceSize round_up( VkDeviceSize value, VkDeviceSize to ) noexcept
 {
@@ -55,8 +64,10 @@ void destroy_staging( Staging &staging ) noexcept
     VkBufferCreateInfo info{};
     info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     info.size = size;
-    // Pixels up into images; a test's read back down (TRANSFER_DST).
-    info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    // Pixels up into images, the sprite batch's vertices, and a test's read
+    // back down (TRANSFER_DST).
+    info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+                 VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
     info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     if( vkCreateBuffer( device, &info, nullptr, &staging.buffer ) != VK_SUCCESS ) {
         staging = {};
@@ -180,11 +191,20 @@ void reclaim( Frame &frame ) noexcept
         destroy( retired );
     }
     frame.retired.clear();
-    // The first block stays, for the next frame; any more were one frame's
-    // need, given back.
-    while( frame.staging.size() > 1 ) {
-        destroy_staging( frame.staging.back() );
-        frame.staging.pop_back();
+    if( frame.staging.size() > 1 ) {
+        // One frame needed more than a block: the next likely does too, so
+        // one block holds it all, unless that was a one-off past the most
+        // kept.
+        VkDeviceSize total = 0;
+        for( Staging &staging : frame.staging ) {
+            total += staging.size;
+            destroy_staging( staging );
+        }
+        frame.staging.clear();
+        Staging staging;
+        if( make_staging( staging, total <= k_most_kept_staging ? total : k_first_staging ) ) {
+            frame.staging.push_back( staging );
+        }
     }
     if( !frame.staging.empty() ) {
         frame.staging.front().used = 0;
