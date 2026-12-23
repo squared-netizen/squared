@@ -48,5 +48,9 @@ for( const sq::declare::Problem &p : d.problems() ) { /* p.source, p.kind, p.id,
   skipped and told in `problems()`. The rest of its source is kept.
 - **Kinds are the app's to know.** Any kind is kept; the app reads the ones
   it uses and may say the others are unused.
+- **Kinds squared reads:** `command` (sq.tool's `describe` shape),
+  `setting` (sq.settings draws them in the plugin's row) and `file`
+  (`{"id", "extension", "title"}`: the kinds of file a plugin makes; when it
+  is removed, `Settings::removed_kind` names it for a file of that kind).
 - **Small by design.** Items are kept in a vector and found by a scan: a
   plugin declares tens of items, not thousands.

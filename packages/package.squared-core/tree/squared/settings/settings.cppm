@@ -203,6 +203,34 @@ struct PluginName final
 };
 
 /**
+ * @brief A plugin as Remove left it (`Settings::forget_plugin`): what the app
+ * drops with it.
+ */
+struct RemovedPlugin final
+{
+        std::string id;
+        std::string title;
+        /**
+         * @brief Its library's package (PluginName::library) for the app to
+         * remove (Packages); empty when it named none, or when a kept plugin
+         * still names the same package.
+         */
+        std::string library;
+        /** @brief What it declared: its commands, so the app drops their pins. */
+        data::JsonValue declares;
+};
+
+/**
+ * @brief The removed plugin that made files of a kind (its declared `file`
+ * items): what opening one says (`Settings::removed_kind`).
+ */
+struct FileKindOwner final
+{
+        std::string id;
+        std::string title;
+};
+
+/**
  * @brief A section of the screen: its title and its entries, in order. A
  * plugin's section names the plugin (`plugin`, its id: a-z, 0-9, '.', '-',
  * '_'), and its keys are the plugin's: each under `plugin.<id>.`, and no
@@ -314,6 +342,10 @@ class Settings final
         static constexpr std::string_view plugins_folder = "plugins";
         /** @brief What a plugin that declares nothing was described as, beside its manifest. */
         static constexpr std::string_view described_file = "sq-described.json";
+        /** @brief The preferences' folder each plugin's own data is kept in, one folder by id. */
+        static constexpr std::string_view plugin_data_folder = "plugin-data";
+        /** @brief The file kinds removed plugins made, by extension (`removed_kind`). */
+        static constexpr std::string_view removed_kinds_file = "plugins-removed.json";
 
         /**
          * @brief The settings of `stage`'s app, kept in `preferences`, with
@@ -456,8 +488,38 @@ class Settings final
         preferences::PreferencesResult keep_described( std::string_view id,
                                                        const data::JsonValue &declares );
 
-        /** @brief A plugin forgotten: its cartridge and its settings (`reset_plugin`); false when none is kept by `id`. */
+        /**
+         * @brief A plugin removed, leaving nothing of it: its cartridge (and
+         * what it was described as), its settings (`reset_plugin`) and its
+         * data folder (`plugin_data`). The file kinds it declared are kept by
+         * extension (`removed_kind`), and the app is told what to drop
+         * (`set_plugin_removed`: its pins, its library), then that the plugins
+         * changed. False when none is kept by `id`.
+         */
         bool forget_plugin( std::string_view id ) noexcept;
+
+        /**
+         * @brief Plugin `id`'s own folder, a Local path the file system takes
+         * (`plugin-data/<id>` in the preferences' tree): the one place a
+         * plugin keeps its files, named in each call's context. Made by
+         * whoever writes first; Remove deletes it. Empty for an id that
+         * cannot name a folder.
+         */
+        [[nodiscard]] std::string plugin_data( std::string_view id ) const;
+
+        /**
+         * @brief The removed plugin that made files ending `.<extension>`
+         * (its declared `file` items: `{"id", "extension", "title"}`), so
+         * opening one can say which plugin to import; none when no removed
+         * plugin declared it, or a kept plugin declares it now. Any case, with
+         * or without the dot.
+         */
+        [[nodiscard]] std::optional<FileKindOwner> removed_kind( std::string_view extension ) const;
+
+        /** @brief Told on the UI thread when Remove takes a plugin, before PluginsChanged. */
+        using PluginRemoved = void ( * )( void *context, const RemovedPlugin &removed ) noexcept;
+        /** @brief What the app drops when a plugin is removed (its pins, its library). Null for none. */
+        void set_plugin_removed( PluginRemoved removed, void *context = nullptr ) noexcept;
 
         /**
          * @brief A plugin's declared settings (its `setting` items: `id`,
@@ -562,6 +624,11 @@ class Settings final
         Transfer import_from_ = nullptr;
         PluginsChanged plugins_changed_ = nullptr;
         void *plugins_context_ = nullptr;
+        PluginRemoved plugin_removed_ = nullptr;
+        void *removed_context_ = nullptr;
+        /// The removed plugins' file kinds, by extension (removed_kinds_file); an empty object when none.
+        [[nodiscard]] data::JsonValue removed_kinds() const;
+        void keep_removed_kinds( const data::JsonValue &kinds );
         void *transfer_context_ = nullptr;
         const gui::BuiltInLook *default_look_ = nullptr;
         std::uint32_t version_ = 0;

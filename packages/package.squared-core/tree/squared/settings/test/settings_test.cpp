@@ -266,12 +266,49 @@ int main()
                look_not_plugin.error().code == sq::preferences::PreferencesErrorCode::WrongKind );
         CHECK(
             preferences.set( "plugin.plugin.game.speed", sq::data::JsonValue( 3.0 ) ).has_value() );
+        // Remove leaves nothing: its data folder goes too, and the app is
+        // told what it declared and which library to remove.
+        const std::string data = settings.plugin_data( "plugin.game" );
+        CHECK( data == preferences.path( "plugin-data/plugin.game" ) );
+        CHECK( settings.plugin_data( "Bad Id" ).empty() );
+        const std::array<std::byte, 2> saved{ std::byte{ 'o' }, std::byte{ 'k' } };
+        CHECK( preferences.write( "plugin-data/plugin.game/save.json", saved ).has_value() );
+        static std::vector<sq::RemovedPlugin> removed;
+        settings.set_plugin_removed(
+            []( void *, const sq::RemovedPlugin &one ) noexcept { removed.push_back( one ); } );
         CHECK( settings.forget_plugin( "plugin.game" ) && told == 3 );
         CHECK( preferences.find( "plugin.plugin.game.speed" ) == nullptr );
+        CHECK( !preferences.read( "plugin-data/plugin.game/save.json" ).has_value() );
+        CHECK( removed.size() == 1 && removed[0].id == "plugin.game" &&
+               removed[0].title == "Game" && removed[0].library.empty() &&
+               removed[0].declares.find( "command" ) != nullptr );
         plugins = settings.plugins();
         CHECK( plugins.size() == 1 && plugins[0].id == "plugin.mine" );
-        CHECK( !settings.forget_plugin( "plugin.none" ) && told == 3 );
+        CHECK( !settings.forget_plugin( "plugin.none" ) && told == 3 && removed.size() == 1 );
         CHECK( settings.forget_plugin( "plugin.mine" ) && settings.plugins().empty() );
+        CHECK( removed.size() == 2 && removed[1].library == "sqtile" );
+
+        // The file kinds a removed plugin declared name it, until it, or
+        // another that makes them, is kept again; a library two plugins load
+        // is not offered for removal while one stays.
+        const auto maps = [&]( std::string_view id ) {
+            return plugin_cartridge(
+                id, R"({"program":"maps","library":"sqtile"},)"
+                    R"("declares":{"file":[{"id":"map","extension":".SQMap","title":"Map"}]})" );
+        };
+        CHECK( settings.import_plugin( maps( "plugin.maps" ) ).has_value() );
+        CHECK( settings.import_plugin( maps( "plugin.maps2" ) ).has_value() );
+        CHECK( !settings.removed_kind( "sqmap" ).has_value() );
+        CHECK( settings.forget_plugin( "plugin.maps" ) && removed.back().library.empty() );
+        CHECK( !settings.removed_kind( "sqmap" ).has_value() ); // plugin.maps2 makes it
+        CHECK( settings.forget_plugin( "plugin.maps2" ) && removed.back().library == "sqtile" );
+        const std::optional<sq::FileKindOwner> owner = settings.removed_kind( ".SQMAP" );
+        CHECK( owner.has_value() && owner->id == "plugin.maps2" && owner->title == "Game" );
+        CHECK( !settings.removed_kind( "txt" ).has_value() && !settings.removed_kind( "" ) );
+        CHECK( settings.import_plugin( maps( "plugin.maps2" ) ).has_value() );
+        CHECK( !settings.removed_kind( "sqmap" ).has_value() );
+        CHECK( settings.forget_plugin( "plugin.maps2" ) );
+        settings.set_plugin_removed( nullptr );
         settings.set_plugins_changed( nullptr );
 
         // An app's sections, to the most.

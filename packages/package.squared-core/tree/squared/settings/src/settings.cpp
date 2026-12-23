@@ -645,24 +645,178 @@ Settings::import_plugin( const std::filesystem::path &cartridge )
                                                       : PreferencesErrorCode::InvalidId,
                                                   0, 0 } );
     }
+    // Back again: the kinds it made are no longer a removed plugin's.
+    data::JsonValue kinds = removed_kinds();
+    if( data::JsonValue::Object *by_kind = kinds.object_if() ) {
+        const std::size_t before = by_kind->size();
+        std::erase_if( *by_kind, [&id]( const auto &entry ) {
+            const data::JsonValue *owner = entry.second.find( "id" );
+            return owner != nullptr && owner->string_if() != nullptr && *owner->string_if() == id;
+        } );
+        if( by_kind->size() != before ) {
+            keep_removed_kinds( kinds );
+        }
+    }
     if( plugins_changed_ != nullptr ) {
         plugins_changed_( plugins_context_ );
     }
     return id;
 }
 
+namespace
+{
+
+/** @brief A declared file kind's extension as kept: lower case, without its dot. */
+std::string kind_key( std::string_view extension )
+{
+    if( extension.starts_with( '.' ) ) {
+        extension.remove_prefix( 1 );
+    }
+    std::string out( extension );
+    for( char &c : out ) {
+        c = static_cast<char>( std::tolower( static_cast<unsigned char>( c ) ) );
+    }
+    return out;
+}
+
+/** @brief The extensions of `declares`' `file` items, as kind_key keeps them. */
+std::vector<std::string> declared_kinds( const data::JsonValue &declares )
+{
+    std::vector<std::string> out;
+    const data::JsonValue *files = declares.find( "file" );
+    const data::JsonValue::Array *items = files != nullptr ? files->array_if() : nullptr;
+    if( items == nullptr ) {
+        return out;
+    }
+    for( const data::JsonValue &item : *items ) {
+        const data::JsonValue *extension = item.find( "extension" );
+        if( extension != nullptr && extension->string_if() != nullptr ) {
+            if( std::string key = kind_key( *extension->string_if() ); !key.empty() ) {
+                out.push_back( std::move( key ) );
+            }
+        }
+    }
+    return out;
+}
+
+} // namespace
+
 bool Settings::forget_plugin( std::string_view id ) noexcept
 {
     const std::vector<std::string> kept = preferences_.kept( plugins_folder );
-    if( std::ranges::find( kept, id ) == kept.end() ||
-        !preferences_.forget_cartridge( plugins_folder, id ).has_value() ) {
+    if( std::ranges::find( kept, id ) == kept.end() ) {
+        return false;
+    }
+    // What it was, read before its cartridge goes.
+    const std::optional<PluginName> was = plugin( id );
+    if( !preferences_.forget_cartridge( plugins_folder, id ).has_value() ) {
         return false;
     }
     static_cast<void>( reset_plugin( id ) );
+    static_cast<void>( preferences_.forget_cartridge( plugin_data_folder, id ) );
+    RemovedPlugin removed{ .id = std::string( id ),
+                           .title = was.has_value() ? was->title : std::string( id ) };
+    if( was.has_value() ) {
+        removed.declares = was->declares;
+        removed.library = was->library;
+        for( const PluginName &other : plugins() ) {
+            if( !removed.library.empty() && other.library == removed.library ) {
+                removed.library.clear(); // another kept plugin still loads it
+            }
+        }
+        // Its file kinds, so opening one later can name it.
+        if( const std::vector<std::string> kinds = declared_kinds( was->declares );
+            !kinds.empty() ) {
+            data::JsonValue all = removed_kinds();
+            if( data::JsonValue::Object *by_kind = all.object_if() ) {
+                for( const std::string &kind : kinds ) {
+                    data::JsonValue::Object owner;
+                    owner.emplace( "id", data::JsonValue( removed.id ) );
+                    owner.emplace( "title", data::JsonValue( removed.title ) );
+                    ( *by_kind )[kind] = data::JsonValue( std::move( owner ) );
+                }
+                keep_removed_kinds( all );
+            }
+        }
+    }
+    if( plugin_removed_ != nullptr ) {
+        plugin_removed_( removed_context_, removed );
+    }
     if( plugins_changed_ != nullptr ) {
         plugins_changed_( plugins_context_ );
     }
     return true;
+}
+
+std::string Settings::plugin_data( std::string_view id ) const
+{
+    if( !SettingSection{ .plugin = id }.owns( std::format( "plugin.{}.x", id ) ) ) {
+        return {}; // not a name a folder can have
+    }
+    return preferences_.path( std::format( "{}/{}", plugin_data_folder, id ) );
+}
+
+data::JsonValue Settings::removed_kinds() const
+{
+    if( const files::FileReadResult text = preferences_.read( removed_kinds_file );
+        text.has_value() ) {
+        data::JsonParseResult kept = data::parse_json(
+            std::string_view( reinterpret_cast<const char *>( text->data() ), text->size() ) );
+        if( kept.has_value() && kept->object_if() != nullptr ) {
+            return std::move( *kept );
+        }
+    }
+    return data::JsonValue( data::JsonValue::Object{} );
+}
+
+void Settings::keep_removed_kinds( const data::JsonValue &kinds )
+{
+    const data::JsonValue::Object *by_kind = kinds.object_if();
+    if( by_kind != nullptr && by_kind->empty() ) {
+        static_cast<void>( preferences_.remove( removed_kinds_file ) );
+        return;
+    }
+    if( const data::JsonWriteResult text = data::write_json( kinds ); text.has_value() ) {
+        static_cast<void>(
+            preferences_.write( removed_kinds_file, std::as_bytes( std::span( *text ) ) ) );
+    }
+}
+
+std::optional<FileKindOwner> Settings::removed_kind( std::string_view extension ) const
+{
+    const std::string key = kind_key( extension );
+    if( key.empty() ) {
+        return std::nullopt;
+    }
+    const data::JsonValue all = removed_kinds();
+    const data::JsonValue *owner = all.find( key );
+    if( owner == nullptr ) {
+        return std::nullopt;
+    }
+    for( const PluginName &kept : plugins() ) {
+        if( const std::vector<std::string> made = declared_kinds( kept.declares );
+            std::ranges::find( made, key ) != made.end() ) {
+            return std::nullopt; // a kept plugin makes it now
+        }
+    }
+    const auto text_of = [owner]( std::string_view name ) {
+        const data::JsonValue *v = owner->find( name );
+        return v != nullptr && v->string_if() != nullptr ? *v->string_if() : std::string();
+    };
+    FileKindOwner out{ .id = text_of( "id" ), .title = text_of( "title" ) };
+    if( out.id.empty() ) {
+        return std::nullopt;
+    }
+    if( out.title.empty() ) {
+        out.title = out.id;
+    }
+    return out;
+}
+
+void Settings::set_plugin_removed( PluginRemoved removed, void *context ) noexcept
+{
+    plugin_removed_ = removed;
+    removed_context_ = context;
 }
 
 void Settings::set_plugins_changed( PluginsChanged changed, void *context ) noexcept

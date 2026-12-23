@@ -112,7 +112,9 @@ resolved at once, none shared), reads its entry and checks it:
 A loaded library is never unloaded: pointers into its code would outlive
 it. Removing a library plugin takes effect at the app's next start, and
 Settings says so under the plugin's Remove (sq.settings: a plugin whose
-cartridge names a `library`).
+cartridge names a `library`). Remove tells the app the library's package
+(`Settings::set_plugin_removed`, `RemovedPlugin::library`) so it can be
+removed too, unless another kept plugin names the same package.
 
 ## Safe start
 
