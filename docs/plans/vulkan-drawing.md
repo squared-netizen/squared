@@ -162,8 +162,8 @@ Delivers: squared's build turns HLSL into SPIR-V with clang, on the phone
 and on CI. Touches squared (build), sqterm (only if the phone's clang
 needs a fix). Done when: the sprite vertex and pixel shaders compile on
 sqterm's clang and CI's, and `sq.graphics` built with `vulkan` carries
-them. Waits on: question 1 (it decides where the backend's build switch
-lives).
+them. Waits on: Jesse accepting the plan (question 1 answered: the kit is
+the switch).
 
 - [ ] `sprite.hlsl`, and the build step in `build/squared.lua`.
 - [ ] Checkpoint 1 on the phone: `clang --driver-mode=dxc -T ps_6_6 -E main -spirv`.
@@ -241,6 +241,10 @@ layout writer.
      choosing. Then an app that imports neither still needs a default.
    - **Both backends in one app, chosen when it starts**: a bigger app,
      and every draw goes through a table of functions.
+   **Jesse, 2026-12-23: "Kit stays the switch".** So kit.opengl or
+   kit.vulkan chooses the backend, app code imports `sq.graphics` either
+   way, and the build refuses `import sq.gles;` or `import sq.vulkan;` when
+   it does not match the kit.
 2. **What a "context target" receives.** Three readings:
    - **A texture drawn with the app's own backend**: a render target the
      app draws into with the sprite batch or the way down, shown by the
