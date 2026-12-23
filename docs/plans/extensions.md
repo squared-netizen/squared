@@ -183,7 +183,7 @@ its `SQ-INF/manifest.json` (2026-12-21: "Top-level plugins/").
 - [x] `sq.declare` (`docs/programmer/declare.md`).
 - [x] sq.settings: declarations from kept plugin manifests (`PluginName::declares`), and `keep_described` for an app to keep what `describe` said once (`sq::tool::declared`).
 - [x] sq.settings: a plugin's declared settings drawn in its row (`declared_settings`).
-- [ ] sqIDE: PluginCatalog from declarations, no `describe` at launch.
+- [x] sqIDE: PluginCatalog from declarations, no `describe` at launch.
 - [ ] Launch time and RSS with and without a test plugin.
 
 ### Sprint 2: Tool protocol, version 1 additions
@@ -253,6 +253,8 @@ Clean removal, `health` per tool, a health view listing each loaded
 library with its key, repo and versions, start with plugins off.
 
 - Repos: squared, sqIDE.
+- Planned and answered 2026-12-23: [plugin-removal-health.md](plugin-removal-health.md)
+  (Jesse picked it before plugin screens: "Removal and health first").
 
 ### Sprint 7: Keys, repos and the blacklist
 
