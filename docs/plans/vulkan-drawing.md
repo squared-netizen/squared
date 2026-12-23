@@ -70,8 +70,8 @@ the "import statement" switch is, and what a "context target" receives.
 **Could**
 - `buffer_age()` and `set_damage()` on Vulkan (F1, F2 of the facade
   audit), so a frame that changed one field redraws one field.
-- Textures shared between OpenGL and Vulkan, or between programs, through
-  Android's `AHardwareBuffer` (question 2).
+- Textures shared between OpenGL and Vulkan, or between programs, later,
+  only for a named use, through Android's `AHardwareBuffer` (question 2).
 - Render targets in other formats (RGBA16F) and with multisampling.
 
 **Extension options**
@@ -255,6 +255,9 @@ layout writer.
    - **Also a texture from another program** (sqgame's engine drawing
      into a view inside sqIDE): the same shared memory, passed between
      processes.
+   **Jesse, 2026-12-23: "Own backend".** So the texture view shows render
+   targets drawn with the app's own backend; textures from the other API or
+   another program stay under Could.
 3. **Phones without Vulkan 1.3.** squared-pg's kit-vulkan.md says such a
    phone "gets the gles backend", but kit.vulkan builds only the Vulkan
    backend, so today such a phone gets no screen. Keep one backend per
