@@ -395,8 +395,11 @@ consistent manner across apps."
 - A selection stays inside one widget (Jesse: "One block"); it never runs
   into labels, buttons or the next text.
 
-Keys, where the widget has the focus: Shift with the arrows, Home and End
-selects, and Ctrl+A, C, X and V do what the menu does (a `TextArea` adds Z
+Text that only reads (`SelectableText`, a read-only `TextField`) never
+takes the focus from a touch, so selecting in it leaves the keyboard of
+the field being typed in up (Jesse, 2026-12-23); keys can still bring the
+focus to it. Keys, where the widget has the focus: Shift with the arrows,
+Home and End selects, and Ctrl+A, C, X and V do what the menu does (a `TextArea` adds Z
 and Y, undo and redo). Typing, pasting and deleting replace the selection;
 a pasted line break becomes a space in a `TextField`, since Enter ends the
 edit. `select( from, to )`, `select_all()`, `selected_text()`,
@@ -406,7 +409,9 @@ The clipboard is the Ui's (`Ui::set_clipboard_service`, which the Stage sets
 from the platform's; a widget finds it with `clipboard_of( actor )`), unless
 `set_clipboard( board )` gives the widget another. A field that shows
 another's text (sqIDE's `:` line shows nvim's) is `set_read_only( true )`:
-it takes no focus or typing but selects and copies, `set_caret_shown( true )`
+it takes no typing, and a touch on it leaves the focus and the keyboard
+where they were (as on a `SelectableText`), but it selects and copies,
+`set_caret_shown( true )`
 draws the other's cursor, and `set_on_paste( callback, context )` hands a
 Paste to its owner. `SelectableText::set_on_copy` is told what Copy copied
 (sqIDE says "Copied").

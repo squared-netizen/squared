@@ -130,6 +130,16 @@ int main()
     area.set_bounds( 0.0F, 0.0F, 400.0F, 100.0F );
     script( area, pad, pad, [&] { return area.selected_text(); }, board );
 
+    // A touch on text that only reads leaves the focus where it was (the
+    // keyboard stays up); keys can still bring the focus to it.
+    TextField line( ":files" );
+    line.set_read_only( true );
+    CHECK( shown.focusable() && !shown.focus_on_touch() );
+    CHECK( line.focusable() && !line.focus_on_touch() );
+    CHECK( shown.key_text( "a", { .control = true } ) );
+    CHECK( shown.selected_text() == "alpha beta gamma" );
+    shown.clear_selection();
+
     // Copy, from the menu or a key, is the only copy.
     CHECK( shown.copy() == false ); // nothing selected now
     shown.select( 6, 10 );
