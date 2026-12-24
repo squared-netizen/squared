@@ -18,6 +18,70 @@ void Joystick::set_dead_zone( float fraction ) noexcept
     dead_zone_ = std::clamp( fraction, 0.0F, 0.95F );
 }
 
+void Joystick::set_directions( int count ) noexcept
+{
+    directions_ = count == 4 || count == 8 ? count : 0;
+    direction_ = -1;
+}
+
+void Joystick::set_repeat( double delay, double interval ) noexcept
+{
+    repeat_delay_ = std::max( 0.0, delay );
+    repeat_interval_ = std::max( 0.01, interval );
+}
+
+void Joystick::set_label( int direction, std::string text )
+{
+    if( direction < -1 || direction >= 8 ) {
+        return;
+    }
+    labels_[static_cast<std::size_t>( direction ) + 1U] = std::move( text );
+    request_frame();
+}
+
+const std::string &Joystick::label( int direction ) const noexcept
+{
+    static const std::string none;
+    if( direction < -1 || direction >= 8 ) {
+        return none;
+    }
+    return labels_[static_cast<std::size_t>( direction ) + 1U];
+}
+
+int Joystick::pointed() const noexcept
+{
+    if( directions_ == 0 || !outside_dead_zone() ) {
+        return -1;
+    }
+    // Clockwise from north (screen y grows down), in [0, 2 pi).
+    constexpr float tau = 6.28318530718F;
+    float angle = std::atan2( knob_x_, -knob_y_ );
+    if( angle < 0.0F ) {
+        angle += tau;
+    }
+    const float slice = tau / static_cast<float>( directions_ );
+    const int index = static_cast<int>( std::floor( ( angle / slice ) + 0.5F ) );
+    return index % directions_;
+}
+
+void Joystick::point() noexcept
+{
+    const int now = pointed();
+    if( now == direction_ ) {
+        return;
+    }
+    direction_ = now;
+    held_for_ = 0.0;
+    repeating_ = false;
+    if( now >= 0 ) {
+        left_centre_ = true;
+        if( step_ != nullptr ) {
+            step_( step_context_, now, false );
+        }
+    }
+    request_frame();
+}
+
 bool Joystick::outside_dead_zone() const noexcept
 {
     return std::hypot( knob_x_, knob_y_ ) > dead_zone_;
@@ -64,6 +128,33 @@ void Joystick::paint( Painter &painter, const Skin &skin, float x, float y ) con
         style.knob->draw( painter,
                           { centre_x - ( knob / 2.0F ), centre_y - ( knob / 2.0F ), knob, knob } );
     }
+    if( directions_ == 0 ) {
+        return;
+    }
+    // The labels: the centre's in the middle, each direction's out at its
+    // edge, the one pointed in the skin's text colour, the rest muted.
+    const FontResource *font = skin.label_style( "default" ).font.get();
+    const float mid_x = x + ( width() / 2.0F );
+    const float mid_y = y + ( height() / 2.0F );
+    const float reach = ( std::min( width(), height() ) / 2.0F ) * 0.78F;
+    constexpr float tau = 6.28318530718F;
+    for( int d = -1; d < directions_; ++d ) {
+        const std::string &text = label( d );
+        if( text.empty() ) {
+            continue;
+        }
+        float at_x = mid_x;
+        float at_y = mid_y;
+        if( d >= 0 ) {
+            const float angle = tau * static_cast<float>( d ) / static_cast<float>( directions_ );
+            at_x += std::sin( angle ) * reach;
+            at_y -= std::cos( angle ) * reach;
+        }
+        const Size size = painter.measure_text( text, font );
+        const bool on = d == direction_;
+        painter.draw_text( text, at_x - ( size.width / 2.0F ), at_y - ( size.height / 2.0F ), font,
+                           on ? skin.text : skin.muted_text );
+    }
 }
 
 void Joystick::drag_to( float x, float y ) noexcept
@@ -86,7 +177,14 @@ bool Joystick::pointer_event( const PointerEvent &event )
             return pointer_.has_value();
         }
         pointer_ = event.pointer_id;
+        left_centre_ = false;
+        long_pressed_ = false;
+        held_for_ = 0.0;
+        repeating_ = false;
+        direction_ = -1;
         drag_to( event.x, event.y );
+        point();
+        request_frame();
         return true;
     }
     if( !pointer_ || *pointer_ != event.pointer_id ) {
@@ -94,12 +192,21 @@ bool Joystick::pointer_event( const PointerEvent &event )
     }
     if( event.action == PointerAction::move ) {
         drag_to( event.x, event.y );
+        point();
         return true;
     }
-    // Let go (or taken away): back to the centre.
+    // Let go (or taken away): back to the centre. As a pad, a let-go that
+    // never left the dead zone nor was a long press is a tap.
+    const bool tapped =
+        directions_ != 0 && event.action == PointerAction::up && !left_centre_ && !long_pressed_;
     pointer_.reset();
     knob_x_ = 0.0F;
     knob_y_ = 0.0F;
+    direction_ = -1;
+    if( tapped && tap_ != nullptr ) {
+        tap_( tap_context_ );
+    }
+    request_frame();
     return true;
 }
 
@@ -112,6 +219,25 @@ void Joystick::layout( Painter &painter, const Skin &skin )
 void Joystick::act( double delta_seconds )
 {
     Widget::act( delta_seconds );
+    if( directions_ != 0 && pointer_ ) {
+        request_frame(); // timing a repeat or a long press
+        held_for_ += delta_seconds;
+        if( direction_ < 0 ) {
+            if( !left_centre_ && !long_pressed_ && held_for_ >= long_press ) {
+                long_pressed_ = true;
+                if( long_press_ != nullptr ) {
+                    long_press_( long_press_context_ );
+                }
+            }
+        } else if( step_ != nullptr ) {
+            const double wait = repeating_ ? repeat_interval_ : repeat_delay_;
+            if( held_for_ >= wait ) {
+                held_for_ = 0.0;
+                repeating_ = true;
+                step_( step_context_, direction_, true );
+            }
+        }
+    }
     if( !pointer_ || held_ == nullptr || !outside_dead_zone() ) {
         stepped_ = false;
         since_step_ = 0.0;

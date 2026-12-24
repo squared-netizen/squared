@@ -338,7 +338,7 @@ The way round is now the framework's, for any container:
 - **`Widget::keeps_drag( dx, dy )`**: asked of each widget from the target
   up to the offering one, once the finger has gone more than
   `Widget::touch_slop` (8 units, a pane's and a list's `drag_slop`) from where it went down, with how far it
-  went. A widget a finger drags itself (`Joystick`, `TrackPad`,
+  went. A widget a finger drags itself (`Joystick`, `SwipeKey`, `TrackPad`,
   `TextArea`, `CodeView`, `IconPicker`, `LayoutView`) says true; `Slider`,
   and a `NumberField` pressed on its value, say true for a drag across;
   `ScrollPane` and `List` say true for a drag along a way they have

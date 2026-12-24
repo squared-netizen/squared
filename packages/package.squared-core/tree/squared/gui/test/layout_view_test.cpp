@@ -4,7 +4,8 @@
 // drawn over the selected node, custom types made by the caller's hook, the
 // camera (a drag pans, a pinch zooms, a phone's screen fitted), the pointer,
 // and a layout that fails its check showing nothing. With it what an editor
-// steers it with: ScaledPainter, Joystick and TrackPad.
+// steers it with: ScaledPainter, Joystick (a rate, and a pad) and TrackPad;
+// and SwipeKey, a game's key that is nine keys.
 
 #include <stdio.h>
 
@@ -251,6 +252,177 @@ void pad_moved( void *context, float dx, float dy ) noexcept
 void pad_tapped( void *context, int taps ) noexcept
 {
     static_cast<PadSeen *>( context )->taps.push_back( taps );
+}
+
+struct StickSeen
+{
+        std::vector<std::pair<int, bool>> steps;
+        int taps = 0;
+        int long_presses = 0;
+};
+
+void stepped( void *context, int direction, bool repeat ) noexcept
+{
+    static_cast<StickSeen *>( context )->steps.emplace_back( direction, repeat );
+}
+
+void tapped( void *context ) noexcept
+{
+    ++static_cast<StickSeen *>( context )->taps;
+}
+
+void pressed_long( void *context ) noexcept
+{
+    ++static_cast<StickSeen *>( context )->long_presses;
+}
+
+/// The same joystick as a pad of eight: a press steps at once, a slide into
+/// another direction steps again, held it repeats; a tap and a long press in
+/// the dead zone.
+void joystick_is_a_pad()
+{
+    Ui ui( 400.0F, 600.0F );
+    Recording painter;
+    auto made = std::make_unique<Joystick>();
+    Joystick &stick = *made;
+    ui.set_content( std::move( made ) );
+    ui.layout( painter );
+    StickSeen seen;
+    stick.set_directions( 8 );
+    stick.set_on_step( stepped, &seen );
+    stick.set_on_tap( tapped, &seen );
+    stick.set_on_long_press( pressed_long, &seen );
+    stick.set_label( -1, "wait" );
+    stick.set_label( 0, "N" );
+    CHECK( stick.keeps_fingers( 10.0F, 10.0F ) ); // two thumbs, no pinch
+
+    // East (2): a step at once.
+    CHECK( ui.pointer( PointerAction::down, 320.0F, 300.0F ) );
+    CHECK( stick.direction() == 2 && seen.steps.size() == 1 &&
+           seen.steps[0] == std::pair{ 2, false } );
+    // Slid to north-east (1) without lifting: another, at once.
+    CHECK( ui.pointer( PointerAction::move, 300.0F, 200.0F ) );
+    CHECK( stick.direction() == 1 && seen.steps.size() == 2 &&
+           seen.steps[1] == std::pair{ 1, false } );
+    // Held there: nothing before the delay, then a repeat each interval.
+    stick.act( Joystick::default_repeat_delay - 0.05 );
+    CHECK( seen.steps.size() == 2 );
+    stick.act( 0.06 );
+    CHECK( seen.steps.size() == 3 && seen.steps[2] == std::pair{ 1, true } );
+    stick.act( Joystick::default_repeat_interval + 0.01 );
+    CHECK( seen.steps.size() == 4 && seen.steps[3] == std::pair{ 1, true } );
+    // Back to the centre: it stops; let go: no tap, it had stepped.
+    CHECK( ui.pointer( PointerAction::move, 201.0F, 300.0F ) );
+    CHECK( stick.direction() == -1 );
+    stick.act( 1.0 );
+    CHECK( seen.steps.size() == 4 );
+    CHECK( ui.pointer( PointerAction::up, 201.0F, 300.0F ) );
+    CHECK( seen.taps == 0 && seen.long_presses == 0 );
+    // A tap in the dead zone.
+    CHECK( ui.pointer( PointerAction::down, 200.0F, 300.0F ) );
+    CHECK( ui.pointer( PointerAction::up, 200.0F, 300.0F ) );
+    CHECK( seen.taps == 1 && seen.steps.size() == 4 );
+    // Held there: a long press, once, and its let-go is no tap.
+    CHECK( ui.pointer( PointerAction::down, 200.0F, 300.0F ) );
+    stick.act( Joystick::long_press + 0.01 );
+    stick.act( 1.0 );
+    CHECK( seen.long_presses == 1 );
+    CHECK( ui.pointer( PointerAction::up, 200.0F, 300.0F ) );
+    CHECK( seen.taps == 1 );
+    // Its labels drawn: the centre's and north's.
+    painter.texts.clear();
+    ui.paint( painter );
+    bool wait = false;
+    bool north = false;
+    for( const auto &t : painter.texts ) {
+        wait = wait || t.text == "wait";
+        north = north || t.text == "N";
+    }
+    CHECK( wait && north );
+}
+
+struct KeySeen
+{
+        std::vector<int> chosen;
+};
+
+void key_chosen( void *context, int direction ) noexcept
+{
+    static_cast<KeySeen *>( context )->chosen.push_back( direction );
+}
+
+/// A swipe key 300 across: a tap is the centre's, a swipe a direction's;
+/// held still it shows every label and a let-go chooses nothing; its labels
+/// never overlap.
+void swipe_key_is_nine_keys()
+{
+    Ui ui( 300.0F, 300.0F );
+    Recording painter;
+    auto made = std::make_unique<SwipeKey>( "interact with" );
+    SwipeKey &key = *made;
+    ui.set_content( std::move( made ) );
+    key.set_label( 0, "attack" );
+    key.set_label( 2, "use" );
+    key.set_label( 4, "activate" );
+    key.set_label( 6, "open" );
+    key.set_label( 5, "close" );
+    ui.layout( painter );
+    KeySeen seen;
+    key.set_on_chosen( key_chosen, &seen );
+    CHECK( key.keeps_fingers( 10.0F, 10.0F ) );
+
+    // A tap.
+    CHECK( ui.pointer( PointerAction::down, 150.0F, 150.0F ) );
+    CHECK( key.pending() == -1 );
+    CHECK( ui.pointer( PointerAction::up, 150.0F, 150.0F ) );
+    CHECK( seen.chosen == std::vector<int>{ -1 } );
+    // A swipe north, then one south-west.
+    CHECK( ui.pointer( PointerAction::down, 150.0F, 150.0F ) );
+    CHECK( ui.pointer( PointerAction::move, 150.0F, 60.0F ) );
+    CHECK( key.pending() == 0 );
+    CHECK( ui.pointer( PointerAction::up, 150.0F, 60.0F ) );
+    CHECK( ui.pointer( PointerAction::down, 150.0F, 150.0F ) );
+    CHECK( ui.pointer( PointerAction::up, 80.0F, 220.0F ) );
+    CHECK( seen.chosen == ( std::vector<int>{ -1, 0, 5 } ) );
+    // A swipe to a direction with no label chooses nothing.
+    CHECK( ui.pointer( PointerAction::down, 150.0F, 150.0F ) );
+    CHECK( ui.pointer( PointerAction::up, 220.0F, 80.0F ) );
+    CHECK( seen.chosen.size() == 3 );
+    // Held still: every label shown, and a let-go chooses nothing.
+    CHECK( ui.pointer( PointerAction::down, 150.0F, 150.0F ) );
+    key.act( SwipeKey::hold + 0.01 );
+    CHECK( key.showing_all() && key.pending() == -2 );
+    CHECK( ui.pointer( PointerAction::up, 150.0F, 150.0F ) );
+    CHECK( seen.chosen.size() == 3 && !key.showing_all() );
+
+    // Painted: the centre's label cut to the middle third ("…" at its end,
+    // its "…" 3 bytes measured as 24 here), so no label's box meets another's.
+    painter.texts.clear();
+    ui.paint( painter );
+    struct Box
+    {
+            float x0, y0, x1, y1;
+    };
+    std::vector<Box> boxes;
+    for( const auto &t : painter.texts ) {
+        // The edge labels are drawn at edge_scale; the centre's ends "…".
+        const float scale = t.text.ends_with( "…" ) ? 1.0F : SwipeKey::edge_scale;
+        const float w = 8.0F * static_cast<float>( t.text.size() ) * scale;
+        boxes.push_back( { t.x, t.y, t.x + w, t.y + ( 16.0F * scale ) } );
+    }
+    CHECK( boxes.size() == 6 );
+    bool cut = false;
+    for( const auto &t : painter.texts ) {
+        cut = cut || t.text.ends_with( "…" );
+    }
+    CHECK( cut );
+    for( std::size_t i = 0; i < boxes.size(); ++i ) {
+        for( std::size_t j = i + 1; j < boxes.size(); ++j ) {
+            const Box &a = boxes[i];
+            const Box &b = boxes[j];
+            CHECK( a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0 );
+        }
+    }
 }
 
 void track_pad_moves_and_taps()
@@ -682,6 +854,8 @@ int main()
 
     scales_what_it_paints();
     joystick_is_a_rate();
+    joystick_is_a_pad();
+    swipe_key_is_nine_keys();
     track_pad_moves_and_taps();
     spaces_have_room_and_an_outline();
     the_selected_node_is_grabbed();
