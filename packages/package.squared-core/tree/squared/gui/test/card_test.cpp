@@ -1,4 +1,5 @@
-// Card: a title over quieter lines, wrapped to its width, tapped as a whole.
+// Card: a title over quieter lines, wrapped to its width, tapped as a whole;
+// a picture at its left.
 
 #include <stdio.h>
 
@@ -37,6 +38,19 @@ class Measuring final : public Painter
         void push_clip( const Rectangle & ) override {}
         void pop_clip() override {}
         int drawn = 0;
+};
+
+/// Where it was drawn.
+class Square final : public Drawable
+{
+    public:
+        [[nodiscard]] Size minimum_size() const noexcept override { return {}; }
+        [[nodiscard]] Insets content_insets() const noexcept override { return {}; }
+        void draw( Painter &, const Rectangle &rectangle, sq::graphics::Color ) const override
+        {
+            at = rectangle;
+        }
+        mutable Rectangle at{};
 };
 
 PointerEvent at( PointerAction action, float x, float y )
@@ -148,6 +162,30 @@ int main()
     // Too short for the touch size: it asks for that at least.
     Card empty;
     CHECK( empty.preferred_size( painter, skin ).height == 48.0F );
+
+    // A picture: 48 across at its left (the touch size), the text beside it
+    // (inset by it and the padding), the card as tall as the picture.
+    {
+        Card thing( "Jar" );
+        thing.set_lines( { "glass" } );
+        const auto square = std::make_shared<Square>();
+        thing.set_picture( square );
+        CHECK( thing.picture() != nullptr );
+        const Size with = thing.preferred_size( painter, skin );
+        CHECK( with.width == 10.0F + 48.0F + 10.0F + 50.0F + 10.0F );
+        CHECK( with.height == std::max( 10.0F + 20.0F + 4.0F + 20.0F + 10.0F, 48.0F + 20.0F ) );
+        thing.set_bounds( 0.0F, 0.0F, with.width, with.height );
+        thing.validate_layout( painter, skin );
+        thing.paint( painter, skin, 0.0F, 0.0F );
+        CHECK( square->at.x == 10.0F && square->at.y == 10.0F && square->at.width == 48.0F &&
+               square->at.height == 48.0F );
+        // Its own size, and gone again.
+        thing.set_picture( square, 32.0F );
+        thing.paint( painter, skin, 0.0F, 0.0F );
+        CHECK( square->at.width == 32.0F );
+        thing.set_picture( nullptr );
+        CHECK( thing.preferred_size( painter, skin ).width == 10.0F + 50.0F + 10.0F );
+    }
 
     std::printf( "card_test: all passed  sizeof(Card)=%zu\n", sizeof( Card ) );
     return 0;

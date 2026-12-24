@@ -1,6 +1,7 @@
 export module sq.gui:card;
 
 export import :src.size;
+export import :src.drawable_ptr;
 export import :widget;
 import sq.app;
 import std;
@@ -18,6 +19,11 @@ class Skin;
  *
  * It prefers its lines unwrapped; given less room, they wrap, and its
  * height at a width is `height_for_width`, which its parent asks.
+ *
+ * It may have a picture (`set_picture`): a drawable at its left, a square
+ * `picture_size` across (the touch size when 0), its text beside it, the
+ * card at least as tall as the picture. A game's look list shows each
+ * thing's tile there.
  */
 class Card final : public Widget
 {
@@ -47,6 +53,9 @@ class Card final : public Widget
         [[nodiscard]] const std::vector<std::string> &lines() const noexcept { return lines_; }
 
         void set_on_click( Callback callback );
+        /** @brief A picture at its left, `size` across (0: the touch size); empty: none. */
+        void set_picture( DrawablePtr picture, float size = 0.0F );
+        [[nodiscard]] const DrawablePtr &picture() const noexcept { return picture_; }
 
         /** @brief The skin's card style it is drawn with ("default"). */
         void set_style( std::string style );
@@ -72,10 +81,14 @@ class Card final : public Widget
     private:
         /** @brief Its height when what it says wraps to `width` (its whole width). */
         [[nodiscard]] float height_at( Painter &painter, const Skin &skin, float width ) const;
+        /** @brief The picture's side, 0 without one. */
+        [[nodiscard]] float picture_side( const Skin &skin ) const noexcept;
 
         std::string title_;
         std::vector<std::string> lines_;
         Callback callback_;
+        DrawablePtr picture_;
+        float picture_size_ = 0.0F;
         std::string style_{ "default" };
         bool pressed_ = false;
         bool focused_ = false;
