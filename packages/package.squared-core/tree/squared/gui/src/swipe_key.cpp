@@ -137,7 +137,7 @@ void SwipeKey::paint( Painter &painter, const Skin &skin, float x, float y ) con
     // Each direction's label in its third, scaled to fit it.
     const float cell_w = width() / 3.0F;
     const float cell_h = height() / 3.0F;
-    ScaledPainter scaled( painter );
+    ScaledPainter scaled( painter, glyphs_ );
     for( int d = 0; d < 8; ++d ) {
         const std::string &text = label( d );
         if( text.empty() ) {

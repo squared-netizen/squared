@@ -260,6 +260,19 @@ int main()
         scaled.draw_text( "AB", 0.0F, 0.0F, nullptr, graphics::Color::white() );
         batch.end();
         assert( counters::g_null_sprites_drawn == 2 );
+
+        // With a layout kept outside it: the text is laid out there, so a
+        // painter made each frame (SwipeKey's) reuses its storage.
+        reset();
+        graphics::GlyphLayout kept;
+        {
+            gui::ScaledPainter through( painter, kept );
+            through.set_transform( 0.0F, 0.0F, 0.5F );
+            assert( batch.begin( camera ) );
+            through.draw_text( "AB", 0.0F, 0.0F, nullptr, graphics::Color::white() );
+            batch.end();
+        }
+        assert( counters::g_null_sprites_drawn == 2 && kept.glyphs().size() == 2 );
     }
 
     // --- end() leaves no clip set for whatever draws next -----------------

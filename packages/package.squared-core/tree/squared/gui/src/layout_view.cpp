@@ -288,7 +288,7 @@ void LayoutView::paint( Painter &painter, const Skin &skin, float x, float y ) c
     painter.fill_rectangle( { x, y, width(), height() }, colors_.backdrop );
 
     // The layout, through the camera.
-    ScaledPainter through( painter );
+    ScaledPainter through( painter, glyphs_ );
     through.set_transform( x - ( camera_.x * camera_.zoom ), y - ( camera_.y * camera_.zoom ),
                            camera_.zoom );
     const Size screen = design_size();
