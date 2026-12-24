@@ -267,7 +267,7 @@ struct SettingSection final
  *
  * - **Look** (1.69.0): the look the interface is drawn in, applied at once
  *   (`ui.look`, kept by its cartridge id): one of the built-in looks
- *   (`look.dark`, `look.motif-light`, `look.motif-dark`), then the look
+ *   (`look.dark`, `look.motif-light`, `look.motif-dark`, `look.bunker`), then the look
  *   cartridges the person imported (Import a look..., kept in the
  *   preferences' `tree/looks/<id>/`, since 2026-12-16); and Reduce motion
  *   (`ui.motion.reduce`): drawers open at once, scrolls do not fling.

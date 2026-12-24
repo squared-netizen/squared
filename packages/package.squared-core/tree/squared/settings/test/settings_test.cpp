@@ -169,13 +169,14 @@ int main()
                stage.look().background.green == 0.0F &&
                same( stage.look().text, sq::gui::Tokens{}.text ) );
         const std::vector<sq::LookName> offered = settings.looks();
-        CHECK( offered.size() == 4 && offered[0].id == "look.dark" &&
-               offered[3].id == "look.neon" && offered[3].title == "Neon" );
+        CHECK( offered.size() == 5 && offered[0].id == "look.dark" &&
+               offered[3].id == "look.bunker" && offered[4].id == "look.neon" &&
+               offered[4].title == "Neon" );
         const auto broken = settings.import_look( look_cartridge( "look.broken", "not json" ) );
         CHECK( !broken.has_value() && settings.look().id == "look.neon" &&
-               settings.looks().size() == 4 );
+               settings.looks().size() == 5 );
         CHECK( settings.import_look( look_cartridge( "look.motif-dark", "{}" ) ).has_value() );
-        CHECK( settings.look().id == "look.motif-dark" && settings.looks().size() == 4 &&
+        CHECK( settings.look().id == "look.motif-dark" && settings.looks().size() == 5 &&
                same( stage.look().background, sq::gui::motif_dark_tokens().background ) );
         // Chosen again from the box's list; gone from the preferences, the default.
         CHECK( preferences.set( sq::Settings::look_key, sq::data::JsonValue( "look.neon" ) )

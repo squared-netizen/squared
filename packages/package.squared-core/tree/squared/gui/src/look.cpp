@@ -117,6 +117,46 @@ Tokens motif_dark_tokens() noexcept
     return t;
 }
 
+Tokens bunker_tokens() noexcept
+{
+    // CDDA's plain colours on black (docs/design/looks/bunker): flat and
+    // square, a hard black ground and edges, panels one step up, light
+    // grey text, the HP bar's red for what is chosen (white on it), amber
+    // for danger since red is taken.
+    Tokens t = dark_tokens();
+    t.background = graphics::Color::from_rgba8( 0x00, 0x00, 0x00 );
+    t.surface = graphics::Color::from_rgba8( 0x12, 0x14, 0x17 );
+    t.screen = t.surface;
+    t.raised = graphics::Color::from_rgba8( 0x1E, 0x21, 0x25 );
+    t.pressed = graphics::Color::from_rgba8( 0x08, 0x09, 0x0A );
+    t.accent = graphics::Color::from_rgba8( 0xC8, 0x32, 0x32 );
+    t.accent_text = graphics::Color::from_rgba8( 0xFF, 0xFF, 0xFF );
+    t.text = graphics::Color::from_rgba8( 0xE0, 0xE0, 0xE0 );
+    t.muted_text = graphics::Color::from_rgba8( 0x8C, 0x90, 0x96 );
+    t.border = graphics::Color::from_rgba8( 0x00, 0x00, 0x00 );
+    t.danger = graphics::Color::from_rgba8( 0xFF, 0xB0, 0x2E );
+    t.shade = graphics::Color::from_rgba8( 0x00, 0x00, 0x00, 0xC0 );
+    t.top_shadow = graphics::Color::from_rgba8( 0x5C, 0x62, 0x6A );
+    t.bottom_shadow = graphics::Color::from_rgba8( 0x00, 0x00, 0x00 );
+    // Code in CDDA's hard colours on black.
+    t.code_keyword = graphics::Color::from_rgba8( 0x5A, 0x96, 0xFF );
+    t.code_type = graphics::Color::from_rgba8( 0x32, 0xC8, 0xD2 );
+    t.code_string = graphics::Color::from_rgba8( 0x46, 0xD2, 0x46 );
+    t.code_number = graphics::Color::from_rgba8( 0xE6, 0xC8, 0x32 );
+    t.code_comment = graphics::Color::from_rgba8( 0x8C, 0x90, 0x96 );
+    t.code_preprocessor = graphics::Color::from_rgba8( 0xE6, 0x50, 0x50 );
+    t.code_function = graphics::Color::from_rgba8( 0x82, 0xB4, 0xFF );
+    t.code_background = graphics::Color::from_rgba8( 0x00, 0x00, 0x00 );
+    t.code_ghost = graphics::Color::from_rgba8( 0x6A, 0x6E, 0x74 );
+    t.radius = 0.0F;
+    t.stroke = 2.0F;
+    t.padding = 10.0F;
+    t.spacing = 6.0F;
+    t.touch = 48.0F;
+    t.bevel = 0.0F;
+    return t;
+}
+
 Tokens motif_tokens() noexcept
 {
     return motif_light_tokens();
@@ -125,10 +165,11 @@ Tokens motif_tokens() noexcept
 namespace
 {
 
-constexpr std::array<BuiltInLook, 3> built_in{ {
+constexpr std::array<BuiltInLook, 4> built_in{ {
     { "look.dark", "Dark", &dark_tokens },
     { "look.motif-light", "Motif light", &motif_light_tokens },
     { "look.motif-dark", "Motif dark", &motif_dark_tokens },
+    { "look.bunker", "Bunker", &bunker_tokens },
 } };
 
 } // namespace

@@ -644,8 +644,11 @@ The skin's styles are drawn from a look's tokens (`gui::apply_tokens`).
   sqterm's palette. `gui::motif_light_tokens()` and `gui::motif_dark_tokens()`
   (1.68.0) are Motif's greys, light and dark, with square corners, a steel
   blue accent and bevels; `gui::motif_tokens()` is Motif light's older name.
-  `gui::built_in_looks()` lists the three by cartridge id and title
-  (`look.dark`, `look.motif-light`, `look.motif-dark`), and
+  `gui::bunker_tokens()` (1.68.0) is Bunker: flat and square, a hard black
+  ground and edges, a hard red accent and amber for danger, code in hard
+  colours on black (`docs/design/looks/bunker` at the repository's root).
+  `gui::built_in_looks()` lists the four by cartridge id and title
+  (`look.dark`, `look.motif-light`, `look.motif-dark`, `look.bunker`), and
   `gui::find_built_in_look(id)` finds one, so a setting can keep a look by
   its id. `gui::parse_look(json, why)` reads a look cartridge's `look.json`:
   colours `#rrggbb` or `#rrggbbaa`, measures within reason. A token the file
@@ -657,9 +660,10 @@ The skin's styles are drawn from a look's tokens (`gui::apply_tokens`).
   bevel pieces, nine-patched and tinted when drawn, so a look costs no new
   texture. At 0 (the default look), every style is the flat drawable it was.
 - **The cartridges.** `assets/look.motif-light/` and `assets/look.motif-dark/`
-  are the SDK's first look cartridges (sqcart format 3, kind `look`), and
-  `assets/look.dark/` the default's. Each `tree/look.json` holds exactly the
-  compiled tokens; `tokens_test` reads all three and fails if they drift.
+  are the SDK's first look cartridges (sqcart format 3, kind `look`),
+  `assets/look.bunker/` the fourth, and `assets/look.dark/` the default's.
+  Each `tree/look.json` holds exactly the compiled tokens; `tokens_test`
+  reads them all and fails if they drift.
 - **With a window up**, the Drawing restyles at once: the art is made again
   for the look's radius and stroke, the styles are applied again, and the
   screen's widgets are measured again. The art textures of earlier looks are

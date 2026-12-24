@@ -58,8 +58,8 @@ Rules for the keys:
 ## 2. Looks: built in, then from cartridges
 
 - **Built in** (compiled, no file read, an app always has them): Dark,
-  Motif light, Motif dark. Each is also a cartridge in `assets/`
-  (`look.dark`, `look.motif-light`, `look.motif-dark`) with the same values,
+  Motif light, Motif dark, Bunker. Each is also a cartridge in `assets/`
+  (`look.dark`, `look.motif-light`, `look.motif-dark`, `look.bunker`) with the same values,
   which a test keeps equal, so a cartridge is the pattern for a look of
   someone's own.
 - **From cartridges** (built 2026-12-16): Import a look... (the Look

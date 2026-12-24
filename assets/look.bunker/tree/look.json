@@ -1,0 +1,38 @@
+{
+  "note": "A look's tokens (squared's gui::Tokens): colours as #rrggbb or #rrggbbaa, measures in logical units. Flat (bevel 0): the shadows are kept for a bevel and unused. Its fonts and icons are squared's built-in ones (look.dark's icon font).",
+  "colors": {
+    "background": "#000000",
+    "screen": "#121417",
+    "surface": "#121417",
+    "raised": "#1e2125",
+    "pressed": "#08090a",
+    "accent": "#c83232",
+    "accent_text": "#ffffff",
+    "text": "#e0e0e0",
+    "muted_text": "#8c9096",
+    "border": "#000000",
+    "danger": "#ffb02e",
+    "shade": "#000000c0",
+    "top_shadow": "#5c626a",
+    "bottom_shadow": "#000000"
+  },
+  "code": {
+    "keyword": "#5a96ff",
+    "type": "#32c8d2",
+    "string": "#46d246",
+    "number": "#e6c832",
+    "comment": "#8c9096",
+    "preprocessor": "#e65050",
+    "function": "#82b4ff",
+    "background": "#000000",
+    "ghost": "#6a6e74"
+  },
+  "measures": {
+    "radius": 0,
+    "stroke": 2,
+    "padding": 10,
+    "spacing": 6,
+    "touch": 48,
+    "bevel": 0
+  }
+}
