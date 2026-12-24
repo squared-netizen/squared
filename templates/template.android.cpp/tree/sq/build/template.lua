@@ -37,6 +37,9 @@
 --                                 -- what talks to the device (build/android.lua)
 --     sqgui_gen = "sqgui-gen",    -- for sq/names.json, sq/layouts/
 --     sqconsole = "sqconsole",    -- `sqmake console`: a debug build's Console
+--     assets = "sq_app/assets",   -- the folder packed as assets/: another
+--                                 -- (one the build file fills) gives a debug
+--                                 -- build assets a release leaves out
 --   }
 --
 -- Kits and packages add to it through their own sq/build/kit_*.lua and
@@ -65,7 +68,7 @@ end
 local s = include("sq/build/app.lua").read{
   template = "template.android.cpp", squared = true, uses = libraries,
   extra = {"min_sdk", "target_sdk", "background", "debuggable", "console", "dev_log", "libraries", "shared",
-           "key", "package", "device", "sqgui_gen", "sqgen", "sqconsole"},
+           "key", "package", "device", "sqgui_gen", "sqgen", "sqconsole", "assets"},
 }
 local a = s.app
 local name = s.name
@@ -280,7 +283,7 @@ end
 
 -- squared's asset index (assets/SQ-INF/index): every asset path, sorted,
 -- written only when it changes; apkpack link checks it against the files.
-local assets = "sq_app/assets"
+local assets = a.assets or "sq_app/assets"
 local listed = {}
 for _, f in ipairs(glob(assets .. "/**/*")) do
   local rel = f:sub(#assets + 2)
