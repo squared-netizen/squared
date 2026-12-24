@@ -128,11 +128,8 @@ const std::vector<ShimClass> &shims()
             { MethodKind::native,
               "query",
               "Landroid/database/Cursor;",
-              { "Landroid/net/Uri;",
-                "[Ljava/lang/String;",
-                "Ljava/lang/String;",
-                "[Ljava/lang/String;",
-                "Ljava/lang/String;" } },
+              { "Landroid/net/Uri;", "[Ljava/lang/String;", "Ljava/lang/String;",
+                "[Ljava/lang/String;", "Ljava/lang/String;" } },
             { MethodKind::native,
               "insert",
               "Landroid/net/Uri;",
@@ -140,9 +137,7 @@ const std::vector<ShimClass> &shims()
             { MethodKind::native,
               "update",
               "I",
-              { "Landroid/net/Uri;",
-                "Landroid/content/ContentValues;",
-                "Ljava/lang/String;",
+              { "Landroid/net/Uri;", "Landroid/content/ContentValues;", "Ljava/lang/String;",
                 "[Ljava/lang/String;" } },
             { MethodKind::native,
               "delete",
@@ -450,12 +445,12 @@ std::vector<std::uint8_t> write_dex( const std::vector<ShimClass> &classes )
             code_offsets[{ shim, m }] = at();
             ++code_items;
             if( shim->methods[m].kind == MethodKind::yes ) {
-                data.u16( 2 ); // registers: the answer, this
-                data.u16( 1 ); // ins: this
-                data.u16( 0 ); // outs: none
-                data.u16( 0 ); // tries
-                data.u32( 0 ); // debug info: none
-                data.u32( 2 ); // code units
+                data.u16( 2 );      // registers: the answer, this
+                data.u16( 1 );      // ins: this
+                data.u16( 0 );      // outs: none
+                data.u16( 0 );      // tries
+                data.u32( 0 );      // debug info: none
+                data.u32( 2 );      // code units
                 data.u16( 0x1012 ); // const/4 v0, #1   (format 11n: B=1, A=0)
                 data.u16( 0x000F ); // return v0
                 continue;
