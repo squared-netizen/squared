@@ -38,6 +38,9 @@ documentation is in [../programmer/README.md](../programmer/README.md).
 
 ## Modules
 
+- [android](android.md) &mdash; `sq.android`, Android only: the tool API the
+  sqterm-* commands ask Android through, moved from sqterm so sqterm and
+  sqIDE serve one copy
 - [app](app.md)
 - [assets](assets.md)
 - [console design](console-design.md) &mdash; what the Console is for: a light, embedded debugger for models and GUIs, launched first; what it is not (sqterm); the rules for changes
