@@ -34,6 +34,7 @@ export import :image;
 export import :input;
 export import :instantiate;
 export import :joystick;
+export import :swipe_key;
 export import :label;
 export import :layout;
 export import :layout_book;
