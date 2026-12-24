@@ -64,9 +64,24 @@ int Joystick::pointed() const noexcept
     return index % directions_;
 }
 
+bool Joystick::holds_direction() const noexcept
+{
+    if( directions_ == 0 || direction_ < 0 || !outside_dead_zone() ) {
+        return false;
+    }
+    // How far the knob is from the held direction's middle, either way.
+    constexpr float tau = 6.28318530718F;
+    const float slice = tau / static_cast<float>( directions_ );
+    float off = std::atan2( knob_x_, -knob_y_ ) - ( slice * static_cast<float>( direction_ ) );
+    off = std::remainder( off, tau );
+    return std::abs( off ) <= slice * ( 0.5F + direction_hold );
+}
+
 void Joystick::point() noexcept
 {
-    const int now = pointed();
+    // A thumb resting on the line between two directions does not flip
+    // between them: the held one keeps a margin past its edge.
+    const int now = holds_direction() ? direction_ : pointed();
     if( now == direction_ ) {
         return;
     }

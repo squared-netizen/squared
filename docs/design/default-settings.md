@@ -31,7 +31,11 @@ box, the keys they are kept under, and the order to build the rest.
 ## 1. What every app gets
 
 `sq::start_settings( stage, app_id )` gives these, in this order; an app
-turns any off with `StandardSettings`, and adds its own after them.
+turns any off with `StandardSettings`, and adds its own after them, or
+before Look, Zoom and Input with `Settings::set_app_first( true )` (a game's
+own settings first; Jesse, 2026-12-24). `Settings::set_actions( entries )`
+puts the place the screen is opened from's buttons first, under Back: a
+game's Quit to title while it is opened from play, cleared when play ends.
 
 | Section | Entries | Key | Default | Applied by |
 |---|---|---|---|---|

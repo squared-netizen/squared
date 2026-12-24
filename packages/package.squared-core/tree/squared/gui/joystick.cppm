@@ -59,6 +59,10 @@ class Joystick final : public Widget
         static constexpr double default_repeat_interval = 0.15;
         /// As a pad: seconds held in the dead zone that make a long press.
         static constexpr double long_press = 0.4;
+        /// As a pad: how far past its edge, a share of a direction's
+        /// slice, the knob may go before the pointed direction changes
+        /// (a thumb on the line between two does not flip between them).
+        static constexpr float direction_hold = 0.25F;
 
         [[nodiscard]] void *actor_interface( ActorInterfaceId id ) noexcept override
         {
@@ -140,6 +144,8 @@ class Joystick final : public Widget
         /// The knob's travel from the centre, in logical units.
         [[nodiscard]] float travel() const noexcept;
         [[nodiscard]] bool outside_dead_zone() const noexcept;
+        /// As a pad: the knob still within the held direction's margin.
+        [[nodiscard]] bool holds_direction() const noexcept;
         void drag_to( float x, float y ) noexcept;
         /// As a pad: the direction the knob points, -1 in the dead zone.
         [[nodiscard]] int pointed() const noexcept;

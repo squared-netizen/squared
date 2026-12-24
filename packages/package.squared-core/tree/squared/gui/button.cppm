@@ -5,6 +5,7 @@ export import :src.font_ptr;
 export import :src.size;
 export import :widget;
 import sq.app;
+import sq.graphics;
 import std;
 
 export namespace sq::gui
@@ -54,6 +55,22 @@ class Button : public Widget
      * @param style Named button style to apply.
      */
         void set_style( std::string style );
+
+        /** @brief The least a shrunk text is drawn at, a share of its font's size. */
+        static constexpr float least_shrink = 0.6F;
+
+        /**
+         * @brief Text wider than the button drawn smaller to fit, down to
+         * `least_shrink`, and cut at its edge past that (Jesse, 2026-12-24:
+         * "the text should resize and become smaller or it should allow me
+         * to long press to see the full text"; a tooltip, `set_tooltip`, is
+         * the long press). Off at first: the text is drawn at its size.
+         */
+        void set_shrink_text( bool shrink );
+        [[nodiscard]] bool shrinks_text() const noexcept { return shrink_text_; }
+
+        /** @brief The scale its text was last drawn at: 1, or less when shrunk. */
+        [[nodiscard]] float text_scale() const noexcept { return text_scale_; }
 
         /**
      * @brief Display a drawable before the label.
@@ -168,6 +185,11 @@ class Button : public Widget
         bool pressed_{ false };
         bool hovered_{ false };
         bool focused_{ false };
+        bool shrink_text_{ false };
+        mutable float text_scale_{ 1.0F };
+        /// The shrunk text's glyphs, kept so a paint allocates only for a
+        /// text longer than any before.
+        mutable graphics::GlyphLayout shrunk_glyphs_;
 };
 
 } // namespace sq::gui

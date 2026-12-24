@@ -35,6 +35,27 @@ sq::App the_app;
     return a.red == b.red && a.green == b.green && a.blue == b.blue && a.alpha == b.alpha;
 }
 
+/// The buttons' and labels' words, in the order they are laid out.
+void words_of( const sq::gui::Actor &actor, std::vector<std::string> &out )
+{
+    if( const auto *button = dynamic_cast<const sq::gui::Button *>( &actor ) ) {
+        out.push_back( button->text() );
+    } else if( const auto *label = dynamic_cast<const sq::gui::Label *>( &actor ) ) {
+        out.push_back( label->text() );
+    }
+    if( const auto *group = dynamic_cast<const sq::gui::Group *>( &actor ) ) {
+        for( std::size_t i = 0; i < group->child_count(); ++i ) {
+            words_of( *group->child_at( i ), out );
+        }
+    }
+}
+
+/// Where `word` is first in `words`; its size when it is not there.
+std::size_t place_of( const std::vector<std::string> &words, std::string_view word )
+{
+    return static_cast<std::size_t>( std::ranges::find( words, word ) - words.begin() );
+}
+
 int acted = 0;
 void act( void *context ) noexcept
 {
@@ -337,6 +358,34 @@ int main()
         const std::unique_ptr<sq::gui::Widget> view = settings.make_view();
         CHECK( view != nullptr );
         CHECK( view->actor_interface( sq::gui::ScrollPane::actor_interface_id ) != nullptr );
+
+        // The place it was opened from's buttons first, under Back; the app's
+        // sections before squared's when it asks.
+        {
+            std::vector<std::string> words;
+            words_of( *view, words );
+            CHECK( place_of( words, "Look" ) < place_of( words, "Terminal" ) );
+            static int two = 2;
+            static const std::array quit{
+                sq::SettingEntry::action( "Quit to title", &act, &two ),
+                sq::SettingEntry::toggle( "terminal.no", "Not an action" ),
+            };
+            settings.set_actions( quit );
+            settings.set_app_first( true );
+            CHECK( settings.app_first() && settings.actions().size() == 2 );
+            const std::unique_ptr<sq::gui::Widget> first = settings.make_view();
+            words.clear();
+            words_of( *first, words );
+            CHECK( words.size() > 2 && words[0] == "Back" && words[1] == "Quit to title" );
+            CHECK( place_of( words, "Not an action" ) == words.size() );
+            CHECK( place_of( words, "Terminal" ) < place_of( words, "Look" ) );
+            settings.set_actions( {} );
+            settings.set_app_first( false );
+            const std::unique_ptr<sq::gui::Widget> again = settings.make_view();
+            words.clear();
+            words_of( *again, words );
+            CHECK( place_of( words, "Quit to title" ) == words.size() );
+        }
 
         // Only what the app keeps: none of squared's, none of its own.
         sq::Settings bare( stage, preferences, sq::StandardSettings::none );

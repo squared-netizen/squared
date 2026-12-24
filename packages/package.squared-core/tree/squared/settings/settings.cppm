@@ -584,6 +584,24 @@ class Settings final
         void set_transfer( Transfer export_to, Transfer import_from,
                            void *context = nullptr ) noexcept;
 
+        /**
+         * @brief Buttons the screen shows first, under Back, for the place it
+         * is opened from: `SettingType::action` entries (others are not
+         * shown), kept by the app, which outlive the screen. A game sets its
+         * Quit to title before it pushes the screen from play, and clears
+         * them (an empty span) when it leaves play.
+         */
+        void set_actions( std::span<const SettingEntry> actions ) noexcept;
+        [[nodiscard]] std::span<const SettingEntry> actions() const noexcept { return actions_; }
+
+        /**
+         * @brief The app's sections before squared's Look, Zoom and Input
+         * (Jesse, 2026-12-24: "when one goes to settings in the game it should
+         * go first to the apps settings"); after them at first.
+         */
+        void set_app_first( bool first ) noexcept;
+        [[nodiscard]] bool app_first() const noexcept { return app_first_; }
+
         /** @brief The name Export... starts with in `folder`: the day's, the first not there. */
         [[nodiscard]] std::string export_name( std::string_view folder ) const;
 
@@ -620,6 +638,8 @@ class Settings final
         StandardSettings standard_;
         std::array<SettingSection, max_sections> sections_{};
         std::size_t count_ = 0;
+        std::span<const SettingEntry> actions_;
+        bool app_first_ = false;
         Transfer export_to_ = nullptr;
         Transfer import_from_ = nullptr;
         PluginsChanged plugins_changed_ = nullptr;
