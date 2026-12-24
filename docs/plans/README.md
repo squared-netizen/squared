@@ -40,7 +40,7 @@ now we have enough to do".
 |---|---|---|
 | GUI components, one behaviour each | [gui-components.md](gui-components.md) | vision confirmed 2026-12-20 |
 | Standard extension facilities | [extensions.md](extensions.md) | vision confirmed 2026-12-20; all questions answered |
-| Plugin removal, health and safe start | [plugin-removal-health.md](plugin-removal-health.md) | answered 2026-12-23 |
+| Plugin removal, health and safe start | [plugin-removal-health.md](plugin-removal-health.md) | answered 2026-12-23, built 2026-12-24 |
 | Text selection, one way in every app | [text-selection.md](text-selection.md) | all questions answered 2026-12-22; built in sq.gui:text_selection |
 | Widgets on Vulkan, render targets, texture view | [vulkan-drawing.md](vulkan-drawing.md) | accepted 2026-12-23; Sprints 1 and 2 done, Sprint 3 waits for the phone check |
 | Settings as searchable cards | [settings-cards.md](settings-cards.md) (research: [../design/research/settings-screens.md](../design/research/settings-screens.md)) | plan 2026-12-24; questions open, nothing built |
