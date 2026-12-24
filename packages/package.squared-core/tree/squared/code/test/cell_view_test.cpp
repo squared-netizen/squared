@@ -206,6 +206,46 @@ int main()
     view.pinch( pinch );
     CHECK( view.font_size() == code::CellView::most_font );
 
+    // A drag: nothing without set_on_scroll; with it, whole rows as the
+    // finger passes them (20 units a row at the 20-unit font), down
+    // positive, and the rest kept for the next move.
+    view.set_font_size( 20.0F );
+    view.validate_layout( painter, skin );
+    gui::PointerEvent drag;
+    drag.action = gui::PointerAction::down;
+    drag.y = 100.0F;
+    CHECK( !view.pointer_event( drag ) && !view.keeps_drag( 0.0F, 30.0F ) );
+    struct Scrolled
+    {
+            int rows = 0;
+            int calls = 0;
+    } scrolled;
+    view.set_on_scroll(
+        []( void *s, int rows ) noexcept {
+            static_cast<Scrolled *>( s )->rows += rows;
+            ++static_cast<Scrolled *>( s )->calls;
+        },
+        &scrolled );
+    CHECK( view.keeps_drag( 2.0F, 30.0F ) && !view.keeps_drag( 30.0F, 2.0F ) );
+    CHECK( view.pointer_event( drag ) );
+    drag.action = gui::PointerAction::move;
+    drag.y = 115.0F; // under a row: nothing yet
+    CHECK( view.pointer_event( drag ) && scrolled.calls == 0 );
+    drag.y = 165.0F; // 65 units: three rows, 5 kept
+    view.pointer_event( drag );
+    CHECK( scrolled.rows == 3 && scrolled.calls == 1 );
+    drag.y = 180.0F; // 80 units in all: the fourth
+    view.pointer_event( drag );
+    CHECK( scrolled.rows == 4 );
+    drag.y = 120.0F; // back up 60: three rows the other way
+    view.pointer_event( drag );
+    CHECK( scrolled.rows == 1 );
+    drag.action = gui::PointerAction::up;
+    CHECK( view.pointer_event( drag ) );
+    drag.action = gui::PointerAction::move;
+    drag.y = 400.0F; // lifted: no more
+    CHECK( !view.pointer_event( drag ) && scrolled.rows == 1 );
+
     std::printf( "cell_view_test: all passed\n" );
     return 0;
 }

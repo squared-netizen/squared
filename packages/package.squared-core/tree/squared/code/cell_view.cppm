@@ -21,6 +21,11 @@ export namespace sq::code
  * Colours a cell leaves to the default, and the cursor, are the look's code
  * style's. Every glyph it will draw is put in the atlas in `act`, before the
  * frame is painted (docs/design/cell-view.md at the repository's root).
+ *
+ * A finger dragged up or down it scrolls, when the app asks to be told
+ * (`set_on_scroll`): it reports whole rows as the finger passes them, and the
+ * app, which keeps the lines, draws its screen from further back. A console
+ * or a terminal's scrollback reads its older lines that way.
  */
 class CellView final : public gui::Widget
 {
@@ -32,6 +37,9 @@ class CellView final : public gui::Widget
 
         /// The size changed by a pinch: the new `font_size`, to keep.
         using Zoomed = void ( * )( void *context, float font_size ) noexcept;
+        /// A drag passed `rows` rows: positive when the finger went down
+        /// (toward older lines, as a list scrolls back), negative up.
+        using Scrolled = void ( * )( void *context, int rows ) noexcept;
 
         [[nodiscard]] void *actor_interface( gui::ActorInterfaceId id ) noexcept override
         {
@@ -51,6 +59,12 @@ class CellView final : public gui::Widget
         {
             zoomed_ = zoomed;
             zoomed_context_ = context;
+        }
+        /** @brief Report drags up and down it in rows; nullptr: a drag is not its own. */
+        void set_on_scroll( Scrolled scrolled, void *context ) noexcept
+        {
+            scrolled_ = scrolled;
+            scrolled_context_ = context;
         }
         /** @brief A pinch under way: how much bigger it draws than `font_size`. */
         [[nodiscard]] float zoom() const noexcept { return zoom_; }
@@ -72,6 +86,10 @@ class CellView final : public gui::Widget
         void act( double delta_seconds ) override;
         void paint( gui::Painter &painter, const gui::Skin &skin, float x, float y ) const override;
         bool pinch( const gui::PinchEvent &event ) override;
+        /** @brief A drag up or down, reported in rows (`set_on_scroll`). */
+        bool pointer_event( const gui::PointerEvent &event ) override;
+        /** @brief Drags up and down are its own while it reports them. */
+        [[nodiscard]] bool keeps_drag( float dx, float dy ) const noexcept override;
 
     private:
         /** @brief The font at `font_size` prepared, and the cell measured from it. */
@@ -89,6 +107,11 @@ class CellView final : public gui::Widget
         bool rows_changed_ = false;
         Zoomed zoomed_ = nullptr;
         void *zoomed_context_ = nullptr;
+        Scrolled scrolled_ = nullptr;
+        void *scrolled_context_ = nullptr;
+        std::optional<std::int64_t> drag_pointer_;
+        /// Where the finger was when the last whole row was reported.
+        float drag_y_ = 0.0F;
 };
 
 } // namespace sq::code

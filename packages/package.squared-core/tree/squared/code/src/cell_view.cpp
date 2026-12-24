@@ -152,4 +152,47 @@ bool CellView::pinch( const gui::PinchEvent &event )
     return false;
 }
 
+bool CellView::pointer_event( const gui::PointerEvent &event )
+{
+    if( !enabled() || scrolled_ == nullptr ) {
+        return false;
+    }
+    switch( event.action ) {
+        case gui::PointerAction::down:
+            drag_pointer_ = event.pointer_id;
+            drag_y_ = event.y;
+            return true;
+        case gui::PointerAction::move: {
+            if( !drag_pointer_ || *drag_pointer_ != event.pointer_id ) {
+                return false;
+            }
+            const float h = cell_height();
+            if( h <= 0.0F ) {
+                return true;
+            }
+            // Whole rows only; the rest waits for the finger to go on.
+            const auto rows = static_cast<int>( ( event.y - drag_y_ ) / h );
+            if( rows != 0 ) {
+                drag_y_ += static_cast<float>( rows ) * h;
+                scrolled_( scrolled_context_, rows );
+                request_frame();
+            }
+            return true;
+        }
+        case gui::PointerAction::up:
+        case gui::PointerAction::cancel:
+            if( !drag_pointer_ || *drag_pointer_ != event.pointer_id ) {
+                return false;
+            }
+            drag_pointer_.reset();
+            return true;
+    }
+    return false;
+}
+
+bool CellView::keeps_drag( float dx, float dy ) const noexcept
+{
+    return enabled() && scrolled_ != nullptr && std::abs( dy ) >= std::abs( dx );
+}
+
 } // namespace sq::code
