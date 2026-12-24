@@ -135,6 +135,24 @@ marker.started();
 sqIDE leaves a library that crashed it off and says so in the status line;
 `:SqPluginOn` turns it back on (Jesse, 2026-12-21: "Status line, left off").
 
+Which plugins are off is kept with `PluginSwitches` (a file of the app's
+own: an id a line, or `*` for every plugin), so every app reads it the
+same way. Every plugin off starts the app with no plugin commands and no
+library (plugin Sprint 6c; Jesse, 2026-12-23: "A command": sqIDE's
+`:SqPluginsOff` and `:SqPluginsOn`). `StartStreak` counts the starts in a
+row that did not start cleanly; at two or more the app offers to start
+with every plugin off:
+
+```cpp
+sq::plugin::PluginSwitches switches( folder / "plugins-off" );
+const sq::plugin::StartStreak streak( folder / "starts" );
+if( streak.failed() >= 2 && !switches.all_off() ) {
+    // say: the last two starts stopped; plugins off may help
+}
+// ... once the first frame is drawn:
+streak.started();
+```
+
 ## Sharing the app's squared
 
 A library links its own squared by default. Jesse's answer (2026-12-21):

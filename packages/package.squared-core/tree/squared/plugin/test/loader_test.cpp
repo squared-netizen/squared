@@ -83,6 +83,41 @@ void safe_start()
            "cleared after a clean start" );
 }
 
+void switches()
+{
+    const std::filesystem::path file =
+        std::filesystem::temp_directory_path() / "sq-plugin-switches";
+    std::filesystem::remove( file );
+    sq::plugin::PluginSwitches none( file );
+    check( !none.all_off() && !none.off( "plugin.maps" ) && none.ids().empty(), "none off" );
+    check( none.turn_off( "plugin.maps" ) && none.turn_off( "plugin.maps" ) &&
+               none.ids().size() == 1 && none.off( "plugin.maps" ) && !none.off( "plugin.x" ),
+           "one off, once" );
+    check( none.set_all_off( true ) && none.off( "plugin.x" ), "every one off" );
+    const sq::plugin::PluginSwitches read( file );
+    check( read.all_off() && read.ids().size() == 1 && read.ids()[0] == "plugin.maps",
+           "kept for the next start" );
+    check( none.set_all_off( false ) && !none.off( "plugin.x" ) && none.off( "plugin.maps" ),
+           "back on, the one off by itself still off" );
+    check( !none.turn_on( "plugin.x" ) && none.turn_on( "plugin.maps" ) &&
+               !std::filesystem::exists( file ),
+           "none off: no file" );
+}
+
+void streak()
+{
+    const std::filesystem::path file = std::filesystem::temp_directory_path() / "sq-plugin-starts";
+    std::filesystem::remove( file );
+    check( sq::plugin::StartStreak( file ).failed() == 0, "a first start" );
+    // That start never started cleanly; nor did the next.
+    check( sq::plugin::StartStreak( file ).failed() == 1, "one unclean start before" );
+    const sq::plugin::StartStreak third( file );
+    check( third.failed() == 2, "two in a row" );
+    third.started();
+    check( sq::plugin::StartStreak( file ).failed() == 0, "a clean start ends the streak" );
+    std::filesystem::remove( file );
+}
+
 } // namespace
 
 int main()
@@ -90,6 +125,8 @@ int main()
     loads();
     refuses();
     safe_start();
+    switches();
+    streak();
     if( failures != 0 ) {
         std::fprintf( stderr, "loader_test: %d failure(s)\n", failures );
         return 1;
