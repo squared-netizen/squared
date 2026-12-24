@@ -16,13 +16,30 @@ Card::Card( std::string title, Callback callback )
 void Card::set_title( std::string title )
 {
     title_ = std::move( title );
+    wrapped_inner_ = -1.0F;
     invalidate_layout();
 }
 
 void Card::set_lines( std::vector<std::string> lines )
 {
     lines_ = std::move( lines );
+    wrapped_inner_ = -1.0F;
     invalidate_layout();
+}
+
+void Card::wrap_for( Painter &painter, float inner, const FontResource *font ) const
+{
+    if( inner == wrapped_inner_ && font == wrapped_font_ ) {
+        return;
+    }
+    wrapped_inner_ = inner;
+    wrapped_font_ = font;
+    wrapped_title_ =
+        title_.empty() ? std::vector<std::string>{} : wrap_text( painter, title_, inner, font );
+    wrapped_lines_.clear();
+    for( const std::string &paragraph : lines_ ) {
+        wrapped_lines_.push_back( wrap_text( painter, paragraph, inner, font ) );
+    }
 }
 
 void Card::set_on_click( Callback callback )
@@ -117,15 +134,15 @@ void Card::paint( Painter &painter, const Skin &skin, float x, float y ) const
     }
     const float text_x = x + style.padding + beside;
     float at = y + style.padding;
-    if( !title_.empty() ) {
-        for( const std::string &part : wrap_text( painter, title_, inner, font ) ) {
-            painter.draw_text( part, text_x, at, font, style.title );
-            at += line;
-        }
+    // Wrapped once for its width and font, not every frame.
+    wrap_for( painter, inner, font );
+    for( const std::string &part : wrapped_title_ ) {
+        painter.draw_text( part, text_x, at, font, style.title );
+        at += line;
     }
-    for( const std::string &paragraph : lines_ ) {
+    for( const std::vector<std::string> &paragraph : wrapped_lines_ ) {
         at += style.spacing;
-        for( const std::string &part : wrap_text( painter, paragraph, inner, font ) ) {
+        for( const std::string &part : paragraph ) {
             painter.draw_text( part, text_x, at, font, style.text );
             at += line;
         }
