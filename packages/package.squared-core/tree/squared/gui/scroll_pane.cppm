@@ -144,6 +144,10 @@ class ScrollPane final : public Widget
      */
         static void scroll_outer( Actor &from, float &dx, float &dy ) noexcept;
 
+    protected:
+        /// A child taken out by Group::remove_actor or clear(): its place here goes too.
+        void subtree_leaving( const Actor &subtree ) noexcept override;
+
     private:
         void clamp_scroll() noexcept;
         void place_content() noexcept;

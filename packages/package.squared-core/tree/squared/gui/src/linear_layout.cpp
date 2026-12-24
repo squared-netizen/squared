@@ -30,6 +30,16 @@ Widget &LinearLayout::add( std::unique_ptr<Widget> child, float grow )
     return *reference;
 }
 
+void LinearLayout::subtree_leaving( const Actor &subtree ) noexcept
+{
+    const auto gone = std::erase_if(
+        slots_, [&subtree]( const Slot &slot ) noexcept { return slot.widget == &subtree; } );
+    if( gone > 0 ) {
+        invalidate_layout();
+    }
+    Widget::subtree_leaving( subtree );
+}
+
 void LinearLayout::set_padding( float padding ) noexcept
 {
     padding_ = std::max( 0.0F, padding );

@@ -39,6 +39,15 @@ float MarginContainer::height_for_width( Painter &painter, const Skin &skin, flo
            margin_.bottom;
 }
 
+void MarginContainer::subtree_leaving( const Actor &subtree ) noexcept
+{
+    if( content_ == &subtree ) {
+        content_ = nullptr;
+        invalidate_layout();
+    }
+    Widget::subtree_leaving( subtree );
+}
+
 void MarginContainer::layout( Painter &painter, const Skin &skin )
 {
     if( !content_ ) {

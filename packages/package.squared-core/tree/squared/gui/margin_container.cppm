@@ -46,6 +46,10 @@ class MarginContainer final : public Widget
      */
         void layout( Painter &, const Skin & ) override;
 
+    protected:
+        /// A child taken out by Group::remove_actor or clear(): its place here goes too.
+        void subtree_leaving( const Actor &subtree ) noexcept override;
+
     private:
         Insets margin_;
         Widget *content_{ nullptr };

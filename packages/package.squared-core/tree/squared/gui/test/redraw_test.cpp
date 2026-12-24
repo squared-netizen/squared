@@ -194,6 +194,111 @@ Rectangle frame( Ui &ui, Recording &painter, double delta )
     return ui.sign( painter );
 }
 
+/// The game pad's widgets, painted every frame while a thumb is on them:
+/// a SwipeKey whose centre label is cut to fit, beside a Joystick pad.
+/// Once warm, painting them allocates nothing.
+void pad_paints_without_allocating()
+{
+    Recording painter;
+    Ui ui( 600.0F, 300.0F );
+    auto row = std::make_unique<LinearLayout>( Direction::horizontal );
+    auto key = std::make_unique<SwipeKey>( "interact with the nearest thing" );
+    key->set_label( 2, "east" );
+    key->set_label( 6, "west" );
+    key->set_label( 0, "north" );
+    row->add( std::move( key ), 1.0F );
+    auto stick = std::make_unique<Joystick>();
+    stick->set_directions( 8 );
+    stick->set_label( -1, "wait" );
+    stick->set_label( 0, "N" );
+    row->add( std::move( stick ), 1.0F );
+    ui.set_content( std::move( row ) );
+    ui.layout( painter );
+    CHECK( ui.pointer( PointerAction::down, 150.0F, 150.0F ) );
+    for( int i = 0; i < 3; ++i ) {
+        static_cast<void>( frame( ui, painter, 1.0 / 60.0 ) );
+        ui.paint( painter );
+    }
+    painter.fills.clear();
+    painter.fills.reserve( 4096 );
+    const std::size_t before = allocations;
+    for( int i = 0; i < 60; ++i ) {
+        painter.fills.clear();
+        ui.paint( painter );
+    }
+    const std::size_t made = allocations - before;
+    std::printf( "pad painted: %zu allocations in 60 frames\n", made );
+    CHECK( made == 0 );
+}
+
+/// A widget of one size: 50 by 40.
+class Block final : public Widget
+{
+    public:
+        [[nodiscard]] Size preferred_size( Painter &, const Skin & ) const override
+        {
+            return { 50.0F, 40.0F };
+        }
+        [[nodiscard]] Size minimum_size( Painter &, const Skin & ) const override
+        {
+            return { 50.0F, 40.0F };
+        }
+};
+
+/// A child taken out of a container with Group::remove_actor, as a game
+/// rebuilding a list does, leaves the container's own list of its children
+/// too (found Dec 24: sqgame's look pane crashed laying out cards it had
+/// freed). The container lays out what is left.
+void taken_out_children_leave_their_containers()
+{
+    Recording painter;
+    Skin skin;
+    {
+        LinearLayout list;
+        list.set_padding( 0.0F );
+        list.set_spacing( 0.0F );
+        Widget &first = list.add( std::make_unique<Block>() );
+        Widget &middle = list.add( std::make_unique<Block>() );
+        list.add( std::make_unique<Block>() );
+        CHECK( list.preferred_size( painter, skin ).height == 120.0F );
+        CHECK( list.remove_actor( middle ) != nullptr );
+        CHECK( list.preferred_size( painter, skin ).height == 80.0F );
+        list.set_bounds( 0.0F, 0.0F, 50.0F, 80.0F );
+        list.validate_layout( painter, skin );
+        list.clear();
+        CHECK( list.preferred_size( painter, skin ).height == 0.0F );
+        static_cast<void>( first );
+    }
+    {
+        Table table;
+        table.set_padding( 0.0F );
+        table.set_spacing( 0.0F );
+        table.add( std::make_unique<Block>() );
+        Widget &second = table.add( std::make_unique<Block>() ).widget();
+        CHECK( table.preferred_size( painter, skin ).width == 100.0F );
+        CHECK( table.remove_actor( second ) != nullptr );
+        CHECK( table.preferred_size( painter, skin ).width == 50.0F );
+        table.set_bounds( 0.0F, 0.0F, 50.0F, 40.0F );
+        table.validate_layout( painter, skin );
+    }
+    {
+        ScrollPane scroll;
+        Widget &inside = scroll.set_content( std::make_unique<Block>() );
+        CHECK( scroll.remove_actor( inside ) != nullptr );
+        CHECK( scroll.preferred_size( painter, skin ).height == 0.0F );
+        scroll.set_bounds( 0.0F, 0.0F, 100.0F, 100.0F );
+        scroll.validate_layout( painter, skin );
+    }
+    {
+        MarginContainer margin( Insets{ 4.0F, 4.0F, 4.0F, 4.0F } );
+        Widget &inside = margin.set_content( std::make_unique<Block>() );
+        CHECK( margin.remove_actor( inside ) != nullptr );
+        margin.set_bounds( 0.0F, 0.0F, 100.0F, 100.0F );
+        margin.validate_layout( painter, skin );
+    }
+    std::printf( "taken out children: their containers lay out what is left\n" );
+}
+
 } // namespace
 
 int main()
@@ -302,6 +407,9 @@ int main()
     // A resize draws all of it.
     ui.resize( 300.0F, 800.0F );
     CHECK( same( frame( ui, painter, 1.0 / 60.0 ), Rectangle{ 0.0F, 0.0F, 300.0F, 800.0F } ) );
+
+    pad_paints_without_allocating();
+    taken_out_children_leave_their_containers();
 
     std::printf( "redraw_test: passed\n" );
     return 0;
