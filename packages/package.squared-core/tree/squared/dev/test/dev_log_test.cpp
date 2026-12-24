@@ -1,6 +1,7 @@
 
 #include <arpa/inet.h>
 #include <assert.h>
+#include <dlfcn.h>
 #include <netinet/in.h>
 #include <signal.h>
 #include <sys/socket.h>
@@ -57,6 +58,29 @@ struct Listener
             return lines;
         }
 };
+
+volatile std::uintptr_t text_bytes = 0x796e6fU; // "ony": what a freed object's vtable slot held
+volatile int after_the_call = 0;
+
+/// A call through a function pointer that holds text, not code: the jump
+/// faults where no unwind tables are (a phone's SIGBUS, Dec 24 2026).
+[[gnu::noinline]] void call_through_text()
+{
+    using Function = void ( * )();
+    // NOLINTNEXTLINE(performance-no-int-to-ptr)
+    const auto bad = reinterpret_cast<Function>( static_cast<std::uintptr_t>( text_bytes ) );
+    bad();
+    after_the_call = after_the_call + 1; // not a tail call: it returns here
+}
+
+/// The offset of `address` in its module, as a trace line writes it.
+std::uintptr_t offset_of( const void *address )
+{
+    Dl_info info{};
+    assert( ::dladdr( address, &info ) != 0 && info.dli_fbase != nullptr );
+    return reinterpret_cast<std::uintptr_t>( address ) -
+           reinterpret_cast<std::uintptr_t>( info.dli_fbase );
+}
 
 } // namespace
 
@@ -127,8 +151,40 @@ int main()
     }
     assert( report.back() == "END" );
 
+    // A jump to an address with no code: the unwinder can't leave it, so
+    // the frames below come from the saved registers, and one of them is
+    // in the function that made the call.
+    const pid_t jumper = ::fork();
+    assert( jumper >= 0 );
+    if( jumper == 0 ) {
+        if( open_log_sink( { .port = listener.port } ) != LogSinkStatus::Opened ) {
+            _exit( 90 );
+        }
+        call_through_text();
+        _exit( 91 );
+    }
+    const auto jumped = listener.collect( true );
+    ::waitpid( jumper, &status, 0 );
+    assert( WIFSIGNALED( status ) );
+    assert( jumped.size() >= 4 && jumped[0].rfind( "CRASH ", 0 ) == 0 );
+    assert( jumped[1] == "  #0 pc 0x796e6f" );
+    const std::uintptr_t caller = offset_of( reinterpret_cast<const void *>( &call_through_text ) );
+    bool found_caller = false;
+    for( std::size_t i = 2; i + 1 < jumped.size(); ++i ) {
+        const std::size_t at = jumped[i].find( " pc 0x" );
+        if( at == std::string::npos ) {
+            continue;
+        }
+        const std::uintptr_t pc = std::stoull( jumped[i].substr( at + 6 ), nullptr, 16 );
+        found_caller = found_caller || ( pc > caller && pc < caller + 256U );
+    }
+    assert( found_caller );
+
     std::printf( "dev log: all assertions passed\n" );
     for( const auto &line : report ) {
+        std::printf( "  %s\n", line.c_str() );
+    }
+    for( const auto &line : jumped ) {
         std::printf( "  %s\n", line.c_str() );
     }
     return 0;

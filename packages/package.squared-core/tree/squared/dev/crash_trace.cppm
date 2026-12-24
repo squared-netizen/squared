@@ -2,6 +2,8 @@ module;
 
 #include <dlfcn.h>
 #include <signal.h>
+#include <sys/uio.h>
+#include <unistd.h>
 #include <unwind.h>
 
 export module sq.dev:crash_trace;
@@ -35,7 +37,13 @@ using CrashSink = void ( * )( void *context, const char *text, std::size_t lengt
  * frames follow. The unwinder starts inside the handler, so its first frames
  * are the handler, any signal chain and the kernel's return trampoline, and
  * then frame 0 again; those are dropped when frame 0 is found among them, and
- * kept when it isn't. Each frame is an offset from its library's load address,
+ * kept when it isn't. When frame 0 is in no loaded module (a jump to an
+ * address that holds no code: a call through a freed object), or the
+ * unwinder never reaches it, the unwinder is not used and the frames
+ * below it come from the saved registers instead: the return address (the
+ * link register, or the top of the stack), then the frame-pointer chain,
+ * each word read with `process_vm_readv` so a bad pointer ends the walk
+ * rather than faulting again. Each frame is an offset from its library's load address,
  * which is what `addr2line -e lib.so` takes. Header-only, so the in-app
  * Console's crash file uses it without linking this module.
  *
@@ -154,6 +162,89 @@ inline _Unwind_Reason_Code unwind_step( _Unwind_Context *unwind, void *argument 
 #endif
 }
 
+/// Whether `pc` is in a loaded module, where unwind tables can be.
+[[nodiscard]] inline bool in_code( std::uintptr_t pc ) noexcept
+{
+    Dl_info info{};
+    // NOLINTNEXTLINE(performance-no-int-to-ptr)
+    return pc != 0 && ::dladdr( reinterpret_cast<void *>( pc ), &info ) != 0 &&
+           info.dli_fbase != nullptr;
+}
+
+/// The registers a walk from the fault starts with: where it was to return
+/// to, and its frame pointer; zero where this architecture is not known.
+struct SavedFrame
+{
+        std::uintptr_t return_to;
+        std::uintptr_t frame;
+};
+
+/// One word of this process's memory at `at`, or false where it can't be
+/// read: process_vm_readv answers EFAULT instead of faulting.
+[[nodiscard]] inline bool read_word( std::uintptr_t at, std::uintptr_t &out ) noexcept
+{
+    if( at == 0 || at % alignof( std::uintptr_t ) != 0 ) {
+        return false;
+    }
+    iovec local{ &out, sizeof( out ) };
+    // An address held as an integer, read as memory by the kernel.
+    // NOLINTNEXTLINE(performance-no-int-to-ptr)
+    iovec remote{ reinterpret_cast<void *>( at ), sizeof( out ) };
+    return ::process_vm_readv( ::getpid(), &local, 1, &remote, 1, 0 ) ==
+           static_cast<ssize_t>( sizeof( out ) );
+}
+
+[[nodiscard]] inline SavedFrame saved_frame( void *ucontext ) noexcept
+{
+    SavedFrame saved{ .return_to = 0, .frame = 0 };
+    if( ucontext == nullptr ) {
+        return saved;
+    }
+    const auto *uc = static_cast<const ucontext_t *>( ucontext );
+#if defined( __aarch64__ )
+    saved.return_to = static_cast<std::uintptr_t>( uc->uc_mcontext.regs[30] );
+    saved.frame = static_cast<std::uintptr_t>( uc->uc_mcontext.regs[29] );
+#elif defined( __x86_64__ )
+    // Jumped to by a call: what it would return to is on top of the stack.
+    std::uintptr_t top = 0;
+    if( read_word( static_cast<std::uintptr_t>( uc->uc_mcontext.gregs[REG_RSP] ), top ) ) {
+        saved.return_to = top;
+    }
+    saved.frame = static_cast<std::uintptr_t>( uc->uc_mcontext.gregs[REG_RBP] );
+#endif
+    return saved;
+}
+
+/// The frames below a fault the unwinder never reached, from the saved
+/// registers: the return address, then each frame record's (a frame
+/// pointer, then the address its caller returns to), up the stack. Ends at
+/// a pointer that can't be read, or that does not climb the stack.
+[[nodiscard]] inline int walk_frames( void *ucontext, UnwindState &state ) noexcept
+{
+    const SavedFrame saved = saved_frame( ucontext );
+    state.count = 0;
+    if( saved.return_to != 0 ) {
+        state.pcs[state.count++] = saved.return_to;
+    }
+    std::uintptr_t frame = saved.frame;
+    while( frame != 0 && state.count < UnwindState::capacity ) {
+        std::uintptr_t next = 0;
+        std::uintptr_t pc = 0;
+        if( !read_word( frame, next ) || !read_word( frame + sizeof( std::uintptr_t ), pc ) ||
+            pc == 0 ) {
+            break;
+        }
+        if( state.count == 0 || state.pcs[state.count - 1] != pc ) {
+            state.pcs[state.count++] = pc;
+        }
+        if( next <= frame ) {
+            break; // a stack grows down: callers' frames are higher
+        }
+        frame = next;
+    }
+    return state.count;
+}
+
 } // namespace detail
 
 inline void write_crash_trace( int signal, const siginfo_t *info, void *ucontext, CrashSink sink,
@@ -174,9 +265,23 @@ inline void write_crash_trace( int signal, const siginfo_t *info, void *ucontext
     detail::write_frame( 0, fault, sink, context );
 
     detail::UnwindState state{ .pcs = {}, .count = 0 };
-    _Unwind_Backtrace( detail::unwind_step, &state );
+    int first = 0;
+    if( detail::in_code( fault ) ) {
+        _Unwind_Backtrace( detail::unwind_step, &state );
+        first = detail::first_caller( state, fault );
+    }
+    if( first == 0 && fault != 0 ) {
+        // A fault where no module is (a jump through a freed object's
+        // pointer): the unwinder has no tables there, and may fault itself
+        // trying. Or it stopped short of the fault. Either way, what is
+        // under it comes from the registers.
+        detail::UnwindState walked{ .pcs = {}, .count = 0 };
+        if( detail::walk_frames( ucontext, walked ) > 0 ) {
+            state = walked;
+        }
+    }
     int index = 1;
-    for( int i = detail::first_caller( state, fault ); i < state.count && index < 24; ++i ) {
+    for( int i = first; i < state.count && index < 24; ++i ) {
         detail::write_frame( index++, state.pcs[i], sink, context );
     }
 
