@@ -255,6 +255,12 @@ module("nvim", {"term", "data", "keys"})
 -- (MappedText): `import sq.code;` (not in the umbrella: an app with a code
 -- screen, sqIDE, links squared.code).
 module("code", {"gui", "font", "graphics", "files", "app", "term", "data", "nvim", "keys"})
+-- What only an Android app has, shared by squared's apps instead of each
+-- carrying a copy (docs/developer/android.md): today the tool API, the socket
+-- the sqterm-* commands ask Android through. `import sq.android;` (not in the
+-- umbrella: an app that serves the commands, sqterm or sqIDE, links
+-- squared.android). Android's alone, as sq.gles is.
+if platform == "android" then module("android", {"errors", "data"}) end
 
 -- A module of squared's kind from another folder (a package's, such as
 -- package.squared-tui's sq.tui): built as squared's own are, with its flags,

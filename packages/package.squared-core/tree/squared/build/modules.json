@@ -213,6 +213,13 @@
       "kinds": [
         "screen"
       ]
+    },
+    {
+      "name": "sq.android",
+      "summary": "what only an Android app has: the tool API the sqterm-* commands ask Android through (Android only)",
+      "kinds": [
+        "screen"
+      ]
     }
   ]
 }

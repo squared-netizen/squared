@@ -28,6 +28,7 @@ internal: for that, see [../developer/README.md](../developer/README.md).
 - [stage](stage.md) &mdash; the App and the Stage: `squared_main`, the model at the Telegraph's far end, the stack of screens, C++ screens and custom nodes, panes, taps, the window, and what is reported
 - [nvim](nvim.md) &mdash; neovim's UI as `nvim --embed` draws it, kept as sq.term's cells: a frontend's grid (1.38.0; sqIDE's CodeEditor, Sprint 5)
 - [text](text.md) &mdash; UTF-8, a byte's line and column, and patterns (parsing expression grammars) to find and rewrite text with
+- [android](android.md) &mdash; Android only: the tool API, the socket the sqterm-* commands (install, open) ask Android through
 - [tool](tool.md) &mdash; the SDK's tools called: one JSON request to a tool's program (`TOOL call`), its response read
 - [declare](declare.md) &mdash; what cartridges declare (a plugin's commands, its settings), merged by kind and id, each item's source kept
 - [plugin](plugin.md) &mdash; the boundary a plugin library crosses: compiled C++ an app loads into its process, its one hidden entry, the loader and safe start
