@@ -9,12 +9,13 @@ Programmer counterpart: [../programmer/tools.md](../programmer/tools.md#dexgensh
 
 JNI lets C++ call any Android API. It cannot give Android a class of ours to call into: a second activity, a service, a receiver. Those must be classes in a dex. squared generates them instead of compiling Java: no javac, no d8, no JDK (Sprint 4, decided 2026-10-15; see the app-model spec, "Generated shims").
 
-A shim method is one of two kinds, and `dexgen` can express nothing else:
+A shim method is one of three kinds, and `dexgen` can express nothing else:
 
 | Kind | Bytecode | Use |
 |---|---|---|
 | constructor | `invoke-direct {v0}, Parent.<init>()V` then `return-void`: 4 code units | every shim |
 | native | none; bound by `RegisterNatives` from C++ | every behaviour a shim has |
+| yes | `const/4 v0, 1` then `return v0`: 2 code units | an answer Android asks for before any C++ can be registered: `ContentProvider.onCreate`, called as the process starts, before any activity (2026-12-24) |
 
 A shim that would need a branch, a loop or a field is the wrong shim: its logic moves into C++ behind a native method. The service was expected to need a third kind, a static initializer that calls `System.loadLibrary`; it does not (12.6): its natives are registered from C++ as the activity is made, through the activity's class loader (the app's; `FindClass` there would ask NativeActivity's, the system's). The dex then names no app's library, and stays one dex for every app. The cost: a service Android started by itself, in a process where no activity has registered them, would find no natives; so it is never sticky (`START_NOT_STICKY`), and only the app starts it.
 
@@ -25,13 +26,14 @@ A shim that would need a branch, a loop or a field is the wrong shim: its logic 
 | `dev.squared.ConsoleActivity` | `android.app.NativeActivity` | the constructor | the monitor process, `CONSOLE=monitor` (4.7). `NativeActivity` reads `android.app.lib_name` from the activity's own manifest entry, so a second entry with its own `android:process` and library needs no code |
 | `dev.squared.SquaredActivity` | `android.app.NativeActivity` | the constructor; native `dispatchKeyEvent(KeyEvent)` | every app's activity: the template's `sq_android/entry.cpp` registers it and takes what the NDK cannot read, text a keyboard sends whole and the Paste key |
 | `dev.squared.ResultReceiver` | `android.content.BroadcastReceiver` | the constructor; native `onReceive(Context, Intent)` | where Android sends the result of something an app asked for and waits on: an install or uninstall through `PackageInstaller` (a PendingIntent to this receiver). sqterm's `sq_android/api.cpp` registers it (its install API, `sqterm-install`). A receiver rather than the activity's `onNewIntent`: the result arrives whether or not the activity is in front, and brings nothing to the front. Used only by an app whose manifest declares it |
+| `dev.squared.FileProvider` (2026-12-24) | `android.content.ContentProvider` | the constructor; `onCreate()` (yes); native `getType(Uri)`, `openFile(Uri, String)`, `query(...)`, `insert`, `update`, `delete` | how an app hands one of its own files to another app (a viewer, Android's installer) as a `content://` URI: Android gives other apps no `file://` paths into an app's private files. sqterm's `sq_android/api.cpp` registers the natives (`sqterm-open`, as `termux-open`). `onCreate` cannot be native: Android makes a provider as the process starts, before any activity has registered anything. The cost, as for the service: a provider call in a process Android started by itself, with no activity, finds no natives; sqterm hands out a URI only while it runs, and its grants name files by a token that a new process does not know. Used only by an app whose manifest declares it |
 | `dev.squared.ModelService` (12.6) | `android.app.Service` | the constructor; native `onStartCommand(Intent, int, int)`, `onBind(Intent)`, `onDestroy()` | running in the background (`app.keep_running`): the template's `sq_android/background.cpp` registers the three and does everything (the notification, the wake lock, Exit). Packed by `BACKGROUND=1`, with the manifest entry |
 
 The names are fixed and do not depend on the app's package, so the dex is the same for every app: generated once, committed as `tools/dexgen/shims.dex`.
 
 ## The file
 
-`tools/dexgen/shims.dex`: 812 bytes since 12.6 (432 with the Console's activity alone), dex version 035, which every Android release from 5.0 reads. sha256 `079d5dae1775a6335813898224e8926bb94930fce2b08cd300b6380ef79113cd`.
+`tools/dexgen/shims.dex`: 2,032 bytes since 2026-12-24 (five classes; 1,284 with four, 812 at 12.6, 432 with the Console's activity alone), dex version 035, which every Android release from 5.0 reads. sha256 `386b93cc4061198c6978807a5eac469f9260d9a923fd3f1a68cfbe768ace0c7d`. The 2026-12-24 file was read back by androguard 4 (`androguard.core.dex.DEX`): five classes, `FileProvider.onCreate` public with `const/4 v0, 1` and `return v0`, its six others `0x101` (public native).
 
 | Section | Contents |
 |---|---|
@@ -52,7 +54,7 @@ The names are fixed and do not depend on the app's package, so the dex is the sa
 3. **Lay out**: header, then the id tables in their fixed order, so the data section's offset is known before any of it is written; then code items (4-aligned), type lists (4-aligned), string data, class data, and the map last.
 4. **Sign**: SHA-1 over everything after the signature field, then Adler-32 over everything after the checksum field, signature included.
 
-`dexgen --dump` reads any dex back: it verifies the checksum, signature, size and endian tag, and prints the strings, methods, classes, flags, register counts and every instruction (`invoke-direct`, `invoke-static` and `return-void`; anything else is named by opcode).
+`dexgen --dump` reads any dex back: it verifies the checksum, signature, size and endian tag, and prints the strings, methods, classes, flags, register counts and every instruction (`invoke-direct`, `invoke-static`, `return-void`, `const/4` and `return`; anything else is named by opcode).
 
 ## How it is checked
 
@@ -63,11 +65,11 @@ The names are fixed and do not depend on the app's package, so the dex is the sa
 
 ## What it costs
 
-Nothing in a build without a shim: a build without `BACKGROUND=1` ships no dex and keeps `android:hasCode="false"`. With it: 1,284 bytes in the APK (four classes); ART compiles the dex on install (a few KB); the APK gets a class loader, as every Java app has. The C++ is untouched: Android does nothing more to machine code.
+Nothing in a build without a shim: a build without `BACKGROUND=1` ships no dex and keeps `android:hasCode="false"`. With it: 2,032 bytes in the APK (five classes); ART compiles the dex on install (a few KB); the APK gets a class loader, as every Java app has. The C++ is untouched: Android does nothing more to machine code.
 
 ## Adding a shim
 
-1. Add it to `shims()` in `tools/dexgen/dexgen.cpp`, as a constructor plus native methods.
+1. Add it to `shims()` in `tools/dexgen/dexgen.cpp`, as a constructor plus native methods (and a yes only for a method Android calls before any C++ runs).
 2. `tools/dexgen.sh --write`, then `tools/dexgen.sh --dump` to read what you wrote.
 3. Commit the dex with the change. The byte-for-byte check then guards it.
 4. Register its natives from C++ (`RegisterNatives`) before Android can call them: through the activity's class loader, as `sq_android/background.cpp` does for `ModelService`.

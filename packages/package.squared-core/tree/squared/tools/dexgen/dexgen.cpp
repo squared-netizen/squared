@@ -10,10 +10,12 @@
 //   All behaviour stays in C++. The dex only tells Android "these classes
 //   exist, and their methods live in that library."
 //
-// So this program cannot express logic. A shim method is one of two kinds: a
-// constructor that calls its parent's (two instructions), or a native
-// declaration (no instructions; C++ registers it with RegisterNatives). A shim
-// that needs more is the wrong shim.
+// So this program cannot express logic. A shim method is one of three kinds: a
+// constructor that calls its parent's (two instructions), a native
+// declaration (no instructions; C++ registers it with RegisterNatives), or a
+// constant true (two instructions), for the one answer Android asks for before
+// any C++ can be registered: ContentProvider.onCreate, run as the process
+// starts. A shim that needs more is the wrong shim.
 //
 // Written from the published format (source.android.com/docs/core/runtime/
 // dex-format), version 035, which every Android release from 5.0 accepts.
@@ -32,7 +34,8 @@ namespace
 
 enum class MethodKind : std::uint8_t {
     constructor, // public <init>()V that calls the parent's <init>()V
-    native       // public native, bound by RegisterNatives
+    native,      // public native, bound by RegisterNatives
+    yes          // public, returns true: const/4 v0, 1; return v0
 };
 
 struct ShimMethod
@@ -78,6 +81,15 @@ struct ShimClass
 // the result arrives whether or not the activity is in front, and brings
 // nothing to the front. An app that asks for nothing declares no receiver,
 // and the class costs it nothing.
+//
+// FileProvider: how an app hands one of its own files to another app (a
+// viewer, Android's installer) as a content:// URI, since Android gives other
+// apps no file:// paths into an app's private files. onCreate answers true
+// with no native code: Android makes the provider as the process starts,
+// before any activity has registered a native. Everything else is native,
+// registered by the app's C++ through its class loader (sqterm's
+// sq_android/api.cpp, sqterm-open). Used only by an app whose manifest
+// declares it.
 const std::vector<ShimClass> &shims()
 {
     static const std::vector<ShimClass> classes = {
@@ -104,6 +116,33 @@ const std::vector<ShimClass> &shims()
               "onReceive",
               "V",
               { "Landroid/content/Context;", "Landroid/content/Intent;" } } } },
+        { "Ldev/squared/FileProvider;",
+          "Landroid/content/ContentProvider;",
+          { { MethodKind::constructor, "<init>", "V", {} },
+            { MethodKind::yes, "onCreate", "Z", {} },
+            { MethodKind::native, "getType", "Ljava/lang/String;", { "Landroid/net/Uri;" } },
+            { MethodKind::native,
+              "openFile",
+              "Landroid/os/ParcelFileDescriptor;",
+              { "Landroid/net/Uri;", "Ljava/lang/String;" } },
+            { MethodKind::native,
+              "query",
+              "Landroid/database/Cursor;",
+              { "Landroid/net/Uri;", "[Ljava/lang/String;", "Ljava/lang/String;",
+                "[Ljava/lang/String;", "Ljava/lang/String;" } },
+            { MethodKind::native,
+              "insert",
+              "Landroid/net/Uri;",
+              { "Landroid/net/Uri;", "Landroid/content/ContentValues;" } },
+            { MethodKind::native,
+              "update",
+              "I",
+              { "Landroid/net/Uri;", "Landroid/content/ContentValues;", "Ljava/lang/String;",
+                "[Ljava/lang/String;" } },
+            { MethodKind::native,
+              "delete",
+              "I",
+              { "Landroid/net/Uri;", "Ljava/lang/String;", "[Ljava/lang/String;" } } } },
 #ifdef DEXGEN_SELF_TEST
         // Built only by tools/dexgen.sh --self-test: a third class, with a
         // parameter list no shipped shim has, read back.
@@ -393,18 +432,29 @@ std::vector<std::uint8_t> write_dex( const std::vector<ShimClass> &classes )
     Bytes data; // positions in it are relative to data_off
     const auto at = [&]() { return static_cast<std::uint32_t>( data_off + data.size() ); };
 
-    // Code items: one per constructor, 4-aligned.
+    // Code items: one per constructor and constant, 4-aligned.
     std::map<std::pair<const ShimClass *, std::size_t>, std::uint32_t> code_offsets;
     std::size_t code_items = 0;
     const std::size_t code_start = data.size();
     for( const ShimClass *shim : defs ) {
         for( std::size_t m = 0; m < shim->methods.size(); ++m ) {
-            if( shim->methods[m].kind != MethodKind::constructor ) {
+            if( shim->methods[m].kind == MethodKind::native ) {
                 continue;
             }
             data.align4();
             code_offsets[{ shim, m }] = at();
             ++code_items;
+            if( shim->methods[m].kind == MethodKind::yes ) {
+                data.u16( 2 );      // registers: the answer, this
+                data.u16( 1 );      // ins: this
+                data.u16( 0 );      // outs: none
+                data.u16( 0 );      // tries
+                data.u32( 0 );      // debug info: none
+                data.u32( 2 );      // code units
+                data.u16( 0x1012 ); // const/4 v0, #1   (format 11n: B=1, A=0)
+                data.u16( 0x000F ); // return v0
+                continue;
+            }
             data.u16( 1 ); // registers: this
             data.u16( 1 ); // ins: this
             data.u16( 1 ); // outs: the parent constructor's this
@@ -470,6 +520,10 @@ std::vector<std::uint8_t> write_dex( const std::vector<ShimClass> &classes )
             if( method.kind == MethodKind::constructor ) {
                 direct.push_back( { method_index( shim->descriptor, "<init>", proto_of( "V", {} ) ),
                                     k_acc_public | k_acc_constructor, code_offsets[{ shim, m }] } );
+            } else if( method.kind == MethodKind::yes ) {
+                virtuals.push_back( { method_index( shim->descriptor, method.name,
+                                                    proto_of( method.returns, method.parameters ) ),
+                                      k_acc_public, code_offsets[{ shim, m }] } );
             } else {
                 virtuals.push_back( { method_index( shim->descriptor, method.name,
                                                     proto_of( method.returns, method.parameters ) ),
@@ -753,6 +807,14 @@ int dump( const std::vector<std::uint8_t> &file )
                     const std::uint32_t op = r.u8( insn );
                     if( op == 0x0E ) {
                         std::printf( "    %04x  return-void\n", pc );
+                        pc += 1;
+                    } else if( op == 0x12 ) {
+                        const std::uint32_t ba = r.u8( insn + 1 );
+                        std::printf( "    %04x  const/4 v%u, #%d\n", pc, ba & 0xFU,
+                                     static_cast<int>( static_cast<std::int8_t>( ba ) >> 4 ) );
+                        pc += 1;
+                    } else if( op == 0x0F ) {
+                        std::printf( "    %04x  return v%u\n", pc, r.u8( insn + 1 ) );
                         pc += 1;
                     } else if( op == 0x70 || op == 0x71 ) {
                         const std::uint32_t count = r.u8( insn + 1 ) >> 4U;
