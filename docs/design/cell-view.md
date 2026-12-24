@@ -62,6 +62,13 @@ In `sq.code` (it already has gui, font, graphics, files and term):
    Mono NL (SIL OFL 1.1, as sqterm ships it), goes in sqgame's assets with
    its licence.
 
+Scrolling (2026-12-24, Jesse: "I cant scroll on the console... no text in
+the game may be unreadable"): a finger dragged up or down the view is
+reported to the app in whole rows (`set_on_scroll`), positive when the
+finger goes down, toward older lines; the app keeps its lines and draws its
+screen from further back. A view with no `set_on_scroll` leaves drags to
+the widgets around it, as before.
+
 Selection and Copy (a hold, as `SelectableText`) come with the next step,
 once the view draws; sqterm and sqIDE move onto these pieces in their own
 repositories when Jesse wants that.
