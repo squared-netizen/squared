@@ -41,11 +41,11 @@ rather than a tree of branches.
   search line over cards grouped by purpose (as CleverKeys does), a card
   added with its widgets and no glue code, and every value read by key
   through the preferences API. Planned in
-  [plans/settings-cards.md](plans/settings-cards.md); questions open,
-  nothing built until Jesse says go.
+  [plans/settings-cards.md](plans/settings-cards.md); all seven
+  questions answered; nothing built until Jesse says go.
 - **Added 2026-12-24: searchable cards.** Jesse wants Settings as a
   search line over cards grouped by purpose (as CleverKeys does), a card
   added with its widgets and no glue code, and every value read by key
   through the preferences API. Planned in
-  [plans/settings-cards.md](plans/settings-cards.md); questions open,
-  nothing built until Jesse says go.
+  [plans/settings-cards.md](plans/settings-cards.md); all seven
+  questions answered; nothing built until Jesse says go.
