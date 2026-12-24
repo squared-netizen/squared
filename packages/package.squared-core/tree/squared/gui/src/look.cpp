@@ -121,20 +121,20 @@ Tokens bunker_tokens() noexcept
 {
     // CDDA's plain colours on black (docs/design/looks/bunker): flat and
     // square, a hard black ground and edges, panels one step up, light
-    // grey text, the HP bar's red for what is chosen (white on it), amber
-    // for danger since red is taken.
+    // grey text, a hard green for what is chosen (black on it), red for
+    // danger (Jesse, 2026-12-24: "Red for danger").
     Tokens t = dark_tokens();
     t.background = graphics::Color::from_rgba8( 0x00, 0x00, 0x00 );
     t.surface = graphics::Color::from_rgba8( 0x12, 0x14, 0x17 );
     t.screen = t.surface;
     t.raised = graphics::Color::from_rgba8( 0x1E, 0x21, 0x25 );
     t.pressed = graphics::Color::from_rgba8( 0x08, 0x09, 0x0A );
-    t.accent = graphics::Color::from_rgba8( 0xC8, 0x32, 0x32 );
-    t.accent_text = graphics::Color::from_rgba8( 0xFF, 0xFF, 0xFF );
+    t.accent = graphics::Color::from_rgba8( 0x32, 0xC8, 0x32 );
+    t.accent_text = graphics::Color::from_rgba8( 0x00, 0x00, 0x00 );
     t.text = graphics::Color::from_rgba8( 0xE0, 0xE0, 0xE0 );
     t.muted_text = graphics::Color::from_rgba8( 0x8C, 0x90, 0x96 );
     t.border = graphics::Color::from_rgba8( 0x00, 0x00, 0x00 );
-    t.danger = graphics::Color::from_rgba8( 0xFF, 0xB0, 0x2E );
+    t.danger = graphics::Color::from_rgba8( 0xFF, 0x50, 0x50 );
     t.shade = graphics::Color::from_rgba8( 0x00, 0x00, 0x00, 0xC0 );
     t.top_shadow = graphics::Color::from_rgba8( 0x5C, 0x62, 0x6A );
     t.bottom_shadow = graphics::Color::from_rgba8( 0x00, 0x00, 0x00 );

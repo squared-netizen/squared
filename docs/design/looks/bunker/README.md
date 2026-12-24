@@ -45,12 +45,12 @@ around every control so panels stand apart on the near-black ground.
 | `screen`, `surface` | `#121417` | the HUD's panels, a step up from black |
 | `raised` | `#1e2125` | a control on a panel |
 | `pressed` | `#08090a` | a control held: back towards black |
-| `accent` | `#c83232` | the HP red: what is chosen, the focus ring |
-| `accent_text` | `#ffffff` | text on the red (5.3:1) |
+| `accent` | `#32c832` | a hard green: what is chosen, the focus ring |
+| `accent_text` | `#000000` | text on the green (9.4:1) |
 | `text` | `#e0e0e0` | light grey, CDDA's text (14:1 on the panels) |
 | `muted_text` | `#8c9096` | CDDA's dark grey (5.8:1 on the panels) |
 | `border` | `#000000` | hard black edges |
-| `danger` | `#ffb02e` | amber, CDDA's warning yellow; red is already the accent |
+| `danger` | `#ff5050` | red, CDDA's colour for harm (5.7:1 on the panels) |
 | `shade` | `#000000c0` | behind a modal pane |
 | `top_shadow`, `bottom_shadow` | `#5c626a`, `#000000` | unused while flat; kept sane for a bevel |
 
@@ -71,12 +71,12 @@ Code (sq.code's CodeView), on black, CDDA's hard colours:
 Measures: `radius` 0, `stroke` 2, `padding` 10, `spacing` 6, `touch` 48,
 `bevel` 0.
 
-## Open point for Jesse
+## Answered
 
-`accent` and `danger` can't both be red and stay apart, so the plan makes
-the accent red (his "reds") and danger amber. If he'd rather keep red for
-danger (Delete, errors) and make the accent a hard green or blue, it is one
-line in `look.json`.
+`accent` and `danger` couldn't both be red and stay apart. The first build
+made the accent red and danger amber; Jesse, 2026-12-24: "Red for danger".
+So danger is red and the accent a hard green (his "maybe add some hard
+greens and blues"; the green is ours until he picks green or blue).
 
 ## Built
 

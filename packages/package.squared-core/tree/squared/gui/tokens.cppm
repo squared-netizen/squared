@@ -101,8 +101,8 @@ struct Tokens final
 
 /**
  * @brief Bunker's tokens (look.bunker): flat and square, hard black ground
- * and edges, panels a step up from it, light grey text, a hard red for what
- * is chosen, amber for danger, code in hard colours on black (1.68.0;
+ * and edges, panels a step up from it, light grey text, a hard green for
+ * what is chosen, red for danger, code in hard colours on black (1.68.0;
  * docs/design/looks/bunker).
  */
 [[nodiscard]] Tokens bunker_tokens() noexcept;
