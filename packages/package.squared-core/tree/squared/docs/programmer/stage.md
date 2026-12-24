@@ -474,7 +474,12 @@ A custom node with no maker shows a label saying so, and is reported.
 **Navigation asked for while an event is being delivered waits** until
 delivery has finished: a tap's `push settings` is applied after the tap,
 since building the next screen replaces the widgets, the tapped button among
-them. Up to four navigations can wait for one event; more are dropped and
+them. The same holds for navigation a widget asks for in its `act()`
+during a frame's update (a play view that follows its model to another
+screen): it is applied once every widget has acted, so the widget acting is
+not freed under its own call. Before, it went at once, and sqgame's play view
+read freed memory after pushing a screen (December 2026). Up to four
+navigations can wait for one event or one update; more are dropped and
 reported.
 
 ## The clipboard

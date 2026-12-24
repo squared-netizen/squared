@@ -142,9 +142,10 @@ inline constexpr ScreenEntry screen_entry{ std::string_view( S::name ), &S::buil
  * calls `push`, `replace`, `back`, `open`, `close`, and `add` and `custom` to
  * name what its layout files reach.
  *
- * Navigation asked for while an event is being delivered (a tap) waits until
- * delivery has finished: building the next screen replaces the widgets, and
- * the tapped button is one of them.
+ * Navigation asked for while an event is being delivered (a tap), or while
+ * the widgets act in a frame's update, waits until that has finished:
+ * building the next screen replaces the widgets, and the tapped button, or
+ * the widget acting, is one of them.
  */
 class Stage final
 {
