@@ -99,6 +99,14 @@ struct Tokens final
  */
 [[nodiscard]] Tokens motif_dark_tokens() noexcept;
 
+/**
+ * @brief Bunker's tokens (look.bunker): flat and square, hard black ground
+ * and edges, panels a step up from it, light grey text, a hard red for what
+ * is chosen, amber for danger, code in hard colours on black (1.68.0;
+ * docs/design/looks/bunker).
+ */
+[[nodiscard]] Tokens bunker_tokens() noexcept;
+
 /** @brief Motif light's tokens: what it was called before 1.68.0. */
 [[nodiscard]] Tokens motif_tokens() noexcept;
 
@@ -113,7 +121,7 @@ struct BuiltInLook final
 /**
  * @brief The looks squared has built in, the default first: Dark
  * (`look.dark`), Motif light (`look.motif-light`), Motif dark
- * (`look.motif-dark`). Each is a cartridge in the SDK's `assets/` too, with
+ * (`look.motif-dark`), Bunker (`look.bunker`). Each is a cartridge in the SDK's `assets/` too, with
  * the same tokens (1.68.0).
  */
 [[nodiscard]] std::span<const BuiltInLook> built_in_looks() noexcept;

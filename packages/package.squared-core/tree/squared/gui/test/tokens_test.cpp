@@ -267,6 +267,23 @@ void looks()
         CHECK( contrast_ratio( motif.top_shadow, motif.bottom_shadow ) >= 3.0F );
     }
     CHECK( dark_tokens().bevel == 0.0F ); // the default look stays flat
+    // Bunker (docs/design/looks/bunker): flat, square, hard black, its text
+    // readable on every ground, white on its red.
+    {
+        const Tokens bunker = bunker_tokens();
+        CHECK( bunker.radius == 0.0F && bunker.bevel == 0.0F );
+        CHECK( same( bunker.background, sq::graphics::Color::from_rgba8( 0, 0, 0 ) ) &&
+               same( bunker.border, sq::graphics::Color::from_rgba8( 0, 0, 0 ) ) );
+        for( const sq::graphics::Color ground :
+             { bunker.surface, bunker.raised, bunker.pressed, bunker.background, bunker.screen } ) {
+            CHECK( contrast_ratio( bunker.text, ground ) >= minimum_contrast );
+        }
+        CHECK( contrast_ratio( bunker.accent_text, bunker.accent ) >= minimum_contrast );
+        CHECK( contrast_ratio( bunker.muted_text, bunker.surface ) >= 3.0F );
+        CHECK( contrast_ratio( bunker.muted_text, bunker.raised ) >= 3.0F );
+        CHECK( contrast_ratio( bunker.danger, bunker.surface ) >= minimum_contrast );
+        CHECK( same( bunker.screen, bunker.surface ) );
+    }
     // The default look's screen is the slate squared always cleared to.
     CHECK( dark_tokens().screen.red == 0.25F && dark_tokens().screen.green == 0.25F &&
            dark_tokens().screen.blue == 0.28F && dark_tokens().screen.alpha == 1.0F );
@@ -275,7 +292,7 @@ void looks()
     // Code's colours readable where code is drawn (its ground: the surface
     // unless the look gives its own), in every look; a ghost readable on it
     // too, and fainter than a comment.
-    for( const Tokens &look : { light, dark, dark_tokens() } ) {
+    for( const Tokens &look : { light, dark, dark_tokens(), bunker_tokens() } ) {
         const sq::graphics::Color ground = look.code_background.value_or( look.surface );
         for( const sq::graphics::Color c :
              { look.code_keyword, look.code_type, look.code_string, look.code_number,
@@ -333,7 +350,9 @@ void built_in_looks_and_their_cartridges()
 {
     // Squared's built-in looks, the default first, each found by its id.
     const std::span<const BuiltInLook> looks = built_in_looks();
-    CHECK( looks.size() == 3 && looks[0].id == "look.dark" );
+    CHECK( looks.size() == 4 && looks[0].id == "look.dark" );
+    CHECK( find_built_in_look( "look.bunker" ) != nullptr &&
+           find_built_in_look( "look.bunker" )->title == "Bunker" );
     CHECK( find_built_in_look( "look.motif-light" ) != nullptr &&
            find_built_in_look( "look.motif-dark" )->title == "Motif dark" );
     CHECK( find_built_in_look( "Motif" ) == nullptr );
