@@ -507,6 +507,51 @@ std::unique_ptr<sq::gui::Widget> make_opener( sq::Stage &stage )
     return std::make_unique<Opener>();
 }
 
+/// A widget that, told to, navigates from its act() (a play view following
+/// its model to another screen): the screen it is on must still be there
+/// while the call runs. What it saw.
+bool leave_in_act = false;
+std::string seen_in_act;
+int acts_after_leaving = 0;
+
+class Leaver final : public sq::gui::Widget
+{
+    public:
+        [[nodiscard]] sq::gui::Size preferred_size( sq::gui::Painter & /*painter*/,
+                                                    const sq::gui::Skin & /*skin*/ ) const override
+        {
+            return { 100.0F, 60.0F };
+        }
+
+        void act( double delta_seconds ) override
+        {
+            sq::gui::Widget::act( delta_seconds );
+            if( !leave_in_act || made_on == nullptr ) {
+                return;
+            }
+            leave_in_act = false;
+            static_cast<void>( made_on->push<About>() );
+            seen_in_act = made_on->top_name();
+            acts_ = acts_ + 1; // this widget, still alive
+            acts_after_leaving = acts_;
+        }
+
+    private:
+        int acts_ = 0;
+};
+
+std::unique_ptr<sq::gui::Widget> make_leaver( sq::Stage &stage )
+{
+    made_on = &stage;
+    return std::make_unique<Leaver>();
+}
+
+struct Leaving final
+{
+        static constexpr std::string_view name = "leaving";
+        static void build( sq::gui::LayoutWriter &root ) { root.add_custom( "leaver" ); }
+};
+
 void write_layouts()
 {
     sq::gui::LayoutWriter one( landing.nodes, landing.text, landing.numbers, "landing" );
@@ -785,6 +830,8 @@ void squared_main( sq::App &app )
     CHECK( app.stage.add<Tagged>() );
     CHECK( app.stage.custom( "opener", make_opener ) );
     CHECK( app.stage.custom( "pincher", make_pincher ) );
+    CHECK( app.stage.add<Leaving>() );
+    CHECK( app.stage.custom( "leaver", make_leaver ) );
     app.stage.on_surface( &count_surface, &surfaces );
     app.stage.after_next_frame( &count_frame, &frames );
     app.stage.push( landing.layout );
@@ -3025,6 +3072,29 @@ void a_bad_layout_is_said()
 /// A still screen draws nothing and the loop may sleep until something
 /// happens; a change draws, then one frame more; a model on the UI thread
 /// keeps the frames coming, since it runs in them.
+/// Navigation a widget asks for in its act() waits for the end of the
+/// frame's update, as one asked for in a tap does: going at once freed the
+/// screen, the widget acting with it (sqgame's play view, Dec 24 2026, under
+/// AddressSanitizer).
+void navigation_from_act_waits()
+{
+    start = Start::no_model;
+    Platform platform( assets_directory() );
+    sq::App &app = the_app;
+    platform.open( app );
+    platform.frame( app );
+    CHECK( app.stage.push<Leaving>() );
+    platform.frame( app );
+    CHECK( app.stage.top_name() == "leaving" );
+    leave_in_act = true;
+    platform.frame( app );
+    CHECK( seen_in_act == "leaving" ); // still there while it acted
+    CHECK( acts_after_leaving == 1 );
+    CHECK( app.stage.top_name() == "about" ); // then gone, after the update
+    platform.frame( app );
+    std::printf( "stage_test: a navigation from act() waits for the update's end\n" );
+}
+
 void an_idle_screen_sleeps()
 {
     using std::chrono::nanoseconds;
@@ -3102,6 +3172,7 @@ int main()
     keeps_running_in_the_background();
     a_pinch_zooms_the_ui();
     frames_after_a_build_allocate_nothing();
+    navigation_from_act_waits();
     an_idle_screen_sleeps();
     reduced_motion_reaches_the_skin();
     no_skin_draws_red();

@@ -1322,7 +1322,17 @@ void Stage::update( std::chrono::nanoseconds delta ) noexcept
     ask_views();
     send_edits();
     if( gui::Ui *widgets = ui() ) {
+        // A widget's act() can ask to navigate (a play view that follows
+        // the model to another screen): the screen it is on must outlive
+        // the call, so the change waits for the end of the update, as one
+        // asked for during an event does.
+        const bool was = dispatching_;
+        dispatching_ = true;
         widgets->update( std::chrono::duration<double>( delta ).count() );
+        dispatching_ = was;
+        if( !was ) {
+            flush();
+        }
     }
 }
 
