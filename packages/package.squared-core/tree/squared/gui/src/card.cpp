@@ -36,11 +36,28 @@ void Card::set_style( std::string style )
     invalidate_layout();
 }
 
+void Card::set_picture( DrawablePtr picture, float size )
+{
+    picture_ = std::move( picture );
+    picture_size_ = std::max( 0.0F, size );
+    invalidate_layout();
+}
+
+float Card::picture_side( const Skin &skin ) const noexcept
+{
+    if( !picture_ ) {
+        return 0.0F;
+    }
+    return picture_size_ > 0.0F ? picture_size_ : skin.minimum_touch_size;
+}
+
 float Card::height_at( Painter &painter, const Skin &skin, float width ) const
 {
     const CardStyle &style = skin.card_style( style_ );
     const FontResource *font = style.font.get();
-    const float inner = std::max( 1.0F, width - ( 2.0F * style.padding ) );
+    const float side = picture_side( skin );
+    const float beside = side > 0.0F ? side + style.padding : 0.0F;
+    const float inner = std::max( 1.0F, width - ( 2.0F * style.padding ) - beside );
     const float line = painter.measure_text( "M", font ).height;
     float height = style.padding;
     if( !title_.empty() ) {
@@ -51,7 +68,8 @@ float Card::height_at( Painter &painter, const Skin &skin, float width ) const
             style.spacing +
             ( static_cast<float>( wrap_text( painter, paragraph, inner, font ).size() ) * line );
     }
-    return std::max( skin.minimum_touch_size, height + style.padding );
+    return std::max(
+        { skin.minimum_touch_size, height + style.padding, side + ( 2.0F * style.padding ) } );
 }
 
 Size Card::minimum_size( Painter &painter, const Skin &skin ) const
@@ -67,7 +85,9 @@ Size Card::preferred_size( Painter &painter, const Skin &skin ) const
     for( const std::string &paragraph : lines_ ) {
         widest = std::max( widest, painter.measure_text( paragraph, font ).width );
     }
-    return { widest + ( 2.0F * style.padding ),
+    const float side = picture_side( skin );
+    const float beside = side > 0.0F ? side + style.padding : 0.0F;
+    return { widest + ( 2.0F * style.padding ) + beside,
              height_at( painter, skin, std::numeric_limits<float>::infinity() ) };
 }
 
@@ -87,20 +107,26 @@ void Card::paint( Painter &painter, const Skin &skin, float x, float y ) const
     if( focused_ && focus_visible( *this ) ) {
         painter.stroke_rectangle( bounds_of( *this, x, y ), skin.accent, 2.0F );
     }
-    const float inner = std::max( 1.0F, width() - ( 2.0F * style.padding ) );
+    const float side = picture_side( skin );
+    const float beside = side > 0.0F ? side + style.padding : 0.0F;
+    const float inner = std::max( 1.0F, width() - ( 2.0F * style.padding ) - beside );
     const float line = painter.measure_text( "M", font ).height;
     painter.push_clip( bounds_of( *this, x, y ) );
+    if( picture_ ) {
+        picture_->draw( painter, { x + style.padding, y + style.padding, side, side } );
+    }
+    const float text_x = x + style.padding + beside;
     float at = y + style.padding;
     if( !title_.empty() ) {
         for( const std::string &part : wrap_text( painter, title_, inner, font ) ) {
-            painter.draw_text( part, x + style.padding, at, font, style.title );
+            painter.draw_text( part, text_x, at, font, style.title );
             at += line;
         }
     }
     for( const std::string &paragraph : lines_ ) {
         at += style.spacing;
         for( const std::string &part : wrap_text( painter, paragraph, inner, font ) ) {
-            painter.draw_text( part, x + style.padding, at, font, style.text );
+            painter.draw_text( part, text_x, at, font, style.text );
             at += line;
         }
     }
