@@ -281,6 +281,21 @@ if a.background then
   manifest = out
 end
 
+-- The debug build's Console bridge and dev log are sockets on the phone
+-- (`sqmake console`), which Android refuses without INTERNET. The debug
+-- APK gets a copy of the manifest with it; the release keeps the manifest
+-- as written, with no INTERNET unless the app asks for it there.
+if mode.debug and (a.console ~= false or a.dev_log ~= false)
+   and not (read_file(manifest) or ""):find("android.permission.INTERNET", 1, true) then
+  local out = toolchain.build .. "/sockets/AndroidManifest.xml"
+  target{out = out, ins = {manifest}, desc = "manifest (INTERNET, for the debug sockets)", cmds = {
+    {"cp", manifest, out},
+    {"sqedit", "sub", "--in-place", "--expect", "1", "-x", '{%s*} "<application" {%s*}',
+     '{1}<uses-permission android:name="android.permission.INTERNET" />\\n{1}<application{2}', out},
+  }}
+  manifest = out
+end
+
 -- squared's asset index (assets/SQ-INF/index): every asset path, sorted,
 -- written only when it changes; apkpack link checks it against the files.
 local assets = a.assets or "sq_app/assets"

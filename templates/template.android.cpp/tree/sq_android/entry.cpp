@@ -1821,8 +1821,10 @@ struct Platform {
         if (gles == nullptr) gles = dlopen("libGLESv2.so", RTLD_NOW | RTLD_NOLOAD);
         if (gles == nullptr) return;
         const auto get = reinterpret_cast<GetString>(dlsym(gles, "glGetString"));
-        if (get != nullptr) {
-            constexpr unsigned int kVendor = 0x1F00, kRenderer = 0x1F01, kVersion = 0x1F02;
+        // With no GL context current (a Vulkan build: the library is loaded
+        // for Android's own drawing) glGetString answers null: no line.
+        constexpr unsigned int kVendor = 0x1F00, kRenderer = 0x1F01, kVersion = 0x1F02;
+        if (get != nullptr && get(kVersion) != nullptr) {
             const auto text = [&](unsigned int name) {
                 const unsigned char* value = get(name);
                 return value != nullptr ? reinterpret_cast<const char*>(value) : "?";
