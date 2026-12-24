@@ -25,6 +25,13 @@ class FontResource;
  * `picture_size` across (the touch size when 0), its text beside it, the
  * card at least as tall as the picture. A game's look list shows each
  * thing's tile there.
+ *
+ * It may have actions (`set_actions`): small buttons in rows under its
+ * lines, each at least the touch size high, drawn as the skin's default
+ * button, so they read as buttons on the card and not as the card. A tap
+ * on one calls `set_on_action`'s function with its place; a tap anywhere
+ * else on the card is the card's own. A file manager's card shows Open and
+ * Share there, a game's look list a door's Open and Peek.
  */
 class Card final : public Widget
 {
@@ -33,6 +40,8 @@ class Card final : public Widget
 
         /** @brief What a tap (or Enter, or Space, while focused) does. */
         using Callback = std::function<void()>;
+        /** @brief An action's button tapped: its place in `set_actions`' list. */
+        using Action = void ( * )( void *context, std::size_t index ) noexcept;
 
         explicit Card( std::string title = {}, Callback callback = {} );
 
@@ -54,6 +63,16 @@ class Card final : public Widget
         [[nodiscard]] const std::vector<std::string> &lines() const noexcept { return lines_; }
 
         void set_on_click( Callback callback );
+        /** @brief Its action buttons' labels, in order; empty: none. */
+        void set_actions( std::vector<std::string> actions );
+        [[nodiscard]] const std::vector<std::string> &actions() const noexcept { return actions_; }
+        void set_on_action( Action action, void *context ) noexcept
+        {
+            action_ = action;
+            action_context_ = context;
+        }
+        /** @brief Where action `index`'s button is, in the card's own units (empty before a paint). */
+        [[nodiscard]] Rectangle action_bounds( std::size_t index ) const noexcept;
         /** @brief A picture at its left, `size` across (0: the touch size); empty: none. */
         void set_picture( DrawablePtr picture, float size = 0.0F );
         [[nodiscard]] const DrawablePtr &picture() const noexcept { return picture_; }
@@ -95,6 +114,19 @@ class Card final : public Widget
         mutable std::vector<std::vector<std::string>> wrapped_lines_;
         mutable float wrapped_inner_ = -1.0F;
         mutable const FontResource *wrapped_font_ = nullptr;
+        std::vector<std::string> actions_;
+        Action action_ = nullptr;
+        void *action_context_ = nullptr;
+        /// Each action's button, in the card's units, from the last layout of them.
+        mutable std::vector<Rectangle> action_rects_;
+        mutable float actions_width_ = -1.0F;
+        /// Where the first row of actions starts, in the card's units (set when painted).
+        mutable float actions_left_ = 0.0F;
+        mutable float actions_top_ = 0.0F;
+        /// The action held down (-1: none).
+        std::ptrdiff_t pressed_action_ = -1;
+        /** @brief The actions' buttons laid in rows `inner` wide; their height. */
+        float place_actions( Painter &painter, const Skin &skin, float inner ) const;
         Callback callback_;
         DrawablePtr picture_;
         float picture_size_ = 0.0F;

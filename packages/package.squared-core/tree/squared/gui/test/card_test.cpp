@@ -187,6 +187,58 @@ int main()
         CHECK( thing.preferred_size( painter, skin ).width == 10.0F + 50.0F + 10.0F );
     }
 
+    // Actions: buttons in rows under the lines, at least the touch size high
+    // (48); a tap on one is the action's, a tap beside them the card's.
+    {
+        int card_taps = 0;
+        Card door( "door", [&card_taps] { ++card_taps; } );
+        door.set_lines( { "wooden" } );
+        door.set_actions( { "Open", "Peek", "Inspect features" } );
+        struct Chosen
+        {
+                std::size_t index = 99;
+                int calls = 0;
+        } chosen;
+        door.set_on_action(
+            []( void *c, std::size_t i ) noexcept {
+                static_cast<Chosen *>( c )->index = i;
+                ++static_cast<Chosen *>( c )->calls;
+            },
+            &chosen );
+        // 200 wide: 180 inside. Open (40 + 24 padding = 64) and Peek (64)
+        // fit a row with the 6 gap; "Inspect features" (160 + 24) is cut
+        // to 180 on the next row.
+        skin.spacing = 6.0F;
+        const float tall = door.height_for_width( painter, skin, 200.0F );
+        const float text = 10.0F + 20.0F + 4.0F + 20.0F;
+        CHECK( tall == text + 4.0F + 48.0F + 6.0F + 48.0F + 10.0F );
+        door.set_bounds( 0.0F, 0.0F, 200.0F, tall );
+        door.validate_layout( painter, skin );
+        door.paint( painter, skin, 0.0F, 0.0F );
+        const Rectangle open = door.action_bounds( 0 );
+        const Rectangle peek = door.action_bounds( 1 );
+        const Rectangle features = door.action_bounds( 2 );
+        CHECK( open.x == 10.0F && open.y == text + 4.0F && open.height == 48.0F );
+        CHECK( peek.x == open.x + open.width + 6.0F && peek.y == open.y );
+        CHECK( features.x == 10.0F && features.y == open.y + 48.0F + 6.0F &&
+               features.width == 180.0F );
+        CHECK( door.pointer_event( at( PointerAction::down, peek.x + 5.0F, peek.y + 5.0F ) ) );
+        CHECK( !door.pressed() );
+        CHECK( door.pointer_event( at( PointerAction::up, peek.x + 6.0F, peek.y + 6.0F ) ) );
+        CHECK( chosen.index == 1 && chosen.calls == 1 && card_taps == 0 );
+        // The card itself, above the buttons.
+        CHECK( door.pointer_event( at( PointerAction::down, 20.0F, 15.0F ) ) );
+        CHECK( door.pointer_event( at( PointerAction::up, 21.0F, 16.0F ) ) );
+        CHECK( card_taps == 1 && chosen.calls == 1 );
+        // Off a button before lifting: nothing.
+        CHECK( door.pointer_event( at( PointerAction::down, open.x + 5.0F, open.y + 5.0F ) ) );
+        static_cast<void>( door.pointer_event( at( PointerAction::up, 190.0F, 15.0F ) ) );
+        CHECK( chosen.calls == 1 && card_taps == 1 );
+        // No actions: no room for them.
+        door.set_actions( {} );
+        CHECK( door.height_for_width( painter, skin, 200.0F ) == text + 10.0F );
+    }
+
     std::printf( "card_test: all passed  sizeof(Card)=%zu\n", sizeof( Card ) );
     return 0;
 }
