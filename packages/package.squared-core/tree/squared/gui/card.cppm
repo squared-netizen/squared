@@ -11,6 +11,7 @@ export namespace sq::gui
 
 class Painter;
 class Skin;
+class FontResource;
 
 /**
  * @brief A card: a panel with a title over quieter lines (each a paragraph,
@@ -84,8 +85,16 @@ class Card final : public Widget
         /** @brief The picture's side, 0 without one. */
         [[nodiscard]] float picture_side( const Skin &skin ) const noexcept;
 
+        /** @brief The title and lines wrapped to `inner` in `font`, kept until either changes. */
+        void wrap_for( Painter &painter, float inner, const FontResource *font ) const;
+
         std::string title_;
         std::vector<std::string> lines_;
+        /// What paint() drew last, kept so a frame that changes nothing allocates nothing.
+        mutable std::vector<std::string> wrapped_title_;
+        mutable std::vector<std::vector<std::string>> wrapped_lines_;
+        mutable float wrapped_inner_ = -1.0F;
+        mutable const FontResource *wrapped_font_ = nullptr;
         Callback callback_;
         DrawablePtr picture_;
         float picture_size_ = 0.0F;

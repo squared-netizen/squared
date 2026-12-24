@@ -231,6 +231,39 @@ void pad_paints_without_allocating()
     CHECK( made == 0 );
 }
 
+/// A card painted frame after frame allocates nothing: its
+/// wrapped lines are kept until its text or width changes (a
+/// game's wielded item card stands on screen all game).
+void card_paints_without_allocating()
+{
+    Recording painter;
+    Ui ui( 300.0F, 300.0F );
+    auto card = std::make_unique<Card>( "steel pipe, a long and heavy one" );
+    card->set_lines(
+        { "Hits for 6, 110 AP, and the rest of a long line that wraps", "SDC 12/12" } );
+    Card &kept = *card;
+    ui.set_content( std::move( card ) );
+    ui.layout( painter );
+    for( int i = 0; i < 3; ++i ) {
+        ui.paint( painter );
+    }
+    painter.fills.clear();
+    painter.fills.reserve( 4096 );
+    const std::size_t before = allocations;
+    for( int i = 0; i < 60; ++i ) {
+        painter.fills.clear();
+        ui.paint( painter );
+    }
+    const std::size_t made = allocations - before;
+    std::printf( "card painted: %zu allocations in 60 frames\n", made );
+    CHECK( made == 0 );
+    // New lines are wrapped again.
+    kept.set_lines( { "Hits for 8" } );
+    ui.layout( painter );
+    ui.paint( painter );
+    CHECK( kept.lines().size() == 1 );
+}
+
 /// A widget of one size: 50 by 40.
 class Block final : public Widget
 {
@@ -409,6 +442,7 @@ int main()
     CHECK( same( frame( ui, painter, 1.0 / 60.0 ), Rectangle{ 0.0F, 0.0F, 300.0F, 800.0F } ) );
 
     pad_paints_without_allocating();
+    card_paints_without_allocating();
     taken_out_children_leave_their_containers();
 
     std::printf( "redraw_test: passed\n" );
