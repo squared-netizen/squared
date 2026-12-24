@@ -1,6 +1,7 @@
 # Plugin Sprint 6: removal, health and safe start
 
-Answered 2026-12-23. The working copy is the Claude Doc "Plugin Sprint 6:
+Answered 2026-12-23, built 2026-12-24 (squared 273 to 275, sqIDE 218,
+test build test-a1ca1b1). The working copy is the Claude Doc "Plugin Sprint 6:
 removal, health and safe start"; this is its repo copy. Part of
 [extensions.md](extensions.md).
 

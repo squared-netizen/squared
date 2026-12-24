@@ -255,6 +255,7 @@ library with its key, repo and versions, start with plugins off.
 - Repos: squared, sqIDE.
 - Planned and answered 2026-12-23: [plugin-removal-health.md](plugin-removal-health.md)
   (Jesse picked it before plugin screens: "Removal and health first").
+- Built 2026-12-24: squared 273, 274 and 275, sqIDE 218; test build test-a1ca1b1.
 
 ### Sprint 7: Keys, repos and the blacklist
 
