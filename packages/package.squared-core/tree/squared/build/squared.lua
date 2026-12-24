@@ -216,7 +216,7 @@ module("app", {"keys", "graphics", "files", "assets"})
 module("messaging", {"time"})
 module("gui", {"app", "graphics", "math", "data", "dev", "files", "messaging"})
 module("console", {"app", "dev", "graphics", "messaging", "time"},
-       only(graphics == "gles", glob(root .. "/console/src/gles/*.cpp")))
+       glob(root .. "/console/src/" .. (graphics == "gles" and "gles" or "null") .. "/*.cpp"))
 module("term", {"errors", "keys"})
 module("font", {"errors", freetype}, {}, {flags = freetype_includes})
 -- The stage bakes its skin's font (default.ttf) with sq.font.
