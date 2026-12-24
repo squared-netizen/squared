@@ -43,6 +43,8 @@ now we have enough to do".
 | Plugin removal, health and safe start | [plugin-removal-health.md](plugin-removal-health.md) | answered 2026-12-23 |
 | Text selection, one way in every app | [text-selection.md](text-selection.md) | all questions answered 2026-12-22; built in sq.gui:text_selection |
 | Widgets on Vulkan, render targets, texture view | [vulkan-drawing.md](vulkan-drawing.md) | accepted 2026-12-23; Sprints 1 and 2 done, Sprint 3 waits for the phone check |
+| Settings as searchable cards | [settings-cards.md](settings-cards.md) (research: [../design/research/settings-screens.md](../design/research/settings-screens.md)) | plan 2026-12-24; questions open, nothing built |
+| Settings as searchable cards | [settings-cards.md](settings-cards.md) (research: [../design/research/settings-screens.md](../design/research/settings-screens.md)) | plan 2026-12-24; questions open, nothing built |
 | FileDialog: create mode, then Files' cards | [file-dialog-create.md](file-dialog-create.md) | answered 2026-12-23 (sqIDE `files-tab.md`) |
 | sqIDE's code editor | sqIDE `sq_app/docs/plans/code-editor.md` | vision confirmed 2026-12-17 |
 | The GUI editor | sqgui `docs/plans/gui-editor.md` | vision confirmed 2026-12-20 |
