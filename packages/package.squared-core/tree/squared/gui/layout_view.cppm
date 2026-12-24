@@ -251,6 +251,8 @@ class LayoutView final : public Widget
         bool pinch( const PinchEvent &event ) override;
 
     private:
+        mutable graphics::GlyphLayout
+            glyphs_; ///< its text's layout through the camera, kept between frames
         static void made( void *context, const Layout &layout, std::size_t node,
                           Widget &widget ) noexcept;
         static std::unique_ptr<Widget> custom( void *context, std::string_view name );

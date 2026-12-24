@@ -27,12 +27,13 @@ std::pair<float, float> spot_of( int d ) noexcept
     return spots[static_cast<std::size_t>( d & 7 )];
 }
 
-/// The longest start of `text` whose width fits `room` with "…" after it
-/// (all of it when it fits whole); never inside a UTF-8 character.
-std::string fitted( Painter &painter, std::string_view text, float room, const FontResource *font )
+/// How many bytes of `text` fit `room`: all of them when it fits whole,
+/// else the longest start that fits with "…" after it, never inside a
+/// UTF-8 character. Measures only, so painting a key makes no string.
+std::size_t fitted( Painter &painter, std::string_view text, float room, const FontResource *font )
 {
     if( painter.measure_text( text, font ).width <= room ) {
-        return std::string( text );
+        return text.size();
     }
     const float left = room - painter.measure_text( "…", font ).width;
     std::size_t n = text.size();
@@ -45,7 +46,7 @@ std::string fitted( Painter &painter, std::string_view text, float room, const F
             break;
         }
     }
-    return std::string( text.substr( 0, n ) ) + "…";
+    return n;
 }
 
 } // namespace
@@ -136,7 +137,7 @@ void SwipeKey::paint( Painter &painter, const Skin &skin, float x, float y ) con
     // Each direction's label in its third, scaled to fit it.
     const float cell_w = width() / 3.0F;
     const float cell_h = height() / 3.0F;
-    ScaledPainter scaled( painter );
+    ScaledPainter scaled( painter, glyphs_ );
     for( int d = 0; d < 8; ++d ) {
         const std::string &text = label( d );
         if( text.empty() ) {
@@ -169,7 +170,15 @@ void SwipeKey::paint( Painter &painter, const Skin &skin, float x, float y ) con
     }
     const bool sides = !label( 2 ).empty() || !label( 6 ).empty();
     const float room = ( sides ? cell_w : width() ) * 0.94F;
-    const std::string shown = fitted( painter, centre, room, font );
+    const std::string_view whole = centre;
+    const std::size_t keep = fitted( painter, whole, room, font );
+    std::string_view shown = whole;
+    if( keep < whole.size() ) {
+        // Cut into a buffer the key keeps, so a frame makes no string.
+        cut_.assign( whole.substr( 0, keep ) );
+        cut_.append( "…" );
+        shown = cut_;
+    }
     const Size size = painter.measure_text( shown, font );
     painter.draw_text( shown, x + ( ( width() - size.width ) / 2.0F ),
                        y + ( ( height() - size.height ) / 2.0F ), font,

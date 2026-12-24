@@ -25,6 +25,10 @@ class ScaledPainter final : public Painter
 {
     public:
         explicit ScaledPainter( Painter &target ) noexcept;
+        /// Text laid out in `kept`, which outlives it: a widget that makes
+        /// one each paint keeps the layout, so drawing text allocates only
+        /// when a text is longer than any before.
+        ScaledPainter( Painter &target, graphics::GlyphLayout &kept ) noexcept;
 
         ScaledPainter( const ScaledPainter & ) = delete;
         ScaledPainter &operator=( const ScaledPainter & ) = delete;
@@ -59,7 +63,8 @@ class ScaledPainter final : public Painter
         float offset_x_ = 0.0F;
         float offset_y_ = 0.0F;
         float scale_ = 1.0F;
-        graphics::GlyphLayout glyphs_;
+        graphics::GlyphLayout own_;
+        graphics::GlyphLayout *glyphs_ = &own_; ///< own_, or a kept one
 };
 
 } // namespace sq::gui

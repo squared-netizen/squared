@@ -125,6 +125,16 @@ struct Table::GridMetrics
         float height{ 0.0F };
 };
 
+void Table::subtree_leaving( const Actor &subtree ) noexcept
+{
+    const auto gone = std::erase_if(
+        cells_, [&subtree]( Cell &cell ) noexcept { return &cell.widget() == &subtree; } );
+    if( gone > 0 ) {
+        invalidate_layout();
+    }
+    Widget::subtree_leaving( subtree );
+}
+
 Cell &Table::add( std::unique_ptr<Widget> child )
 {
     if( !child ) {

@@ -59,6 +59,15 @@ Size ScrollPane::minimum_size( Painter &painter, const Skin &skin ) const
              scrolls( ScrollAxes::vertical ) ? 0.0F : least.height };
 }
 
+void ScrollPane::subtree_leaving( const Actor &subtree ) noexcept
+{
+    if( content_ == &subtree ) {
+        content_ = nullptr;
+        invalidate_layout();
+    }
+    Widget::subtree_leaving( subtree );
+}
+
 void ScrollPane::layout( Painter &painter, const Skin &skin )
 {
     if( !content_ ) {

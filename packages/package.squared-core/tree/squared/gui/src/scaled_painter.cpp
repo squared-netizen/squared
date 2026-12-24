@@ -9,6 +9,11 @@ ScaledPainter::ScaledPainter( Painter &target ) noexcept
     : target_( target )
 {}
 
+ScaledPainter::ScaledPainter( Painter &target, graphics::GlyphLayout &kept ) noexcept
+    : target_( target )
+    , glyphs_( &kept )
+{}
+
 void ScaledPainter::set_transform( float offset_x, float offset_y, float scale ) noexcept
 {
     offset_x_ = offset_x;
@@ -78,11 +83,11 @@ void ScaledPainter::draw_text( std::string_view text, float x, float y, const Fo
         target_.draw_text( text, at.x, at.y, font, color );
         return;
     }
-    glyphs_.clear();
-    if( !glyphs_.set_text( *bitmap, text ).has_value() ) {
+    glyphs_->clear();
+    if( !glyphs_->set_text( *bitmap, text ).has_value() ) {
         return; // an error: what the target would draw is nothing too
     }
-    for( const graphics::GlyphPlacement &glyph : glyphs_.glyphs() ) {
+    for( const graphics::GlyphPlacement &glyph : glyphs_->glyphs() ) {
         const graphics::TextureRegion region = font->glyph_region( glyph );
         if( region.valid() ) {
             target_.draw_region(

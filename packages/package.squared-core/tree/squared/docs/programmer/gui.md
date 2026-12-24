@@ -317,6 +317,14 @@ been laid out at its largest: its working sizes are kept between layouts.
 them again), and `Table::kept_count()` says how many sets there are, one a
 depth.
 
+**A child taken out comes out of its container's layout too.**
+`remove_actor(child)` or `clear()` on a `LinearLayout`, `Table`,
+`ScrollPane` or `MarginContainer` drops the child's slot, cell or content
+along with it, and lays out what is left. A game that rebuilds a list each
+turn can take the old rows out this way. Before this, the container kept
+pointers to the freed children and laid them out on the next frame (found by
+sqgame's look pane, December 2026).
+
 `ScrollPane`, `TextField` and `List` answer `actor_cast` (below) by their
 own type.
 
