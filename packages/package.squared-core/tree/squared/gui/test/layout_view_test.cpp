@@ -329,6 +329,18 @@ void joystick_is_a_pad()
     CHECK( seen.long_presses == 1 );
     CHECK( ui.pointer( PointerAction::up, 200.0F, 300.0F ) );
     CHECK( seen.taps == 1 );
+    // A thumb on the line between east and north-east: east holds until the
+    // knob is a quarter slice past its edge (25 degrees off east stays east,
+    // 35 is north-east), and no step comes from the wobble.
+    const std::size_t before = seen.steps.size();
+    CHECK( ui.pointer( PointerAction::down, 320.0F, 300.0F ) );
+    CHECK( stick.direction() == 2 && seen.steps.size() == before + 1 );
+    CHECK( ui.pointer( PointerAction::move, 290.6F, 257.7F ) ); // 65 degrees from north
+    CHECK( stick.direction() == 2 && seen.steps.size() == before + 1 );
+    CHECK( ui.pointer( PointerAction::move, 320.0F, 300.0F ) );
+    CHECK( ui.pointer( PointerAction::move, 281.9F, 242.6F ) ); // 55 degrees
+    CHECK( stick.direction() == 1 && seen.steps.size() == before + 2 );
+    CHECK( ui.pointer( PointerAction::up, 281.9F, 242.6F ) );
     // Its labels drawn: the centre's and north's.
     painter.texts.clear();
     ui.paint( painter );

@@ -33,6 +33,12 @@ void Button::set_style( std::string style )
     invalidate_layout();
 }
 
+void Button::set_shrink_text( bool shrink )
+{
+    shrink_text_ = shrink;
+    invalidate_layout();
+}
+
 void Button::set_icon( DrawablePtr drawable )
 {
     icon_drawable_ = std::move( drawable );
@@ -60,7 +66,10 @@ void Button::clear_icon()
 Size Button::minimum_size( Painter &painter, const Skin &skin ) const
 {
     const auto &style = skin.button_style( style_ );
-    const Size text = painter.measure_text( text_, style.font.get() );
+    Size text = painter.measure_text( text_, style.font.get() );
+    if( shrink_text_ ) {
+        text.width *= least_shrink; // what it shrinks to, at the least
+    }
     const bool has_icon = icon_drawable_ || !glyph_.empty();
     const float icon = has_icon ? std::max( 0.0F, style.icon_size ) : 0.0F;
     const float spacing = has_icon && !text_.empty() ? std::max( 0.0F, style.icon_spacing ) : 0.0F;
@@ -105,7 +114,13 @@ void Button::paint( Painter &painter, const Skin &skin, float x, float y ) const
     const bool has_icon = icon_drawable_ || !glyph_.empty();
     const float icon_size = has_icon ? std::max( 0.0F, style.icon_size ) : 0.0F;
     const float spacing = has_icon && !text_.empty() ? std::max( 0.0F, style.icon_spacing ) : 0.0F;
-    const float content_width = icon_size + spacing + text_size.width;
+    // Shrunk to the room inside its padding, when it would not fit.
+    const float room =
+        std::max( 1.0F, width() - ( 2.0F * style.horizontal_padding ) - icon_size - spacing );
+    text_scale_ = shrink_text_ && text_size.width > room
+                      ? std::max( least_shrink, room / text_size.width )
+                      : 1.0F;
+    const float content_width = icon_size + spacing + ( text_size.width * text_scale_ );
     const float content_x = x + std::max( 0.0F, ( width() - content_width ) * 0.5F );
     const graphics::Color content_color = enabled() ? style.text : style.disabled_text;
     if( icon_drawable_ ) {
@@ -120,8 +135,19 @@ void Button::paint( Painter &painter, const Skin &skin, float x, float y ) const
                            y + std::max( 0.0F, ( height() - glyph_size.height ) * 0.5F ),
                            glyph_font, content_color );
     }
-    painter.draw_text( text_, content_x + icon_size + spacing,
-                       y + std::max( 0.0F, ( height() - text_size.height ) * 0.5F ),
+    const float text_x = content_x + icon_size + spacing;
+    if( text_scale_ < 1.0F ) {
+        // Drawn smaller, kept inside the button past `least_shrink`.
+        const float shrunk_height = text_size.height * text_scale_;
+        painter.push_clip( bounds_of( *this, x, y ) );
+        ScaledPainter shrunk( painter, shrunk_glyphs_ );
+        shrunk.set_transform( text_x, y + std::max( 0.0F, ( height() - shrunk_height ) * 0.5F ),
+                              text_scale_ );
+        shrunk.draw_text( text_, 0.0F, 0.0F, style.font.get(), content_color );
+        painter.pop_clip();
+        return;
+    }
+    painter.draw_text( text_, text_x, y + std::max( 0.0F, ( height() - text_size.height ) * 0.5F ),
                        style.font.get(), content_color );
 }
 

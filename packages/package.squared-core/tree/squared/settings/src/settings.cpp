@@ -866,96 +866,16 @@ std::unique_ptr<gui::Widget> Settings::make_view()
     auto &back = rows.across( std::make_unique<gui::Button>( "Back" ) );
     back.set_on_click( [this] { static_cast<void>( stage_.back() ); } );
 
-    if( has( standard_, StandardSettings::look ) ) {
-        rows.heading( "Look" );
-        const std::vector<LookName> looks = this->looks();
-        const std::string chosen = look().id;
-        std::vector<std::string> titles;
-        titles.reserve( looks.size() );
-        std::size_t at = 0;
-        for( const LookName &one : looks ) {
-            if( one.id == chosen ) {
-                at = titles.size();
-            }
-            titles.push_back( one.title );
+    // The place it was opened from's own buttons (a game's Quit to title), first.
+    for( const SettingEntry &action : actions_ ) {
+        if( action.type != SettingType::action ) {
+            continue;
         }
-        auto &box = rows.pair( std::make_unique<gui::Label>( "Look" ),
-                               std::make_unique<gui::Choice>( std::move( titles ), at ) );
-        box.set_on_change( &look_changed, this );
-        auto &take = rows.across( std::make_unique<gui::Button>( "Import a look..." ) );
-        take.set_on_click( [this] { look_dialog(); } );
-        auto &still = rows.across(
-            std::make_unique<gui::CheckBox>( "Reduce motion", stage_.reduces_motion() ) );
-        still.set_on_change( [this]( bool on ) {
-            static_cast<void>( preferences_.set( reduce_motion_key, data::JsonValue( on ) ) );
-            apply();
-        } );
-    }
-
-    if( has( standard_, StandardSettings::zoom ) ) {
-        rows.heading( "Zoom" );
-        // The zoom is the Stage's (kept as a pinch keeps it); the rest are
-        // the preferences', applied as they change.
-        auto zoom_text =
-            std::make_unique<gui::Label>( number_text( "Zoom", stage_.zoom(), 1.0, "%" ) );
-        gui::Label *zoom_label = zoom_text.get();
-        auto &zoom =
-            rows.pair( std::move( zoom_text ),
-                       std::make_unique<gui::Slider>( static_cast<float>( stage_.zoom_least() ),
-                                                      static_cast<float>( stage_.zoom_most() ),
-                                                      static_cast<float>( stage_.zoom() ) ) );
-        zoom.set_step( static_cast<float>( Stage::zoom_step ) );
-        zoom.set_on_change( [this, zoom_label]( float value ) {
-            stage_.set_zoom( static_cast<int>( std::lround( value ) ) );
-            zoom_label->set_text( number_text( "Zoom", stage_.zoom(), 1.0, "%" ) );
-        } );
-
-        auto &pinch =
-            rows.across( std::make_unique<gui::CheckBox>( "Pinch to zoom", stage_.pinch_zooms() ) );
-        pinch.set_on_change( [this]( bool on ) {
-            static_cast<void>( preferences_.set( zoom_pinch, data::JsonValue( on ) ) );
-            apply();
-        } );
-
-        // Least and Most: the range; the zoom's slider keeps to it.
-        const auto range_row = [this, &rows, &zoom, zoom_label](
-                                   std::string_view label, std::string_view key, bool least ) {
-            const int now = least ? stage_.zoom_least() : stage_.zoom_most();
-            auto shows = std::make_unique<gui::Label>( number_text( label, now, 1.0, "%" ) );
-            gui::Label *text = shows.get();
-            auto &slider =
-                rows.pair( std::move( shows ),
-                           std::make_unique<gui::Slider>( static_cast<float>( Stage::least_zoom ),
-                                                          static_cast<float>( Stage::most_zoom ),
-                                                          static_cast<float>( now ) ) );
-            slider.set_step( static_cast<float>( Stage::zoom_step ) );
-            gui::Slider *shown = &zoom;
-            slider.set_on_change(
-                [this, label, key, least, text, shown, zoom_label]( float value ) {
-                    // Never past the other end: least at most the most, and the other way.
-                    int percent = static_cast<int>( std::lround( value ) );
-                    percent = least ? std::min( percent, stage_.zoom_most() )
-                                    : std::max( percent, stage_.zoom_least() );
-                    static_cast<void>( preferences_.set(
-                        key, data::JsonValue( static_cast<std::int64_t>( percent ) ) ) );
-                    apply();
-                    text->set_text( number_text( label, percent, 1.0, "%" ) );
-                    shown->set_range( static_cast<float>( stage_.zoom_least() ),
-                                      static_cast<float>( stage_.zoom_most() ) );
-                    shown->set_value( static_cast<float>( stage_.zoom() ) );
-                    zoom_label->set_text( number_text( "Zoom", stage_.zoom(), 1.0, "%" ) );
-                } );
-        };
-        range_row( "Least", zoom_least, true );
-        range_row( "Most", zoom_most, false );
-    }
-
-    if( has( standard_, StandardSettings::input ) ) {
-        rows.heading( "Input" );
-        auto &keyboard = rows.across( std::make_unique<gui::CheckBox>(
-            "Keyboard on start", preferences_.get_bool( keyboard_on_start, false ) ) );
-        keyboard.set_on_change( [this]( bool on ) {
-            static_cast<void>( preferences_.set( keyboard_on_start, data::JsonValue( on ) ) );
+        auto &button = rows.across( std::make_unique<gui::Button>( std::string( action.label ) ) );
+        button.set_on_click( [act = action.act, context = action.context] {
+            if( act != nullptr ) {
+                act( context );
+            }
         } );
     }
 
@@ -1031,20 +951,128 @@ std::unique_ptr<gui::Widget> Settings::make_view()
         }
     };
 
-    for( const SettingSection &section : sections() ) {
-        rows.heading( section.title );
-        for( const SettingEntry &entry : section.entries ) {
-            entry_row( entry );
-        }
-        if( !section.plugin.empty() ) {
-            // A plugin's settings reset alone, the app's and other plugins' kept.
-            auto &reset = rows.across(
-                std::make_unique<gui::Button>( std::format( "Reset {}", section.title ) ) );
-            reset.set_on_click( [this, id = section.plugin] {
-                static_cast<void>( reset_plugin( id ) );
-                static_cast<void>( stage_.replace<SettingsScreen>() );
+    // Squared's sections: Look, Zoom and Input.
+    const auto standard_rows = [&] {
+        if( has( standard_, StandardSettings::look ) ) {
+            rows.heading( "Look" );
+            const std::vector<LookName> looks = this->looks();
+            const std::string chosen = look().id;
+            std::vector<std::string> titles;
+            titles.reserve( looks.size() );
+            std::size_t at = 0;
+            for( const LookName &one : looks ) {
+                if( one.id == chosen ) {
+                    at = titles.size();
+                }
+                titles.push_back( one.title );
+            }
+            auto &box = rows.pair( std::make_unique<gui::Label>( "Look" ),
+                                   std::make_unique<gui::Choice>( std::move( titles ), at ) );
+            box.set_on_change( &look_changed, this );
+            auto &take = rows.across( std::make_unique<gui::Button>( "Import a look..." ) );
+            take.set_on_click( [this] { look_dialog(); } );
+            auto &still = rows.across(
+                std::make_unique<gui::CheckBox>( "Reduce motion", stage_.reduces_motion() ) );
+            still.set_on_change( [this]( bool on ) {
+                static_cast<void>( preferences_.set( reduce_motion_key, data::JsonValue( on ) ) );
+                apply();
             } );
         }
+
+        if( has( standard_, StandardSettings::zoom ) ) {
+            rows.heading( "Zoom" );
+            // The zoom is the Stage's (kept as a pinch keeps it); the rest are
+            // the preferences', applied as they change.
+            auto zoom_text =
+                std::make_unique<gui::Label>( number_text( "Zoom", stage_.zoom(), 1.0, "%" ) );
+            gui::Label *zoom_label = zoom_text.get();
+            auto &zoom =
+                rows.pair( std::move( zoom_text ),
+                           std::make_unique<gui::Slider>( static_cast<float>( stage_.zoom_least() ),
+                                                          static_cast<float>( stage_.zoom_most() ),
+                                                          static_cast<float>( stage_.zoom() ) ) );
+            zoom.set_step( static_cast<float>( Stage::zoom_step ) );
+            zoom.set_on_change( [this, zoom_label]( float value ) {
+                stage_.set_zoom( static_cast<int>( std::lround( value ) ) );
+                zoom_label->set_text( number_text( "Zoom", stage_.zoom(), 1.0, "%" ) );
+            } );
+
+            auto &pinch = rows.across(
+                std::make_unique<gui::CheckBox>( "Pinch to zoom", stage_.pinch_zooms() ) );
+            pinch.set_on_change( [this]( bool on ) {
+                static_cast<void>( preferences_.set( zoom_pinch, data::JsonValue( on ) ) );
+                apply();
+            } );
+
+            // Least and Most: the range; the zoom's slider keeps to it.
+            const auto range_row = [this, &rows, &zoom, zoom_label](
+                                       std::string_view label, std::string_view key, bool least ) {
+                const int now = least ? stage_.zoom_least() : stage_.zoom_most();
+                auto shows = std::make_unique<gui::Label>( number_text( label, now, 1.0, "%" ) );
+                gui::Label *text = shows.get();
+                auto &slider = rows.pair(
+                    std::move( shows ),
+                    std::make_unique<gui::Slider>( static_cast<float>( Stage::least_zoom ),
+                                                   static_cast<float>( Stage::most_zoom ),
+                                                   static_cast<float>( now ) ) );
+                slider.set_step( static_cast<float>( Stage::zoom_step ) );
+                gui::Slider *shown = &zoom;
+                slider.set_on_change(
+                    [this, label, key, least, text, shown, zoom_label]( float value ) {
+                        // Never past the other end: least at most the most, and the other way.
+                        int percent = static_cast<int>( std::lround( value ) );
+                        percent = least ? std::min( percent, stage_.zoom_most() )
+                                        : std::max( percent, stage_.zoom_least() );
+                        static_cast<void>( preferences_.set(
+                            key, data::JsonValue( static_cast<std::int64_t>( percent ) ) ) );
+                        apply();
+                        text->set_text( number_text( label, percent, 1.0, "%" ) );
+                        shown->set_range( static_cast<float>( stage_.zoom_least() ),
+                                          static_cast<float>( stage_.zoom_most() ) );
+                        shown->set_value( static_cast<float>( stage_.zoom() ) );
+                        zoom_label->set_text( number_text( "Zoom", stage_.zoom(), 1.0, "%" ) );
+                    } );
+            };
+            range_row( "Least", zoom_least, true );
+            range_row( "Most", zoom_most, false );
+        }
+
+        if( has( standard_, StandardSettings::input ) ) {
+            rows.heading( "Input" );
+            auto &keyboard = rows.across( std::make_unique<gui::CheckBox>(
+                "Keyboard on start", preferences_.get_bool( keyboard_on_start, false ) ) );
+            keyboard.set_on_change( [this]( bool on ) {
+                static_cast<void>( preferences_.set( keyboard_on_start, data::JsonValue( on ) ) );
+            } );
+        }
+    };
+
+    // The app's sections, each a heading and its rows.
+    const auto app_rows = [&] {
+        for( const SettingSection &section : sections() ) {
+            rows.heading( section.title );
+            for( const SettingEntry &entry : section.entries ) {
+                entry_row( entry );
+            }
+            if( !section.plugin.empty() ) {
+                // A plugin's settings reset alone, the app's and other plugins' kept.
+                auto &reset = rows.across(
+                    std::make_unique<gui::Button>( std::format( "Reset {}", section.title ) ) );
+                reset.set_on_click( [this, id = section.plugin] {
+                    static_cast<void>( reset_plugin( id ) );
+                    static_cast<void>( stage_.replace<SettingsScreen>() );
+                } );
+            }
+        }
+    };
+
+    // The app's first when it asks (a game's settings before squared's look).
+    if( app_first_ ) {
+        app_rows();
+        standard_rows();
+    } else {
+        standard_rows();
+        app_rows();
     }
 
     if( has( standard_, StandardSettings::plugins ) ) {
@@ -1096,6 +1124,16 @@ std::unique_ptr<gui::Widget> Settings::make_view()
     auto pane = std::make_unique<gui::ScrollPane>();
     pane->set_content( std::move( table ) );
     return pane;
+}
+
+void Settings::set_actions( std::span<const SettingEntry> actions ) noexcept
+{
+    actions_ = actions;
+}
+
+void Settings::set_app_first( bool first ) noexcept
+{
+    app_first_ = first;
 }
 
 void Settings::set_transfer( Transfer export_to, Transfer import_from, void *context ) noexcept

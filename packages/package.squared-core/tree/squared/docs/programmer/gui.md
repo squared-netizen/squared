@@ -457,13 +457,22 @@ A `Joystick` with `set_directions( 8 )` (or 4) is a pad, a game's
 direction keys: `set_on_step( step, context )` calls `step( context,
 direction, repeat )`, 0 north and on clockwise, at once when the knob leaves
 the dead zone or crosses into another direction (a slide from east to
-north-east steps north-east without a lift), then held, `repeat` true, after
+north-east steps north-east without a lift; a direction pointed holds until
+the knob is `Joystick::direction_hold`, a quarter of a slice, past its edge,
+so a thumb on the line between two does not flip between them), then held,
+`repeat` true, after
 `set_repeat( delay, interval )` (0.3 and 0.15 seconds) and every interval.
 In the dead zone a lift is a tap (`set_on_tap`), unless it had stepped or
 been held `Joystick::long_press` (0.4) seconds (`set_on_long_press`, told
 once). `set_label( direction, text )` draws a word at each direction and
 the centre (-1); the one pointed at in the skin's `text`, the rest muted.
 `set_directions( 0 )` makes it a rate again.
+
+A `Button` whose text is wider than it cuts it at its edge; with
+`set_shrink_text( true )` the text is drawn smaller to fit, down to
+`Button::least_shrink` (0.6 of its size), and cut past that
+(`text_scale()` says how it was last drawn). With `set_tooltip( text )`
+too, a long press shows all of it: a game's list of attacks does both.
 
 A `SwipeKey( centre )` is a key with up to nine actions: `set_label(
 direction, text )` for each of eight swipes (0 north, clockwise) and the
