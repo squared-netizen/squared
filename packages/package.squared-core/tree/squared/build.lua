@@ -250,6 +250,7 @@ local tests = {
 
   {"console", "scrollback_test", {"console"}},
   {"console", "console_test", {"console"}},
+  {"console", "bridge_client_test", {"console"}},
   {"console", "layout_test", {"console"}},
   {"console", "dump_test", {"console"}},
   {"console", "renderer_test", {"console"}},

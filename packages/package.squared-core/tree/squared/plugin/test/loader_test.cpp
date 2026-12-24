@@ -37,6 +37,17 @@ void loads()
     check( greeting != nullptr && std::string_view( greeting ) == "hello from a plugin library",
            "a later interface through query" );
     check( library->query( "test.greeting", 2 ) == nullptr, "a version it does not give" );
+    // The play window's interface (squared.play 1): a struct of C functions.
+    const auto *play = static_cast<const sq::plugin::Play *>(
+        library->query( sq::plugin::play_interface, sq::plugin::play_version ) );
+    check( play != nullptr && play->on_create != nullptr, "the play interface" );
+    if( play != nullptr && play->on_create != nullptr ) {
+        int calls = 0;
+        play->on_create( &calls, nullptr, 0 );
+        check( calls == 1, "the play interface's on_create runs in the library" );
+    }
+    check( library->query( sq::plugin::play_interface, sq::plugin::play_version + 1 ) == nullptr,
+           "a play version it does not give" );
     // Loaded twice: the same object, as the library stays loaded.
     const auto again = sq::plugin::load( HELLO_PLUGIN );
     check( again.has_value() && *again == library, "loaded again: the same object" );

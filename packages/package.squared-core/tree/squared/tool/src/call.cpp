@@ -581,6 +581,21 @@ ToolAnswer answer_of( const JsonValue &result )
         }
         return answer;
     }
+    if( kind == "play" ) {
+        const std::string action = text_member( result, "action" );
+        const JsonValue *start = result.find( "start" );
+        if( action == "start" && start != nullptr && start->object_if() != nullptr ) {
+            return { .kind = AnswerKind::play,
+                     .title = text_member( result, "title" ),
+                     .action = PlayAction::start,
+                     .start = *start };
+        }
+        if( action == "stop" || action == "log" ) {
+            return { .kind = AnswerKind::play,
+                     .title = text_member( result, "title" ),
+                     .action = action == "stop" ? PlayAction::stop : PlayAction::log };
+        }
+    }
     return as_text( result );
 }
 

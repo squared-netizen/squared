@@ -12,6 +12,7 @@
 //   {"sq": 1, "command": "install", "args": {"apk": "/abs/path/game.apk"}}
 //   {"sq": 1, "command": "uninstall", "args": {"package": "dev.me.game"}}
 //   {"sq": 1, "command": "open", "args": {"target": "/abs/path/a.pdf"}}
+//   {"sq": 1, "command": "activity", "args": {"class": "dev.squared.PlayActivity"}}
 //
 // A request with "progress": true gets, before its response, a line for each
 // step a person would want to see, {"sq": 1, "progress": "..."}: what an

@@ -88,6 +88,37 @@ installed (`pkg install <package>`):
 
 `Settings::plugins()` gives it as `PluginName::library`.
 
+## A game's library: the play window
+
+A game's library (sqgame's engine) is not loaded into the app: it runs in
+the app's play window, an activity of the app's own in a process of its own
+(sqIDE's test play), so a crash in the game never takes the app down. Its
+cartridge names it as `play` beside `program`, a package installed as a
+library is (`lib/sqplugin/lib<package>.so`); `Settings::plugins()` gives it
+as `PluginName::play`:
+
+```json
+"consumers": {"squared": {"plugin": {"program": "sqgame", "play": "sqgame-play"}}}
+```
+
+The play window's host loads it with `load` as any library, and asks it
+for one interface, `squared.play` version 1 (`play_interface`,
+`play_version`): a `Play`, a plain struct of C function pointers, whose
+`on_create` takes the activity Android made. From there the library's own
+squared runs the activity as an app's own library would:
+
+```cpp
+const auto *play = static_cast<const sq::plugin::Play *>(
+    library.query( sq::plugin::play_interface, sq::plugin::play_version ) );
+if( play == nullptr ) {
+    // not a game's library: say so
+}
+play->on_create( activity, saved, size );
+```
+
+A tool asks the app to start the play window with a `play` answer
+(sq.tool, `AnswerKind::play`).
+
 ## Loading one
 
 ```cpp

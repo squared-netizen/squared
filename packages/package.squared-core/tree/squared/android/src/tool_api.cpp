@@ -378,6 +378,9 @@ class Server final
         std::string apk_path( JNIEnv *env ) noexcept;
         /// Starts the package's launcher activity: "" when it did, else why not.
         std::string launch( JNIEnv *env, const std::string &package ) noexcept;
+        /// Starts one of the app's own activities by its class, in a task of
+        /// its own (the play window): "" when it did, else why not.
+        std::string start_activity( JNIEnv *env, const std::string &class_name ) noexcept;
         /// Hands a file or a link to Android (ACTION_VIEW, or ACTION_SEND):
         /// "" when an app took it, else why not.
         std::string open( JNIEnv *env, const std::string &target, bool send, bool chooser,
@@ -461,6 +464,7 @@ class Server final
         int api_level_ = 0;
         std::string path_;
         std::string authority_; // the provider's: the package name and ".files"
+        std::string package_;   // the app's own package: where `activity` looks
         int listen_fd_ = -1;
         bool receiver_ = false;               // the shim's onReceive registered
         bool provider_ = false;               // the shim provider's natives registered
@@ -523,6 +527,7 @@ bool Server::start( ANativeActivity *activity, const ToolApiOptions &options ) n
             const std::string package =
                 string_of( env, env->CallObjectMethod( application, get_package ) );
             authority_ = package + ".files";
+            package_ = package;
             request_extra_ = package + ".REQUEST";
         }
         if( env->ExceptionCheck() ) {
@@ -761,7 +766,7 @@ std::string Server::handle( std::string_view request, int connection, JNIEnv *en
 
     if( *name == "status" ) {
         JsonValue::Array commands{ JsonValue( "status" ), JsonValue( "launch" ),
-                                   JsonValue( "open" ) };
+                                   JsonValue( "open" ), JsonValue( "activity" ) };
         if( receiver_ ) {
             commands.emplace_back( "install" );
             commands.emplace_back( "uninstall" );
@@ -791,6 +796,17 @@ std::string Server::handle( std::string_view request, int connection, JNIEnv *en
             return fail( "not_launched", why );
         }
         return ok( JsonValue( JsonValue::Object{ { "package", JsonValue( *p ) } } ) );
+    }
+    if( *name == "activity" ) {
+        const std::string *c = text_arg( "class" );
+        if( c == nullptr || !good_package( *c ) ) {
+            return fail( "bad_request", "activity: args.class, one of the app's activity classes" );
+        }
+        const std::string why = start_activity( env, *c );
+        if( !why.empty() ) {
+            return fail( "not_started", why );
+        }
+        return ok( JsonValue( JsonValue::Object{ { "class", JsonValue( *c ) } } ) );
     }
     if( *name == "open" ) {
         const std::string *t = text_arg( "target" );
@@ -847,7 +863,7 @@ std::string Server::handle( std::string_view request, int connection, JNIEnv *en
     }
     return fail( "unknown_command",
                  *name + ": " + app_ +
-                     "'s API answers status, launch, open, install and uninstall" );
+                     "'s API answers status, launch, open, activity, install and uninstall" );
 }
 
 std::string Server::apk_path( JNIEnv *env ) noexcept
@@ -912,6 +928,54 @@ std::string Server::launch( JNIEnv *env, const std::string &package ) noexcept
     }
     env->PopLocalFrame( nullptr );
     say( why.empty() ? "launched" : "not launched", why.empty() ? package : package + ": " + why );
+    return why;
+}
+
+std::string Server::start_activity( JNIEnv *env, const std::string &class_name ) noexcept
+{
+    if( package_.empty() ) {
+        return "the app's package is not known";
+    }
+    if( !in_front_.load() ) {
+        return app_ + " is not on screen, and Android lets it start a window only while it is";
+    }
+    if( env->PushLocalFrame( kFrame ) != JNI_OK ) {
+        return "out of memory";
+    }
+    // new Intent().setClassName(package, class): the app's own class only,
+    // so nothing else is reached through this.
+    jclass intent_class = env->FindClass( "android/content/Intent" );
+    jmethodID make =
+        intent_class != nullptr ? env->GetMethodID( intent_class, "<init>", "()V" ) : nullptr;
+    jobject intent = make != nullptr ? env->NewObject( intent_class, make ) : nullptr;
+    std::string why = take_exception( env );
+    if( why.empty() && intent != nullptr ) {
+        jmethodID set_class =
+            env->GetMethodID( intent_class, "setClassName",
+                              "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;" );
+        jmethodID add_flags =
+            env->GetMethodID( intent_class, "addFlags", "(I)Landroid/content/Intent;" );
+        if( set_class != nullptr && add_flags != nullptr ) {
+            env->CallObjectMethod( intent, set_class, env->NewStringUTF( package_.c_str() ),
+                                   env->NewStringUTF( class_name.c_str() ) );
+            env->CallObjectMethod( intent, add_flags, kFlagActivityNewTask );
+        }
+        why = take_exception( env );
+    } else if( why.empty() ) {
+        why = "no Intent";
+    }
+    if( why.empty() ) {
+        jclass context_class = env->GetObjectClass( context_ );
+        jmethodID start =
+            env->GetMethodID( context_class, "startActivity", "(Landroid/content/Intent;)V" );
+        if( start != nullptr ) {
+            env->CallVoidMethod( context_, start, intent );
+        }
+        why = take_exception( env );
+    }
+    env->PopLocalFrame( nullptr );
+    say( why.empty() ? "started" : "not started",
+         why.empty() ? class_name : class_name + ": " + why );
     return why;
 }
 

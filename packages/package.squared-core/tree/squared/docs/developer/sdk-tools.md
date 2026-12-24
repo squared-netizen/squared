@@ -108,7 +108,10 @@ or:
     `open` (`path`, `line`, `column`), `edits` (`plan`, sqedit's
     `replace.plan` shape, shown for a yes before it applies), `list`
     (`title`, `items`: each a string or `label`, `path`, `line`), `run`
-    (`argv`, `title`). A result without one is shown as text.
+    (`argv`, `title`), `play` (`action`: `start` with `start`, the start
+    file of the app's play window as an object, which the app completes
+    and writes; `stop`; `log`: sqIDE's test play). A result without one is
+    shown as text.
   - `health`: a command a tool may offer, answering a `list` of what is
     wrong with its setup (none: an empty list).
   - A caller may stop a call; the tool must leave nothing half-written

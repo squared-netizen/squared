@@ -483,6 +483,7 @@ std::optional<PluginName> Settings::plugin( std::string_view id ) const
     const data::JsonValue *title = manifest->find( "title" );
     const data::JsonValue *versions = plugin->find( "versions" );
     const data::JsonValue *library = plugin->find( "library" );
+    const data::JsonValue *play = plugin->find( "play" );
     // What it adds: its manifest's, or else what its program described once.
     data::JsonValue declares;
     if( const data::JsonValue *own = squared->find( "declares" ); own != nullptr ) {
@@ -506,7 +507,8 @@ std::optional<PluginName> Settings::plugin( std::string_view id ) const
         .versions = versions != nullptr && versions->string_if() != nullptr ? *versions->string_if()
                                                                             : std::string{},
         .library = library != nullptr && library->string_if() != nullptr ? *library->string_if()
-                                                                         : std::string{}
+                                                                         : std::string{},
+        .play = play != nullptr && play->string_if() != nullptr ? *play->string_if() : std::string{}
     };
 }
 

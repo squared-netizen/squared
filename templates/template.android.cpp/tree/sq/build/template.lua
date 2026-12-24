@@ -40,6 +40,16 @@
 --     assets = "sq_app/assets",   -- the folder packed as assets/: another
 --                                 -- (one the build file fills) gives a debug
 --                                 -- build assets a release leaves out
+--     native = {},                -- more native libraries in the APK, each
+--                                 -- {name, srcs, uses}: libNAME.so beside the
+--                                 -- app's, built with its flags, linking the
+--                                 -- squared modules `uses` names ({"sq.plugin"}),
+--                                 -- not squared.all (sqIDE's play window host)
+--     play = nil,                 -- the app linked again as a game library
+--                                 -- for a play window (sq.plugin's Play;
+--                                 -- sqIDE's test play): {name = "sqgame-play",
+--                                 -- make = "sqgame::play::make"}, the app's
+--                                 -- own objects in build/libNAME.so
 --   }
 --
 -- Kits and packages add to it through their own sq/build/kit_*.lua and
@@ -68,7 +78,7 @@ end
 local s = include("sq/build/app.lua").read{
   template = "template.android.cpp", squared = true, uses = libraries,
   extra = {"min_sdk", "target_sdk", "background", "debuggable", "console", "dev_log", "libraries", "shared",
-           "key", "package", "device", "sqgui_gen", "sqgen", "sqconsole", "assets"},
+           "key", "package", "device", "sqgui_gen", "sqgen", "sqconsole", "assets", "native", "play"},
 }
 local a = s.app
 local name = s.name
@@ -235,18 +245,56 @@ end
 local deps = s.link(squared)
 deps[#deps + 1] = squared.all
 for _, d in ipairs(kit_deps) do deps[#deps + 1] = d end
+local app_flags = {"-std=" .. s.std, gen_flags, debug_flags, optimise and {"-O2"} or {"-O0", "-g"}, "-Wall", "-Wextra", "-Wpedantic", "-fPIC", "-fvisibility=hidden", "-DANDROID", "-I" .. glue, kit_flags, a.flags or {}}
+local runtime_link = {"-Wl,--exclude-libs,libsquared_font.a",
+                      "-Wl,--exclude-libs,libsquared_freetype.a", "-Wl,--exclude-libs,libc++.a:libc++abi.a:libunwind.a", "-pthread", "-landroid", "-llog"}
 local so = shlib{
   name = name,
   srcs = srcs,
   objs = {glue_obj},
   deps = deps,
   after = after,
-  flags = {"-std=" .. s.std, gen_flags, debug_flags, optimise and {"-O2"} or {"-O0", "-g"}, "-Wall", "-Wextra", "-Wpedantic", "-fPIC", "-fvisibility=hidden", "-DANDROID", "-I" .. glue, kit_flags, a.flags or {}},
-  link = {"-Wl,--hash-style=both", "-Wl,--gc-sections", "-Wl,--no-undefined",
-          "-Wl,--exclude-libs,libsquared_font.a",
-          "-Wl,--exclude-libs,libsquared_freetype.a", "-Wl,--exclude-libs,libc++.a:libc++abi.a:libunwind.a", "-pthread", "-landroid", "-llog",
+  flags = app_flags,
+  link = {"-Wl,--hash-style=both", "-Wl,--gc-sections", "-Wl,--no-undefined", runtime_link,
           graphics_libs, kit_link, a.link or {}},
 }
+
+-- The app as a game library for a play window (app.play): the app's own
+-- objects and glue (the same ones its library links, so nothing is compiled
+-- twice) linked again as squared's plugin_library, whose one export is the
+-- entry, its squared and libc++ kept inside. The play window's host loads it
+-- (sq.plugin) and asks for its Play; the app tells a play start from its own
+-- by which of its functions Android's activity reaches.
+if a.play then
+  local p = a.play
+  if type(p) ~= "table" or not p.name or not p.make then
+    error('build.lua: app.play: {name = "mygame-play", make = "mygame::play::make"}', 0)
+  end
+  -- Where sqmake puts a source's object (its object_of): <build>/obj/<path>.o,
+  -- ".." as "__" and a leading "/" as "_/".
+  local function object_of(src)
+    local parts = {}
+    if src:sub(1, 1) == "/" then parts[1] = "_" end
+    for part in src:gmatch("[^/]+") do
+      if part ~= "." then parts[#parts + 1] = part == ".." and "__" or part end
+    end
+    return toolchain.build .. "/obj/" .. table.concat(parts, "/") .. ".o"
+  end
+  local objs = {glue_obj}
+  for _, src in ipairs(srcs) do
+    objs[#objs + 1] = object_of(type(src) == "table" and src[1] or src)
+  end
+  squared.plugin_library{
+    name = p.name,
+    objs = objs,
+    after = after,
+    deps = deps,
+    flags = app_flags,
+    link = {"-Wl,--hash-style=both", "-Wl,--gc-sections", runtime_link,
+            graphics_libs, kit_link, a.link or {}},
+    plugin = p.make,
+  }
+end
 
 -- The APK's copy is stripped (--strip-unneeded keeps the dynamic symbols the
 -- loader and dladdr() read); build/libNAME.so keeps its symbols for addr2line.
@@ -255,6 +303,33 @@ local stripped = toolchain.build .. "/apk/" .. name .. "/lib" .. name .. ".so"
 target{out = stripped, ins = {so}, desc = "strip lib" .. name .. ".so", cmds = {
   {t.llvm_bin .. "/llvm-objcopy", "--strip-unneeded", so, stripped},
 }}
+
+-- More native libraries in the APK (app.native): each built with the app's
+-- flags, against the squared modules it names alone, stripped as the app's.
+local apk_files = {{"lib/arm64-v8a/lib" .. name .. ".so", stripped}}
+for _, n in ipairs(a.native or {}) do
+  if type(n) ~= "table" or not n.name or not n.srcs then
+    error("build.lua: app.native: each {name = ..., srcs = {...}, uses = {...}}", 0)
+  end
+  local native_deps = {}
+  for _, u in ipairs(n.uses or {}) do
+    local lib = squared[(tostring(u):gsub("^sq%.", ""))]
+    native_deps[#native_deps + 1] = lib or error("app.native: squared has no module " .. tostring(u), 0)
+  end
+  local lib = shlib{
+    name = n.name,
+    srcs = n.srcs,
+    deps = native_deps,
+    flags = app_flags,
+    link = {"-Wl,--hash-style=both", "-Wl,--gc-sections", "-Wl,--no-undefined", runtime_link},
+  }
+  local out = toolchain.build .. "/apk/" .. n.name .. "/lib" .. n.name .. ".so"
+  target{out = out, ins = {lib}, desc = "strip lib" .. n.name .. ".so", cmds = {
+    {t.llvm_bin .. "/llvm-objcopy", "--strip-unneeded", lib, out},
+  }}
+  apk_files[#apk_files + 1] = {"lib/arm64-v8a/lib" .. n.name .. ".so", out}
+end
+apk_files[#apk_files + 1] = {"classes.dex", sq .. "/tools/dexgen/shims.dex"}
 
 -- The manifest: as written, or with the background service added
 -- (app.background), each change made once.
@@ -316,7 +391,7 @@ local built = apk{
   target_sdk = a.target_sdk or 28,
   debuggable = a.debuggable or mode.debug,
   key = a.key,
-  files = {{"lib/arm64-v8a/lib" .. name .. ".so", stripped}, {"classes.dex", sq .. "/tools/dexgen/shims.dex"}},
+  files = apk_files,
 }
 
 -- The verbs and Android's own words: squared's Android platform says what
