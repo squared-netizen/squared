@@ -6,7 +6,7 @@
   "version": "0.1.0",
   "tree": "tree/",
   "title": "Bunker",
-  "description": "A dark, clear look in Cataclysm: Dark Days Ahead's plain colours: flat and square, a hard black ground and edges, panels one step up from it, light grey text, a hard red for what is chosen, amber for danger, code in hard colours on black. Its tokens are the ones squared has compiled in (gui::bunker_tokens).",
+  "description": "A dark, clear look in Cataclysm: Dark Days Ahead's plain colours: flat and square, a hard black ground and edges, panels one step up from it, light grey text, a hard green for what is chosen, red for danger, code in hard colours on black. Its tokens are the ones squared has compiled in (gui::bunker_tokens).",
   "license": "MIT",
   "consumers": {
     "squared": {

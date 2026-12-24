@@ -13,9 +13,8 @@ repository's root.
 
 What makes it Bunker: a hard black ground and hard black edges, panels one
 step up from black, light grey text and a dark grey for what is muted (as
-CDDA's), a hard red for what is chosen with white text on it, amber for
-danger (red is the accent), and code in hard blue, cyan, green, yellow and
-red on black.
+CDDA's), a hard green for what is chosen with black text on it, red for
+danger, and code in hard blue, cyan, green, yellow and red on black.
 
 It carries no fonts: text is squared's built-in font, icons look.dark's
 symbols.

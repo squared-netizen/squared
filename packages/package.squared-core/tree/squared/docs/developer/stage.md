@@ -645,7 +645,7 @@ The skin's styles are drawn from a look's tokens (`gui::apply_tokens`).
   (1.68.0) are Motif's greys, light and dark, with square corners, a steel
   blue accent and bevels; `gui::motif_tokens()` is Motif light's older name.
   `gui::bunker_tokens()` (1.68.0) is Bunker: flat and square, a hard black
-  ground and edges, a hard red accent and amber for danger, code in hard
+  ground and edges, a hard green accent and red for danger, code in hard
   colours on black (`docs/design/looks/bunker` at the repository's root).
   `gui::built_in_looks()` lists the four by cartridge id and title
   (`look.dark`, `look.motif-light`, `look.motif-dark`, `look.bunker`), and
