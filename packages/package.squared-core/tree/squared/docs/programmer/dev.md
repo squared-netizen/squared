@@ -119,7 +119,7 @@ void write_crash_trace(int signal, const siginfo_t* info, void* ucontext,
                        CrashSink sink, void* context) noexcept;
 ```
 
-From inside a fatal-signal handler: hands `sink` the report a line at a time (`CRASH <name> (<n>) code <c> addr <a>`, frame 0 from the saved registers, then up to 23 of its callers as `  #n pc 0xOFFSET library`, the handler's own frames left out, `END`). The sink must be async-signal-safe (`write`, `sendto`). The dev log's crash report and the Console's crash file both use it.
+From inside a fatal-signal handler: hands `sink` the report a line at a time (`CRASH <name> (<n>) code <c> addr <a>`, frame 0 from the saved registers, then up to 23 of its callers as `  #n pc 0xOFFSET library`, the handler's own frames left out, `END`). When frame 0 is no code (a call through a freed object's pointer), its callers come from the saved return address and frame pointers instead of the unwinder, so frame 1 is still the function that made the call. The sink must be async-signal-safe (`write`, `sendto`). The dev log's crash report and the Console's crash file both use it.
 
 ## close_log_sink
 

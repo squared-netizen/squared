@@ -68,6 +68,20 @@ beats a lost trace. Found on the phone 2026-10-19, where the first report read
 `#0 X`, three handler frames, `[vdso]`, then `#5 X`; `dev_log_test` now fails
 if frame 0's address appears again below it.
 
+When frame 0 is in no loaded module (`dladdr` finds none), the unwinder is
+not run at all: there are no tables where the jump went, and on the desktop
+it faulted inside the handler, so the report ended at `#0`. Nor is it used
+when it never reaches frame 0. The frames then come from the saved
+registers: the return address (`x30` on arm64, the word at `rsp` on x86-64,
+since a call pushed it), then the frame-pointer chain (`x29`, `rbp`), each
+record a saved frame pointer and a return address. Every word is read with
+`process_vm_readv` on the process itself, which answers `EFAULT` for a bad
+pointer instead of faulting again, and the walk stops when a frame pointer
+does not climb the stack. Found 2026-12-24: sqgame's report on a phone read
+`#0 pc 0x796e6f` (the bytes "ony", from a freed widget) and then only the
+handler, `libsigchain.so` and `[vdso]`. `dev_log_test` calls through a
+pointer holding those bytes and requires a frame in the calling function.
+
 ## The frame-allocation counter
 
 The third lint layer ([lint.md](lint.md)). `frame_allocations.cpp` defines all
