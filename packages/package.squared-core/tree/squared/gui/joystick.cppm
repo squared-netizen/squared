@@ -131,6 +131,8 @@ class Joystick final : public Widget
         bool pointer_event( const PointerEvent &event ) override;
         /// A drag on it moves its stick: a scroll pane around it leaves it.
         [[nodiscard]] bool keeps_drag( float, float ) const noexcept override { return true; }
+        /// A finger on it keeps a second from pinching: two thumbs, two controls held at once.
+        [[nodiscard]] bool keeps_fingers( float, float ) const override { return true; }
 
         void act( double delta_seconds ) override;
 

@@ -294,6 +294,7 @@ void joystick_is_a_pad()
     stick.set_on_long_press( pressed_long, &seen );
     stick.set_label( -1, "wait" );
     stick.set_label( 0, "N" );
+    CHECK( stick.keeps_fingers( 10.0F, 10.0F ) ); // two thumbs, no pinch
 
     // East (2): a step at once.
     CHECK( ui.pointer( PointerAction::down, 320.0F, 300.0F ) );
@@ -368,6 +369,7 @@ void swipe_key_is_nine_keys()
     ui.layout( painter );
     KeySeen seen;
     key.set_on_chosen( key_chosen, &seen );
+    CHECK( key.keeps_fingers( 10.0F, 10.0F ) );
 
     // A tap.
     CHECK( ui.pointer( PointerAction::down, 150.0F, 150.0F ) );
