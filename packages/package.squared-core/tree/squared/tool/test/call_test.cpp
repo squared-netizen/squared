@@ -149,6 +149,25 @@ int main()
                std::chrono::steady_clock::now() - stop_started < std::chrono::seconds{ 5 },
            "a call stopped: Cancelled, the tool stopped" );
 
+    // Health: lines with levels and advice, or what is wrong as it was said.
+    const auto health = []( std::string_view json ) {
+        auto parsed = sq::data::parse_json( json );
+        return health_of( parsed.has_value() ? *parsed : JsonValue() );
+    };
+    const std::vector<HealthLine> levels = health(
+        R"([{"level": "ok", "text": "tiles found"},)"
+        R"({"level": "warn", "text": "old map", "advice": "map.upgrade"}, {"level": "odd", "text": "x"}])" );
+    check( levels.size() == 3 && levels[0].level == HealthLevel::ok &&
+               levels[0].text == "tiles found" && levels[1].level == HealthLevel::warn &&
+               levels[1].advice == "map.upgrade" && levels[2].level == HealthLevel::info,
+           "health: levels, advice, an unknown level as info" );
+    const std::vector<HealthLine> wrong = health( R"(["no tiles", "no maps"])" );
+    check( wrong.size() == 2 && wrong[0].level == HealthLevel::error && wrong[1].text == "no maps",
+           "health: strings, as before levels, are errors" );
+    check( health( "[]" ).empty() && health( "null" ).empty(), "health: nothing wrong" );
+    check( health( R"("fine")" ).size() == 1 && health( R"("fine")" )[0].text == "fine",
+           "health: a string, one line" );
+
     // Answers: by kind, or as text.
     const auto answer = []( std::string_view json ) {
         auto parsed = sq::data::parse_json( json );

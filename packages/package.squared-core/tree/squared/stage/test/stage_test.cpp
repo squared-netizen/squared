@@ -1232,6 +1232,25 @@ void cpp_screens()
     CHECK( app.stage.push<Big>() );
     CHECK( app.stage.showing<Big>() );
     CHECK( reported( "big: not all of it was written" ) );
+    // The screen takes Back first: a tab of its own closed, the screen kept.
+    {
+        static int asked = 0;
+        static bool takes = true;
+        app.stage.take_back(
+            []( void * ) noexcept {
+                ++asked;
+                return takes;
+            },
+            nullptr );
+        const std::size_t depth = app.stage.depth();
+        CHECK( app.stage.back() && asked == 1 && app.stage.depth() == depth &&
+               app.stage.showing<Big>() );
+        takes = false;
+        CHECK( app.stage.back() && asked == 2 && app.stage.depth() == depth - 1 );
+        // Forgotten with the screen: the one beneath is not asked.
+        CHECK( app.stage.push<Big>() && app.stage.back() && asked == 2 );
+    }
+    CHECK( app.stage.push<Big>() );
     CHECK( app.stage.back() );
 
     // A C++ screen as the root; its Back leaves.

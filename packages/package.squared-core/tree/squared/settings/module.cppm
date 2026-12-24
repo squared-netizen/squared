@@ -8,3 +8,4 @@ export module sq.settings;
 export import :settings;
 export import :settings_file;
 export import :settings_error;
+export import :plugin_health;

@@ -63,6 +63,13 @@ using SurfaceHook = void ( * )( void *context, graphics::Context &graphics ) noe
 using FrameHook = void ( * )( void *context ) noexcept;
 
 /**
+ * @brief Asked first when Back comes and no pane is open
+ * (`Stage::take_back`): true when the screen took it (a tab of its own
+ * closed), false to let the stage go back.
+ */
+using BackHook = bool ( * )( void *context ) noexcept;
+
+/**
  * @brief Where a layout's icons come from (a button's `"icon": "md-pencil"`):
  * the drawable for a name, or nullptr for one it has none of. An app with
  * sq.icons gives its IconFont's (`sq::icons::IconFont::icon`).
@@ -218,10 +225,21 @@ class Stage final
 
         /**
          * @brief What the back button does: close the top pane if one is
-         * open, or else go back to the screen beneath. False at the root
-         * with no pane open: nothing to go back to.
+         * open; else what the screen shown took Back for (`take_back`), when
+         * it takes it; or else go back to the screen beneath. False at the
+         * root with no pane open and nothing taken: nothing to go back to.
          */
         bool back() noexcept;
+
+        /**
+         * @brief The screen shown takes Back before the stage goes back:
+         * `hook( context )` is asked first (once no pane is open), and true
+         * means it took it, such as a tab closed in the screen. Set by the
+         * screen's own widget as it is built; the stage forgets it whenever
+         * the screen is built again or another is shown, and with the window
+         * (kept in its Drawing). Null for none.
+         */
+        void take_back( BackHook hook, void *context ) noexcept;
 
         /**
          * @brief Open the pane `layout` over the screen shown: its file's
@@ -833,7 +851,8 @@ class Stage final
 // two-finger tap's hook and its context (1.33.0, 16); the look set, kept for
 // the next window (1.59.0, 8: made only when one is set); reduce motion in
 // the flags' spare bit. The bindings, and
-// the fingers a pinch follows, are the window's, in its Drawing.
+// the fingers a pinch follows, are the window's, in its Drawing (with what
+// the screen shown takes Back for, plugin Sprint 6b).
 static_assert( sizeof( Stage ) == 4192 );
 
 } // namespace sq
