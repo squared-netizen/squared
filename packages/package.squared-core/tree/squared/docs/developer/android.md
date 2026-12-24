@@ -57,6 +57,11 @@ As sqterm's was after its install fix (sqterm PR 206, squared PR 288):
   session, so its prompt never turns up later. A new install replaces one
   still waiting; sessions an earlier process left are abandoned at start.
   Request ids come from the clock, since PendingIntents outlive the process.
+- **activity** starts one of the app's own activities by its class
+  (`{"class": "dev.squared.PlayActivity"}`), in a task of its own: sqIDE's
+  play window. `setClassName` with the app's own package, so nothing outside
+  the app is reached through it; only while the app is on screen, as a
+  launch.
 - **open** hands a link as it is, and a file as
   `content://<package>.files/<token>/<name>`, read only: the token, 16 hex
   digits from `std::random_device`, is the only name the provider knows the

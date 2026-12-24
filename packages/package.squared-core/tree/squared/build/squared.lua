@@ -279,6 +279,10 @@ libs.add_module = function(name, dir, deps) return module(name, deps, {}, {dir =
 --
 --   squared.plugin_library{name = "sqtile", srcs = glob("src/*.cpp"),
 --                          plugin = "sqtile::make", deps = {squared.gui}}
+--
+-- `objs` (objects built elsewhere) and `after` (what the sources wait for)
+-- are passed on as shlib takes them: a template's game library for a play
+-- window has both (template.android.cpp's app.play).
 libs.plugin_library = function(p)
   local make = p.plugin or error("plugin_library: no plugin (the function that makes its object)", 0)
   local space = make:match("^(.+)::[%w_]+$") or error("plugin_library: plugin \"" .. make ..
@@ -307,6 +311,10 @@ libs.plugin_library = function(p)
   return shlib{
     name = p.name,
     srcs = srcs,
+    -- Objects built elsewhere (a template's native_app_glue), and what the
+    -- sources wait for (generated headers): as shlib takes them.
+    objs = p.objs,
+    after = p.after,
     deps = deps,
     flags = {cxx, p.flags or {}},
     link = {"-Wl,--version-script=" .. exports, "-Wl,--exclude-libs,ALL", "-Wl,--no-undefined",

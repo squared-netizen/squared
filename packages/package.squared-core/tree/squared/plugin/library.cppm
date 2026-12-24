@@ -78,6 +78,33 @@ class Library
  */
 [[nodiscard]] const Entry *entry_for( Library &( *make )() ) noexcept;
 
+/**
+ * @brief The id of the interface a game's library gives a play window
+ * (`query( play_interface, play_version )`): sqIDE's test play, where a
+ * game runs in a window and a process of its own inside sqIDE's app.
+ */
+inline constexpr std::string_view play_interface = "squared.play";
+/** @brief The version of `Play` this squared builds and loads. */
+inline constexpr std::uint32_t play_version = 1;
+
+/**
+ * @brief What `query( play_interface, play_version )` answers: a plain struct
+ * of C function pointers, so nothing of either side's libc++ or squared
+ * crosses. The play window's host (sqIDE's libsqplay) loads the library and
+ * hands it the activity Android made, as Android hands an app's own library;
+ * from there the library's own squared runs it.
+ */
+struct Play final
+{
+        /**
+         * @brief Run the activity: `activity` is Android's `ANativeActivity *`
+         * (void here, so this module names no Android type), and `saved` and
+         * `size` its saved state, as ANativeActivity_onCreate takes them. On
+         * Android's UI thread.
+         */
+        void ( *on_create )( void *activity, const void *saved, std::size_t size ) noexcept;
+};
+
 } // namespace v1
 
 } // namespace sq::plugin

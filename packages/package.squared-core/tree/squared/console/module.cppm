@@ -4,6 +4,7 @@ export module sq.console;
 
 export import :args;
 export import :bridge;
+export import :bridge_client;
 export import :commands;
 export import :console;
 export import :copy_command;

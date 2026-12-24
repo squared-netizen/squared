@@ -200,6 +200,14 @@ struct PluginName final
          * prefix. Empty when it loads none.
          */
         std::string library;
+        /**
+         * @brief The package of the game library it runs in the app's play
+         * window (sq.plugin's `Play`: sqgame's engine, for test play), not
+         * in the app: its manifest's `consumers.squared.plugin.play`, a
+         * package name, installed as `lib/sqplugin/lib<package>.so` as a
+         * library is. Empty when it runs none.
+         */
+        std::string play;
 };
 
 /**

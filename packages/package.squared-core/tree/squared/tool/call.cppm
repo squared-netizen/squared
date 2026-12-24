@@ -120,6 +120,18 @@ enum class AnswerKind : std::uint8_t {
     list,
     /// Run `argv`, titled `title`, as the app runs its own (a build).
     run,
+    /// The app's play window (sqIDE's test play): `action` is `start`, with
+    /// `start` the start file's contents, which the app completes and
+    /// writes; `stop`, which ends the game running; or `log`, which shows
+    /// the last game's crash log.
+    play,
+};
+
+/** @brief What a `play` answer asks of the play window. */
+enum class PlayAction : std::uint8_t {
+    start,
+    stop,
+    log,
 };
 
 /** @brief One item of a `list` answer: its label, and the place it opens, if any. */
@@ -142,11 +154,14 @@ struct ToolAnswer
         data::JsonValue plan{};
         std::vector<AnswerItem> items{};
         std::vector<std::string> argv{};
+        /// A `play` answer's action, and for `start` the start file's contents (an object).
+        PlayAction action = PlayAction::start;
+        data::JsonValue start{};
 };
 
 /**
  * @brief `result` as an answer: by its `kind` (`text`, `open`, `edits`,
- * `list`, `run`) with that kind's members, or as text when it has no kind,
+ * `list`, `run`, `play`) with that kind's members, or as text when it has no kind,
  * an unknown one, or one without the members it needs (a tool written
  * before kinds still shows what it said).
  */

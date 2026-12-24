@@ -73,6 +73,13 @@ struct ShimClass
 // CleverKeys' clipboard and paste keys) and the Paste key, and hands every
 // other event to NativeActivity's own.
 //
+// PlayActivity: an app's play window (sqIDE's test play), a second activity
+// in a process of its own (android:process=":play"), running a game's
+// library that the app's host loads (sq.plugin's Play). The same as
+// SquaredActivity, a native dispatchKeyEvent the game's own C++ registers on
+// the activity's class: a manifest may not name one class for two
+// activities, so the play window has its own.
+//
 // ResultReceiver: where Android sends the result of something an app asked
 // for and waits on: an install or uninstall (PackageInstaller's
 // IntentSender, a PendingIntent to this receiver). Its onReceive is native,
@@ -94,6 +101,10 @@ const std::vector<ShimClass> &shims()
 {
     static const std::vector<ShimClass> classes = {
         { "Ldev/squared/SquaredActivity;",
+          "Landroid/app/NativeActivity;",
+          { { MethodKind::constructor, "<init>", "V", {} },
+            { MethodKind::native, "dispatchKeyEvent", "Z", { "Landroid/view/KeyEvent;" } } } },
+        { "Ldev/squared/PlayActivity;",
           "Landroid/app/NativeActivity;",
           { { MethodKind::constructor, "<init>", "V", {} },
             { MethodKind::native, "dispatchKeyEvent", "Z", { "Landroid/view/KeyEvent;" } } } },

@@ -195,6 +195,18 @@ int main()
     check( ran.kind == AnswerKind::run && ran.argv.size() == 3, "run" );
     check( answer( R"({"kind": "run", "argv": []})" ).kind == AnswerKind::text,
            "run with nothing: text" );
+    // The play window: start with its start file, stop, log; anything else as text.
+    const ToolAnswer play = answer(
+        R"({"kind": "play", "action": "start", "start": {"version": 1, "start": "campaign"}})" );
+    check( play.kind == AnswerKind::play && play.action == PlayAction::start &&
+               play.start.find( "version" ) != nullptr,
+           "play start" );
+    check( answer( R"({"kind": "play", "action": "stop"})" ).action == PlayAction::stop &&
+               answer( R"({"kind": "play", "action": "log"})" ).kind == AnswerKind::play,
+           "play stop and log" );
+    check( answer( R"({"kind": "play", "action": "start"})" ).kind == AnswerKind::text &&
+               answer( R"({"kind": "play", "action": "jump"})" ).kind == AnswerKind::text,
+           "a play answer without what it needs reads as text" );
     check( answer( R"({"kind": "dance"})" ).kind == AnswerKind::text, "an unknown kind: text" );
 
     // Versions in a range.
