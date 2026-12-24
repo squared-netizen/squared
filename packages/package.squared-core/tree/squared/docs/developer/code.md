@@ -421,6 +421,39 @@ from `texture()`. If `generation()` moves during the look-ups (the atlas
 started again), it looks them up again; this is the terminal's two-pass
 paint.
 
+## FontGlyphs
+
+`FontGlyphs( files, {regular, bold, symbols} )` is a `CodeGlyphs` from the
+app's own font files (1.68.0): the regular face (needed), bold and a symbols
+face if given, then the platform's fallbacks, each mapped from the app's
+internal files, never read into memory. Glyphs go into one 1024 x 1024
+coverage atlas as they first appear and the texture takes only the
+rectangle that changed. `restore` is the Stage's surface hook;
+`forget_texture` when the activity's context goes. It is sqterm's glyphs,
+moved into squared (`docs/design/cell-view.md` at the repository's root).
+
+## Cells: paint_cells and CellView
+
+A grid of character cells (`sq::term::Cell`: a tui program's `Screen`, a
+terminal's, nvim's grid) is given as `CellRows` (columns, rows, and a
+function from a row to its cells, so nothing is copied).
+`prepare_cells( glyphs, rows )` puts every glyph it shows in the atlas and
+uploads it; `paint_cells( painter, glyphs, rows, place, cursor )` paints
+backgrounds a run of one colour at a time, then the glyphs, then underlines
+and lines through, then a bar cursor (a block cursor is its cell inverted).
+Both are sqterm's cell painter (2026-12-08), moved here.
+
+`CellView` is the widget: `set_glyphs( glyphs, pixels_per_unit )`,
+`set_font_size( units )` (6 to 72), `set_rows( rows )` and `set_cursor`.
+Its cell is the font's metrics at `round(units x pixels_per_unit)` pixels,
+divided by the density, so its text follows the UI's zoom as every widget's
+does. `columns_that_fit()` and `rows_that_fit()` say how large a screen the
+app should draw for it. A pinch draws it bigger or smaller from the glyphs it
+has while the fingers move, then makes the font at the new size when they
+lift and tells `set_on_zoom`. Colours a cell leaves to the default, and the
+cursor, are the look's code style's (`background`, `text`, `caret`).
+`cell_view_test` holds it to all of this.
+
 ## CodeView
 
 - **Sizes.** `set_font_size(units)` with `set_glyphs(glyphs,
