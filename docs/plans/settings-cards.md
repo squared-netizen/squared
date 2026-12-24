@@ -2,7 +2,7 @@
 
 Dec 24, 2026. The editable copy is the Claude Doc "squared Settings: searchable cards"; Jesse edits that one, and this file follows it.
 
-Status: plan, waiting on your answers. No code is written until you say go.
+Status: plan, all seven questions answered (Dec 23). No code is written until you say go.
 
 ## Your vision
 
@@ -83,7 +83,7 @@ What I couldn’t check: CleverKeys’ source on GitHub is outside the repositor
 
 ## End goal: features
 
-The end goal is a Settings screen of searchable cards, where a programmer adds a card and its entries as data, and app code reads any value by its key alone. Picks I’ve made here are marked as such and stand until you answer the questions.
+The end goal is a Settings screen of searchable cards, where a programmer adds a card and its entries as data, and app code reads any value by its key alone. Your answers to the seven questions all matched my picks, so this section stands as written.
 
 ### The screen
 
@@ -185,30 +185,30 @@ Asked one at a time, each with options and my pick. Your answer is written in un
 1. **What a tap on a card does.**
    - (a) Opens it in place, right under the card, and closes any other open card. **My pick:** it matches “beneath” and Files’ folders, keeps one card’s widgets alive at a time, and keeps the screen short.
    - (b) Opens it in place, and others stay open until tapped again (CleverKeys).
-   - (c) Opens a page of its own, and Back returns to the cards.
+   - (c) Opens a page of its own, and Back returns to the cards. - **Answer (Dec 24):** “One at a time”: (a), open in place, one card open at a time.
 2. **What a programmer adds under a card.**
    - (a) Entries as data (toggle, number, choice, text, colour, file, action), each drawn as squared’s widget for its type, plus a `custom` entry for the rare row no type fits. **My pick:** every setting looks and behaves the same in every app, search sees everything, and it’s what settings.json already is.
    - (b) Any widget placed freely in the GUI editor and bound to a key, each card a layout file like a screen.
-   - (c) (a) by default, and a card may be a layout instead.
+   - (c) (a) by default, and a card may be a layout instead. Answer (Dec 23, 6:48 PM): “Entries as data”: (a).
 3. **How app code names a key.**
    - (a) A string key through the preferences, checked in a debug build.
    - (b) Constants the GUI editor writes from settings.json, as it writes `names.hpp`, so a typo fails to compile.
-   - (c) Both, with one call: `kept.number(key)` takes the string or the constant, since a constant is a named string. Plugins’ keys stay strings. **My pick.**
+   - (c) Both, with one call: `kept.number(key)` takes the string or the constant, since a constant is a named string. Plugins’ keys stay strings. Answer (Dec 23, 6:50 PM): “Both, one call”: (c). **My pick.**
 4. **What a search shows.**
    - (a) Only cards with a match, each open with only its matching rows. **My pick:** what the Commands pane does, so search behaves the same in both.
-   - (b) A flat list of matching settings, each with its card’s name under it, and a tap jumps into the card (Android’s way).
+   - (b) A flat list of matching settings, each with its card’s name under it, and a tap jumps into the card (Android’s way). Answer (Dec 23, 6:50 PM): “Matching cards, opened”: (a). Several cards may be open while a search is typed; clearing it goes back to one.
 5. **The second line on a closed card.**
    - (a) The names of the settings inside, cut short to fit. **My pick:** tells you what’s behind the card without opening it, which Android recommends for folded groups.
    - (b) The current values of two or three of them.
    - (c) A line the programmer writes.
-   - (d) None, only the title, for the least clutter.
+   - (d) None, only the title, for the least clutter. Answer (Dec 23, 6:52 PM): “Names of its settings”: (a).
 6. **The order of the cards.**
    - (a) The app’s cards first, then squared’s (Look, Zoom, Input, Preferences, Plugins). **My pick:** an app’s own settings are what people open Settings for most.
    - (b) squared’s first, as today.
-   - (c) The programmer orders all of them.
+   - (c) The programmer orders all of them. Answer (Dec 23, 6:55 PM): “The app’s first”: (a).
 7. **A setting’s one-line description.**
    - (a) Shown under its row only while searching, and otherwise behind a small ? on the row. **My pick:** keeps the open card short.
-   - (b) Always shown under its row.
+   - (b) Always shown under its row. Answer (Dec 23, 6:57 PM): “In search and behind ?”: (a).
 
 ## Sprints and tasks
 
