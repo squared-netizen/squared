@@ -37,3 +37,15 @@ rather than a tree of branches.
   - Colours, and the colour and file entry types.
   - A tooltip on each setting that describes it.
   - sqterm's fonts, colours and keyboard pane on the screen.
+- **Added 2026-12-24: searchable cards.** Jesse wants Settings as a
+  search line over cards grouped by purpose (as CleverKeys does), a card
+  added with its widgets and no glue code, and every value read by key
+  through the preferences API. Planned in
+  [plans/settings-cards.md](plans/settings-cards.md); questions open,
+  nothing built until Jesse says go.
+- **Added 2026-12-24: searchable cards.** Jesse wants Settings as a
+  search line over cards grouped by purpose (as CleverKeys does), a card
+  added with its widgets and no glue code, and every value read by key
+  through the preferences API. Planned in
+  [plans/settings-cards.md](plans/settings-cards.md); questions open,
+  nothing built until Jesse says go.
