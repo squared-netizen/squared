@@ -63,6 +63,16 @@ class Preferences final
         /** @brief Counts the changes since it was opened. */
         [[nodiscard]] std::uint64_t generation() const noexcept { return generation_; }
 
+        /**
+         * @brief Reads and writes through `files` from now on.
+         *
+         * For preferences kept for the process (start_settings' are) when
+         * the file system they were opened with is the activity's: Android
+         * can end an activity and start another in the same process, with a
+         * file system of its own, and the old one is gone.
+         */
+        void use_files( files::FileSystem &files ) noexcept { files_ = &files; }
+
         /** @brief A setting as it is kept, or null when it is not. */
         [[nodiscard]] const data::JsonValue *find( std::string_view key ) const noexcept;
         /** @brief A setting, or `fallback` when it is missing or of another type. */
