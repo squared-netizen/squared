@@ -48,6 +48,14 @@ class TreeChildren final
          */
         void add( std::uint64_t id, std::string_view text, TreeItem item = {} );
 
+        /**
+         * @brief Add a child with a detail (1.67.0): `detail` is drawn on
+         * the row's second line when the tree shows detail lines
+         * (`Tree::set_detail_lines`), muted: a pocket's fill, a file's size.
+         * Copied, up to 65535 bytes.
+         */
+        void add( std::uint64_t id, std::string_view text, TreeItem item, std::string_view detail );
+
         /** @brief How many were added. */
         [[nodiscard]] std::size_t count() const noexcept { return count_; }
 
@@ -236,6 +244,16 @@ class Tree final : public Widget
         [[nodiscard]] std::uint64_t id_at( std::uint32_t row ) const noexcept;
         /** @brief Row `row`'s words. */
         [[nodiscard]] std::string_view text_at( std::uint32_t row ) const noexcept;
+        /** @brief Row `row`'s detail; empty when it has none. */
+        [[nodiscard]] std::string_view detail_at( std::uint32_t row ) const noexcept;
+
+        /**
+         * @brief Rows two lines high, a row's detail on the second, muted
+         * (1.67.0): the numbers beside a row's name (a pocket's fill) on a
+         * phone too narrow for both on one line. Off by default.
+         */
+        void set_detail_lines( bool on );
+        [[nodiscard]] bool detail_lines() const noexcept { return detail_lines_; }
         /** @brief How deep row `row` is: 0 on the first level. */
         [[nodiscard]] std::uint16_t depth_at( std::uint32_t row ) const noexcept;
         /** @brief Whether row `row` is a branch. */
@@ -300,6 +318,7 @@ class Tree final : public Widget
                 std::uint16_t depth = 0;
                 std::uint16_t icon = 0;
                 std::uint16_t open_icon = 0;
+                std::uint16_t detail = 0; ///< its detail's bytes, right after its words
                 std::uint8_t flags = 0;
         };
         static_assert( sizeof( Row ) == 24 );
@@ -308,7 +327,7 @@ class Tree final : public Widget
 
         /// A row as TreeChildren adds it: at the end, moved into place after.
         void append( std::uint64_t id, std::string_view text, const TreeItem &item,
-                     std::uint16_t depth );
+                     std::uint16_t depth, std::string_view detail = {} );
         /// Ask the model for `parent`'s children, put them at `at`, and open
         /// those that open at once. How many rows it added, theirs included.
         std::size_t load( std::size_t at, std::uint64_t parent, std::uint16_t depth );
@@ -371,6 +390,7 @@ class Tree final : public Widget
         bool focused_ = false;
         bool reveal_ = false;  ///< scroll to the chosen row at the next layout
         bool loading_ = false; ///< inside the model's children(): no other change
+        bool detail_lines_ = false;
 };
 
 } // namespace sq::gui

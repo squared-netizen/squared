@@ -66,10 +66,16 @@ void TreeModel::held( Tree &, std::uint64_t, float, float )
 
 void TreeChildren::add( std::uint64_t id, std::string_view text, TreeItem item )
 {
+    add( id, text, item, {} );
+}
+
+void TreeChildren::add( std::uint64_t id, std::string_view text, TreeItem item,
+                        std::string_view detail )
+{
     if( tree_ == nullptr || !tree_->loading_ || id == TreeModel::root ) {
         return; // outside children(), or the root's id: not a row
     }
-    tree_->append( id, text, item, depth_ );
+    tree_->append( id, text, item, depth_, detail );
     ++count_;
 }
 
@@ -115,21 +121,24 @@ std::uint16_t Tree::add_icon( DrawablePtr icon )
 }
 
 void Tree::append( std::uint64_t id, std::string_view text, const TreeItem &item,
-                   std::uint16_t depth )
+                   std::uint16_t depth, std::string_view detail )
 {
     if( rows_.size() >= no_row - 1 ) {
         return;
     }
     const std::string_view kept = cut_text( text, std::numeric_limits<std::uint16_t>::max() );
+    const std::string_view more = cut_text( detail, std::numeric_limits<std::uint16_t>::max() );
     Row row;
     row.id = id;
     row.depth = depth;
     row.icon = item.icon;
     row.open_icon = item.open_icon;
-    if( text_.size() + kept.size() <= std::numeric_limits<std::uint32_t>::max() ) {
+    if( text_.size() + kept.size() + more.size() <= std::numeric_limits<std::uint32_t>::max() ) {
         row.text = static_cast<std::uint32_t>( text_.size() );
         row.length = static_cast<std::uint16_t>( kept.size() );
+        row.detail = static_cast<std::uint16_t>( more.size() );
         text_.append( kept );
+        text_.append( more );
     }
     if( item.branch ) {
         row.flags |= branch_flag;
@@ -209,7 +218,7 @@ void Tree::close_at( std::size_t row )
 void Tree::erase_rows( std::size_t first, std::size_t last )
 {
     for( std::size_t row = first; row < last; ++row ) {
-        garbage_ += rows_[row].length;
+        garbage_ += std::size_t{ rows_[row].length } + rows_[row].detail;
     }
     rows_.erase( rows_.begin() + static_cast<std::ptrdiff_t>( first ),
                  rows_.begin() + static_cast<std::ptrdiff_t>( last ) );
@@ -224,7 +233,7 @@ void Tree::compact_text()
     kept.reserve( text_.size() - garbage_ );
     for( Row &row : rows_ ) {
         const auto at = static_cast<std::uint32_t>( kept.size() );
-        kept.append( text_, row.text, row.length );
+        kept.append( text_, row.text, std::size_t{ row.length } + row.detail );
         row.text = at;
     }
     text_ = std::move( kept );
@@ -484,6 +493,23 @@ std::string_view Tree::text_at( std::uint32_t row ) const noexcept
     return std::string_view( text_ ).substr( rows_[row].text, rows_[row].length );
 }
 
+std::string_view Tree::detail_at( std::uint32_t row ) const noexcept
+{
+    if( row >= rows_.size() ) {
+        return {};
+    }
+    return std::string_view( text_ ).substr( rows_[row].text + rows_[row].length,
+                                             rows_[row].detail );
+}
+
+void Tree::set_detail_lines( bool on )
+{
+    if( detail_lines_ != on ) {
+        detail_lines_ = on;
+        invalidate_layout();
+    }
+}
+
 std::uint16_t Tree::depth_at( std::uint32_t row ) const noexcept
 {
     return row < rows_.size() ? rows_[row].depth : 0;
@@ -582,7 +608,8 @@ Size Tree::preferred_size( Painter &painter, const Skin &skin ) const
     const FontResource *font = style.font.get();
     const float line = painter.measure_text( "M", font ).height;
     const float side = style.icon_size > 0.0F ? style.icon_size : line;
-    const float height = std::max( { style.row_height, line, side } );
+    const float height =
+        std::max( { style.row_height, line * ( detail_lines_ ? 2.0F : 1.0F ), side } );
     const float mark = style.expander
                            ? side
                            : std::max( painter.measure_text( style.closed_mark, font ).width,
@@ -620,7 +647,9 @@ void Tree::layout( Painter &painter, const Skin &skin )
     mark_width_ = style.expander ? icon_side_
                                  : std::max( painter.measure_text( style.closed_mark, font ).width,
                                              painter.measure_text( style.open_mark, font ).width );
-    row_height_ = std::max( { style.row_height, line_height_, icon_side_, 1.0F } );
+    // Two lines when it shows details: the words, then the detail.
+    row_height_ = std::max(
+        { style.row_height, line_height_ * ( detail_lines_ ? 2.0F : 1.0F ), icon_side_, 1.0F } );
     set_scroll_y( scroll_ );
     if( reveal_ ) {
         reveal_ = false;
@@ -691,15 +720,24 @@ void Tree::paint( Painter &painter, const Skin &skin, float x, float y ) const
         }
         // A name too long for the row ends with "…", never past the edge.
         const std::string_view words = text_at( index );
-        const float line_top = top + ( ( row_height_ - line_height_ ) * 0.5F );
+        const std::string_view detail = detail_lines_ ? detail_at( index ) : std::string_view{};
+        // With a detail line: the words on the upper half, the detail under them.
+        const float lines = detail_lines_ ? 2.0F : 1.0F;
+        const float line_top = top + ( ( row_height_ - ( line_height_ * lines ) ) * 0.5F );
         const graphics::Color ink = chosen ? style.selected_text : style.text;
         const float room = x + width() - style.padding - at;
-        const std::size_t shown = ellipsis_fit( painter, words, room, font );
-        const std::string_view cut = words.substr( 0, shown );
-        painter.draw_text( cut, at, line_top, font, ink );
-        if( shown < words.size() ) {
-            painter.draw_text( "…", at + painter.measure_text( cut, font ).width, line_top, font,
-                               ink );
+        const auto line = [&]( std::string_view text, float at_y, graphics::Color colour ) {
+            const std::size_t shown = ellipsis_fit( painter, text, room, font );
+            const std::string_view cut = text.substr( 0, shown );
+            painter.draw_text( cut, at, at_y, font, colour );
+            if( shown < text.size() ) {
+                painter.draw_text( "…", at + painter.measure_text( cut, font ).width, at_y, font,
+                                   colour );
+            }
+        };
+        line( words, line_top, ink );
+        if( !detail.empty() ) {
+            line( detail, line_top + line_height_, chosen ? style.selected_text : style.mark );
         }
         if( chosen && ring ) {
             painter.stroke_rectangle( band, skin.accent, 2.0F );
@@ -739,6 +777,7 @@ std::uint64_t Tree::frame_key( const Skin &skin ) const
     hash.mix( static_cast<const void *>( icons_.data() ) );
     hash.mix( std::uint64_t{ icons_.size() } );
     hash.mix( std::uint64_t{ focused_ && focus_visible( *this ) } );
+    hash.mix( std::uint64_t{ detail_lines_ } );
     return hash.value();
 }
 
@@ -749,6 +788,7 @@ std::uint64_t Tree::row_key( std::uint32_t row, std::uint32_t slot ) const noexc
     hash.mix( std::uint64_t{ slot } );
     hash.mix( shown.id );
     hash.mix( text_at( row ) );
+    hash.mix( detail_at( row ) );
     hash.mix( std::uint64_t{ shown.depth } );
     hash.mix( std::uint64_t{ shown.icon } );
     hash.mix( std::uint64_t{ shown.open_icon } );
