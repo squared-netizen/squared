@@ -19,7 +19,7 @@ export extern "C++"
 export namespace sq::files
 {
 
-/** @brief Directories the writable file types resolve to on Android. */
+/** @brief Directories the writable file types resolve to on Android, and Internal's when not the APK. */
 struct AndroidStorageRoots final
 {
         /**
@@ -39,6 +39,17 @@ struct AndroidStorageRoots final
      * type fail with NotSupported rather than resolving somewhere unintended.
      */
         std::string external_root;
+
+        /**
+     * @brief Where Internal reads from instead of the APK's assets, when not
+     * empty: a directory of the same files.
+     *
+     * For an App that runs inside another app's process, as a game's library
+     * does in sqIDE's play window: the process's APK is the host's, so the
+     * App's own assets are a directory the host names. Internal stays read
+     * only.
+     */
+        std::string assets_root{};
 };
 
 /**
@@ -101,6 +112,8 @@ class AndroidAssetFileSystem final : public FileSystem
     private:
         AAssetManager *assets_;
         PosixFileSystem storage_;
+        /** @brief Internal from AndroidStorageRoots::assets_root, not the APK. */
+        bool assets_from_directory_ = false;
 };
 
 } // namespace sq::files
