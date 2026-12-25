@@ -159,18 +159,19 @@ bool index_has_directory( const std::vector<std::string> &index, std::string_vie
 
 AndroidAssetFileSystem::AndroidAssetFileSystem( AAssetManager &assets, AndroidStorageRoots roots )
     : assets_( &assets )
-    , storage_( PosixFileSystemRoots{
-          // Internal is served from the asset manager, never from a directory.
-          // Leaving this empty means a delegated Internal call fails rather
-          // than silently resolving somewhere on the filesystem.
-          .internal_root = {},
-          .local_root = std::move( roots.local_root ),
-          .external_root = std::move( roots.external_root ) } )
+    , storage_(
+          PosixFileSystemRoots{ // Internal is served from the asset manager, unless the roots name
+                                // a directory for it. Left empty, a delegated Internal call fails
+                                // rather than silently resolving somewhere on the filesystem.
+                                .internal_root = roots.assets_root,
+                                .local_root = std::move( roots.local_root ),
+                                .external_root = std::move( roots.external_root ) } )
+    , assets_from_directory_( !roots.assets_root.empty() )
 {}
 
 bool AndroidAssetFileSystem::exists( FileType type, std::string_view path ) const noexcept
 {
-    if( type != FileType::Internal ) {
+    if( type != FileType::Internal || assets_from_directory_ ) {
         return storage_.exists( type, path );
     }
     if( escapes_root( path ) ) {
@@ -189,7 +190,7 @@ bool AndroidAssetFileSystem::exists( FileType type, std::string_view path ) cons
 
 bool AndroidAssetFileSystem::is_directory( FileType type, std::string_view path ) const noexcept
 {
-    if( type != FileType::Internal ) {
+    if( type != FileType::Internal || assets_from_directory_ ) {
         return storage_.is_directory( type, path );
     }
     if( escapes_root( path ) ) {
@@ -224,7 +225,7 @@ bool AndroidAssetFileSystem::is_directory( FileType type, std::string_view path 
 
 std::uint64_t AndroidAssetFileSystem::length( FileType type, std::string_view path ) const noexcept
 {
-    if( type != FileType::Internal ) {
+    if( type != FileType::Internal || assets_from_directory_ ) {
         return storage_.length( type, path );
     }
     if( escapes_root( path ) ) {
@@ -254,7 +255,7 @@ void close_asset( void *handle, const std::byte * /*data*/, std::size_t /*size*/
 
 MapResult AndroidAssetFileSystem::map( FileType type, std::string_view path ) const
 {
-    if( type != FileType::Internal ) {
+    if( type != FileType::Internal || assets_from_directory_ ) {
         return storage_.map( type, path );
     }
     if( escapes_root( path ) ) {
@@ -282,7 +283,7 @@ MapResult AndroidAssetFileSystem::map( FileType type, std::string_view path ) co
 
 FileReadResult AndroidAssetFileSystem::read( FileType type, std::string_view path ) const
 {
-    if( type != FileType::Internal ) {
+    if( type != FileType::Internal || assets_from_directory_ ) {
         return storage_.read( type, path );
     }
 
@@ -349,7 +350,7 @@ FileResult AndroidAssetFileSystem::write_atomically( FileType type, std::string_
 std::string AndroidAssetFileSystem::resolve_platform_path( FileType type,
                                                            std::string_view path ) const
 {
-    if( type == FileType::Internal ) {
+    if( type == FileType::Internal && !assets_from_directory_ ) {
         return {};
     }
     return storage_.resolve_platform_path( type, path );
@@ -358,7 +359,7 @@ std::string AndroidAssetFileSystem::resolve_platform_path( FileType type,
 FileResult AndroidAssetFileSystem::list( FileType type, std::string_view path,
                                          std::vector<std::string> &names ) const
 {
-    if( type != FileType::Internal ) {
+    if( type != FileType::Internal || assets_from_directory_ ) {
         return storage_.list( type, path, names );
     }
 
