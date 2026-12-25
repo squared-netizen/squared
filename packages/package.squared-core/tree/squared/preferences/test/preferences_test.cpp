@@ -122,6 +122,29 @@ int main()
         assert( p.has_value() && p->keys().empty() );
     }
 
+    // Kept past its file system (start_settings keeps them for the process,
+    // an activity's file system goes with the activity): another one given,
+    // reads and writes go through it.
+    {
+        auto first = std::make_unique<sq::files::PosixFileSystem>(
+            sq::files::PosixFileSystemRoots{ .internal_root = base + "/internal",
+                                             .local_root = base + "/local",
+                                             .external_root = {} } );
+        auto p = Preferences::open( *first, "dev.squared.test" );
+        assert( p.has_value() );
+        first.reset(); // the old activity's, gone
+        sq::files::PosixFileSystem second{ sq::files::PosixFileSystemRoots{
+            .internal_root = base + "/internal",
+            .local_root = base + "/local",
+            .external_root = {} } };
+        p->use_files( second );
+        assert( p->set( "ui.zoom", sq::data::JsonValue( std::int64_t{ 120 } ) ).has_value() );
+        assert( p->get_integer( "ui.zoom", 0 ) == 120 );
+        assert( p->read( "fonts/Mine.ttf" ).has_value() );
+        assert( ( p->list( "fonts" ) == std::vector<std::string>{ "Mine.ttf" } ) );
+        assert( p->reset( "ui.zoom" ).has_value() );
+    }
+
     // Another app's id, as an import keeps it: opened as it is.
     {
         assert( fs.make_directories( FileType::Local, "other/SQ-INF" ).has_value() );
