@@ -29,6 +29,7 @@ class Recording final : public Painter
 {
     public:
         std::vector<std::string> texts;
+        sq::graphics::Color last{};
         [[nodiscard]] Size measure_text( std::string_view text ) override
         {
             return { 8.0F * static_cast<float>( text.size() ), 16.0F };
@@ -38,9 +39,10 @@ class Recording final : public Painter
         void draw_region( const sq::graphics::TextureRegion &, const Rectangle &,
                           sq::graphics::Color ) override
         {}
-        void draw_text( std::string_view text, float, float, sq::graphics::Color ) override
+        void draw_text( std::string_view text, float, float, sq::graphics::Color color ) override
         {
             texts.emplace_back( text );
+            last = color;
         }
         void push_clip( const Rectangle & ) override {}
         void pop_clip() override {}
@@ -84,6 +86,12 @@ int main()
                                                         "expression ", "and_a_very",
                                                         "_long_name" } ) );
     CHECK( text.height_for_width( painter, skin, 80.0F ) == 6.0F * 16.0F );
+    // The skin's text colour; muted, its muted text colour, as a Label's.
+    CHECK( painter.last.red == skin.text.red && painter.last.green == skin.text.green );
+    text.set_muted( true );
+    text.paint( painter, skin, 0.0F, 0.0F );
+    CHECK( painter.last.red == skin.muted_text.red && painter.last.green == skin.muted_text.green );
+    text.set_muted( false );
     // Paragraphs keep their breaks; the text is never cut.
     SelectableText lines( "a b\n\nc" );
     CHECK( lines.height_for_width( painter, skin, 400.0F ) == 3.0F * 16.0F );

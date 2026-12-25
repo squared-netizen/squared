@@ -288,7 +288,8 @@ void SelectableText::paint( Painter &painter, const Skin &skin, float x, float y
 {
     const LabelStyle &style = skin.label_style( "default" );
     const FontResource *font = style.font.get();
-    const graphics::Color color = color_.value_or( style.text.value_or( skin.text ) );
+    const graphics::Color color = color_.value_or(
+        muted_ ? style.muted_text.value_or( skin.muted_text ) : style.text.value_or( skin.text ) );
     graphics::Color selection = skin.accent;
     selection.alpha *= 0.35F;
     const std::size_t from = selection_.from().column;
