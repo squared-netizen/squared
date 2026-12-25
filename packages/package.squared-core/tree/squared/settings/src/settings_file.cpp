@@ -174,7 +174,7 @@ Settings *start_settings( Stage &stage, std::string_view app_id, const SettingsS
         // another, the process kept): its file system, not the one the
         // preferences were opened with, which went with the old activity
         // (sqIDE crashed reading through it, Dec 2026).
-        if( files != nullptr ) {
+        if( files != nullptr && kept ) {
             kept->use_files( *files );
         }
         return &*settings;
