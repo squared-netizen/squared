@@ -52,6 +52,12 @@ class SelectableText final : public Widget, private SelectionHost
         [[nodiscard]] const std::string &text() const noexcept { return text_; }
         /** @brief Its colour; the skin's label text when none is set. */
         void set_color( std::optional<graphics::Color> color ) noexcept { color_ = color; }
+        /**
+     * @brief Drawn in the muted text colour, as a muted Label is (a set
+     * colour wins): a secondary line, such as what a screen ran.
+     */
+        void set_muted( bool muted ) noexcept { muted_ = muted; }
+        [[nodiscard]] bool muted() const noexcept { return muted_; }
         void set_clipboard( app::ClipboardService *clipboard ) noexcept { clipboard_ = clipboard; }
         void set_on_tap( Tapped tapped, void *context ) noexcept
         {
@@ -128,6 +134,7 @@ class SelectableText final : public Widget, private SelectionHost
 
         std::string text_;
         std::optional<graphics::Color> color_;
+        bool muted_ = false;
         std::vector<Row> rows_;
         float laid_width_ = -1.0F;
         float line_h_ = 0.0F;
