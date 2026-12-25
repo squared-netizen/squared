@@ -596,8 +596,59 @@ void long_names()
     CHECK( grows.minimum_size( painter, skin ).height == eight / 8.0F ); // still one row at least
 }
 
+/// A pocket and its fill: words and a detail (1.67.0).
+class Pockets final : public TreeModel
+{
+    public:
+        void children( Tree &, std::uint64_t parent, TreeChildren &out ) override
+        {
+            if( parent == root ) {
+                out.add( 1, "left pocket", TreeItem{ .branch = true, .open = true },
+                         "1 item, 0.4 of 0.6 L" );
+                out.add( 2, "right pocket", {}, "" );
+            } else if( parent == 1 ) {
+                out.add( 10, "phone", {}, "0.2 kg" );
+            }
+        }
+};
+
+/// Rows with a detail: its words kept beside the row's, drawn on a second
+/// line only when the tree shows detail lines, and let go with the row.
+void details()
+{
+    Words painter;
+    Pockets model;
+    Ui ui( 480.0F, 480.0F );
+    Tree &tree = static_cast<Tree &>( ui.set_content( std::make_unique<Tree>( &model ) ) );
+    CHECK( tree.row_count() == 3 );
+    CHECK( tree.text_at( 0 ) == "left pocket" && tree.detail_at( 0 ) == "1 item, 0.4 of 0.6 L" );
+    CHECK( tree.text_at( 1 ) == "phone" && tree.detail_at( 1 ) == "0.2 kg" );
+    CHECK( tree.detail_at( 2 ).empty() && tree.detail_at( 99 ).empty() );
+
+    // Off: one line a row, no detail drawn.
+    ui.layout( painter );
+    const float one = tree.row_height();
+    ui.paint( painter );
+    CHECK( std::ranges::find( painter.drawn, "0.2 kg" ) == painter.drawn.end() );
+
+    // On: two lines a row, the detail under the words.
+    tree.set_detail_lines( true );
+    CHECK( tree.detail_lines() );
+    ui.layout( painter );
+    CHECK( tree.row_height() >= 2.0F * 16.0F && tree.row_height() >= one );
+    painter.drawn.clear();
+    ui.paint( painter );
+    CHECK( std::ranges::find( painter.drawn, "0.2 kg" ) != painter.drawn.end() );
+    CHECK( std::ranges::find( painter.drawn, "1 item, 0.4 of 0.6 L" ) != painter.drawn.end() );
+
+    // Shut and opened again: the detail comes back with the row.
+    CHECK( tree.collapse( 1 ) && tree.row_count() == 2 );
+    CHECK( tree.expand( 1 ) && tree.detail_at( 1 ) == "0.2 kg" );
+}
+
 int main()
 {
+    details();
     long_names();
     rows_from_the_model();
     touch_and_keys();
