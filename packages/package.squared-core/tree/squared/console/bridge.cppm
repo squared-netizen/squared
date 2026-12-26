@@ -19,7 +19,7 @@ struct BridgeConfig
         bool announce{ true };
         /// Where a file the client pushes is written (copied, at most 255
         /// bytes); empty refuses pushes.
-        std::string_view push_directory;
+        std::string_view push_directory{};
 };
 
 /** @brief What open() did. */

@@ -121,11 +121,6 @@ static_assert( can_set<Sound, bool> && !can_set<Ticks, int> ); // ticks is the m
 static_assert( !can_do<Open> );                                // file.open needs its text
 static_assert( !can_value<ItemName> && can_value_uid<ItemName> );
 
-std::span<const std::byte> bytes_of( std::string_view text ) noexcept
-{
-    return std::as_bytes( std::span<const char>( text.data(), text.size() ) );
-}
-
 std::string text_of( std::span<const std::byte> data )
 {
     return { reinterpret_cast<const char *>( data.data() ), data.size() };
