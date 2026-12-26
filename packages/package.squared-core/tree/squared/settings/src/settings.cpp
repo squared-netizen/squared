@@ -227,6 +227,11 @@ Settings::Settings( Stage &stage, preferences::Preferences &preferences,
     , default_look_( gui::built_in_looks().data() )
 {
     the_settings = this;
+    register_view();
+}
+
+void Settings::register_view() noexcept
+{
     static_cast<void>( stage_.custom( "settings_view", &make_settings_view ) );
 }
 
