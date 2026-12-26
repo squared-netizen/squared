@@ -114,3 +114,4 @@ The squared system's own draft vision is in [../plans/README.md](../plans/README
 | The GUI editor | sqgui `docs/research/gui-editor.md` | sqgui `docs/plans/gui-editor.md` |
 | sqgame | sqgame `docs/research/sqgame.md` | sqgame `docs/plans/sqgame.md` |
 | squared's widgets on Vulkan, render targets, texture view | [vulkan-drawing.md](../design/research/vulkan-drawing.md) | [vulkan-drawing.md](../plans/vulkan-drawing.md) |
+| ZII, arenas, plain data; zero warnings (Jesse's note: [zii-note.md](../design/research/zii-note.md)) | [zii.md](../design/research/zii.md), [warnings-audit.md](../design/research/warnings-audit.md) | [zii-and-warnings.md](../plans/zii-and-warnings.md) |
