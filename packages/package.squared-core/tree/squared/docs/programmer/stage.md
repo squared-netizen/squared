@@ -602,7 +602,7 @@ Nothing stops the app; each failure is one line to the platform's report
 | `stage: <layout>: <problem> (node N)` | `instantiate` refused the layout (dark red), or built it short: a custom type or a drawable missing, the rest shown |
 | `stage: tap <line>: no layout or added screen is called that` | a `push` or `replace` to a name that is neither |
 | `stage: names.json lists the screen <name>, and it is not added: ...` | at start: `add<S>()` it in `squared_main` |
-| `stage: add <name>: ...` | not a name; a layout file or another screen has it; 16 added already |
+| `stage: add <name>: ...` | not a name; a layout file or another screen has it; 64 added already |
 | `stage: custom <name>: ...` | no name or maker; another maker has it; 16 already |
 | `stage: <screen>: not all of it was written: ...` | a C++ screen wrote past the scratch, or a call it made was refused; what fit is shown |
 | `stage: tap <line>: not a telegram` | a `set` or `do` line that does not read |

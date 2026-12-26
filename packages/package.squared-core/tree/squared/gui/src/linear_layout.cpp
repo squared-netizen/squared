@@ -115,8 +115,10 @@ void LinearLayout::layout( Painter &painter, const Skin &skin )
     const float gaps = slots_.empty() ? 0.0F : spacing * static_cast<float>( slots_.size() - 1 );
     const float available = std::max( 0.0F, main_extent - 2.0F * padding - gaps );
 
-    std::vector<SizeHints> hints;
-    std::vector<float> main_sizes;
+    std::vector<SizeHints> &hints = hints_;
+    std::vector<float> &main_sizes = main_sizes_;
+    hints.clear();
+    main_sizes.clear();
     hints.reserve( slots_.size() );
     main_sizes.reserve( slots_.size() );
     float used = 0.0F;

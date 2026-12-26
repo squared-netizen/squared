@@ -248,8 +248,9 @@ class App final : public app::Application
 // model's runner, the path, the saved state's view, and the App's own few
 // bytes, rounded to the line's 64: 92,864 since 12.4 (the Stage's clipboard
 // pointer crossed a 64-byte step); 92,928 since 1.21.0 (the system gestures
-// and the drawer tags kept clear of them crossed the next), the bound exactly.
-static_assert( sizeof( App ) <= sizeof( messaging::TelegraphLine ) + 4352 );
+// and the drawer tags kept clear of them crossed the next); 1,536 more since
+// the Stage holds 64 added screens and 64 custom types, not 16 each.
+static_assert( sizeof( App ) <= sizeof( messaging::TelegraphLine ) + 5888 );
 
 } // namespace sq
 

@@ -252,16 +252,70 @@ void card_paints_without_allocating()
     const std::size_t before = allocations;
     for( int i = 0; i < 60; ++i ) {
         painter.fills.clear();
+        // Measured as a layout each turn measures it, and painted.
+        static_cast<void>( kept.height_for_width( painter, ui.skin(), kept.width() ) );
         ui.paint( painter );
     }
     const std::size_t made = allocations - before;
-    std::printf( "card painted: %zu allocations in 60 frames\n", made );
+    std::printf( "card measured and painted: %zu allocations in 60 frames\n", made );
     CHECK( made == 0 );
     // New lines are wrapped again.
     kept.set_lines( { "Hits for 8" } );
     ui.layout( painter );
     ui.paint( painter );
     CHECK( kept.lines().size() == 1 );
+}
+
+/// A wrapped label and a selectable text, painted frame after frame and
+/// laid out again with the same text, allocate nothing; a selectable text's
+/// new text of no more rows wraps into the rows it kept (a game's log, a new
+/// line each turn).
+void wrapped_text_paints_without_allocating()
+{
+    Recording painter;
+    Ui ui( 300.0F, 300.0F );
+    auto box = std::make_unique<LinearLayout>( Direction::vertical );
+    auto label = std::make_unique<Label>( "Aim with the pad, then tap an attack in the list" );
+    label->set_overflow( TextOverflow::wrap );
+    Label &hint = *label;
+    box->add( std::move( label ) );
+    auto log = std::make_unique<SelectableText>();
+    log->set_text( "The feral hound bites you.\nYou take 2 damage." );
+    SelectableText &lines = *log;
+    box->add( std::move( log ) );
+    ui.set_content( std::move( box ) );
+    ui.layout( painter );
+    for( int i = 0; i < 3; ++i ) {
+        ui.paint( painter );
+    }
+    painter.fills.clear();
+    painter.fills.reserve( 4096 );
+    std::size_t before = allocations;
+    for( int i = 0; i < 60; ++i ) {
+        painter.fills.clear();
+        static_cast<void>( hint.height_for_width( painter, ui.skin(), hint.width() ) );
+        ui.paint( painter );
+    }
+    std::size_t made = allocations - before;
+    std::printf( "wrapped label and log painted: %zu allocations in 60 frames\n", made );
+    CHECK( made == 0 );
+    // A new log text, as long: laid out into the rows it kept.
+    std::string next;
+    next.reserve( 128 );
+    next.assign( "The feral hound misses you.\nYou take 3 damage." );
+    lines.set_text( next ); // the copy is the caller's
+    ui.layout( painter );
+    before = allocations;
+    lines.set_text( std::string_view( "The feral hound bites you.\nYou take 4 damage." ) );
+    const std::size_t after_set = allocations;
+    ui.layout( painter );
+    const std::size_t laid = allocations - after_set;
+    ui.paint( painter );
+    made = allocations - after_set;
+    std::fprintf( stderr, "layout %zu, then paint %zu\n", laid, made - laid );
+    std::printf( "a log's new text laid out: %zu allocations (set_text %zu)\n", made,
+                 after_set - before );
+    CHECK( made == 0 );
 }
 
 /// A widget of one size: 50 by 40.
@@ -443,6 +497,7 @@ int main()
 
     pad_paints_without_allocating();
     card_paints_without_allocating();
+    wrapped_text_paints_without_allocating();
     taken_out_children_leave_their_containers();
 
     std::printf( "redraw_test: passed\n" );
