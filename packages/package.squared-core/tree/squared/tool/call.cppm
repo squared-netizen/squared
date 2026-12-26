@@ -235,18 +235,18 @@ struct ToolArgument
 struct ToolCommand
 {
         std::string name;
-        std::string summary;
+        std::string summary{};
         /// By name, as JSON keeps an object's members.
-        std::vector<ToolArgument> arguments;
+        std::vector<ToolArgument> arguments{};
 };
 
 /** @brief What `TOOL describe` says: the tool's name, version, and commands. */
 struct ToolDescription
 {
         std::string tool;
-        std::string version;
+        std::string version{};
         /// By name.
-        std::vector<ToolCommand> commands;
+        std::vector<ToolCommand> commands{};
 
         /** @brief The command named `name`, or null. */
         [[nodiscard]] const ToolCommand *find( std::string_view name ) const noexcept;
