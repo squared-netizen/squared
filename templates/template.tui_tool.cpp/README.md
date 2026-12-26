@@ -3,8 +3,8 @@
 A C++23 terminal tool, made to grow: its core (`sq_app/modules/core/`) knows
 nothing of the terminal, so a test drives it with no screen, and its
 frontend (`sq_app/modules/prompt.cppm`, `main.cpp`) draws it with squared-tui
-(`sq.tui`). Text is parsed with sqedit's PEG (`third_party/sqedit`,
-`import sqedit.peg;`), never with `<regex>`: every build refuses it.
+(`sq.tui`). Text is parsed with squared's patterns (`import sq.text;`),
+never with `<regex>`: every build refuses it.
 
 The house style comes with it: Allman braces and a return type on a line
 of its own (`.clang-format`), the C++ Core Guidelines with bugprone,

@@ -13,12 +13,12 @@ int
 main()
 {
     const auto parser = command::Parser::make();
-    if (!parser)
+    if (!parser.has_value())
     {
         std::println(
             std::cerr,
             "{{project_name}}: {}",
-            parser.error());
+            parser.error().what());
         return 1;
     }
     auto terminal = sq::tui::Terminal::open();

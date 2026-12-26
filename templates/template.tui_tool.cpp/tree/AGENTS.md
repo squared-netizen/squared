@@ -10,8 +10,6 @@ Conventions for this workspace. Seeded by squared-pg; yours to change.
   lists every setting).
 - **`sq_pkg/squared_tui/` is package.squared-tui's, shared**: change it if you
   must, and an update says where it and the package differ.
-- **`third_party/sqedit/` is a copy of sqedit's `peg.cppm`**: take a newer
-  one by copying it again, never by editing it.
 - **The build globs.** Every `.cppm` and `.cpp` under `sq_app/src/`, and
   every `.cppm` under `sq_app/modules/`, is compiled; there is no list to keep.
 
@@ -22,7 +20,7 @@ Conventions for this workspace. Seeded by squared-pg; yours to change.
 - squared's layout (`.clang-format`): Allman braces, the return type on the
   line above the name, 60 columns, 4-space indent; `sqmake format` lays a
   file out, `sqmake lint` checks.
-- Parse text with sqedit's PEG (`import sqedit.peg;`), never `<regex>`.
+- Parse text with squared's patterns (`import sq.text;`), never `<regex>`.
 - The build sets `-Wall -Wextra -Wpedantic -Wconversion -Wshadow`; keep it
   warning-free.
 

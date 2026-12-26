@@ -34,7 +34,7 @@ main()
 {
     const auto parser = command::Parser::make();
     check(parser.has_value(), "the grammar compiles");
-    if (!parser)
+    if (!parser.has_value())
     {
         return 1;
     }

@@ -1,6 +1,6 @@
 -- sq/build/template.lua: template.tui_tool.cpp's build, for sqmake: a C++23
 -- terminal tool whose core is apart from its squared-tui (sq.tui) frontend,
--- and which parses text with sqedit's PEG (third_party/sqedit), never with
+-- and which parses text with squared's patterns (sq.text), never with
 -- <regex>. GENERATED: the template owns this file (and sq/build/app.lua,
 -- which reads the settings) and replaces it on update; build.lua, which
 -- includes it, is yours.
@@ -9,19 +9,19 @@
 --   include("sq/build/template.lua")
 --
 -- The settings are sq/build/app.lua's, every template's: name, std (c++23),
--- optimize, uses, squared, exclude, flags, link. sq.term is always linked;
--- uses adds more of squared's modules.
+-- optimize, uses, squared, exclude, flags, link. sq.term and sq.text are
+-- always linked; uses adds more of squared's modules.
 --
 -- The verbs:
 --   sqmake          build/NAME
 --   sqmake run      run it (in a terminal: it takes the whole screen)
 --   sqmake test     build and run each test/*.cpp, linked with the
---                   app's modules (sq_app/src/**/*.cppm, sq.tui, sqedit.peg),
+--                   app's modules (sq_app/src/**/*.cppm, sq.tui, sq.text),
 --                   never its main
 --   sqmake lint     every source as .clang-format lays it out
 --   sqmake format   every source rewritten as .clang-format lays it out
 --
--- Every build refuses <regex> in sq_app (parse with sqedit.peg instead).
+-- Every build refuses <regex> in sq_app (parse with sq.text instead).
 --
 -- The compiler is $CXX, else clang++: clang and libc++ 19 or later, with
 -- `import std;` (sqterm's is 23). clang-format is $CLANG_FORMAT, else
@@ -47,11 +47,13 @@ if #glob(sq .. "/keys/module.cppm") == 0 then
 end
 
 -- squared for this machine: no graphics, no Android sources. Only what the
--- program links is built: sq.term and sq.keys, and what uses names.
+-- program links is built: sq.term and sq.keys, sq.text (the core's
+-- patterns), and what uses names.
 squared_settings = {root = sq, platform = "host", graphics = "null", debug = not optimise}
 local squared = include(sq .. "/build/squared.lua")
 local squared_deps = s.link(squared)
 squared_deps[#squared_deps + 1] = squared.term
+squared_deps[#squared_deps + 1] = squared.text
 
 -- What the kits and packages add.
 local kit_flags, kit_link, kit_srcs = {}, {}, {}
@@ -91,20 +93,12 @@ if #glob("sq/build/package_squared_tui.lua") == 0 then
         .. " with sqpg, which adds it", 0)
 end
 
--- sqedit's PEG, a module of its own (third_party/sqedit/peg.cppm): its own
--- warnings are sqedit's business, so none here.
-if #glob("third_party/sqedit/peg.cppm") == 0 then
-  error("sq/build/template.lua: no third_party/sqedit/peg.cppm: copy src/peg.cppm from sqedit there", 0)
-end
-local peg = library{name = name .. "_sqedit_peg", srcs = {"third_party/sqedit/peg.cppm"}, flags = {"-w"},
-                    default = false}
-
 local flags = {"-Wall", "-Wextra", "-Wpedantic", "-Wconversion", "-Wshadow", kit_flags, s.app.flags or {}}
 local link = {kit_link, s.app.link or {}}
 -- The modules (the app's and sq.tui) and sq.tui's sources, one library, on
 -- squared's sq.term (which brings sq.keys).
 for _, f in ipairs(pkg_srcs) do modules[#modules + 1] = f end
-local modules_deps = {peg}
+local modules_deps = {}
 for _, d in ipairs(squared_deps) do modules_deps[#modules_deps + 1] = d end
 local modules_lib = library{name = name .. "_modules", srcs = modules, deps = modules_deps,
                             flags = flags, default = false}
@@ -133,20 +127,20 @@ verb("test", {needs = tests, call = function()
 end})
 
 -- What lint and format look at: the app's sources and tests (not the
--- packages' or sqedit's, which keep their own layout).
+-- packages', which keep their own layout).
 local own = {}
 for _, pattern in ipairs({"sq_app/**/*.cppm", "sq_app/**/*.cpp", "sq_app/**/*.hpp"}) do
   for _, f in ipairs(glob(pattern)) do own[#own + 1] = f end
 end
 local clang_format = os.getenv("CLANG_FORMAT") or "clang-format"
 
--- Text is parsed with sqedit.peg: a grammar says what it matches and fails
+-- Text is parsed with sq.text: a grammar says what it matches and fails
 -- where it cannot, where a regular expression guesses. Every build checks.
 for _, f in ipairs(own) do
   local text = read_file(f) or ""
   for _, word in ipairs({"<regex>", "std::regex", "std::wregex"}) do
     if text:find(word, 1, true) then
-      error(f .. ": " .. word .. ": parse with sqedit.peg (import sqedit.peg;), not <regex>", 0)
+      error(f .. ": " .. word .. ": parse with sq.text (import sq.text;), not <regex>", 0)
     end
   end
 end

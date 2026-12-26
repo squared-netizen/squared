@@ -1,5 +1,5 @@
 // {{project_name}}: the core. A command typed as keys
-// ("3dw", "j", "dd"), parsed by a grammar (sqedit.peg),
+// ("3dw", "j", "dd"), parsed by a grammar (sq.text),
 // never by a regular expression and never by hand. Nothing
 // here knows about the terminal: the frontend (prompt.cppm)
 // hands it keys and shows what comes back, and a test calls
@@ -7,7 +7,9 @@
 
 export module command;
 
-import sqedit.peg;
+// Exported: make() hands back sq.text's error, which the
+// caller reads with what().
+export import sq.text;
 import std;
 
 export namespace command
@@ -48,8 +50,8 @@ class Parser
 {
 public:
     /// The grammar compiled, or why it does not compile (a
-    /// mistake in it).
-    [[nodiscard]] static std::expected<Parser, std::string>
+    /// mistake in it): an error code, whose what() says it.
+    [[nodiscard]] static sq::text::PatternResult<Parser>
     make();
 
     /// `keys` as a command, or why they are not one.
@@ -58,13 +60,13 @@ public:
 
 private:
     Parser(
-        sqedit::peg::Pattern whole,
-        sqedit::peg::Pattern start) noexcept;
+        sq::text::Pattern whole,
+        sq::text::Pattern start) noexcept;
 
-    sqedit::peg::Pattern
+    sq::text::Pattern
         whole_; ///< a whole command, to the last key
-    sqedit::peg::Pattern start_; ///< what may begin one:
-                                 ///< counts and an operator
+    sq::text::Pattern start_; ///< what may begin one:
+                              ///< counts and an operator
 };
 
 } // namespace command
@@ -113,10 +115,11 @@ operator_of(char key) noexcept
 /// it is too large.
 [[nodiscard]] std::optional<unsigned>
 count_of(
-    const sqedit::peg::Match &match,
+    const sq::text::PatternMatch &match,
     std::string_view name)
 {
-    const sqedit::peg::Capture *capture = match.named(name);
+    const sq::text::PatternCapture *capture
+        = match.named(name);
     if (capture == nullptr)
     {
         return 1U;
@@ -138,35 +141,33 @@ count_of(
 } // namespace
 
 Parser::Parser(
-    sqedit::peg::Pattern whole,
-    sqedit::peg::Pattern start) noexcept
+    sq::text::Pattern whole,
+    sq::text::Pattern start) noexcept
     : whole_(std::move(whole))
     , start_(std::move(start))
 {
 }
 
-std::expected<Parser, std::string>
+sq::text::PatternResult<Parser>
 Parser::make()
 {
-    constexpr sqedit::peg::CompileOptions to_end{
+    constexpr sq::text::PatternOptions to_end{
         .to_end = true};
-    auto whole = sqedit::peg::Pattern::compile(
+    auto whole = sq::text::Pattern::compile(
         whole_grammar,
         {},
         to_end);
-    if (!whole)
+    if (!whole.has_value())
     {
-        return std::unexpected(
-            sqedit::peg::describe(whole.error()));
+        return std::unexpected(whole.error());
     }
-    auto start = sqedit::peg::Pattern::compile(
+    auto start = sq::text::Pattern::compile(
         start_grammar,
         {},
         to_end);
-    if (!start)
+    if (!start.has_value())
     {
-        return std::unexpected(
-            sqedit::peg::describe(start.error()));
+        return std::unexpected(start.error());
     }
     return Parser(std::move(*whole), std::move(*start));
 }
@@ -174,15 +175,19 @@ Parser::make()
 std::expected<Command, Problem>
 Parser::parse(std::string_view keys) const
 {
+    // A match is a result (the pattern can fail to run:
+    // too many steps) holding an optional (it can fail to
+    // match).
     const auto whole = whole_.match(keys);
-    if (!whole || !*whole)
+    if (!whole.has_value() || !whole->has_value())
     {
         const auto start = start_.match(keys);
-        const bool begun = start && *start;
+        const bool begun
+            = start.has_value() && start->has_value();
         return std::unexpected(
             begun ? Problem::incomplete : Problem::invalid);
     }
-    const sqedit::peg::Match &match = **whole;
+    const sq::text::PatternMatch &match = **whole;
     const std::optional<unsigned> before
         = count_of(match, "count");
     const std::optional<unsigned> after
@@ -199,7 +204,7 @@ Parser::parse(std::string_view keys) const
     Command command;
     command.count = *before * *after;
     command.motion = match.named("motion")->value.front();
-    if (const sqedit::peg::Capture *key
+    if (const sq::text::PatternCapture *key
         = match.named("operator"))
     {
         command.operation = operator_of(key->value.front());
