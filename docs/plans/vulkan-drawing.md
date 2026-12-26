@@ -1,8 +1,8 @@
 # Plan: squared's widgets on Vulkan, and a texture view widget
 
 Status: accepted 2026-12-23 ("Start Sprint 1"); all three questions
-answered 2026-12-23. Sprints 1 and 2 done 2026-12-23; Sprint 3 built,
-waiting for Checkpoint 2 on the phone. Research:
+answered 2026-12-23. Sprints 1 and 2 done 2026-12-23; Sprint 3 done and
+Checkpoint 2 passed on the phone 2026-12-26. Research:
 [../design/research/vulkan-drawing.md](../design/research/vulkan-drawing.md).
 Continues squared-pg `docs/plans/kit-vulkan.md` (its Sprint 2 open items
 "Sprites and textures on Vulkan" and "The raw way down" are planned here).
@@ -242,7 +242,35 @@ Checkpoint 2 passes on the phone.
       a clip, more sprites than a batch holds, a lost device), and checks
       sprites and cleared areas land in the same place under all four
       turns of the surface.
-- [ ] Checkpoint 2 on the phone.
+- [x] Checkpoint 2 on the phone, 2026-12-26.
+
+Checkpoint 2 passed on Jesse's phone (Mali-G57 MC2, Android API 36,
+1080×2340). On Dec 23 the Vulkan landing screen looked the same as
+OpenGL's, through rotation and Home and back. The numbers below are one
+run of each check app's debug build on its landing screen, read with the
+Console's `mem` and `smaps` (Vulkan Dec 24, OpenGL Dec 26).
+
+| Measure | Vulkan (vkcheck) | OpenGL (glcheck) |
+| --- | --- | --- |
+| Release APK | 2.3 MB | 2.3 MB |
+| PSS | 46.1 MB | 51.6 MB |
+| Private dirty | 28.9 MB | 39.9 MB |
+| Resident (peak) | 162.2 MB (168.9) | 167.4 MB (168.4) |
+| Native heap PSS | 16.2 MB | 20.4 MB |
+| Java runtime PSS | 15.8 MB | 20.1 MB |
+| GPU driver PSS (RSS) | 2.6 MB (17.0) | 0.4 MB (5.5) |
+
+Vulkan is no larger and used 5.5 MB less PSS. Part of that gap is the
+Java runtime, which is likely not the backend's doing, so one run per
+build overstates it; the GPU driver's 2.2 MB more on Vulkan is the
+backend's own. Frame time was not measured, since the app has no readout
+for it yet. The APK sizes are rounded, and glcheck's was built Dec 23.
+
+On the way, the template's debug build could not open its Console
+bridge: its manifest had no INTERNET permission. squared 293
+(template.android.cpp 0.12.1) gives the debug APK that permission;
+squared 269 gives non-gles builds a Console `gl` command, so the Vulkan
+debug build links.
 
 ### Sprint 4: the way down for Vulkan
 
