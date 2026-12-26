@@ -18,8 +18,8 @@ Modifiers modifiers_of( unsigned parameter ) noexcept
 {
     const unsigned bits = parameter > 0 ? parameter - 1 : 0;
     return { .shift = ( bits & 1U ) != 0,
-             .alt = ( bits & 2U ) != 0,
-             .control = ( bits & 4U ) != 0 };
+             .control = ( bits & 4U ) != 0,
+             .alt = ( bits & 2U ) != 0 };
 }
 
 Key named( KeyName code, Modifiers modifiers = {} ) noexcept
@@ -331,8 +331,8 @@ std::size_t InputDecoder::decode_csi( std::span<const std::uint8_t> bytes, std::
         mouse.y =
             static_cast<std::uint16_t>( number[2] > 0 ? std::min( number[2] - 1, 0xFFFFU ) : 0 );
         mouse.modifiers = { .shift = ( b & 4U ) != 0,
-                            .alt = ( b & 8U ) != 0,
-                            .control = ( b & 16U ) != 0 };
+                            .control = ( b & 16U ) != 0,
+                            .alt = ( b & 8U ) != 0 };
         if( ( b & 64U ) != 0 ) {
             mouse.button = ( b & 1U ) != 0 ? MouseButton::wheel_down : MouseButton::wheel_up;
             mouse.action = MouseAction::press;

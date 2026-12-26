@@ -409,11 +409,6 @@ void record_and_replay()
     CHECK( runner.turn() == 2 );
     CHECK( log->lines.size() == 2 && log->lines[0] == "set settings.music true" );
     CHECK( log->lines[1] == "do test.fill 2" );
-    std::size_t before = 0;
-    for( const Line printed : console->lines() ) {
-        static_cast<void>( printed );
-        ++before;
-    }
     tools.update( sq::time::now() );
     CHECK( !tools.replaying() );
     CHECK( ( *console->lines().last( 1 ) ).text ==
