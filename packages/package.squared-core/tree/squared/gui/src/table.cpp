@@ -56,8 +56,36 @@ class Borrowed final
         Lines *lines_ = nullptr;
 };
 
-/// Lines (columns or rows) fitted to `target`: shrunk toward their minimums
-/// in proportion to how far each can go, or grown by their weights.
+/// `shortage` taken from the lines `growing` picks (those that grow, or all),
+/// toward their minimums, in proportion to how far each can go; what is
+/// left of it.
+float shrink_lines( std::vector<float> &sizes, const std::vector<float> &minimums,
+                    const std::vector<float> &weights, float shortage, bool growing )
+{
+    float room = 0.0F;
+    for( std::size_t index = 0; index < sizes.size(); ++index ) {
+        if( !growing || weights[index] > 0.0F ) {
+            room += std::max( 0.0F, sizes[index] - minimums[index] );
+        }
+    }
+    if( room <= 0.0F || shortage <= 0.0F ) {
+        return shortage;
+    }
+    const float taken = std::min( shortage, room );
+    for( std::size_t index = 0; index < sizes.size(); ++index ) {
+        if( !growing || weights[index] > 0.0F ) {
+            const float available = std::max( 0.0F, sizes[index] - minimums[index] );
+            sizes[index] -= std::min( available, taken * available / room );
+        }
+    }
+    return shortage - taken;
+}
+
+/// Lines (columns or rows) fitted to `target`: too big, the lines that grow
+/// give room back first (a scrolled pane before the lines over it, so a
+/// title or a row of buttons keeps its height while the pane's content
+/// gets long), then all of them, each toward its minimum in proportion to
+/// how far it can go; too small, grown by their weights.
 void fit_lines( std::vector<float> &sizes, const std::vector<float> &minimums,
                 const std::vector<float> &weights, float target )
 {
@@ -66,18 +94,8 @@ void fit_lines( std::vector<float> &sizes, const std::vector<float> &minimums,
         used += size;
     }
     if( target < used ) {
-        const float shortage = used - target;
-        float room = 0.0F;
-        for( std::size_t index = 0; index < sizes.size(); ++index ) {
-            room += std::max( 0.0F, sizes[index] - minimums[index] );
-        }
-        if( room <= 0.0F ) {
-            return;
-        }
-        for( std::size_t index = 0; index < sizes.size(); ++index ) {
-            const float available = std::max( 0.0F, sizes[index] - minimums[index] );
-            sizes[index] -= std::min( available, shortage * available / room );
-        }
+        const float left = shrink_lines( sizes, minimums, weights, used - target, true );
+        static_cast<void>( shrink_lines( sizes, minimums, weights, left, false ) );
         return;
     }
     float total = 0.0F;
