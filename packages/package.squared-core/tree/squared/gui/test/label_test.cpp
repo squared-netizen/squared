@@ -107,6 +107,27 @@ int main()
         CHECK( in[0]->height() == 60.0F ); // "make a", "new", "workspace"
     }
 
+    // Over a pane that grows (Home's output under its title): the pane's
+    // content longer than the table, the pane gives the room back first, and
+    // the title keeps its line (sqIDE squeezed it into the next one, zoomed,
+    // while a build's output grew).
+    {
+        Table table;
+        table.set_padding( 0.0F );
+        Label &title = static_cast<Label &>(
+            table.add( std::make_unique<Label>( "player" ) ).fill_x().grow_x().widget() );
+        table.row();
+        auto pane = std::make_unique<ScrollPane>();
+        pane->set_content( std::make_unique<SelectableText>( "1\n2\n3\n4\n5\n6" ) ); // 120 high
+        ScrollPane &in =
+            static_cast<ScrollPane &>( table.add( std::move( pane ) ).fill().grow().widget() );
+        table.set_bounds( 0.0F, 0.0F, 60.0F, 70.0F );
+        table.validate_layout( painter, skin );
+        const float gap = in.y() - title.height();
+        CHECK( title.height() == 20.0F );
+        CHECK( in.y() + in.height() == 70.0F && in.height() == 50.0F - gap );
+    }
+
     // Ellipsis: whole characters off the end (a UTF-8 one whole) until "…" fits
     // (ellipsis_fit), drawn after the words that stay.
     Label cut( "café au lait" );
