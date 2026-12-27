@@ -35,10 +35,10 @@ struct BakedFont
 {
         /// BMFont's text format: info, common, one page (`page_file`), and a
         /// char line each, in pixels of the page.
-        std::string descriptor;
+        std::string descriptor{};
         /// The page: one byte a texel (coverage), `width` * `height`, rows
         /// top first.
-        std::vector<std::uint8_t> coverage;
+        std::vector<std::uint8_t> coverage{};
         std::uint16_t width = 0;
         std::uint16_t height = 0;
         /// The code points the page has.

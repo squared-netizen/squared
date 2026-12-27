@@ -8,7 +8,7 @@ name: Clang Quality Audit
 # is 18. sqmake is bootstrapped from its tag with a compiler and a shell, and
 # builds sqedit.
 #
-#   build and test   must pass
+#   build and test   must pass, and print no compiler warning
 #   templates        tools/test_templates.lua: every template reads build.lua
 #                    alike (one sq/build/app.lua), and the terminal ones build
 #   lint             tools/lint.sh (format, source rules, clang-tidy) must
@@ -84,8 +84,16 @@ jobs:
         run: |
           set -euo pipefail
           export CXX=clang++ CC=clang
-          sqmake -j4 test
+          # A build prints no warnings (docs/guidelines/developer.md, section
+          # 4, 2026-12-27): any compiler warning fails the run, as a lint
+          # finding does. A fresh runner has no build cache, so every unit
+          # compiles and says what it warns of.
+          sqmake -j4 test 2>&1 | tee "$RUNNER_TEMP/build.log"
           sqmake headers
+          if sqedit match '": warning: "' < "$RUNNER_TEMP/build.log"; then
+            echo "::error::the build printed warnings (above); squared builds without any"
+            exit 1
+          fi
 
       - name: The vulkan backend compiles and its tests pass (SQUARED_GRAPHICS=vulkan)
         working-directory: ${{ env.SQUARED }}

@@ -62,7 +62,8 @@ always used in a similar manner; no surprises."
   | Need | The one way |
   |---|---|
   | report an error | `sq.errors`: `Error<Code>` and `Result<T>` ([errors.md](../../packages/package.squared-core/tree/squared/docs/developer/errors.md)) |
-  | a callback from a widget | function pointer plus `void*` (16 bytes), not `std::function` (32) ([gui.md](../../packages/package.squared-core/tree/squared/docs/developer/gui.md)) |
+  | something to call during a call (a painter's selection, a visitor) | `sq::FunctionRef<R( Args... )>` from `sq.function`: 16 bytes, refers and never owns or allocates; never kept past the call (2026-12-27) |
+  | a callback a widget keeps | function pointer plus `void*` (16 bytes), not `std::function` (32) ([gui.md](../../packages/package.squared-core/tree/squared/docs/developer/gui.md)) |
   | move between screens | `Stage`: push, pop, back, the deferred navigation queue ([stage.md](../../packages/package.squared-core/tree/squared/docs/developer/stage.md)) |
   | talk between threads, wait on a file descriptor | `Telegraph`, its watched descriptors ([messaging.md](../../packages/package.squared-core/tree/squared/docs/developer/messaging.md)) |
   | app state that screens share | the model on Telegraph |
@@ -103,6 +104,15 @@ always used in a similar manner; no surprises."
   mechanism needs a benchmark and a test that show it beats `Result`.
 - **sqmake** builds everything. No CMake, no make, no shell build steps
   that sqmake cannot see.
+- **A struct's fields say what they start as** (Jesse, 2026-12-27, from
+  the ZII research, [zii.md](../design/research/zii.md)): every data member
+  has a default member initializer, `= 0`, `{ true }` or `{}` for a class
+  type, so a struct's zero is a ready value and a designated initializer
+  may leave out what it does not set. clang's
+  `-Wmissing-designated-field-initializers` stays on and catches a field
+  written without one. Where zero is a real value (file descriptor 0), the
+  field says its "none" beside it.
+- **No warnings.** A build prints none ([warnings-audit.md](../design/research/warnings-audit.md)).
 
 ## 5. No third-party repositories
 
@@ -225,6 +235,10 @@ with these fields:
   neovim's pipe a few times a second.
 - **No allocation at frame time.** The lint frame-allocation counter
   treats it as a bug ([lint.md](../../packages/package.squared-core/tree/squared/docs/developer/lint.md)).
+  A test holds it: a frame between `sq::dev::frame_begin()` and
+  `frame_end()` counts zero (`code/test/cell_view_test.cpp`,
+  `stage/test/stage_test.cpp`). On the phone, a debug build's Console
+  names any site that allocates on a frame.
 - **No work on the UI thread that can be done elsewhere**: decoding,
   parsing, file reads.
 - **No process per edit.** Link a library in rather than start a program

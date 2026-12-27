@@ -45,7 +45,7 @@ now we have enough to do".
 | Widgets on Vulkan, render targets, texture view | [vulkan-drawing.md](vulkan-drawing.md) | accepted 2026-12-23; Sprints 1 and 2 done, Sprint 3 waits for the phone check |
 | Settings as searchable cards | [settings-cards.md](settings-cards.md) (research: [../design/research/settings-screens.md](../design/research/settings-screens.md)) | all 7 questions answered 2026-12-23 (PT); waits for Jesse's go |
 | Settings as searchable cards | [settings-cards.md](settings-cards.md) (research: [../design/research/settings-screens.md](../design/research/settings-screens.md)) | all 7 questions answered 2026-12-23 (PT); waits for Jesse's go |
-| ZII, arenas and zero warnings | [zii-and-warnings.md](zii-and-warnings.md) (research: [zii.md](../design/research/zii.md), [warnings-audit.md](../design/research/warnings-audit.md); Jesse's note: [zii-note.md](../design/research/zii-note.md)) | draft 2026-12-26; vision and 5 questions wait for Jesse |
+| ZII, arenas and zero warnings | [zii-and-warnings.md](zii-and-warnings.md) (research: [zii.md](../design/research/zii.md), [warnings-audit.md](../design/research/warnings-audit.md); Jesse's note: [zii-note.md](../design/research/zii-note.md)) | decided 2026-12-27: field defaults, no allocation a frame, `sq::FunctionRef`; arenas stay research |
 | FileDialog: create mode, then Files' cards | [file-dialog-create.md](file-dialog-create.md) | answered 2026-12-23 (sqIDE `files-tab.md`) |
 | sqIDE's code editor | sqIDE `sq_app/docs/plans/code-editor.md` | vision confirmed 2026-12-17 |
 | The GUI editor | sqgui `docs/plans/gui-editor.md` | vision confirmed 2026-12-20 |

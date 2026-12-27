@@ -28,6 +28,14 @@
       ]
     },
     {
+      "name": "sq.function",
+      "summary": "FunctionRef: something to call, referred to for as long as a call lasts, in 16 bytes, never owned or allocated",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
       "name": "sq.errors",
       "summary": "what went wrong, said the same way in every module; the guard on mapped files",
       "kinds": [

@@ -101,8 +101,8 @@ void prepare_cells( CodeGlyphs &glyphs, const CellRows &rows )
 }
 
 void paint_cells( gui::Painter &painter, CodeGlyphs &glyphs, const CellRows &rows,
-                  const CellPlace &place, const CellCursor &cursor, CellsBetween between,
-                  void *between_context )
+                  const CellPlace &place, const CellCursor &cursor,
+                  FunctionRef<void() noexcept> between )
 {
     if( rows.row == nullptr || place.cell_width <= 0.0F || place.cell_height <= 0.0F ) {
         return;
@@ -147,8 +147,8 @@ void paint_cells( gui::Painter &painter, CodeGlyphs &glyphs, const CellRows &row
         }
     }
 
-    if( between != nullptr ) {
-        between( between_context );
+    if( between ) {
+        between();
     }
 
     // 2. Glyphs, from the atlas.
