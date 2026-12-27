@@ -210,8 +210,10 @@ as soon as the screen is built; `back` writes it again.
 refusing an invalid name (`messaging::valid_name`), a name a layout file has
 (a layout wins any lookup, so the screen could never be reached), and a name
 another entry has; adding the same entry again is a no-op, which a
-`squared_main` run again after a quit relies on (the tables are cleared on a
-quit anyway). A tap's target resolves to a layout first (`find`, a binary
+`squared_main` run again after a quit relies on. The tables are kept across a
+quit (`clear()` leaves them, since December 2026): an owner kept for the
+process, as start_settings' Settings or a game's own, adds its screen and its
+custom maker once, and the next launch still finds them. A tap's target resolves to a layout first (`find`, a binary
 search), then an added screen (a linear scan of at most 16). sqgen writes
 `names.json`'s `screens` as `layouts::screens()`, sorted, beside
 `layouts::all()`, with the same weak default; after `squared_main`,

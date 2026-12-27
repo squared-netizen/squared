@@ -17,6 +17,12 @@ import sq.tool;
 
 import std;
 
+/// What the App does to the Stage when an activity ends (App::shut_down).
+struct sq::detail::StageProbe final
+{
+        static void clear( sq::Stage &stage ) noexcept { stage.clear(); }
+};
+
 namespace
 {
 
@@ -83,6 +89,18 @@ int main()
     {
         sq::Settings settings( stage, preferences );
         CHECK( sq::Settings::current() == &settings );
+
+        // Its screen's node is on the Stage (another maker of the name is
+        // refused), and still after the App cleared the Stage at a quit;
+        // registering it again changes nothing.
+        constexpr auto other = []( sq::Stage & ) -> std::unique_ptr<sq::gui::Widget> {
+            return nullptr;
+        };
+        CHECK( !stage.custom( "settings_view", +other ) );
+        sq::detail::StageProbe::clear( stage );
+        CHECK( !stage.custom( "settings_view", +other ) );
+        settings.register_view();
+        CHECK( !stage.custom( "settings_view", +other ) );
 
         // Nothing kept: the dark look, squared's limits, pinch on.
         settings.apply();
