@@ -223,9 +223,9 @@ struct RemovedPlugin final
          * remove (Packages); empty when it named none, or when a kept plugin
          * still names the same package.
          */
-        std::string library;
+        std::string library{};
         /** @brief What it declared: its commands, so the app drops their pins. */
-        data::JsonValue declares;
+        data::JsonValue declares{};
 };
 
 /**
@@ -246,8 +246,8 @@ struct FileKindOwner final
  */
 struct SettingSection final
 {
-        std::string_view title;
-        std::span<const SettingEntry> entries;
+        std::string_view title{};
+        std::span<const SettingEntry> entries{};
         std::string_view plugin{};
 
         /** @brief Whether `key` is this section's to keep: under its plugin's prefix, or under none. */
@@ -435,6 +435,15 @@ class Settings final
          * widget.
          */
         void apply() noexcept;
+
+        /**
+         * @brief The screen's custom node (`settings_view`) registered on the
+         * Stage again: the App clears the Stage's custom types when an
+         * activity ends, and a Settings kept for the process (start_settings)
+         * outlives that. Call it at each start (start_settings does); a
+         * second call while it is there does nothing.
+         */
+        void register_view() noexcept;
 
         /**
          * @brief The look an app has before the person chooses one (sqIDE's
