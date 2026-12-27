@@ -104,10 +104,19 @@ class Label final : public Widget
         void paint( Painter &, const Skin &, float, float ) const override;
 
     private:
+        /// Its wrapped lines at `width` in `font`: kept while the
+        /// text, the width and the font stay, so a wrapped label
+        /// painted frame after frame allocates nothing.
+        const std::vector<std::string> &wrapped( Painter &painter, float width,
+                                                 const FontResource *font ) const;
+
         std::string text_;
         std::string style_{ "default" };
         bool muted_{ false };
         TextOverflow overflow_{ TextOverflow::none };
+        mutable std::vector<std::string> wrapped_;
+        mutable float wrapped_width_{ -1.0F };
+        mutable const FontResource *wrapped_font_{ nullptr };
 };
 
 } // namespace sq::gui

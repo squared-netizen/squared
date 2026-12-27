@@ -118,6 +118,20 @@ void record_site( std::uintptr_t caller ) noexcept
             return;
         }
     }
+    // The table is full: a site quiet in this window gives its place to the
+    // new one, which is named afresh, so a long play names what allocates now
+    // and not only what allocated first.
+    for( Site &site : g_sites ) {
+        if( site.named && site.window_count == 0 ) {
+            site = Site{};
+            site.used = true;
+            site.pcs = capture.pcs;
+            site.window_count = 1;
+            site.first_frame = g_frames + 1;
+            g_capturing = false;
+            return;
+        }
+    }
     ++g_unnamed;
     g_capturing = false;
 }
@@ -141,7 +155,7 @@ inline void count( std::size_t bytes, std::uintptr_t caller ) noexcept
 /** @brief A short line built in place: integers through to_chars, no allocation. */
 struct Report
 {
-        char text[256];
+        char text[1024];
         std::size_t length = 0;
 
         void add( std::string_view part ) noexcept
@@ -175,6 +189,17 @@ struct Report
             add( slash == std::string_view::npos ? path : path.substr( slash + 1 ) );
             add( " 0x" );
             add( pc - reinterpret_cast<std::uintptr_t>( info.dli_fbase ), 16 );
+            // The nearest exported symbol, as the linker keeps it (mangled:
+            // demangling allocates), when the library exports one: a log
+            // from a phone names its functions without a matching build.
+            if( info.dli_sname != nullptr && info.dli_saddr != nullptr ) {
+                const std::string_view name( info.dli_sname );
+                add( " (" );
+                add( name.substr( 0, std::min<std::size_t>( name.size(), 96 ) ) );
+                add( "+0x" );
+                add( pc - reinterpret_cast<std::uintptr_t>( info.dli_saddr ), 16 );
+                add( ")" );
+            }
         }
         void send() const noexcept { log_line( std::string_view( text, length ) ); }
 };
@@ -212,7 +237,8 @@ void report_new_sites() noexcept
         Report line;
         line.add( "alloc: the site table is full (" );
         line.add( kSites );
-        line.add( "); later sites are counted but not named" );
+        line.add( "); a new site takes the place of one quiet this window, others are counted but "
+                  "not named" );
         line.send();
     }
 }

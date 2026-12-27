@@ -115,6 +115,10 @@ one process (as Flutter's tests do).
 - One squared for every app on the phone (no vendoring), once the SDK
   package can be relied on.
 
+Related: [zii-and-warnings.md](zii-and-warnings.md) investigates explicit
+subsystem lifetimes and arenas; the lifetimes named here (process, launch,
+activity) are the ones an arena per lifetime would follow.
+
 ## Findings, with the apps as evidence (2026-12-26)
 
 Jesse's go (Dec 26): "Continue the api audit. make changes to the api as

@@ -128,9 +128,9 @@ runner's own precondition is one to a line).
 
 4,088 bytes (`static_assert`ed; pointers, `string_view`s and arrays of them,
 the same in both standard libraries): the screens (16 `Shown`s, two pointers
-each), 4 waiting changes (a `TapKind`, a pane slot and a `Shown`), the 16
-added C++ screens (a pointer each), the 16 custom types (a name and a
-function pointer each), the 4 pane slots (192 bytes each, below, 148 of them
+each), 4 waiting changes (a `TapKind`, a pane slot and a `Shown`), the 64
+added C++ screens (a pointer each), the 64 custom types (a name and a
+function pointer each; 16 of each until the sqgame player needed more), the 4 pane slots (192 bytes each, below, 148 of them
 what the pane keeps), what the 16 screens keep (148 bytes each), the report,
 the text-input service, the clipboard service (12.4), the skin's file system (a test's; below), the
 window's files and the surface hook (12.3d, 24), the
@@ -210,8 +210,10 @@ as soon as the screen is built; `back` writes it again.
 refusing an invalid name (`messaging::valid_name`), a name a layout file has
 (a layout wins any lookup, so the screen could never be reached), and a name
 another entry has; adding the same entry again is a no-op, which a
-`squared_main` run again after a quit relies on (the tables are cleared on a
-quit anyway). A tap's target resolves to a layout first (`find`, a binary
+`squared_main` run again after a quit relies on. The tables are kept across a
+quit (`clear()` leaves them, since December 2026): an owner kept for the
+process, as start_settings' Settings or a game's own, adds its screen and its
+custom maker once, and the next launch still finds them. A tap's target resolves to a layout first (`find`, a binary
 search), then an added screen (a linear scan of at most 16). sqgen writes
 `names.json`'s `screens` as `layouts::screens()`, sorted, beside
 `layouts::all()`, with the same weak default; after `squared_main`,

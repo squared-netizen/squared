@@ -48,7 +48,7 @@ class SelectableText final : public Widget, private SelectionHost
 
         explicit SelectableText( std::string text = {} );
 
-        void set_text( std::string text );
+        void set_text( std::string_view text );
         [[nodiscard]] const std::string &text() const noexcept { return text_; }
         /** @brief Its colour; the skin's label text when none is set. */
         void set_color( std::optional<graphics::Color> color ) noexcept { color_ = color; }
@@ -104,8 +104,10 @@ class SelectableText final : public Widget, private SelectionHost
                 std::size_t first = 0;
                 std::size_t last = 0;
         };
-        [[nodiscard]] std::vector<Row> wrap( Painter &painter, const Skin &skin,
-                                             float width ) const;
+        /// Its rows at `width`, into `rows` (cleared first): its
+        /// storage stays, so wrapping again allocates nothing once
+        /// it has held as many rows.
+        void wrap( Painter &painter, const Skin &skin, float width, std::vector<Row> &rows ) const;
         [[nodiscard]] float line_height( Painter &painter, const Skin &skin ) const;
         /// The word (letters, digits, `_`; else one character) around `at`.
         [[nodiscard]] std::pair<std::size_t, std::size_t> word_at( std::size_t at ) const noexcept;
@@ -136,6 +138,9 @@ class SelectableText final : public Widget, private SelectionHost
         std::optional<graphics::Color> color_;
         bool muted_ = false;
         std::vector<Row> rows_;
+        /// Rows wrapped to measure (height_for_width, a tap before
+        /// layout), kept for their storage.
+        mutable std::vector<Row> measured_;
         float laid_width_ = -1.0F;
         float line_h_ = 0.0F;
         TextSelection selection_{ *this, *this };

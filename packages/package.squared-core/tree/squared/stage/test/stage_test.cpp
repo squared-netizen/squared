@@ -39,6 +39,13 @@ struct sq::detail::StageProbe final
         /// The Stage's widgets: internal since 7.7, a test's to look at.
         [[nodiscard]] static sq::gui::Ui *ui( sq::Stage &stage ) noexcept { return stage.ui(); }
 
+        /// The screen added by `name`, or null.
+        [[nodiscard]] static const sq::detail::ScreenEntry *added( const sq::Stage &stage,
+                                                                   std::string_view name ) noexcept
+        {
+            return stage.added( name );
+        }
+
         /// A size or safe area changed, and the layout waits for the next event or frame.
         [[nodiscard]] static bool layout_due( const sq::Stage &stage ) noexcept
         {
@@ -1157,6 +1164,17 @@ void starts_and_navigates()
     CHECK( !app.quit_requested() && app.stage.depth() == 1 );
     CHECK( app.take_background_request() && !app.take_background_request() );
 
+    // What an owner kept for the process registers once (start_settings'
+    // Settings, a game's own): it outlives the quit.
+    constexpr auto kept_maker = []( sq::Stage & ) -> std::unique_ptr<sq::gui::Widget> {
+        return std::make_unique<sq::gui::Label>( "kept" );
+    };
+    constexpr auto other_maker = []( sq::Stage & ) -> std::unique_ptr<sq::gui::Widget> {
+        return nullptr;
+    };
+    CHECK( app.stage.custom( "kept_once", +kept_maker ) );
+    CHECK( app.stage.add<About>() );
+
     // A quit: the model saves and stops, and Android is given nothing to keep.
     app.quit();
     CHECK( app.quit_requested() );
@@ -1168,6 +1186,9 @@ void starts_and_navigates()
     CHECK( counts.saves == saves + 1 );
     CHECK( app.stage.depth() == 0 );
     CHECK( !app.quit_requested() );
+    // The screens added and the custom makers stay, for the next launch.
+    CHECK( !app.stage.custom( "kept_once", +other_maker ) ); // its own maker is there
+    CHECK( sq::detail::StageProbe::added( app.stage, "about" ) != nullptr );
 
     // The next launch in the same process starts afresh: a new model, and a
     // Telegraph that holds nothing of the last one's.
@@ -2371,7 +2392,7 @@ void kept_after_the_process()
                              "screen nowhere 0 - -\n" ) );
     CHECK( reported( "the screens kept were not shown again: line 3: no layout or added screen" ) );
     CHECK( app.stage.depth() == 1 );
-    const auto refused = [&app, &local]( std::string_view wrong, std::string_view said ) {
+    const auto refused = [&local]( std::string_view wrong, std::string_view said ) {
         new_process();
         reports.clear();
         Platform again( assets_directory(), local );
