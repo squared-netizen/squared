@@ -85,6 +85,10 @@ class LinearLayout final : public Widget
         float padding_{ -1.0F };
         float spacing_{ -1.0F };
         std::vector<Slot> slots_;
+        /// layout()'s scratch, kept for its storage: laying out again
+        /// allocates nothing.
+        std::vector<SizeHints> hints_;
+        std::vector<float> main_sizes_;
 };
 
 } // namespace sq::gui

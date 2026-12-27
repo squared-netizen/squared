@@ -154,7 +154,7 @@ class Stage final
         static constexpr std::size_t max_depth = 16;
 
         /** @brief How many C++ screens, and how many custom types, can be added. */
-        static constexpr std::size_t max_added = 16;
+        static constexpr std::size_t max_added = 64;
 
         /** @brief How many panes can be open over a screen at once. */
         static constexpr std::size_t max_panes = 4;
@@ -842,8 +842,9 @@ class Stage final
         std::uint8_t most_steps_ : 6 = most_zoom / zoom_step;
 };
 
-// 16 screens and 4 waiting changes, as pointers; 16 added screens and 16
-// custom types, as a pointer and a name each; 4 pane slots of 192 bytes; 16
+// 16 screens and 4 waiting changes, as pointers; 64 added screens and 64
+// custom types, as a pointer and a name each (16 was too few: the sqgame
+// player registers more, and Settings went missing); 4 pane slots of 192 bytes; 16
 // screens' and 4 panes' kept scrolls and edits (148 bytes each); the files
 // and the surface hook (12.3d, 24); the clipboard (12.4, 8); the zoom and
 // whether a pinch makes it, in the last byte of padding (12.6b); where icons
@@ -854,6 +855,6 @@ class Stage final
 // the flags' spare bit. The bindings, and
 // the fingers a pinch follows, are the window's, in its Drawing (with what
 // the screen shown takes Back for, plugin Sprint 6b).
-static_assert( sizeof( Stage ) == 4192 );
+static_assert( sizeof( Stage ) == 5728 );
 
 } // namespace sq

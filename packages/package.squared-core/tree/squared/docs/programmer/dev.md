@@ -236,8 +236,13 @@ frames.
 - Not other threads: a loader or audio thread allocating meanwhile is not a
   frame allocation.
 - Not `malloc` called directly, and not the GPU driver.
-- At most 64 distinct sites are named per run. Later ones are still counted
-  and show as `unnamed` in the `by site` line.
+- At most 64 sites are kept at once. When the table is full, a new site
+  takes the place of one that was already named and made no allocation in
+  the current window, so a site that starts late is still named. Only when
+  all 64 allocated in this window is a new one counted as `unnamed`.
+- Where the library exports a symbol for a frame, its line carries the name,
+  as ` (mangled+0xoffset)`; pass it to `c++filt`. Unexported frames still need
+  `addr2line` on the unstripped library.
 
 Linking this part of the module replaces the global `operator new` and
 `operator delete` for the whole process. That is why it exists only in a

@@ -128,13 +128,23 @@ float Card::height_at( Painter &painter, const Skin &skin, float width ) const
     const float inner = std::max( 1.0F, width - ( 2.0F * style.padding ) - beside );
     const float line = painter.measure_text( "M", font ).height;
     float height = style.padding;
-    if( !title_.empty() ) {
-        height += static_cast<float>( wrap_text( painter, title_, inner, font ).size() ) * line;
-    }
-    for( const std::string &paragraph : lines_ ) {
-        height +=
-            style.spacing +
-            ( static_cast<float>( wrap_text( painter, paragraph, inner, font ).size() ) * line );
+    if( std::isfinite( inner ) ) {
+        // The lines kept for this width, as paint uses: measuring again
+        // (a layout each turn) allocates nothing.
+        wrap_for( painter, inner, font );
+        height += static_cast<float>( wrapped_title_.size() ) * line;
+        for( const std::vector<std::string> &paragraph : wrapped_lines_ ) {
+            height += style.spacing + ( static_cast<float>( paragraph.size() ) * line );
+        }
+    } else {
+        if( !title_.empty() ) {
+            height += static_cast<float>( wrap_text( painter, title_, inner, font ).size() ) * line;
+        }
+        for( const std::string &paragraph : lines_ ) {
+            height += style.spacing +
+                      ( static_cast<float>( wrap_text( painter, paragraph, inner, font ).size() ) *
+                        line );
+        }
     }
     if( !actions_.empty() && std::isfinite( inner ) ) {
         height += style.spacing + place_actions( painter, skin, inner );

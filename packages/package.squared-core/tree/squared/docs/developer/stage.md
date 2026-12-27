@@ -128,9 +128,9 @@ runner's own precondition is one to a line).
 
 4,088 bytes (`static_assert`ed; pointers, `string_view`s and arrays of them,
 the same in both standard libraries): the screens (16 `Shown`s, two pointers
-each), 4 waiting changes (a `TapKind`, a pane slot and a `Shown`), the 16
-added C++ screens (a pointer each), the 16 custom types (a name and a
-function pointer each), the 4 pane slots (192 bytes each, below, 148 of them
+each), 4 waiting changes (a `TapKind`, a pane slot and a `Shown`), the 64
+added C++ screens (a pointer each), the 64 custom types (a name and a
+function pointer each; 16 of each until the sqgame player needed more), the 4 pane slots (192 bytes each, below, 148 of them
 what the pane keeps), what the 16 screens keep (148 bytes each), the report,
 the text-input service, the clipboard service (12.4), the skin's file system (a test's; below), the
 window's files and the surface hook (12.3d, 24), the
