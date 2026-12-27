@@ -35,6 +35,30 @@ is linked only when something refers to it.
 | `squared/model.state` | the app's private files, from a save to the next | the model's thread (`detail::Saving`) |
 | the model's last save, read | from `run` to the model's `start` | `App::model_file` |
 
+**Three lifetimes, named (Dec 2026, `sq::Ending`).** The process (the App,
+its Stage object, the Stage's registries of added screens and custom
+makers, and every namespace or function static); a **launch**, from
+`squared_main` to a quit or a fresh launch in a live process (the stack,
+panes, widgets, the model); an **activity**, from `create` to `dispose`
+(the window and the `app::Runtime`: files, assets, graphics, and the
+services). A static may hold process state. Whatever holds a launch's or an
+activity's object across calls (a widget, a pane's state, a FileSystem) is
+reset at its end by a hook given to `App::at_end`, or is not kept (ask the
+Stage for the files each time). `shut_down` tells `Ending::launch` before it
+empties the Stage; `dispose` tells `Ending::activity` before the Stage lets
+go of the window. The hooks are kept for the process, as the registries
+are, and the same hook and context again is a no-op, so `squared_main` may
+give them at every launch. Found by the API audit (docs/plans/api-audit.md):
+start_settings kept a Settings bound to the first activity's files (PR 297),
+then its custom type was cleared by a quit while the Settings stayed (PR
+300); the file dialog stayed current after its pane went by Back, and
+refused every later show. Every app keeps both kinds of state in statics,
+so the rule is the API's, not each app's.
+
+**A name nobody registered is counted**, not only said: `missing_names()`
+is how many custom types or screens were asked for that nothing added. A
+screen walk and an app's tests check it stays 0.
+
 **Member order is the start order.** `line_` is the App's first member,
 private and declared before the public `stage`, so it is made first and
 destroyed last; the model's runner is declared after both, so it goes first

@@ -1564,6 +1564,12 @@ bool Stage::open( const gui::Layout &layout ) noexcept
         say( "stage: open %.*s: a screen: push it", static_cast<int>( name.size() ), name.data() );
         return false;
     }
+    if( after().depth == 0 ) {
+        // Refused now, not when it applies: true would say a pane opened.
+        say( "stage: open %.*s: no screen to open a pane over", static_cast<int>( name.size() ),
+             name.data() );
+        return false;
+    }
     if( after().panes >= max_panes ) {
         say( "stage: open %.*s: %zu panes are open already", static_cast<int>( name.size() ),
              name.data(), max_panes );
@@ -1575,6 +1581,11 @@ bool Stage::open( const gui::Layout &layout ) noexcept
 
 bool Stage::open_screen( const detail::ScreenEntry &screen ) noexcept
 {
+    if( after().depth == 0 ) {
+        say( "stage: open %.*s: no screen to open a pane over",
+             static_cast<int>( screen.name.size() ), screen.name.data() );
+        return false;
+    }
     if( after().panes >= max_panes ) {
         say( "stage: open %.*s: %zu panes are open already", static_cast<int>( screen.name.size() ),
              screen.name.data(), max_panes );
