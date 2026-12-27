@@ -197,6 +197,7 @@ local tests = {
   {"settings", "settings_test", {"settings"}},
 
   {"dialogs", "file_dialog_test", {"dialogs"}},
+  {"walk", "walk_test", {"walk", "settings", "dialogs"}},
 
   {"stage", "stage_test", {"stage"}, flags = {"-DSTAGE_SKIN_DIR=" .. quoted("stage/skin/default/skin")}},
   {"stage", "stage_alone_test", {"stage"}},

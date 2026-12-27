@@ -2923,7 +2923,8 @@ void note_end( void *context, sq::Ending ending ) noexcept
     static_cast<void>( context );
     endings.push_back( ending );
 }
-void other_end( void * /*context*/, sq::Ending /*ending*/ ) noexcept {}
+void other_end( void * /*context*/, sq::Ending /*ending*/ ) noexcept
+{}
 
 /// Three lifetimes (app.cppm, Ending): an activity's end and a launch's are
 /// told; a pane closed by Back is no longer open; a name nothing registered

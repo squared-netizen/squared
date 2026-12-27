@@ -354,7 +354,8 @@ void App::drop_at_end( EndHook hook, void *context ) noexcept
     for( std::size_t i = 0; i < end_count_; ++i ) {
         if( ends_[i].hook == hook && ends_[i].context == context ) {
             std::copy( ends_.begin() + static_cast<std::ptrdiff_t>( i ) + 1,
-                       ends_.begin() + end_count_, ends_.begin() + static_cast<std::ptrdiff_t>( i ) );
+                       ends_.begin() + end_count_,
+                       ends_.begin() + static_cast<std::ptrdiff_t>( i ) );
             ends_[--end_count_] = {};
             return;
         }

@@ -1681,7 +1681,7 @@ std::string_view Stage::pane_name() const noexcept
 bool Stage::pane_open( std::string_view name ) const noexcept
 {
     const auto named = [name]( const Shown &shown ) {
-        const std::string_view its = shown.layout != nullptr ? shown.layout->name()
+        const std::string_view its = shown.layout != nullptr   ? shown.layout->name()
                                      : shown.screen != nullptr ? shown.screen->name
                                                                : std::string_view{};
         return !name.empty() && its == name;
@@ -1720,6 +1720,39 @@ bool Stage::pane_open( std::string_view name ) const noexcept
     }
     return std::any_of( is.begin(), is.begin() + static_cast<std::ptrdiff_t>( count ),
                         []( bool b ) { return b; } );
+}
+
+std::size_t Stage::names( std::span<std::string_view> out ) const noexcept
+{
+    std::size_t count = 0;
+    const auto put = [&out, &count]( std::string_view name ) {
+        if( count < out.size() ) {
+            out[count] = name;
+        }
+        ++count;
+    };
+    for( const gui::Layout *layout : layouts::all() ) {
+        put( layout->name() );
+    }
+    for( std::size_t i = 0; i < added_count_; ++i ) {
+        put( added_[i]->name );
+    }
+    return count;
+}
+
+bool Stage::visit( std::string_view name ) noexcept
+{
+    const Shown to = resolve( name );
+    if( to.layout != nullptr ) {
+        return to.layout->kind() == gui::LayoutKind::pane ? open( *to.layout ) : push( *to.layout );
+    }
+    if( to.screen != nullptr ) {
+        return push_screen( *to.screen );
+    }
+    missed();
+    say( "stage: visit %.*s: no layout or added screen is called that",
+         static_cast<int>( name.size() ), name.data() );
+    return false;
 }
 
 // --- names -----------------------------------------------------------------

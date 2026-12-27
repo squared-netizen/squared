@@ -307,6 +307,22 @@ class Stage final
          */
         [[nodiscard]] bool pane_open( std::string_view name ) const noexcept;
 
+        /**
+         * @brief Every name `visit` can reach: the app's layouts (sqgen's
+         * `layouts::all()`, screens and panes), then the C++ screens added.
+         * Writes at most `out.size()`; returns how many there are.
+         */
+        [[nodiscard]] std::size_t names( std::span<std::string_view> out ) const noexcept;
+
+        /**
+         * @brief Show what is called `name`, as a tap's push or open does: a
+         * pane layout opens over the screen shown; a screen layout or an
+         * added C++ screen is pushed. False, said and counted
+         * (`missing_names`) when nothing is called that. What a screen walk
+         * (sq.walk) does with each name.
+         */
+        bool visit( std::string_view name ) noexcept;
+
         /** @brief Whether the C++ screen `S` is the one shown. */
         template<ScreenType S>
         [[nodiscard]] bool showing() const noexcept

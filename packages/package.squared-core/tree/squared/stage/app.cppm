@@ -104,10 +104,9 @@ struct RunningNotice
  * is reset at its end, by a hook given to `at_end`, or is not kept at all
  * (ask the Stage for the files each time).
  */
-enum class Ending : std::uint8_t
-{
-        activity, ///< The window and the Runtime go; the launch's screens stay.
-        launch,   ///< A quit or a fresh launch: called before the Stage is emptied.
+enum class Ending : std::uint8_t {
+    activity, ///< The window and the Runtime go; the launch's screens stay.
+    launch,   ///< A quit or a fresh launch: called before the Stage is emptied.
 };
 
 /**
