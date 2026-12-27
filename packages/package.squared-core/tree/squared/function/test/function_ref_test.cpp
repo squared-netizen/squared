@@ -4,10 +4,45 @@
 
 #include <stdio.h>
 
-import sq.dev;
 import sq.function;
 
 import std;
+
+// Every allocation counted (term_test's way: sq.function depends on nothing).
+namespace
+{
+std::size_t allocations = 0;
+} // namespace
+
+void *operator new( std::size_t size )
+{
+    ++allocations;
+    void *p = std::malloc( size == 0 ? 1 : size ); // NOLINT(cppcoreguidelines-no-malloc)
+    if( p == nullptr ) {
+        std::abort();
+    }
+    return p;
+}
+void *operator new[]( std::size_t size )
+{
+    return operator new( size );
+}
+void operator delete( void *p ) noexcept
+{
+    std::free( p ); // NOLINT(cppcoreguidelines-no-malloc)
+}
+void operator delete( void *p, std::size_t /*size*/ ) noexcept
+{
+    std::free( p ); // NOLINT(cppcoreguidelines-no-malloc)
+}
+void operator delete[]( void *p ) noexcept
+{
+    std::free( p ); // NOLINT(cppcoreguidelines-no-malloc)
+}
+void operator delete[]( void *p, std::size_t /*size*/ ) noexcept
+{
+    std::free( p ); // NOLINT(cppcoreguidelines-no-malloc)
+}
 
 namespace
 {
@@ -98,12 +133,12 @@ int main()
     // std::function's small buffer.
     std::array<int, 16> many{};
     many.fill( 1 );
-    sq::dev::frame_begin();
+    const std::size_t before = allocations;
     const int sum =
         call_with( [&many, &base]( int v ) noexcept { return many[0] + many[15] + base + v; }, 1 );
-    const sq::dev::FrameAllocations made = sq::dev::frame_end();
+    const std::size_t made = allocations - before;
     CHECK( sum == 13 );
-    CHECK( made.count == 0 );
+    CHECK( made == 0 );
 
     if( failures != 0 ) {
         std::println( stderr, "function_ref_test: {} failed", failures );
