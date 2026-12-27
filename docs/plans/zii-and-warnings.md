@@ -1,12 +1,28 @@
 # Plan: ZII, arenas and zero warnings
 
-Status: **draft**, 2026-12-26. The vision below is drafted from Jesse's note
-and waits for him to confirm it; until then only the tasks marked
-*no question* are built. Research: [zii.md](../design/research/zii.md),
+Status: **decided 2026-12-27**: three pieces are squared work, the rest
+stays research. Research: [zii.md](../design/research/zii.md),
 [warnings-audit.md](../design/research/warnings-audit.md). His note, in his
 words: [zii-note.md](../design/research/zii-note.md).
 
-## 1. The vision
+## What Jesse decided (2026-12-27)
+
+Jesse, 2026-12-27: "I only mentioned ZII as a direction of reaearch. Does
+it contribute to squared?" Answered that the cheap parts help now and the
+arenas are unproven, he chose: "Take the first three". So:
+
+| Piece | Status |
+|---|---|
+| Every field has a default (`{}` for class types): the ZII type rule, and the last of the designated-initializer warnings | rule in [developer.md](../guidelines/developer.md) section 4; fields given defaults |
+| No allocation on a frame, held by tests | `code/test/cell_view_test.cpp` and `stage/test/stage_test.cpp` count zero; sqterm's per-frame `std::function` gone (sqterm 222) |
+| One non-owning callback type | `sq::FunctionRef` in `sq.function` (16 bytes, never owns or allocates); `sq::code::paint_cells` takes it |
+| Arenas (process, window, screen, frame), handles for skin resources, interned names, subsystem budgets (Sprints 1 to 5 below) | **research only**: not built until a measurement on the phone shows they pay off |
+
+The draft vision in section 1 is kept as the record of what was researched.
+It is not squared's vision; the questions in section 4 after the first are
+not asked unless the arenas come back.
+
+## 1. The vision (draft, not adopted)
 
 Jesse, 2026-12-25: "ZII could support those priorities, particularly if you
 combine it with: Arena-based allocation. Plain data-oriented structures.
@@ -76,7 +92,7 @@ extensibility.
 - Arena sizes are settings (`Preferences`), not constants, where an app
   wants a different budget.
 
-## 3. Sprints and tasks
+## 3. Sprints and tasks (the sprints are research only)
 
 A sprint is a hard feature. A task is self-explanatory.
 
@@ -84,13 +100,13 @@ A sprint is a hard feature. A task is self-explanatory.
 
 | # | Task | Repository | Waits on |
 |---|---|---|---|
-| T1 | Fix the 8 warnings that change nothing anyone calls: stb's include in three tests, `input_decoder.cpp`'s designator order, three unused names in tests | squared | *no question* |
-| T2 | Fix sqIDE's three unused `this` captures | sqIDE | *no question* |
-| T3 | sqterm's `paint_cells` takes a function pointer and a `void*` in place of `const std::function<void()>&`: the two per-frame allocations go (traced in [zii.md](../design/research/zii.md#sqterm-allocates-on-every-frame)) | sqterm | *no question* |
-| T4 | Give the 32 left-out fields `{}` in their structs (`PtyConfig`, `BridgeConfig`, `PluginName`, `SettingSection`, `ToolCommand`, `ToolDescription`, `BakedFont`, sqterm's and sqIDE's) | squared, sqterm, sqIDE | Question 1 |
-| T5 | CI fails on a new compiler warning (`-Werror` in CI's builds only; a local build still only warns) | squared, sqterm, sqIDE | T1, T4 |
+| T1 | Fix the 8 warnings that change nothing anyone calls: stb's include in three tests, `input_decoder.cpp`'s designator order, three unused names in tests | squared | done: squared 303, 306 |
+| T2 | Fix sqIDE's three unused `this` captures | sqIDE | done: sqIDE 238 |
+| T3 | sqterm's `paint_cells` takes a function pointer and a `void*` in place of `const std::function<void()>&`: the two per-frame allocations go (traced in [zii.md](../design/research/zii.md#sqterm-allocates-on-every-frame)) | sqterm | done: sqterm 222 |
+| T4 | Give the 32 left-out fields `{}` in their structs (`PtyConfig`, `BridgeConfig`, `PluginName`, `SettingSection`, `ToolCommand`, `ToolDescription`, `BakedFont`, sqterm's and sqIDE's) | squared, sqterm, sqIDE | answered (option 1); squared's settings structs in squared 300, the rest with sq::FunctionRef |
+| T5 | CI fails on a new compiler warning (`-Werror` in CI's builds only; a local build still only warns) | squared, sqterm, sqIDE | squared 300 (the last five warnings) |
 | T6 | The Console's allocation counter names sites again after start-up, so a per-frame site is never one of the unnamed past the 64th | squared | *no question* |
-| T7 | A test that a terminal frame allocates nothing after the first (the frame counter, sqterm's own tests) | sqterm | T3 |
+| T7 | A test that a terminal frame allocates nothing after the first (the frame counter, sqterm's own tests) | sqterm | sqterm has no test suite yet; squared's `cell_view_test` holds the shared painter |
 
 Done when: `sqmake test` prints no `warning:` line in squared, sqterm and
 sqIDE, and sqterm's Console shows no `alloc: ... frames allocated` line
@@ -171,7 +187,7 @@ Waits on: Sprints 2 to 4.
 Asked one at a time. Each changes the design.
 
 1. **How should a struct say a field starts empty?** (T4: 32 of the 43
-   warnings.)
+   warnings.) **Answered 2026-12-27: option 1**, every field gets `{}`.
    1. Give every field a default member initializer, `{}` for class types
       as squared already does for scalars. The warning stays on and still
       catches a new field with no default. No run-time cost, callers
