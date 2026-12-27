@@ -41,7 +41,7 @@ struct sq::detail::StageProbe final
 
         /// The screen added by `name`, or null.
         [[nodiscard]] static const sq::detail::ScreenEntry *added( const sq::Stage &stage,
-                                                                 std::string_view name ) noexcept
+                                                                   std::string_view name ) noexcept
         {
             return stage.added( name );
         }
