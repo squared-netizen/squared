@@ -6,7 +6,11 @@
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STBI_WRITE_NO_STDIO
+// Third-party: stb fills its context as { 0 }, which -Wextra warns of.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wmissing-field-initializers"
 #include <stb_image_write.h>
+#pragma clang diagnostic pop
 
 #include <assert.h>
 #include <stdio.h>

@@ -860,10 +860,11 @@ void Stage::clear() noexcept
     screens_.fill( {} );
     kept_.fill( {} );
     drop_panes();
-    added_.fill( nullptr );
-    customs_.fill( {} );
-    added_count_ = 0;
-    custom_count_ = 0;
+    // The added screens and custom makers stay: they are the app's for the
+    // process (static entries and function pointers), adding one again is a
+    // no-op, and an owner kept for the process, as start_settings' Settings
+    // or a game's own, adds them only once. Cleared, the next launch's
+    // Settings showed "no custom type settings_view" (Dec 2026).
     if( drawing_ != nullptr ) {
         show_top();
     }

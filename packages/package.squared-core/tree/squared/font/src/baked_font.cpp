@@ -35,7 +35,7 @@ constexpr std::array<CodeRange, 19> interface_ranges{ {
 struct Rendered
 {
         char32_t code = 0;
-        std::vector<std::uint8_t> coverage;
+        std::vector<std::uint8_t> coverage{};
         std::uint16_t width = 0;
         std::uint16_t height = 0;
         std::int16_t left = 0;

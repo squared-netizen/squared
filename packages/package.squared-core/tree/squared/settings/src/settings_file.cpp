@@ -177,6 +177,10 @@ Settings *start_settings( Stage &stage, std::string_view app_id, const SettingsS
         if( files != nullptr && kept ) {
             kept->use_files( *files );
         }
+        // The Stage's custom types went with the old activity (App::shut_down
+        // clears them): without its node the Settings screen showed "no custom
+        // type settings_view".
+        settings->register_view();
         return &*settings;
     }
     if( files == nullptr ) {

@@ -67,6 +67,26 @@ struct Listener
     g_sink = value.get();
 }
 
+// Seventy more sites, one a template instance, to fill the site table.
+template<int N>
+[[gnu::noinline]] void allocate_at()
+{
+    auto value = std::make_unique<std::uint32_t>( static_cast<std::uint32_t>( N ) );
+    g_sink = value.get();
+}
+
+template<int... N>
+void allocate_each( std::integer_sequence<int, N...> /*sites*/ )
+{
+    ( allocate_at<N>(), ... );
+}
+
+template<int... N>
+void allocate_each_late( std::integer_sequence<int, N...> /*sites*/ )
+{
+    ( allocate_at<N + 100>(), ... );
+}
+
 bool starts_with( const std::string &text, std::string_view prefix )
 {
     return text.compare( 0, prefix.size(), prefix ) == 0;
@@ -187,6 +207,44 @@ int main()
     const std::string here =
         lines[3].substr( std::string( "alloc: by site: " ).size(), lines[3].find( ':', 16 ) - 16 );
     assert( lines[5] == "alloc: by site: " + here + ":1" );
+
+    // A full table: one window's frame allocates from seventy new sites, so
+    // some go unnamed; in the next window, ten newer sites take the places of
+    // sites quiet there, each named, none unnamed.
+    for( int i = 0; i < 120; ++i ) {
+        frame_begin();
+        if( i == 0 ) {
+            allocate_each( std::make_integer_sequence<int, 70>{} );
+        }
+        frame_end();
+    }
+    lines.clear();
+    for( std::string next = listener.receive(); !next.empty(); next = listener.receive() ) {
+        lines.push_back( next );
+    }
+    assert( std::ranges::any_of( lines, []( const std::string &l ) {
+        return starts_with( l, "alloc: the site table is full (64)" );
+    } ) );
+    assert( std::ranges::any_of( lines, []( const std::string &l ) {
+        return starts_with( l, "alloc: by site: " ) && l.find( " unnamed:" ) != std::string::npos;
+    } ) );
+    for( int i = 0; i < 120; ++i ) {
+        frame_begin();
+        if( i == 0 ) {
+            allocate_each_late( std::make_integer_sequence<int, 10>{} );
+        }
+        frame_end();
+    }
+    lines.clear();
+    for( std::string next = listener.receive(); !next.empty(); next = listener.receive() ) {
+        std::printf( "  %s\n", next.c_str() );
+        lines.push_back( next );
+    }
+    assert( std::ranges::count_if( lines, []( const std::string &l ) {
+                return starts_with( l, "alloc: site " );
+            } ) == 10 );
+    assert( std::ranges::none_of(
+        lines, []( const std::string &l ) { return l.find( "unnamed" ) != std::string::npos; } ) );
 
     // A clean window sends nothing.
     for( int i = 0; i < 120; ++i ) {

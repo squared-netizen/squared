@@ -123,8 +123,11 @@ macro, because a helper would report its own frame). While counting, the
 allocation walks the stack with `_Unwind_Backtrace`, skips frames until it
 reaches that address (the counter's own frames, however many inlining left),
 and keeps the four frames from there outwards. That is the site's key. Sites
-live in a fixed table of 64, searched linearly; the 65th distinct site and
-beyond are counted as `unnamed`. A guard flag stops the walk from recursing if
+live in a fixed table of 64, searched linearly. When it is full, a new site
+replaces one that is already named and has no allocation in the current
+window (its id goes to the new site); only when every slot allocated in this
+window is the new site counted as `unnamed`. A named frame carries `dladdr`'s
+symbol and offset when the library exports one. A guard flag stops the walk from recursing if
 an unwinder ever allocated. LLVM's libunwind grows its frame cache with
 `malloc`, which is not counted.
 

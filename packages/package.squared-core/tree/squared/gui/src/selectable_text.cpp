@@ -32,9 +32,9 @@ SelectableText::SelectableText( std::string text )
     : text_( std::move( text ) )
 {}
 
-void SelectableText::set_text( std::string text )
+void SelectableText::set_text( std::string_view text )
 {
-    text_ = std::move( text );
+    text_.assign( text ); // into its own storage: no new string once it held as much
     selection_.set_caret( {} );
     laid_width_ = -1.0F;
     invalidate_layout();
@@ -66,15 +66,15 @@ float SelectableText::line_height( Painter &painter, const Skin &skin ) const
                      painter.measure_text( "M", skin.label_style( "default" ).font.get() ).height );
 }
 
-std::vector<SelectableText::Row> SelectableText::wrap( Painter &painter, const Skin &skin,
-                                                       float width ) const
+void SelectableText::wrap( Painter &painter, const Skin &skin, float width,
+                           std::vector<Row> &rows ) const
 {
     const FontResource *font = skin.label_style( "default" ).font.get();
     const std::string_view text = text_;
     const auto fits = [&]( std::size_t first, std::size_t last ) {
         return painter.measure_text( text.substr( first, last - first ), font ).width <= width;
     };
-    std::vector<Row> rows;
+    rows.clear();
     std::size_t first = 0;
     while( first < text.size() ) {
         const std::size_t end = std::min( text.find( '\n', first ), text.size() );
@@ -111,7 +111,6 @@ std::vector<SelectableText::Row> SelectableText::wrap( Painter &painter, const S
     if( rows.empty() || ( !text.empty() && text.back() == '\n' ) ) {
         rows.push_back( { text.size(), text.size() } );
     }
-    return rows;
 }
 
 Size SelectableText::minimum_size( Painter &painter, const Skin &skin ) const
@@ -139,13 +138,14 @@ Size SelectableText::preferred_size( Painter &painter, const Skin &skin ) const
 
 float SelectableText::height_for_width( Painter &painter, const Skin &skin, float width ) const
 {
-    return static_cast<float>( wrap( painter, skin, width ).size() ) * line_height( painter, skin );
+    wrap( painter, skin, width, measured_ );
+    return static_cast<float>( measured_.size() ) * line_height( painter, skin );
 }
 
 void SelectableText::layout( Painter &painter, const Skin &skin )
 {
     if( laid_width_ != width() || rows_.empty() ) {
-        rows_ = wrap( painter, skin, width() );
+        wrap( painter, skin, width(), rows_ );
         laid_width_ = width();
     }
     line_h_ = line_height( painter, skin );
@@ -158,8 +158,11 @@ void SelectableText::layout( Painter &painter, const Skin &skin )
 
 std::size_t SelectableText::offset_at( Painter &painter, const Skin &skin, float x, float y ) const
 {
-    const std::vector<Row> rows =
-        laid_width_ == width() && !rows_.empty() ? rows_ : wrap( painter, skin, width() );
+    const bool laid = laid_width_ == width() && !rows_.empty();
+    if( !laid ) {
+        wrap( painter, skin, width(), measured_ );
+    }
+    const std::vector<Row> &rows = laid ? rows_ : measured_;
     const float line = line_height( painter, skin );
     const auto index = static_cast<std::size_t>( std::max( 0.0F, y / line ) );
     const Row row = rows[std::min( index, rows.size() - 1 )];
