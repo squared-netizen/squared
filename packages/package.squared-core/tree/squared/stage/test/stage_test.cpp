@@ -2392,7 +2392,7 @@ void kept_after_the_process()
                              "screen nowhere 0 - -\n" ) );
     CHECK( reported( "the screens kept were not shown again: line 3: no layout or added screen" ) );
     CHECK( app.stage.depth() == 1 );
-    const auto refused = [&app, &local]( std::string_view wrong, std::string_view said ) {
+    const auto refused = [&local]( std::string_view wrong, std::string_view said ) {
         new_process();
         reports.clear();
         Platform again( assets_directory(), local );
