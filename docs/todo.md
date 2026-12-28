@@ -43,4 +43,4 @@ rather than a tree of branches.
   through the preferences API. Planned in
   [plans/settings-cards.md](plans/settings-cards.md); all seven
   questions answered; building since 2026-12-28 (Sprint 1: settings read
-  by key alone).
+  by key alone; Sprint 2: the cards screen).

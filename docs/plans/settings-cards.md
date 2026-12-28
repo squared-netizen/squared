@@ -2,7 +2,7 @@
 
 Dec 24, 2026. The editable copy is the Claude Doc "squared Settings: searchable cards"; Jesse edits that one, and this file follows it.
 
-Status: all seven questions answered (Dec 23); building since Dec 28 (Jesse: "go on the setting build"). Sprint 1 built.
+Status: all seven questions answered (Dec 23); building since Dec 28 (Jesse: "go on the setting build"). Sprints 1 and 2 built.
 
 ## Your vision
 

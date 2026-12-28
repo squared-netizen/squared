@@ -143,6 +143,33 @@ made from **sections**, each a list of **entries**, each bound to one key
 of the preferences. A change is written at once and published; there is no
 Save button.
 
+### Cards (2026-12-28)
+
+Settings cards Sprint 2 ([../plans/settings-cards.md](../plans/settings-cards.md)).
+The screen is a column of cards, one by purpose: the app's cards first (its
+sections, in order), then squared's Look, Zoom and Input, then Plugins and
+Preferences. A card is a `gui::Card`: its title, a dot after it while one
+of its settings differs from its default, and a line naming its first four
+settings ("Tab width, Wrap, Wrap at, Rare A, …"). A tap opens it in place,
+under itself, and closes the one open before; only the open card's rows
+exist, and closing it frees them. Back closes the open card before it
+leaves the screen (`Stage::take_back`), and the open card stays open when
+the screen is built again.
+
+- Under the open card: its rows; its Advanced fold (`advanced` entries,
+  only when there are three or more, else they show with the rest); and
+  `Reset <title>`, which puts its settings back to their defaults and
+  leaves the others (a plugin's card resets under `plugin.<id>.`).
+- An entry with `shown_when` shows only while that toggle is on; changing
+  the toggle makes the card's rows again at the next frame, never inside
+  the press.
+- `Settings::card_ids()` lists the cards (an app card's `id`, or its title
+  lowered with dashes), and `open(id)` opens one, so a command can open
+  Settings on a card. An app adds as many cards as it wants (64 is only a
+  guard).
+- Icons on the cards wait for `gui::Card` to draw one: a card's `icon` is
+  kept, not shown yet.
+
 ### What every app gets
 
 | Section | Entries |

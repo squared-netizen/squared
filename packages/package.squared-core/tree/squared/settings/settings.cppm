@@ -6,6 +6,12 @@ import sq.gui;
 import sq.preferences;
 import sq.stage;
 
+namespace sq
+{
+/// The cards screen's view (settings.cpp): the Settings' friend.
+class CardsView;
+} // namespace sq
+
 export namespace sq
 {
 
@@ -162,8 +168,14 @@ enum class StandardSettings : std::uint8_t {
 class Settings final
 {
     public:
-        /** @brief The most sections an app adds, besides squared's. */
-        static constexpr std::size_t max_sections = 8;
+        /**
+         * @brief The most cards an app adds, besides squared's: a guard
+         * against a runaway loop, not a design limit (cards are a list, and
+         * the screen builds only the open one's rows).
+         */
+        static constexpr std::size_t max_sections = 64;
+        /** @brief No card open (`open_card`). */
+        static constexpr std::size_t no_card = static_cast<std::size_t>( -1 );
 
         /** @brief The keys squared's sections keep. */
         static constexpr std::string_view zoom_pinch = "ui.zoom.pinch";
@@ -392,7 +404,7 @@ class Settings final
         [[nodiscard]] StandardSettings standard() const noexcept { return standard_; }
         [[nodiscard]] std::span<const SettingSection> sections() const noexcept
         {
-            return std::span( sections_ ).first( count_ );
+            return sections_;
         }
         /**
          * @brief The app's entry kept under `key`, in any section it added
@@ -444,7 +456,8 @@ class Settings final
         /**
          * @brief The app's sections before squared's Look, Zoom and Input
          * (Jesse, 2026-12-24: "when one goes to settings in the game it should
-         * go first to the apps settings"); after them at first.
+         * go first to the apps settings"), as every app's are since the cards
+         * screen ("The app's first", 2026-12-23); false puts squared's first.
          */
         void set_app_first( bool first ) noexcept;
         [[nodiscard]] bool app_first() const noexcept { return app_first_; }
@@ -452,7 +465,63 @@ class Settings final
         /** @brief The name Export... starts with in `folder`: the day's, the first not there. */
         [[nodiscard]] std::string export_name( std::string_view folder ) const;
 
+        /**
+         * @name The cards screen (docs/plans/settings-cards.md, Sprint 2)
+         *
+         * The screen is a column of cards, one by purpose: the app's first,
+         * then squared's Look, Zoom, Input, Plugins and Preferences. A card
+         * shows its title, the names of its settings, and a dot when one of
+         * them is changed. A tap opens it in place, under itself, and closes
+         * the one open before: only the open card's rows exist. Back closes
+         * the open card before it leaves the screen.
+         */
+        ///@{
+        /** @brief The cards' ids, in the screen's order (an app card's `id`, or its title lowered). */
+        [[nodiscard]] std::vector<std::string> card_ids() const;
+        /** @brief The open card's place in `card_ids()`; `no_card` when none is. */
+        [[nodiscard]] std::size_t open_card() const noexcept { return open_card_; }
+        /**
+         * @brief Open the card `id` (`card_ids()`), on the screen now or the
+         * next time it is shown; an empty id closes the open one. False when
+         * no card has that id.
+         */
+        bool open( std::string_view id );
+        ///@}
+
     private:
+        friend class CardsView;
+        /// One card on the screen: an app's section, by its place, or one of squared's.
+        struct CardRef final
+        {
+                enum class Kind : std::uint8_t {
+                    app,
+                    look,
+                    zoom,
+                    input,
+                    plugins,
+                    preferences,
+                };
+                Kind kind = Kind::app;
+                std::size_t section = 0;
+        };
+        [[nodiscard]] std::vector<CardRef> cards() const;
+        [[nodiscard]] std::string card_id( CardRef card ) const;
+        [[nodiscard]] std::string card_title( CardRef card ) const;
+        /// The names of its settings, cut short: the line under its title.
+        [[nodiscard]] std::string card_line( CardRef card ) const;
+        /// Whether one of its settings differs from its default.
+        [[nodiscard]] bool card_changed( CardRef card ) const;
+        /// How many of its rows are in its Advanced fold (`SettingEntry::advanced`).
+        [[nodiscard]] std::size_t card_advanced( CardRef card ) const;
+        /// Whether it has a Reset of its own (an app's card, or Look, Zoom or Input).
+        [[nodiscard]] bool card_resets( CardRef card ) const;
+        /// Its settings back to their defaults; the others kept.
+        void reset_card( CardRef card );
+        /// Its rows, added to `table`: those in its Advanced fold, or the rest.
+        void card_rows( CardRef card, gui::Table &table, bool advanced );
+        /// Back, asked first while the screen is shown: closes the open card.
+        static bool back_taken( void *context ) noexcept;
+
         /// A plugin's declared setting as the screen draws it: its strings
         /// kept here, beside the entry that names them.
         struct DeclaredSetting
@@ -483,10 +552,13 @@ class Settings final
         Stage &stage_;
         preferences::Preferences &preferences_;
         StandardSettings standard_;
-        std::array<SettingSection, max_sections> sections_{};
-        std::size_t count_ = 0;
+        std::vector<SettingSection> sections_{};
         std::span<const SettingEntry> actions_;
-        bool app_first_ = false;
+        bool app_first_ = true;
+        /// The open card, by its place in `cards()`: kept while the screen is built again.
+        std::size_t open_card_ = no_card;
+        /// The screen's view while it is shown; null when it is not.
+        CardsView *view_ = nullptr;
         Transfer export_to_ = nullptr;
         Transfer import_from_ = nullptr;
         PluginsChanged plugins_changed_ = nullptr;
