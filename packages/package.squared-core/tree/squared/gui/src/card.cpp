@@ -268,8 +268,10 @@ bool Card::pointer_event( const PointerEvent &event )
     switch( event.action ) {
         case PointerAction::down:
             pressed_action_ = inside ? action_at() : -1;
-            pressed_ = inside && pressed_action_ < 0;
-            return inside;
+            // A card with no tap of its own (only its actions) is not
+            // pressed: it would look like a button that does nothing.
+            pressed_ = inside && pressed_action_ < 0 && callback_ != nullptr;
+            return pressed_ || pressed_action_ >= 0;
         case PointerAction::move:
             return pressed_ || pressed_action_ >= 0;
         case PointerAction::up: {
