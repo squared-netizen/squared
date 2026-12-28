@@ -38,6 +38,11 @@ struct FilesViewOptions final
         bool hidden = false;
         /// Folders only (the dialog choosing a folder).
         bool folders_only = false;
+        /// Each card its name alone until chosen (no ls -l line): sqIDE's
+        /// "Compact file list".
+        bool compact = false;
+        /// Folders open from the start (kept by an app across its views).
+        std::vector<std::string> open;
         /// A chosen file's card's buttons, in order (sqIDE: Open, Copy path, Rename).
         std::vector<std::string> file_actions;
         /// A chosen folder's card's buttons.
@@ -143,6 +148,11 @@ class FilesView final : public gui::Widget
         void toggle( std::string_view path );
         /** @brief Whether the folder `path` is open. */
         [[nodiscard]] bool is_open( std::string_view path ) const;
+        /** @brief Every folder open now: what an app keeps for the next view. */
+        [[nodiscard]] const std::set<std::string, std::less<>> &open_folders() const noexcept
+        {
+            return opened_;
+        }
         /** @brief The card at `path` chosen, its folders opened down to it (at the next act). */
         void reveal( std::string_view path );
         /** @brief A card tapped, as a finger does: what `toggle`, choosing and opening do. */

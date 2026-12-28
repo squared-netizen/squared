@@ -216,6 +216,15 @@ int main()
     CHECK( only.place_path( ( app / "f01" ).string() ) ==
            "files/f01/" ); // no places: the root's name
 
+    // Compact, and folders open from the start (an app's, kept across views).
+    sq::FilesViewOptions kept;
+    kept.root = app.string();
+    kept.compact = true;
+    kept.open = { f05 };
+    sq::FilesView again( std::move( kept ) );
+    CHECK( again.is_open( f05 ) && again.open_folders().contains( f05 ) );
+    CHECK( again.card_of( f05 )->lines().empty() );
+
     std::filesystem::remove_all( base );
     std::puts( "files_view_test: ok" );
     return 0;

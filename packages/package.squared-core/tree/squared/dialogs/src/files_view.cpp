@@ -293,6 +293,9 @@ FilesView::FilesView( FilesViewOptions options )
     static_cast<void>( screen->add( std::move( pane ), 1.0F ) );
     static_cast<void>( add_actor( std::move( screen ) ) );
 
+    for( const std::string &open : options_.open ) {
+        opened_.insert( normal( open ) );
+    }
     std::string start = options_.root;
     if( start.empty() && !options_.places.empty() ) {
         start = options_.places.front().path;
@@ -393,7 +396,10 @@ void FilesView::show_card( const std::string &path )
     const bool open = node.inside != nullptr;
     const bool is_chosen = path == chosen_;
     node.card->set_title( node.folder ? name + "/" : name );
-    std::vector<std::string> lines{ file_listing( entry, node.folder ) };
+    std::vector<std::string> lines;
+    if( !options_.compact || is_chosen ) {
+        lines.push_back( file_listing( entry, node.folder ) );
+    }
     if( is_chosen ) {
         lines.push_back( place_path( path ) );
         if( !node.folder ) {
