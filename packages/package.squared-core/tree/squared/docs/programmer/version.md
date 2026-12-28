@@ -23,7 +23,9 @@ differ.
   (prototype, pre-alpha, alpha, beta, release: they mean what the developer
   says), and the commit of the repository holding the workspace.
 - **squared:** squared-core's package version and the commit it was built
-  from (a clone's `.git`, or `SQUARED_REV` beside a vendored copy).
+  from: a clone's package manifest and `.git`, or, beside a vendored copy
+  (sqterm's and sqIDE's `squared/`), the `SQUARED_VERSION` and
+  `SQUARED_REV` files their vendor script writes.
 - **The build id:** the linker's `-Wl,--build-id=sha1`. The same bytes give
   the same id; any change gives a new one.
 

@@ -188,6 +188,10 @@ Sprints are hard features; tasks are self-explanatory.
 - **Task:** sqgame's player takes the new template parts (its
   `sq/build/template.lua` and seeded files are its own copy).
 - **Task:** sqterm and sqIDE get workspace manifests (feature 10).
+  **Built 2026-12-28:** `SQ-INF/manifest.json` in each, so `square version`
+  works on them; `build/version.lua` reads `SQUARED_VERSION` beside a
+  vendored copy, which their vendor scripts now write. Their builds are
+  stamped once they vendor this squared and take the template's parts.
 
 The API audit (sqIDE usability task) is changing squared now, so Sprint A
 waits for it or goes through it where files overlap (`console/`,

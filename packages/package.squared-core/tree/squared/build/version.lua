@@ -15,7 +15,8 @@
 --   the app      SQ-INF/manifest.json's "version" and "stage" (square's);
 --                the commit from the nearest .git at or above the workspace
 --   squared      squared-core's SQ-INF/manifest.json beside its tree (a
---                clone of squared's repository), else the SDK's version
+--                clone of squared's repository), else SQUARED_VERSION beside
+--                a vendored copy (sqterm's, sqIDE's), else the SDK's version
 --                folder ($PREFIX/share/squared/<version>/squared); the
 --                commit from SQUARED_REV beside a vendored copy, else the
 --                clone's .git
@@ -93,6 +94,12 @@ local function squared_of(sq)
     -- squared's own repository: packages/package.squared-core/tree/squared.
     local g = gitdir_of(sq .. "/../../../..")
     commit = g and commit_of(g) or nil
+  end
+  if not version then
+    -- A vendored copy: the version its vendor script wrote beside it.
+    local vendored = read_file(sq .. "/../SQUARED_VERSION", 256)
+    vendored = vendored and trim(vendored) or ""
+    if vendored:match("^[%w][%w%.%-+]*$") then version = vendored end
   end
   version = version or sq:match("/share/squared/([^/]+)/squared/?$")
   local rev = read_file(sq .. "/../SQUARED_REV", 4096)
