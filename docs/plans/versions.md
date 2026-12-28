@@ -1,6 +1,6 @@
 # Plan: versions every squared app knows and shows
 
-Status: **draft** (2026-12-28; question 1 answered). Research:
+Status: **draft** (2026-12-28; questions 1 and 2 answered). Research:
 [../design/research/versions.md](../design/research/versions.md). Questions
 for Jesse in section 5, asked one at a time; nothing is built until the
 vision is confirmed.
@@ -79,7 +79,8 @@ sqmake owns build.lua; square may call sqmake, never the reverse).
   over; only an older number is refused.
 - **versionName:** the version, the stage and the short commit, for
   example `0.1.0 alpha (3f2a1c9)`, so Android's app info tells two builds
-  apart even when nobody bumped the number.
+  apart even when nobody bumped the number. The commit is in every build,
+  debug and release: Jesse, 2026-12-28, "In every build".
 - **Commit:** read from `.git` by the build file (HEAD, the branch's ref,
   `packed-refs`): no git command runs, so a phone without git still
   builds. No repository: "no commit".
@@ -133,7 +134,8 @@ version: squared 1.67.0, commit d6cb5e6; sqmake 0.13.3; square 0.9.0
 
 1. ~~How versionCode is made~~: **answered 2026-12-28, "From the version
    number"** (section 3).
-2. Whether a release-stage build's versionName keeps the commit.
+2. ~~Whether a release build's versionName keeps the commit~~: **answered
+   2026-12-28, "In every build"** (section 3).
 3. A stale install: a warning from sqmake and a red console line, or
    sqmake refusing to open the console until the right build is installed.
 4. A plugin or play library built from another squared: load it with a
