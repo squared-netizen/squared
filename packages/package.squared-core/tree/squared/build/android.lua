@@ -74,7 +74,12 @@ function android.verbs(s)
              elseif s.library then
                -- The phone's build checked against the one built here: a
                -- red warning when they differ (docs/plans/versions.md, Sprint C).
-               cmd[#cmd + 1] = {"--expect", s.library}
+               local status = exec({cmd, "--expect", s.library})
+               if status ~= 2 then return status end
+               -- 2 is sqconsole's usage: one older than --expect (squared
+               -- 1.68.0) still opens the console, without the check.
+               print("sqmake console: this sqconsole has no --expect (it is older than squared "
+                     .. "1.68.0), so the phone's build is not checked; a newer sqconsole package checks it")
              end
              return exec(cmd)
            end}
