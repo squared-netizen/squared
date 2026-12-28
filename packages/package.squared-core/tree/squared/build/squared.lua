@@ -204,6 +204,10 @@ module("time", {})
 -- Passing something to call, the one way: sq::FunctionRef (16 bytes, never owns
 -- or allocates; docs/plans/zii-and-warnings.md).
 module("function", {})
+-- Which build this is: the stamp a template writes (build/version.lua) and
+-- the library's build id (docs/plans/versions.md): libc's dl_iterate_phdr
+-- alone.
+module("version", {})
 module("dev", {"errors"})
 local files_srcs = {}
 for _, f in ipairs(sources(root .. "/files")) do

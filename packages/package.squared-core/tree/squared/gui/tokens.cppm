@@ -42,6 +42,9 @@ struct Tokens final
         graphics::Color border{ graphics::Color::from_rgba8( 0x5B, 0x4A, 0x8A ) };
         /// What is wrong, or cannot be undone.
         graphics::Color danger{ graphics::Color::from_rgba8( 0xFF, 0x2A, 0x6D ) };
+        /// What may be wrong and needs a look, not a stop: a compiler's
+        /// warning (orange beside danger's red).
+        graphics::Color warning{ graphics::Color::from_rgba8( 0xFF, 0xA5, 0x2E ) };
         /// Over what is beneath a modal pane.
         graphics::Color shade{ graphics::Color::from_rgba8( 0x00, 0x00, 0x00, 0x73 ) };
         /// A bevel's lit edges: the top and left of what is raised, the
