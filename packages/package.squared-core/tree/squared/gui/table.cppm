@@ -17,6 +17,18 @@ class Skin;
 class Table final : public Widget
 {
     public:
+        static constexpr ActorInterfaceId actor_interface_id = 0x54'41'42'4CU; // "TABL"
+
+        [[nodiscard]] void *actor_interface( ActorInterfaceId id ) noexcept override
+        {
+            return id == actor_interface_id ? this : Widget::actor_interface( id );
+        }
+
+        [[nodiscard]] const void *actor_interface( ActorInterfaceId id ) const noexcept override
+        {
+            return id == actor_interface_id ? this : Widget::actor_interface( id );
+        }
+
         /**
      * @brief Free the working sizes every table's layout borrows (one set a
      * nesting depth, kept so a layout allocates nothing once warm): on low

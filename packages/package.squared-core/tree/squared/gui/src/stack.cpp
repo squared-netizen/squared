@@ -53,4 +53,26 @@ void Stack::layout( Painter &painter, const Skin &skin )
     }
 }
 
+Actor *Stack::hit( float local_x, float local_y, bool require_touchable ) noexcept
+{
+    if( !visible() || !contains( local_x, local_y ) ) {
+        return nullptr;
+    }
+    for( std::size_t index = child_count(); index-- > 0; ) {
+        Actor *child = child_at( index );
+        if( child == nullptr ) {
+            continue;
+        }
+        Actor *found = child->hit( local_x - child->x(), local_y - child->y(), require_touchable );
+        // Nothing there, or only a table's empty space over another layer:
+        // the layer under it. The bottom layer's is its own, as before.
+        if( found == nullptr ||
+            ( index > 0 && found == child && actor_cast<Table>( child ) != nullptr ) ) {
+            continue;
+        }
+        return found;
+    }
+    return !require_touchable || touchable() ? this : nullptr; // its own box, as a Group's
+}
+
 } // namespace sq::gui
