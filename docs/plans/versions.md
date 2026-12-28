@@ -1,0 +1,158 @@
+# Plan: versions every squared app knows and shows
+
+Status: **draft** (2026-12-28). Research:
+[../design/research/versions.md](../design/research/versions.md). Questions
+for Jesse in section 5, asked one at a time; nothing is built until the
+vision is confirmed.
+
+## 1. The vision
+
+Jesse, 2026-12-27, after a rebuilt sqgame player opened with the old
+console:
+
+> we should add a version command that launches at start. Make it tied to
+> the actual apps version and squared's and have a way of enforcing it.
+> also, we need a way for maybe square to update the xml manifest with
+> this version info. Android doesnt know what to make of the these apps.
+
+> Enforce the updating of the version. So if you run a build its square
+> and app version numbers get pulled in and are accurate. If the user
+> forgets to update the numbers thats fine, but the tools should always get
+> them and put them where they can be found. Especially in debug builds the
+> console should always have that command, it should allways dump all
+> relevant version numbers. So a stale build never sneaks upon us. Maybe
+> add a command to square that updates the version number is all
+> appropriate places. I also want qualitative scales. Prototype, pre-
+> alpha , alpha, beta, release. These are for the dev and have no meaning
+> beyond what the dev adds to them. i just want them to go to the same
+> place.
+
+Readings, to correct if wrong:
+
+- "square and app version numbers": read as **squared's** (the framework)
+  and the app's. The tools that built it (square, sqmake) are recorded too,
+  since he asked for "all relevant version numbers".
+- "Enforce": the build always pulls the real numbers in; it never refuses
+  to build because a number was not bumped. A build that could not stamp
+  says so instead of passing quietly.
+- "the same place": the stage is kept beside the version number, in the
+  workspace's manifest, and travels everywhere the version goes.
+
+**Draft vision, for Jesse to confirm:**
+
+> Every squared app knows exactly what it is made of. Each build pulls the
+> real numbers in by itself: the app's version and stage, squared's
+> version, the commits each came from, the tools that built it, and a
+> build id taken from the bytes. The app says them first thing at launch,
+> the debug console's `version` command says them again, and Android's app
+> info shows the version. The tools compare the build on the phone with the
+> one just built, so a stale install is named the moment it runs. The
+> version is changed in one place, by one square command, and forgetting to
+> change it never makes a build lie.
+
+## 2. Who does what
+
+One source, one writer, as the SDK's rule says (square owns the workspace,
+sqmake owns build.lua; square may call sqmake, never the reverse).
+
+| Part | Owner | What it does |
+|---|---|---|
+| `SQ-INF/manifest.json`: `version` and a new `stage` | square | the one place a developer sets them |
+| `square version` | square | shows every number; `set 1.2.0`, `bump major/minor/patch`, `stage alpha` write the manifest |
+| The stamp | the template's build file (squared's `sq/build/`), run by sqmake | reads the manifest, squared's version and commit, the tools' versions, and writes a small generated C++ file, only when it changes |
+| The Android manifest | the same build file | sets `versionCode` and `versionName` in the build's copy, as it already adds INTERNET; the seeded file is never touched |
+| The build id | the link (`-Wl,--build-id=sha1`) | a hash of the library's bytes, in an ELF note |
+| `sq.version` | squared | reads the stamp and the build id; one line at launch in every build; the console's `version` command in debug builds |
+| Stale check | sqmake console and install (the template's verbs) | compare the phone's build id with `build/<mode>/lib<app>.so` and say when they differ |
+| Plugins and play libraries | `sq.plugin` | the loader's message names both sides' squared versions and build ids |
+
+## 3. The numbers
+
+- **Version:** `MAJOR.MINOR.PATCH`, whole numbers (his rule: integers).
+- **Stage:** one of `prototype`, `pre-alpha`, `alpha`, `beta`, `release`.
+  Order only; no meaning beyond the developer's. New workspaces start at
+  `prototype`.
+- **versionCode:** worked out from the version (question 1).
+- **versionName:** the version, the stage and the short commit, for
+  example `0.1.0 alpha (3f2a1c9)`, so Android's app info tells two builds
+  apart even when nobody bumped the number.
+- **Commit:** read from `.git` by the build file (HEAD, the branch's ref,
+  `packed-refs`): no git command runs, so a phone without git still
+  builds. No repository: "no commit".
+- **squared:** the package version (1.67.0 today) and its commit: the
+  clone's `.git`, or `SQUARED_REV` for a vendored copy, or the SDK's
+  version folder.
+- **Uncommitted changes:** a build file cannot run git while it is read,
+  so phase 1 leaves this out and lets the build id carry it (any change
+  gives a new id). A `git_state()` built into sqmake is a later task.
+- **No clock time** in the stamp: it would relink every build (priority 2,
+  speed). The build id names a build exactly instead.
+
+The launch line, for example:
+
+```
+version: sqgame player 0.1.0 alpha, debug, commit 3f2a1c9, build 9be41c07
+version: squared 1.67.0, commit d6cb5e6; sqmake 0.13.3; square 0.9.0
+```
+
+## 4. End goal
+
+### Features
+
+1. `SQ-INF/manifest.json` holds `version` and `stage`; square writes them.
+2. `square version` shows and changes them, and `square info` shows the
+   stage.
+3. Every build stamps the numbers in section 3, written only when they
+   change.
+4. Every APK carries a real versionCode and versionName.
+5. Every app logs the version lines at launch, release builds too
+   (logcat).
+6. Debug builds: the console's `version` command prints them, and the
+   console runs it on open.
+7. A build that was not stamped (built some other way) says `version: not
+   stamped` rather than nothing.
+8. `sqmake console` and `sqmake install` compare build ids with the phone
+   and say plainly when the phone runs another build.
+9. The plugin loader's messages name both sides' versions and build ids.
+10. sqterm and sqIDE get a workspace manifest, so they have one place for
+    their version too.
+
+### Extension options
+
+- `git_state()` in sqmake: uncommitted changes in the stamp.
+- `square version` across a workspace that holds others (sqgame and its
+  player).
+- An About card in Settings showing the same lines.
+- Release tags made from the version (`v0.2.0`), by square.
+
+## 5. Questions for Jesse (one at a time)
+
+1. How versionCode is made: from the version (1.4.2 becomes 1004002), a
+   counter the build raises, or the commit count.
+2. Whether a release-stage build's versionName keeps the commit.
+3. A stale install: a warning from sqmake and a red console line, or
+   sqmake refusing to open the console until the right build is installed.
+4. A plugin or play library built from another squared: load it with a
+   warning, or refuse it.
+5. sqterm and sqIDE: give each a workspace manifest now, or keep their
+   version in build.lua until they become square workspaces.
+
+## 6. Sprints and tasks
+
+Sprints are hard features; tasks are self-explanatory.
+
+- **Sprint A, the stamp:** squared's `sq.version` module, the generated
+  stamp file in the template's build file, the build id, the launch lines
+  and the console command, with tests (a stamped and an unstamped build).
+- **Sprint B, Android and square:** versionCode and versionName in the
+  build's manifest copy; `stage` in the manifest; `square version`.
+- **Sprint C, the stale check:** the build id over the console bridge;
+  sqmake console and install compare it.
+- **Task:** the plugin loader names both sides.
+- **Task:** sqgame's player takes the new template parts (its
+  `sq/build/template.lua` and seeded files are its own copy).
+- **Task:** sqterm and sqIDE (question 5).
+
+The API audit (sqIDE usability task) is changing squared now, so Sprint A
+waits for it or goes through it where files overlap (`console/`,
+`app/`).
