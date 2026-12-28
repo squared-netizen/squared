@@ -11,6 +11,7 @@
     "muted_text": "#9e94c7",
     "border": "#5b4a8a",
     "danger": "#ff2a6d",
+    "warning": "#ffa52e",
     "shade": "#00000073"
   },
   "measures": {

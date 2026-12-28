@@ -12,6 +12,7 @@
     "muted_text": "#8c9096",
     "border": "#000000",
     "danger": "#ff5050",
+    "warning": "#ffa028",
     "shade": "#000000c0",
     "top_shadow": "#5c626a",
     "bottom_shadow": "#000000"

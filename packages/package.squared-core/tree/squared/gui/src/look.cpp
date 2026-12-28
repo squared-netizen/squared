@@ -61,6 +61,7 @@ Tokens motif_light_tokens() noexcept
     t.muted_text = graphics::Color::from_rgba8( 0x3E, 0x43, 0x49 );
     t.border = graphics::Color::from_rgba8( 0x5C, 0x61, 0x67 );
     t.danger = graphics::Color::from_rgba8( 0x9E, 0x1F, 0x1F );
+    t.warning = graphics::Color::from_rgba8( 0x8A, 0x4A, 0x00 );
     t.shade = graphics::Color::from_rgba8( 0x20, 0x22, 0x26, 0x80 );
     t.top_shadow = graphics::Color::from_rgba8( 0xEC, 0xEE, 0xF0 );
     t.bottom_shadow = graphics::Color::from_rgba8( 0x4A, 0x4E, 0x54 );
@@ -99,6 +100,7 @@ Tokens motif_dark_tokens() noexcept
     t.muted_text = graphics::Color::from_rgba8( 0xAA, 0xB0, 0xB8 );
     t.border = graphics::Color::from_rgba8( 0x12, 0x14, 0x17 );
     t.danger = graphics::Color::from_rgba8( 0xFF, 0x8A, 0x8A );
+    t.warning = graphics::Color::from_rgba8( 0xF0, 0xB4, 0x64 );
     t.shade = graphics::Color::from_rgba8( 0x00, 0x00, 0x00, 0xA0 );
     t.top_shadow = graphics::Color::from_rgba8( 0x5C, 0x62, 0x6A );
     t.bottom_shadow = graphics::Color::from_rgba8( 0x0C, 0x0D, 0x0F );
@@ -135,6 +137,7 @@ Tokens bunker_tokens() noexcept
     t.muted_text = graphics::Color::from_rgba8( 0x8C, 0x90, 0x96 );
     t.border = graphics::Color::from_rgba8( 0x00, 0x00, 0x00 );
     t.danger = graphics::Color::from_rgba8( 0xFF, 0x50, 0x50 );
+    t.warning = graphics::Color::from_rgba8( 0xFF, 0xA0, 0x28 );
     t.shade = graphics::Color::from_rgba8( 0x00, 0x00, 0x00, 0xC0 );
     t.top_shadow = graphics::Color::from_rgba8( 0x5C, 0x62, 0x6A );
     t.bottom_shadow = graphics::Color::from_rgba8( 0x00, 0x00, 0x00 );
@@ -193,7 +196,7 @@ std::optional<Tokens> parse_look( std::string_view json, std::string &why, const
         return std::nullopt;
     }
     Tokens t = base;
-    const std::array<std::pair<std::string_view, graphics::Color *>, 14> colors{ {
+    const std::array<std::pair<std::string_view, graphics::Color *>, 15> colors{ {
         { "background", &t.background },
         { "screen", &t.screen },
         { "surface", &t.surface },
@@ -205,6 +208,7 @@ std::optional<Tokens> parse_look( std::string_view json, std::string &why, const
         { "muted_text", &t.muted_text },
         { "border", &t.border },
         { "danger", &t.danger },
+        { "warning", &t.warning },
         { "shade", &t.shade },
         { "top_shadow", &t.top_shadow },
         { "bottom_shadow", &t.bottom_shadow },

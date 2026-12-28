@@ -282,6 +282,7 @@ void looks()
         CHECK( contrast_ratio( bunker.muted_text, bunker.surface ) >= 3.0F );
         CHECK( contrast_ratio( bunker.muted_text, bunker.raised ) >= 3.0F );
         CHECK( contrast_ratio( bunker.danger, bunker.surface ) >= minimum_contrast );
+        CHECK( contrast_ratio( bunker.warning, bunker.surface ) >= minimum_contrast );
         CHECK( same( bunker.screen, bunker.surface ) );
     }
     // The default look's screen is the slate squared always cleared to.
@@ -381,6 +382,7 @@ void built_in_looks_and_their_cartridges()
                  { read->muted_text, built.muted_text },
                  { read->border, built.border },
                  { read->danger, built.danger },
+                 { read->warning, built.warning },
                  { read->shade, built.shade },
                  { read->top_shadow, built.top_shadow },
                  { read->bottom_shadow, built.bottom_shadow },
