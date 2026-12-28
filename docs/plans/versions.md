@@ -172,9 +172,19 @@ Sprints are hard features; tasks are self-explanatory.
     copies of `sq/build/template.lua` and `sq_android/entry.cpp`.
 - **Sprint B, Android and square:** versionCode and versionName in the
   build's manifest copy; `stage` in the manifest; `square version`.
+  **Built 2026-12-28:** `build/version.lua`'s `numbers()`, `manifest()`,
+  `version_code()` and `version_name()`; the template's seeded manifest
+  without the two attributes; square 0.10.0's `square version` (square PR
+  22). New workspaces getting `"stage": "prototype"` from squared-pg is a
+  task of its own.
 - **Sprint C, the stale check:** the build id over the console bridge;
-  sqmake console and install compare it.
-- **Task:** the plugin loader names both sides.
+  sqmake console and install compare it. **Built 2026-12-28:** `sqconsole
+  --expect LIBRARY`, which `sqmake console` passes; tested in bridge_test.
+  `sqmake install` itself does not check, since nothing runs yet.
+- **Task:** the plugin loader names both sides. **Built 2026-12-28:**
+  `sq::plugin::load( path, &why, &warning )`; `plugin_library` stamps the
+  library and exports its squared commit and build id. sqIDE showing the
+  warning is part of the sqIDE task.
 - **Task:** sqgame's player takes the new template parts (its
   `sq/build/template.lua` and seeded files are its own copy).
 - **Task:** sqterm and sqIDE get workspace manifests (feature 10).

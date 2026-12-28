@@ -48,6 +48,25 @@ void loads()
     }
     check( library->query( sq::plugin::play_interface, sq::plugin::play_version + 1 ) == nullptr,
            "a play version it does not give" );
+    // Which squared each side was built from (sq.version): this test says it
+    // was built from squared 0000000 (build.lua stamps it so); the library
+    // was stamped from this repository's own commit, so where the repository's
+    // .git is here, the two differ and the load warns, naming both.
+    {
+        std::string warning;
+        const auto with_warning = sq::plugin::load( HELLO_PLUGIN, nullptr, &warning );
+        check( with_warning.has_value() && *with_warning == library,
+               "loaded with a warning asked for" );
+        std::error_code error;
+        if( std::filesystem::exists( "../../../../../.git/HEAD", error ) ) {
+            check( warning.starts_with( "the library was built from squared " ) &&
+                       warning.find( "this app from squared 0000000" ) != std::string::npos,
+                   "another squared: the warning names both" );
+        } else {
+            check( warning.empty(), "no repository: the library cannot tell, and nothing is said" );
+        }
+        std::printf( "loader: it said: %s\n", warning.empty() ? "(none)" : warning.c_str() );
+    }
     // Loaded twice: the same object, as the library stays loaded.
     const auto again = sq::plugin::load( HELLO_PLUGIN );
     check( again.has_value() && *again == library, "loaded again: the same object" );

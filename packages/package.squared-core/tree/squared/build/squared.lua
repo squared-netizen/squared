@@ -181,6 +181,10 @@ module("math", {})
 -- errors (sq.data's and sq.files' first), and the crash handlers (sq.dev's) ask it first.
 module("errors", {})
 module("data", {"errors", yyjson, zstd})
+-- Which build this is: the stamp a template writes (build/version.lua) and
+-- the library's build id (docs/plans/versions.md): libc's dl_iterate_phdr
+-- alone.
+module("version", {})
 -- Text: UTF-8, a place in a text, and patterns (sqedit's engine): sq.errors alone,
 -- so a tool that only reads text takes it without JSON or zstd.
 module("text", {"errors"})
@@ -191,7 +195,7 @@ module("tool", {"errors", "data"})
 module("declare", {"errors", "data"})
 -- The boundary a plugin library crosses, and its loader (docs/plans/extensions.md,
 -- Sprint 3): sq.errors alone; dlopen is libc's (-ldl on older systems).
-module("plugin", {"errors"})
+module("plugin", {"errors", "version"})
 -- People's Lua, sandboxed and on a budget, and settings files (docs/programmer/
 -- lua.md): Lua itself, and sq.data for a settings file's values.
 module("lua", {"errors", "data", lua_c})
@@ -200,10 +204,6 @@ module("time", {})
 -- Passing something to call, the one way: sq::FunctionRef (16 bytes, never owns
 -- or allocates; docs/plans/zii-and-warnings.md).
 module("function", {})
--- Which build this is: the stamp a template writes (build/version.lua) and
--- the library's build id (docs/plans/versions.md): libc's dl_iterate_phdr
--- alone.
-module("version", {})
 module("dev", {"errors"})
 local files_srcs = {}
 for _, f in ipairs(sources(root .. "/files")) do
@@ -303,9 +303,10 @@ libs.plugin_library = function(p)
   local entry = dir .. "/entry.cpp"
   write_file(entry, table.concat({
     "// Written by squared's build/squared.lua (plugin_library): the library's",
-    "// one exported function. Not to edit: build.lua's `plugin` says what it calls.",
+    "// exported functions. Not to edit: build.lua's `plugin` says what it calls.",
     "",
     "import sq.plugin;",
+    "import sq.version;",
     "import " .. module_name .. ";",
     "",
     "extern \"C\" [[gnu::visibility(\"default\")]] const sq::plugin::Entry *sq_plugin_entry() noexcept",
@@ -313,9 +314,27 @@ libs.plugin_library = function(p)
     "    return sq::plugin::entry_for( " .. make .. " );",
     "}",
     "",
+    "// Which squared the library was built from, and its build id (sq.version),",
+    "// for the loader's warning when the app's differs (docs/plans/versions.md).",
+    "extern \"C\" [[gnu::visibility(\"default\")]] const char *sq_plugin_squared_commit() noexcept",
+    "{",
+    "    return sq::version::stamp().squared_commit.data();",
+    "}",
+    "extern \"C\" [[gnu::visibility(\"default\")]] const char *sq_plugin_build_id() noexcept",
+    "{",
+    "    return sq::version::build_id().data();",
+    "}",
+    "",
   }, "\n"))
-  local exports = write_file(dir .. "/exports.map", "{ global: sq_plugin_entry; local: *; };\n")
-  local srcs = {{entry, imports = {"sq.plugin", module_name}}}
+  local exports = write_file(dir .. "/exports.map",
+                             "{ global: sq_plugin_entry; sq_plugin_squared_commit; sq_plugin_build_id; local: *; };\n")
+  local srcs = {{entry, imports = {"sq.plugin", "sq.version", module_name}}}
+  -- Its own version stamp, unless it is linked from objects built elsewhere
+  -- (a template's game library: the app's objects, the app's stamp among them).
+  if not p.objs then
+    local version = include(root .. "/build/version.lua")
+    srcs[#srcs + 1] = version.source(dir .. "/stamp.cpp", version.numbers{app = p.name, squared = root})
+  end
   for _, f in ipairs(p.srcs or {}) do srcs[#srcs + 1] = f end
   local deps = {libs.plugin}
   for _, d in ipairs(p.deps or {}) do deps[#deps + 1] = d end
@@ -329,7 +348,7 @@ libs.plugin_library = function(p)
     deps = deps,
     flags = {cxx, p.flags or {}},
     link = {"-Wl,--version-script=" .. exports, "-Wl,--exclude-libs,ALL", "-Wl,--no-undefined",
-            p.link or {}},
+            "-Wl,--build-id=sha1", p.link or {}},
   }
 end
 
