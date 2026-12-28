@@ -260,6 +260,21 @@ void cannot_run()
     CHECK( contains( screen_text( said ), "pty: cannot run sq-no-such-program: not found" ) );
     CHECK( wait_exit( missing ) == ( ProcessExit{ 127, 0 } ) );
 
+    // A cause beyond the common ones is named too: a loop of links (ELOOP),
+    // where it once said only "it could not be started".
+    const std::string loop = ( std::filesystem::temp_directory_path() / "sq-pty-loop" ).string();
+    std::error_code ignored;
+    std::filesystem::remove( loop, ignored );
+    std::filesystem::create_symlink( loop, loop, ignored );
+    Pty looped;
+    CHECK( looped.spawn( { .program = loop } ).has_value() );
+    Terminal loop_said = terminal_of( 80, 5 );
+    CHECK( pump( looped, loop_said,
+                 []( const std::string &text ) { return contains( text, "ELOOP" ); } ) );
+    CHECK( contains( screen_text( loop_said ), "loop of symbolic links (ELOOP)" ) );
+    CHECK( wait_exit( looped ) == ( ProcessExit{ 127, 0 } ) );
+    std::filesystem::remove( loop, ignored );
+
     // Refused before anything is made.
     Pty none;
     CHECK( none.spawn( {} ).error().code == PtyErrorCode::no_program );

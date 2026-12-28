@@ -1,8 +1,9 @@
 # Plan: versions every squared app knows and shows
 
-Status: **decided** (2026-12-28): all five questions answered and the vision
-confirmed (Jesse, 2026-12-28: "Start building"). Built in the sprints of
-section 6. Research:
+Status: **built** (2026-12-28): all five questions answered, the vision
+confirmed (Jesse, 2026-12-28: "Start building"), and every sprint and task of
+section 6 built (squared PRs 317 and 319, square 0.10.0, sqmake 0.14.1,
+sqgame PR 278, sqterm PR 226, sqIDE PR 253). Research:
 [../design/research/versions.md](../design/research/versions.md). Questions
 for Jesse in section 5, asked one at a time; nothing is built until the
 vision is confirmed.
@@ -168,16 +169,34 @@ Sprints are hard features; tasks are self-explanatory.
     The vendor script copying squared-core's version in is part of the
     sqterm and sqIDE task.
   - The terminal templates are not stamped yet: they have no launch log.
+    **Built 2026-12-28:** every terminal template stamps its program when
+    squared is there; template.sq_tui.cpp's and template.tui_tool.cpp's
+    programs print the lines with `NAME --version`.
   - Apps take it with their template files: sqgame's player has its own
     copies of `sq/build/template.lua` and `sq_android/entry.cpp`.
 - **Sprint B, Android and square:** versionCode and versionName in the
   build's manifest copy; `stage` in the manifest; `square version`.
+  **Built 2026-12-28:** `build/version.lua`'s `numbers()`, `manifest()`,
+  `version_code()` and `version_name()`; the template's seeded manifest
+  without the two attributes; square 0.10.0's `square version` (square PR
+  22). New workspaces getting `"stage": "prototype"` from squared-pg is a
+  task of its own.
 - **Sprint C, the stale check:** the build id over the console bridge;
-  sqmake console and install compare it.
-- **Task:** the plugin loader names both sides.
+  sqmake console and install compare it. **Built 2026-12-28:** `sqconsole
+  --expect LIBRARY`, which `sqmake console` passes; tested in bridge_test.
+  `sqmake install` itself does not check, since nothing runs yet.
+- **Task:** the plugin loader names both sides. **Built 2026-12-28:**
+  `sq::plugin::load( path, &why, &warning )`; `plugin_library` stamps the
+  library and exports its squared commit and build id. sqIDE showing the
+  warning is part of the sqIDE task.
 - **Task:** sqgame's player takes the new template parts (its
-  `sq/build/template.lua` and seeded files are its own copy).
+  `sq/build/template.lua` and seeded files are its own copy). **Built
+  2026-12-28** (sqgame PR 278).
 - **Task:** sqterm and sqIDE get workspace manifests (feature 10).
+  **Built 2026-12-28:** `SQ-INF/manifest.json` in each, so `square version`
+  works on them; `build/version.lua` reads `SQUARED_VERSION` beside a
+  vendored copy, which their vendor scripts now write. Their builds are
+  stamped once they vendor this squared and take the template's parts.
 
 The API audit (sqIDE usability task) is changing squared now, so Sprint A
 waits for it or goes through it where files overlap (`console/`,

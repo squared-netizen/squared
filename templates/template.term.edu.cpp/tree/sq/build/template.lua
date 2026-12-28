@@ -49,9 +49,11 @@ toolchain.ldflags = {"-stdlib=libc++", "-pthread"}
 -- squared's modules, when uses names them: built for this machine (no
 -- graphics, no Android sources), only what is linked.
 local squared_deps = {}
+local squared
 if s.root then
   squared_settings = {root = s.root, platform = "host", graphics = "null", debug = not optimise}
-  squared_deps = s.link(include(s.root .. "/build/squared.lua"))
+  squared = include(s.root .. "/build/squared.lua")
+  squared_deps = s.link(squared)
 end
 
 -- What the kits and packages add (read above).
@@ -89,6 +91,16 @@ local link = {kit_link, s.app.link or {}}
 local deps = squared_deps
 if #modules > 0 then
   deps = {library{name = name .. "_modules", srcs = modules, deps = squared_deps, flags = flags, default = false}}
+end
+-- Which build this is (squared's docs/programmer/version.md): the version
+-- stamp, a source written again only when a number changes, and the build
+-- id; sq.version reads them (uses = {"sq.version"}, then `import
+-- sq.version;`). Only with a squared that has them (squared-core 1.68.0 and
+-- later).
+if squared and #glob(s.root .. "/build/version.lua") > 0 and squared.version then
+  local version = include(s.root .. "/build/version.lua")
+  srcs[#srcs + 1] = version.stamp(version.numbers{app = name, squared = s.root})
+  link[#link + 1] = version.link
 end
 local bin = exe{name = name, srcs = srcs, deps = deps, flags = flags, link = link}
 

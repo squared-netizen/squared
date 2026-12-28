@@ -57,9 +57,17 @@ using PluginResult = errors::Result<T, PluginErrorCode>;
  * RTLD_LOCAL`); a loaded library is never unloaded, since its code would
  * outlive pointers into it. `detail`, when given, gets the system loader's
  * reason or the exception's text. Not thread-safe: load on one thread.
+ *
+ * `warning`, when given, gets a sentence when the library loaded but was
+ * built from another squared than this app (sq.version's stamps, both
+ * sides' commits and build ids), and is left empty otherwise; a library from
+ * before squared 1.68.0 says nothing of its squared, and is named so. The
+ * library loads either way (docs/plans/versions.md: "Load with a warning");
+ * one built for another interface is still refused (`OtherInterface`).
  */
 [[nodiscard]] PluginResult<Library *> load( const std::filesystem::path &path,
-                                            std::string *detail = nullptr ) noexcept;
+                                            std::string *detail = nullptr,
+                                            std::string *warning = nullptr ) noexcept;
 
 /**
  * @brief The safe-start marker: a file naming the library being loaded, kept

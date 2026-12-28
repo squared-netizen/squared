@@ -22,6 +22,7 @@
 
 import sq.console;
 import sq.dev;
+import sq.version;
 
 import std;
 
@@ -949,6 +950,85 @@ void transfer_tests( const std::string &home )
 
 } // namespace
 
+/// sqconsole --expect (docs/plans/versions.md, Sprint C): on connecting it
+/// asks the app's version and warns, in red, when the phone runs another
+/// build than the library named; with the same build, it says nothing more.
+/// The library is this test program, linked with a build id.
+void expect_tests()
+{
+    static sq::console::Console console;
+    static std::string answer;
+    Bridge bridge;
+    Loop loop;
+    loop.bridge = &bridge;
+    loop.console = &console;
+    console.add( "version", "version",
+                 []( sq::console::Console &c, const sq::console::Args &, void * ) {
+                     c.print( answer );
+                     c.print( "version: squared 1.68.0, commit d6cb5e6; sqmake 0.14.1" );
+                 } );
+    console.set_mirror(
+        []( void *b, Level level, std::string_view text ) noexcept {
+            static_cast<Bridge *>( b )->send( level, text );
+        },
+        &bridge );
+    const std::string_view mine = sq::version::build_id();
+    assert( mine.size() == 40 );
+    std::array<char, 4096> self{};
+    const ssize_t self_size = ::readlink( "/proc/self/exe", self.data(), self.size() - 1 );
+    assert( self_size > 0 );
+    const std::string library( self.data(), static_cast<std::size_t>( self_size ) );
+
+    const std::uint16_t port = free_port();
+    std::string conf_path = temporary( "sq_expect_conf" );
+    const int conf_fd = ::mkstemp( conf_path.data() );
+    assert( conf_fd >= 0 );
+    const std::string text = "port=" + std::to_string( port ) +
+                             "\nsecret=" + std::string( secret ) + "\npackage=com.example.expect\n";
+    assert( ::write( conf_fd, text.data(), text.size() ) == static_cast<ssize_t>( text.size() ) );
+    ::close( conf_fd );
+    assert( bridge.open( { .port = port, .secret = secret }, loop.handlers() ) ==
+            BridgeStatus::listening );
+
+    const auto session = [&]( std::string_view phone_id ) {
+        answer =
+            "version: demo 1.4.2 alpha, debug, commit 3f2a1c9, build " + std::string( phone_id );
+        Child child = spawn( { SQCONSOLE_PATH, "--conf", conf_path.c_str(), "--expect", library } );
+        std::string seen;
+        assert( await( loop, child, seen, "connected to com.example.expect" ) );
+        assert( await( loop, child, seen, "version: squared 1.68.0" ) ); // asked, and answered
+        for( int i = 0; i < 20; ++i ) {
+            loop.pump( 10 ); // anything it would say after the answer
+            std::array<char, 4096> buffer{};
+            const ssize_t n = ::read( child.out, buffer.data(), buffer.size() );
+            if( n > 0 ) {
+                seen.append( buffer.data(), static_cast<std::size_t>( n ) );
+            }
+        }
+        ::close( child.in ); // Ctrl-D
+        int status = 0;
+        for( int i = 0; i < 300 && ::waitpid( child.pid, &status, WNOHANG ) == 0; ++i ) {
+            loop.pump( 10 );
+        }
+        assert( WIFEXITED( status ) && WEXITSTATUS( status ) == 0 );
+        return seen;
+    };
+    // Another build on the phone: named, both ids.
+    const std::string stale = session( "000000000000" );
+    assert( contains( stale, "the phone runs build 000000000000, but " + library + " is build " +
+                                 std::string( mine.substr( 0, 12 ) ) ) );
+    // The same build: no warning.
+    const std::string same = session( mine.substr( 0, 12 ) );
+    assert( !contains( same, "the phone runs build" ) );
+    assert( contains( same, "version: demo 1.4.2 alpha" ) );
+    std::printf( "bridge: sqconsole --expect names another build on the phone, and is quiet for "
+                 "the same\n" );
+
+    console.set_mirror( nullptr, nullptr );
+    bridge.close();
+    ::unlink( conf_path.c_str() );
+}
+
 int main()
 {
     protocol_tests();
@@ -961,6 +1041,7 @@ int main()
         ::rmdir( home.c_str() );
     }
     client_tests();
+    expect_tests();
     std::printf( "bridge: all assertions passed  sizeof(Bridge)=%zu\n", sizeof( Bridge ) );
     return 0;
 }
