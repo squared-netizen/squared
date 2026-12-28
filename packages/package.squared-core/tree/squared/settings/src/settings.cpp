@@ -135,87 +135,31 @@ bool import_preferences( void * /*context*/, preferences::Preferences &preferenc
 
 } // namespace
 
-// A setting's value, read and kept: what the screen and the app both use.
-
-bool SettingEntry::get_bool( const preferences::Preferences *preferences ) const noexcept
+namespace
 {
-    const bool start = fallback != 0.0;
-    return preferences != nullptr ? preferences->get_bool( key, start ) : start;
-}
 
-double SettingEntry::get_number( const preferences::Preferences *preferences ) const noexcept
-{
-    const double kept =
-        preferences != nullptr ? preferences->get_number( key, fallback ) : fallback;
-    // A kept NaN would pass through clamp: it reads as the default.
-    return std::isnan( kept ) ? fallback : std::clamp( kept, least, std::max( least, most ) );
-}
+// squared's own sections' settings, declared as an app's are, so app code
+// reads them by key too (Preferences::get_bool( "ui.motion.reduce" )).
+constexpr std::array look_entries{
+    SettingEntry::toggle( Settings::reduce_motion_key, "Reduce motion", false ),
+};
+constexpr std::array zoom_entries{
+    SettingEntry::toggle( Settings::zoom_pinch, "Pinch to zoom", true ),
+    SettingEntry::number( Settings::zoom_least, "Least", Stage::least_zoom, Stage::most_zoom,
+                          Stage::zoom_step, Stage::least_zoom ),
+    SettingEntry::number( Settings::zoom_most, "Most", Stage::least_zoom, Stage::most_zoom,
+                          Stage::zoom_step, Stage::most_zoom ),
+};
+constexpr std::array input_entries{
+    SettingEntry::toggle( Settings::keyboard_on_start, "Keyboard on start", false ),
+};
 
-std::string_view
-SettingEntry::get_choice( const preferences::Preferences *preferences ) const noexcept
-{
-    const data::JsonValue *kept = preferences != nullptr ? preferences->find( key ) : nullptr;
-    const std::string *text = kept != nullptr ? kept->string_if() : nullptr;
-    if( text != nullptr ) {
-        const auto at = std::ranges::find( choices, std::string_view( *text ) );
-        if( at != choices.end() ) {
-            return *at;
-        }
-    }
-    return text_fallback;
-}
+const SettingEntry &reduce_motion_entry = look_entries[0];
+const SettingEntry &pinch_entry = zoom_entries[0];
+const SettingEntry &least_entry = zoom_entries[1];
+const SettingEntry &most_entry = zoom_entries[2];
 
-std::string SettingEntry::get_text( const preferences::Preferences *preferences ) const
-{
-    return preferences != nullptr ? preferences->get_text( key, text_fallback )
-                                  : std::string( text_fallback );
-}
-
-preferences::PreferencesResult SettingEntry::set_bool( preferences::Preferences &preferences,
-                                                       bool on ) const
-{
-    if( on == ( fallback != 0.0 ) ) {
-        return preferences.reset( key );
-    }
-    return preferences.set( key, data::JsonValue( on ) );
-}
-
-preferences::PreferencesResult SettingEntry::set_number( preferences::Preferences &preferences,
-                                                         double value ) const
-{
-    if( std::isnan( value ) ) {
-        return preferences.reset( key );
-    }
-    double kept = std::clamp( value, least, std::max( least, most ) );
-    if( step >= 1.0 ) {
-        kept = std::round( kept );
-    }
-    if( kept == fallback ) {
-        return preferences.reset( key );
-    }
-    if( step >= 1.0 ) {
-        return preferences.set( key, data::JsonValue( static_cast<std::int64_t>( kept ) ) );
-    }
-    return preferences.set( key, data::JsonValue( kept ) );
-}
-
-preferences::PreferencesResult SettingEntry::set_choice( preferences::Preferences &preferences,
-                                                         std::size_t index ) const
-{
-    if( index >= choices.size() || choices[index] == text_fallback ) {
-        return preferences.reset( key );
-    }
-    return preferences.set( key, data::JsonValue( std::string( choices[index] ) ) );
-}
-
-preferences::PreferencesResult SettingEntry::set_text( preferences::Preferences &preferences,
-                                                       std::string_view text ) const
-{
-    if( text == text_fallback ) {
-        return preferences.reset( key );
-    }
-    return preferences.set( key, data::JsonValue( std::string( text ) ) );
-}
+} // namespace
 
 Settings::Settings( Stage &stage, preferences::Preferences &preferences,
                     StandardSettings standard ) noexcept
@@ -228,6 +172,15 @@ Settings::Settings( Stage &stage, preferences::Preferences &preferences,
 {
     the_settings = this;
     register_view();
+    if( has( standard_, StandardSettings::look ) ) {
+        static_cast<void>( preferences_.declare( { .title = "Look", .entries = look_entries } ) );
+    }
+    if( has( standard_, StandardSettings::zoom ) ) {
+        static_cast<void>( preferences_.declare( { .title = "Zoom", .entries = zoom_entries } ) );
+    }
+    if( has( standard_, StandardSettings::input ) ) {
+        static_cast<void>( preferences_.declare( { .title = "Input", .entries = input_entries } ) );
+    }
 }
 
 void Settings::register_view() noexcept
@@ -246,6 +199,15 @@ Settings::Settings( Preview, Stage &stage, preferences::Preferences &preferences
 
 Settings::~Settings()
 {
+    // The cards it was given may go with it: the preferences forget them.
+    for( const SettingSection &section : sections() ) {
+        preferences_.undeclare( section );
+    }
+    if( standard_ != StandardSettings::none ) {
+        preferences_.undeclare( { .title = {}, .entries = look_entries } );
+        preferences_.undeclare( { .title = {}, .entries = zoom_entries } );
+        preferences_.undeclare( { .title = {}, .entries = input_entries } );
+    }
     if( the_settings == this ) {
         the_settings = nullptr;
     }
@@ -258,10 +220,12 @@ Settings *Settings::current() noexcept
 
 const SettingEntry *Settings::find( std::string_view key ) const noexcept
 {
+    // An app's own, not squared's: those are found by key in the preferences.
+    const SettingEntry *entry = preferences_.declared( key );
     for( const SettingSection &section : sections() ) {
-        for( const SettingEntry &entry : section.entries ) {
-            if( entry.type != SettingType::action && entry.key == key ) {
-                return &entry;
+        for( const SettingEntry &one : section.entries ) {
+            if( &one == entry ) {
+                return entry;
             }
         }
     }
@@ -273,10 +237,10 @@ bool Settings::add( SettingSection section ) noexcept
     if( count_ == max_sections ) {
         return false;
     }
-    for( const SettingEntry &entry : section.entries ) {
-        if( entry.type != SettingType::action && !section.owns( entry.key ) ) {
-            return false; // an action keeps no key
-        }
+    // Declared in the preferences first: a key that is not the section's,
+    // or one another setting declares, leaves the section out whole.
+    if( !preferences_.declare( section ) ) {
+        return false;
     }
     sections_[count_++] = section;
     return true;
@@ -850,16 +814,15 @@ void Settings::apply() noexcept
             applied_look_ = std::move( chosen.id );
             stage_.set_look( *tokens );
         }
-        stage_.set_reduce_motion( preferences_.get_bool( reduce_motion_key, false ) );
+        stage_.set_reduce_motion( reduce_motion_entry.get_bool( &preferences_ ) );
     }
     if( !has( standard_, StandardSettings::zoom ) ) {
         return;
     }
-    const auto least = preferences_.get_integer( zoom_least, Stage::least_zoom );
-    const auto most = preferences_.get_integer( zoom_most, Stage::most_zoom );
-    stage_.set_zoom_range( static_cast<int>( std::clamp<std::int64_t>( least, 0, 1000 ) ),
-                           static_cast<int>( std::clamp<std::int64_t>( most, 0, 1000 ) ) );
-    stage_.pinch_zoom( preferences_.get_bool( zoom_pinch, true ) );
+    stage_.set_zoom_range(
+        static_cast<int>( std::lround( least_entry.get_number( &preferences_ ) ) ),
+        static_cast<int>( std::lround( most_entry.get_number( &preferences_ ) ) ) );
+    stage_.pinch_zoom( pinch_entry.get_bool( &preferences_ ) );
 }
 
 std::unique_ptr<gui::Widget> Settings::make_view()

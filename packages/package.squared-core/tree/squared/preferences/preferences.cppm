@@ -1,6 +1,7 @@
 export module sq.preferences:preferences;
 
 export import :preferences_error;
+export import :declaration;
 import std;
 import sq.data;
 import sq.files;
@@ -87,6 +88,53 @@ class Preferences final
         /** @brief Every key kept, in order. */
         [[nodiscard]] std::vector<std::string> keys() const;
 
+        /**
+         * @name Declared settings, read by their key alone
+         *
+         * A card's settings declared once (the Settings declares every card it
+         * is given), so app code asks for a value by its key, and the default,
+         * range and choices come from the declaration: nothing is restated.
+         *
+         * ```cpp
+         * const double width = kept.get_number( "code.tab_width" ); // 4 when unchanged, always 1 to 8
+         * ```
+         *
+         * A key nobody declared, or one declared as another type, is a
+         * mistake: a debug build stops on it, naming the key; a release build
+         * reads the type's zero (false, 0, an empty view or text).
+         */
+        ///@{
+        /**
+         * @brief Know `card`'s settings by their keys, from now on. The card,
+         * and the settings it names, live as long as these preferences read
+         * them (constants, or a SettingsFile kept for the process). An action
+         * keeps no key and is skipped. False, and nothing declared, when a key
+         * is the card's not to keep (`SettingCard::owns`) or another setting
+         * already declares it; declaring the same settings again changes
+         * nothing.
+         */
+        bool declare( const SettingCard &card );
+        /**
+         * @brief `card`'s settings no longer declared: what declared them is
+         * going (a Settings is, and the cards it was given may go with it).
+         * Only these settings, by where they are: another declaring the same
+         * key stays.
+         */
+        void undeclare( const SettingCard &card ) noexcept;
+        /** @brief The setting declared for `key`, or null when none is. */
+        [[nodiscard]] const Setting *declared( std::string_view key ) const noexcept;
+        /** @brief How many settings are declared. */
+        [[nodiscard]] std::size_t declared_count() const noexcept { return declared_.size(); }
+        /** @brief A declared toggle's value: kept, or its default. */
+        [[nodiscard]] bool get_bool( std::string_view key ) const noexcept;
+        /** @brief A declared number's value: kept, or its default; within its range. */
+        [[nodiscard]] double get_number( std::string_view key ) const noexcept;
+        /** @brief A declared choice's value: one of its choices (a view into them). */
+        [[nodiscard]] std::string_view get_choice( std::string_view key ) const noexcept;
+        /** @brief A declared text's value: kept, or its default. */
+        [[nodiscard]] std::string get_text( std::string_view key ) const;
+        ///@}
+
         /** @brief Keep a setting, and write the settings. */
         PreferencesResult set( std::string_view key, data::JsonValue value );
         /** @brief Forget a setting (back to its default), and write the settings. */
@@ -157,6 +205,17 @@ class Preferences final
         std::string folder_;
         data::JsonValue settings_;
         std::uint64_t generation_{ 0 };
+        /// The declared settings, sorted by key: found by a binary search.
+        std::vector<const Setting *> declared_{};
 };
+
+/**
+ * @brief The app's preferences, for code that reads its settings: the ones
+ * `start_settings` opened for the process; null before it, or when they did
+ * not open. On the UI thread.
+ */
+[[nodiscard]] Preferences *current() noexcept;
+/** @brief Make `preferences` the app's (`current()`); null for none. */
+void set_current( Preferences *preferences ) noexcept;
 
 } // namespace sq::preferences

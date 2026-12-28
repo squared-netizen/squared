@@ -2,7 +2,7 @@
 
 Dec 24, 2026. The editable copy is the Claude Doc "squared Settings: searchable cards"; Jesse edits that one, and this file follows it.
 
-Status: plan, all seven questions answered (Dec 23). No code is written until you say go.
+Status: all seven questions answered (Dec 23); building since Dec 28 (Jesse: "go on the setting build"). Sprint 1 built.
 
 ## Your vision
 
@@ -142,11 +142,11 @@ The same in JSON (the app’s `settings.json`, which the GUI editor writes) and 
 The declarations load when the app starts, before anyone opens Settings, so a value can be read at once:
 
 ```cpp
-auto &kept = sq::preferences::current();
-const int width = kept.number( "code.tab_width" );  // 4 when unchanged, always 1 to 8
+auto *kept = sq::preferences::current();
+const double width = kept->get_number( "code.tab_width" );  // 4 when unchanged, always 1 to 8
 ```
 
-- `Preferences` knows every declared entry, so `bool_of`, `number`, `choice` and `text` take a key and nothing else. The default, range and choices come from the declaration.
+- `Preferences` knows every declared entry, so `get_bool`, `get_number`, `get_choice` and `get_text` take a key and nothing else (built Dec 28, named as a setting's own reads are). The default, range and choices come from the declaration.
 - A key nobody declared is a mistake: a debug build stops on it with the key named, and a release build gets the type’s zero and an error.
 - Optional (question 3): the GUI editor also writes constants from settings.json, as it writes `names.hpp` from names.json, so a mistyped key fails to compile.
 
