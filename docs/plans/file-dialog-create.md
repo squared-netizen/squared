@@ -23,6 +23,9 @@ browse the same way.
 
 ## Sprint B: Files' cards in sq.dialogs (after A)
 
+Dec 28: done ahead of A, as [search-and-files.md](search-and-files.md)'s
+Sprint 2 (`sq::FilesView`); Sprint A's create mode goes into FilesView.
+
 - [ ] The tree of cards, icons, the ls line, the i card and the hold menu
       (New file, New folder, Import, Copy path, Rename, Delete) move from
       sqIDE's Files pane into sq.dialogs.

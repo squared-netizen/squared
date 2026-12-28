@@ -46,8 +46,9 @@ now we have enough to do".
 | Settings as searchable cards | [settings-cards.md](settings-cards.md) (research: [../design/research/settings-screens.md](../design/research/settings-screens.md)) | all 7 questions answered 2026-12-23 (PT); building since 2026-12-28, Sprints 1 to 4 done |
 | Audit: the API between squared and its apps (lifetimes, screen walks) | [api-audit.md](api-audit.md) | findings and decisions 2026-12-26 (his go); Sprint A building |
 | ZII, arenas and zero warnings | [zii-and-warnings.md](zii-and-warnings.md) (research: [zii.md](../design/research/zii.md), [warnings-audit.md](../design/research/warnings-audit.md); Jesse's note: [zii-note.md](../design/research/zii-note.md)) | decided 2026-12-27: field defaults, no allocation a frame, `sq::FunctionRef`; arenas stay research |
-| FileDialog: create mode, then Files' cards | [file-dialog-create.md](file-dialog-create.md) | answered 2026-12-23 (sqIDE `files-tab.md`) |
+| FileDialog: create mode, then Files' cards | [file-dialog-create.md](file-dialog-create.md) | answered 2026-12-23 (sqIDE `files-tab.md`); Sprint B is search-and-files.md's Sprint 2 |
 | sqIDE's code editor | sqIDE `sq_app/docs/plans/code-editor.md` | vision confirmed 2026-12-17 |
 | The GUI editor | sqgui `docs/plans/gui-editor.md` | vision confirmed 2026-12-20 |
 | sqgame and its plugin | sqgame `docs/plans/sqgame.md` | vision confirmed 2026-12-21; rewrite decided |
+| One search bar, one file widget, widgets that stay put | [search-and-files.md](search-and-files.md) (research: [../design/research/search-and-files.md](../design/research/search-and-files.md)) | decided 2026-12-28; building |
 | Versions every app knows and shows | [versions.md](versions.md) (research: [versions.md](../design/research/versions.md)) | built 2026-12-28 |
