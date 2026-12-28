@@ -158,6 +158,18 @@ Sprints are hard features; tasks are self-explanatory.
 - **Sprint A, the stamp:** squared's `sq.version` module, the generated
   stamp file in the template's build file, the build id, the launch lines
   and the console command, with tests (a stamped and an unstamped build).
+  **Built 2026-12-28** (squared-core 1.68.0, template.android.cpp 0.14.0):
+  `version/`, `build/version.lua`, the console's `version` command,
+  `docs/programmer/version.md`. Left for later sprints and tasks:
+  - sqmake does not yet tell a build file its own version, so the stamp
+    says `sqmake ?` until a sqmake release adds `mode.sqmake`.
+  - A vendored squared (sqterm's and sqIDE's `squared/`) carries no package
+    manifest, so its version reads `?`; its commit comes from `SQUARED_REV`.
+    The vendor script copying squared-core's version in is part of the
+    sqterm and sqIDE task.
+  - The terminal templates are not stamped yet: they have no launch log.
+  - Apps take it with their template files: sqgame's player has its own
+    copies of `sq/build/template.lua` and `sq_android/entry.cpp`.
 - **Sprint B, Android and square:** versionCode and versionName in the
   build's manifest copy; `stage` in the manifest; `square version`.
 - **Sprint C, the stale check:** the build id over the console bridge;

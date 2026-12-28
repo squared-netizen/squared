@@ -25,6 +25,7 @@ module;
 module sq.console;
 
 import std;
+import sq.version;
 
 namespace sq::console
 {
@@ -485,6 +486,16 @@ void libs( Console &console, const Args &, void * ) noexcept
     ::close( fd );
 }
 
+// The version lines (sq.version): which build this is, as the launch's
+// first lines say it too.
+void version( Console &console, const Args &, void * ) noexcept
+{
+    std::array<char, 160> buffer{};
+    for( std::size_t i = 0; i < sq::version::line_count; ++i ) {
+        console.print( sq::version::line( i, buffer ) );
+    }
+}
+
 struct Builtin
 {
         const char *name;
@@ -492,7 +503,7 @@ struct Builtin
         Handler handler;
 };
 
-constexpr std::array<Builtin, 7> builtins = { {
+constexpr std::array<Builtin, 8> builtins = { {
     { "mem", "mem: resident and peak memory, and the system's available memory", mem },
     { "heap", "heap: the allocator's in-use, free and mapped bytes", heap },
     { "threads", "threads: how many threads the process runs", threads },
@@ -500,6 +511,9 @@ constexpr std::array<Builtin, 7> builtins = { {
     { "device", "device: maker, model, Android version and ABI; the kernel", device },
     { "smaps", "smaps: memory by kind: proportional (PSS), resident (RSS), private dirty", smaps },
     { "libs", "libs: the shared libraries the process has loaded, and their size", libs },
+    { "version",
+      "version: which build this is: the app's and squared's versions and commits, the build id",
+      version },
 } };
 
 } // namespace

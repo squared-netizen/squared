@@ -37,6 +37,7 @@ internal: for that, see [../developer/README.md](../developer/README.md).
 - [messaging](messaging.md) &mdash; the Telegraph: names, addresses, keys, the 32-byte telegram and its text form, the rings, the cache, lists, both ends, and the model's thread
 - [math](math.md) &mdash; small value types used across the framework
 - [time](time.md) &mdash; the time between ticks (`Timepiece`), the clocks, and a model's timers (`DeadlineQueue`)
+- [version](version.md) &mdash; which build this is: the app's and squared's versions, stage and commits as the build stamped them, and the library's build id
 
 | Module | Partitions at the root | Partitions in `src/` | Import |
 |---|---:|---:|---|
