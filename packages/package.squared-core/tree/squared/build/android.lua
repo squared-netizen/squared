@@ -17,6 +17,9 @@
 --             the SDK's, through the bridge file the debug build keeps;
 --             CMD='...' runs one command and exits)
 --
+-- The actions are in group "device" (sqmake 0.14.0; an older sqmake leaves
+-- it out): sqIDE's Home shows them on a Device card.
+--
 -- How the device is reached is the device tool's: settings.device, a
 -- command that answers install APK, run APK PACKAGE, logcat TAG, devices
 -- and uninstall PACKAGE (DEVICE=<serial> and SQ_ADB from the environment).
@@ -52,11 +55,11 @@ function android.verbs(s)
   else
     verb("install", {needs = {apk}, desc = "install " .. name .. ".apk", cmd = {device, "install", apk}})
   end
-  action{name = "logcat", desc = "logcat " .. name, cmd = {device, "logcat", name}}
-  action{name = "devices", desc = "devices", cmd = {device, "devices"}}
+  action{name = "logcat", group = "device", desc = "logcat " .. name, cmd = {device, "logcat", name}}
+  action{name = "devices", group = "device", desc = "devices", cmd = {device, "devices"}}
   if s.bridge then
     local sqconsole = s.sqconsole or "sqconsole"
-    action{name = "console", desc = "console " .. name,
+    action{name = "console", group = "device", desc = "console " .. name,
            call = function()
              local cmd = {sqconsole, "--conf", s.bridge, "--into", "build/pulled"}
              local one = os.getenv("CMD")
@@ -68,10 +71,10 @@ function android.verbs(s)
     if sqterm then
       verb("run", {needs = {apk}, desc = "run " .. s.package,
                    cmds = {{"sqterm-install", apk}, {"sqterm-launch", s.package}}})
-      action{name = "uninstall", desc = "uninstall " .. s.package, cmd = {"sqterm-uninstall", s.package}}
+      action{name = "uninstall", group = "device", desc = "uninstall " .. s.package, cmd = {"sqterm-uninstall", s.package}}
     else
       verb("run", {needs = {apk}, desc = "run " .. s.package, cmd = {device, "run", apk, s.package}})
-      action{name = "uninstall", desc = "uninstall " .. s.package, cmd = {device, "uninstall", s.package}}
+      action{name = "uninstall", group = "device", desc = "uninstall " .. s.package, cmd = {device, "uninstall", s.package}}
     end
   end
 end

@@ -31,7 +31,9 @@ class FontResource;
  * button, so they read as buttons on the card and not as the card. A tap
  * on one calls `set_on_action`'s function with its place; a tap anywhere
  * else on the card is the card's own. A file manager's card shows Open and
- * Share there, a game's look list a door's Open and Peek.
+ * Share there, a game's look list a door's Open and Peek. A card with no
+ * tap of its own (no callback), only actions, is never drawn pressed, and
+ * a press on its body is left to what holds it (a pane that scrolls).
  */
 class Card final : public Widget
 {
