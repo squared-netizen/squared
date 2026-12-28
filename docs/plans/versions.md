@@ -1,6 +1,8 @@
 # Plan: versions every squared app knows and shows
 
-Status: **draft** (2026-12-28; questions 1 to 3 answered). Research:
+Status: **decided** (2026-12-28): all five questions answered and the vision
+confirmed (Jesse, 2026-12-28: "Start building"). Built in the sprints of
+section 6. Research:
 [../design/research/versions.md](../design/research/versions.md). Questions
 for Jesse in section 5, asked one at a time; nothing is built until the
 vision is confirmed.
@@ -38,7 +40,7 @@ Readings, to correct if wrong:
 - "the same place": the stage is kept beside the version number, in the
   workspace's manifest, and travels everywhere the version goes.
 
-**Draft vision, for Jesse to confirm:**
+**Vision, confirmed by Jesse on 2026-12-28 ("Start building"):**
 
 > Every squared app knows exactly what it is made of. Each build pulls the
 > real numbers in by itself: the app's version and stage, squared's
@@ -120,9 +122,14 @@ version: squared 1.67.0, commit d6cb5e6; sqmake 0.13.3; square 0.9.0
    and warn loudly when the phone runs another build: sqmake prints both
    ids and the console opens with a red line saying so. It never refuses
    (Jesse, 2026-12-28, "Warn loudly").
-9. The plugin loader's messages name both sides' versions and build ids.
-10. sqterm and sqIDE get a workspace manifest, so they have one place for
-    their version too.
+9. A plugin or play library built from another squared commit loads, with
+   a warning line naming both sides' squared versions and build ids
+   (Jesse, 2026-12-28, "Load with a warning"). A library built for another
+   plugin interface is still refused, as today.
+10. sqterm and sqIDE get a workspace manifest (`SQ-INF/manifest.json`)
+    now, so they keep their version and stage in the same place as every
+    other app and `square version` works on them (Jesse, 2026-12-28, "A
+    workspace manifest now").
 
 ### Extension options
 
@@ -139,10 +146,10 @@ version: squared 1.67.0, commit d6cb5e6; sqmake 0.13.3; square 0.9.0
 2. ~~Whether a release build's versionName keeps the commit~~: **answered
    2026-12-28, "In every build"** (section 3).
 3. ~~A stale install~~: **answered 2026-12-28, "Warn loudly"** (feature 8).
-4. A plugin or play library built from another squared: load it with a
-   warning, or refuse it.
-5. sqterm and sqIDE: give each a workspace manifest now, or keep their
-   version in build.lua until they become square workspaces.
+4. ~~A plugin or play library built from another squared~~: **answered
+   2026-12-28, "Load with a warning"** (feature 9).
+5. ~~sqterm and sqIDE~~: **answered 2026-12-28, "A workspace manifest
+   now"** (feature 10).
 
 ## 6. Sprints and tasks
 
@@ -158,7 +165,7 @@ Sprints are hard features; tasks are self-explanatory.
 - **Task:** the plugin loader names both sides.
 - **Task:** sqgame's player takes the new template parts (its
   `sq/build/template.lua` and seeded files are its own copy).
-- **Task:** sqterm and sqIDE (question 5).
+- **Task:** sqterm and sqIDE get workspace manifests (feature 10).
 
 The API audit (sqIDE usability task) is changing squared now, so Sprint A
 waits for it or goes through it where files overlap (`console/`,
