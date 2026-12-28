@@ -165,8 +165,52 @@ std::string_view reason( int error ) noexcept
             return "its arguments and environment are too long\n";
         case ENOMEM:
             return "out of memory\n";
+        case ETXTBSY:
+            return "the file is being written just now (ETXTBSY): try again in a moment\n";
+        case ELOOP:
+            return "its path has a loop of symbolic links (ELOOP)\n";
+        case EPERM:
+            return "not permitted (EPERM)\n";
+        case EISDIR:
+            return "it is a directory (EISDIR)\n";
+        case ENAMETOOLONG:
+            return "its path is too long (ENAMETOOLONG)\n";
+        case EIO:
+            return "the device could not read it (EIO)\n";
+        case EINVAL:
+            return "not a program this device can load (EINVAL)\n";
         default:
-            return "it could not be started\n";
+            return {}; // said with its number: unknown_reason
+    }
+}
+
+// What reason() has no words for: "it could not be started (errno N)".
+void say_unknown( int error ) noexcept
+{
+    char text[64] = "it could not be started (errno ";
+    std::size_t at = sizeof( "it could not be started (errno " ) - 1;
+    char digits[12];
+    std::size_t count = 0;
+    unsigned value = error < 0 ? 0U : static_cast<unsigned>( error );
+    do {
+        digits[count++] = static_cast<char>( '0' + ( value % 10U ) );
+        value /= 10U;
+    } while( value != 0U && count < sizeof( digits ) );
+    while( count > 0 ) {
+        text[at++] = digits[--count];
+    }
+    text[at++] = ')';
+    text[at++] = '\n';
+    say( text, at );
+}
+
+// Why execve failed, said: in words, or with its number.
+void say_reason( int error ) noexcept
+{
+    if( const std::string_view words = reason( error ); !words.empty() ) {
+        say( words );
+    } else {
+        say_unknown( error );
     }
 }
 
@@ -202,7 +246,7 @@ std::string_view reason( int error ) noexcept
         error = errno;
     }
     say( exec.failure, exec.failure_size );
-    say( reason( error ) );
+    say_reason( error );
     ::_exit( 127 );
 }
 
@@ -476,7 +520,7 @@ namespace
         error = errno;
     }
     say( exec.failure, exec.failure_size );
-    say( reason( error ) );
+    say_reason( error );
     ::_exit( 127 );
 }
 
