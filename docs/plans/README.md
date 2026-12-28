@@ -43,8 +43,8 @@ now we have enough to do".
 | Plugin removal, health and safe start | [plugin-removal-health.md](plugin-removal-health.md) | answered 2026-12-23, built 2026-12-24 |
 | Text selection, one way in every app | [text-selection.md](text-selection.md) | all questions answered 2026-12-22; built in sq.gui:text_selection |
 | Widgets on Vulkan, render targets, texture view | [vulkan-drawing.md](vulkan-drawing.md) | accepted 2026-12-23; Sprints 1 and 2 done, Sprint 3 waits for the phone check |
-| Settings as searchable cards | [settings-cards.md](settings-cards.md) (research: [../design/research/settings-screens.md](../design/research/settings-screens.md)) | all 7 questions answered 2026-12-23 (PT); waits for Jesse's go |
-| Settings as searchable cards | [settings-cards.md](settings-cards.md) (research: [../design/research/settings-screens.md](../design/research/settings-screens.md)) | all 7 questions answered 2026-12-23 (PT); waits for Jesse's go |
+| Settings as searchable cards | [settings-cards.md](settings-cards.md) (research: [../design/research/settings-screens.md](../design/research/settings-screens.md)) | all 7 questions answered 2026-12-23 (PT); building since 2026-12-28, Sprint 1 done |
+| Settings as searchable cards | [settings-cards.md](settings-cards.md) (research: [../design/research/settings-screens.md](../design/research/settings-screens.md)) | all 7 questions answered 2026-12-23 (PT); building since 2026-12-28, Sprint 1 done |
 | Audit: the API between squared and its apps (lifetimes, screen walks) | [api-audit.md](api-audit.md) | findings and decisions 2026-12-26 (his go); Sprint A building |
 | ZII, arenas and zero warnings | [zii-and-warnings.md](zii-and-warnings.md) (research: [zii.md](../design/research/zii.md), [warnings-audit.md](../design/research/warnings-audit.md); Jesse's note: [zii-note.md](../design/research/zii-note.md)) | decided 2026-12-27: field defaults, no allocation a frame, `sq::FunctionRef`; arenas stay research |
 | FileDialog: create mode, then Files' cards | [file-dialog-create.md](file-dialog-create.md) | answered 2026-12-23 (sqIDE `files-tab.md`) |

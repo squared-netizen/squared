@@ -89,6 +89,11 @@ int main()
     {
         sq::Settings settings( stage, preferences );
         CHECK( sq::Settings::current() == &settings );
+        // squared's own sections' settings are declared too: read by key.
+        CHECK( preferences.get_bool( "ui.zoom.pinch" ) &&
+               !preferences.get_bool( "ui.motion.reduce" ) );
+        CHECK( preferences.get_number( "ui.zoom.least" ) == sq::Stage::least_zoom );
+        CHECK( !preferences.get_bool( "input.keyboard_on_start" ) );
 
         // Its screen's node is on the Stage (another maker of the name is
         // refused), and still after the App cleared the Stage at a quit;
@@ -615,7 +620,31 @@ int main()
         CHECK( mine.find( "g.speed" ) != nullptr &&
                mine.find( "g.speed" )->get_number( &preferences ) == 5.0 );
         CHECK( mine.find( "nope" ) == nullptr );
+
+        // Declared as they are added, so code reads them by key alone.
+        CHECK( preferences.get_number( "g.speed" ) == 5.0 );
+        CHECK( preferences.declared( "t.width" ) == &entries[1] );
+        // A second declaration of a key is refused, the section left out.
+        static constexpr std::array again{ sq::SettingEntry::toggle( "t.width", "Width" ) };
+        CHECK( !mine.add( { .title = "Again", .entries = again } ) );
+        CHECK( mine.sections().size() == 2 );
+
+        // A file's cards: "cards" (or "sections"), each with its id and icon,
+        // each entry with its line, its search words, its fold and its switch.
+        const auto cards = sq::SettingsFile::parse(
+            R"({"cards": [{"id": "look", "title": "Look", "icon": "eye", "entries": [
+                {"type": "toggle", "key": "l.dim", "label": "Dim", "describe": "Darker at night",
+                 "keywords": ["night", "dark"], "advanced": true, "shown_when": "l.on"}]}]})" );
+        CHECK( cards.has_value() && cards->sections().size() == 1 );
+        const sq::SettingCard &card = cards->sections()[0];
+        CHECK( card.id == "look" && card.icon == "eye" );
+        const sq::SettingEntry &dim = card.entries[0];
+        CHECK( dim.describe == "Darker at night" && dim.keywords.size() == 2 &&
+               dim.keywords[1] == "dark" && dim.advanced && dim.shown_when == "l.on" );
+        CHECK( file->sections()[0].id.empty() && file->sections()[0].entries[0].describe.empty() );
     }
+    // The Settings went, and with it what it declared.
+    CHECK( preferences.declared( "t.width" ) == nullptr );
 
     // A plugin's section: its keys under plugin.<id>., no other section's
     // there; reset alone. The app's version: its step from an older one.

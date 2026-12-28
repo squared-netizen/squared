@@ -307,6 +307,71 @@ int main()
         assert( !p->forget_cartridge( "looks", ".." ).has_value() );
     }
 
+    // Declared settings, read by their key alone: the default, range and
+    // choices come from the declaration (docs/plans/settings-cards.md, Sprint 1).
+    {
+        using sq::preferences::Setting;
+        using sq::preferences::SettingCard;
+        auto p = Preferences::open( fs, "dev.squared.declared", "declared" );
+        assert( p.has_value() );
+        static constexpr std::array<std::string_view, 3> bells{ "off", "flash", "vibrate" };
+        static constexpr std::array<std::string_view, 2> indent{ "indent", "spaces" };
+        static constexpr std::array code{
+            Setting::number( "code.tab_width", "Tab width", 1, 8, 1, 4 )
+                .described( "Columns a tab takes" )
+                .found_by( indent ),
+            Setting::toggle( "code.wrap", "Wrap long lines", false ).in_advanced(),
+            Setting::choice( "code.bell", "Bell", bells, "flash" ),
+            Setting::text( "code.title", "Title", "sq" ).shown_when_on( "code.wrap" ),
+            Setting::action( "Do it", nullptr ),
+        };
+        static_assert( code[0].describe == "Columns a tab takes" && code[0].keywords.size() == 2 );
+        static_assert( code[1].advanced && code[3].shown_when == "code.wrap" );
+        assert( p->declare( { .title = "Code", .entries = code } ) );
+        assert( p->declared_count() == 4 ); // the action keeps no key
+        assert( p->declared( "code.tab_width" ) == &code[0] );
+        assert( p->declared( "code.nothing" ) == nullptr );
+
+        // Nothing kept: the declared defaults.
+        assert( p->get_number( "code.tab_width" ) == 4.0 );
+        assert( !p->get_bool( "code.wrap" ) );
+        assert( p->get_choice( "code.bell" ) == "flash" );
+        assert( p->get_text( "code.title" ) == "sq" );
+        // Kept: the value, held to the range, one of the choices.
+        assert( p->set( "code.tab_width", sq::data::JsonValue( std::int64_t{ 99 } ) ).has_value() );
+        assert( p->get_number( "code.tab_width" ) == 8.0 );
+        assert( code[2].set_choice( *p, 2 ).has_value() &&
+                p->get_choice( "code.bell" ) == "vibrate" );
+        assert( code[1].set_bool( *p, true ).has_value() && p->get_bool( "code.wrap" ) );
+
+        // The same declarations again change nothing; another setting on a
+        // declared key, a key twice in one card, or a key not the card's, is
+        // refused whole.
+        assert( p->declare( { .title = "Code", .entries = code } ) && p->declared_count() == 4 );
+        static constexpr std::array clash{ Setting::toggle( "other.on", "On" ),
+                                           Setting::toggle( "code.wrap", "Wrap", true ) };
+        assert( !p->declare( { .title = "Clash", .entries = clash } ) );
+        assert( p->declared( "other.on" ) == nullptr );
+        static constexpr std::array twice{ Setting::toggle( "twice.a", "A" ),
+                                           Setting::toggle( "twice.a", "A again" ) };
+        assert( !p->declare( { .title = "Twice", .entries = twice } ) );
+        static constexpr std::array plugin_key{ Setting::toggle( "plugin.x.on", "On" ) };
+        assert( !p->declare( { .title = "App", .entries = plugin_key } ) );
+        assert( p->declare( { .title = "X", .entries = plugin_key, .plugin = "x" } ) );
+        assert( p->get_bool( "plugin.x.on" ) == false );
+
+        // Forgotten when what declared them goes; another card's stay.
+        p->undeclare( { .title = "Code", .entries = code } );
+        assert( p->declared( "code.tab_width" ) == nullptr &&
+                p->declared( "plugin.x.on" ) != nullptr );
+
+        // The app's preferences, for its code.
+        assert( sq::preferences::current() == nullptr );
+        sq::preferences::set_current( &*p );
+        assert( sq::preferences::current() == &*p );
+        sq::preferences::set_current( nullptr );
+    }
+
     std::filesystem::remove_all( base );
     std::printf( "preferences: all assertions passed\n" );
     return 0;

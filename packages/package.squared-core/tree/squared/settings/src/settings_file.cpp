@@ -22,6 +22,11 @@ struct SettingsFile::Storage
         {
             return texts.emplace_back( std::move( text ) );
         }
+        /// A text kept only when there is one: most entries have no line.
+        std::string_view keep_any( std::string text )
+        {
+            return text.empty() ? std::string_view{} : keep( std::move( text ) );
+        }
 };
 
 namespace
@@ -60,7 +65,11 @@ errors::Result<SettingsFile, SettingsErrorCode> SettingsFile::parse( std::string
                                                static_cast<std::int32_t>( parsed.error().code ),
                                                parsed.error().at } );
     }
-    const data::JsonValue *sections = parsed->find( "sections" );
+    // "cards" (docs/plans/settings-cards.md), or "sections", their name before.
+    const data::JsonValue *sections = parsed->find( "cards" );
+    if( sections == nullptr ) {
+        sections = parsed->find( "sections" );
+    }
     if( sections == nullptr || sections->array_if() == nullptr ) {
         return std::unexpected( SettingsError{ SettingsErrorCode::NoSections } );
     }
@@ -138,10 +147,28 @@ errors::Result<SettingsFile, SettingsErrorCode> SettingsFile::parse( std::string
             } else {
                 return where( SettingsErrorCode::UnknownType, entry_number );
             }
+            // What search finds it by, its Advanced fold, and the toggle that shows it.
+            SettingEntry &made = entries.back();
+            made.describe = storage->keep_any( text_of( item.find( "describe" ) ) );
+            made.shown_when = storage->keep_any( text_of( item.find( "shown_when" ) ) );
+            const data::JsonValue *advanced = item.find( "advanced" );
+            made.advanced =
+                advanced != nullptr && advanced->boolean_if() != nullptr && *advanced->boolean_if();
+            const data::JsonValue *words = item.find( "keywords" );
+            if( words != nullptr && words->array_if() != nullptr ) {
+                std::vector<std::string_view> &kept = storage->choices.emplace_back();
+                for( const data::JsonValue &word : *words->array_if() ) {
+                    kept.push_back( storage->keep( text_of( &word ) ) );
+                }
+                made.keywords = kept;
+            }
         }
-        storage->sections.push_back( { .title = storage->keep( text_of( section.find( "title" ) ) ),
-                                       .entries = entries,
-                                       .plugin = owner.plugin } );
+        storage->sections.push_back(
+            { .title = storage->keep( text_of( section.find( "title" ) ) ),
+              .entries = entries,
+              .plugin = owner.plugin,
+              .id = storage->keep_any( text_of( section.find( "id" ) ) ),
+              .icon = storage->keep_any( text_of( section.find( "icon" ) ) ) } );
     }
     SettingsFile file;
     file.storage_ = std::move( storage );
@@ -153,6 +180,20 @@ std::span<const SettingSection> SettingsFile::sections() const noexcept
     return storage_ != nullptr ? std::span<const SettingSection>( storage_->sections )
                                : std::span<const SettingSection>{};
 }
+
+namespace
+{
+
+/// Whether `section` names a key another setting already declares.
+bool declares_again( const preferences::Preferences &kept, const SettingSection &section ) noexcept
+{
+    return std::ranges::any_of( section.entries, [&kept]( const SettingEntry &entry ) {
+        const SettingEntry *there = kept.declared( entry.key );
+        return entry.type != SettingType::action && there != nullptr && there != &entry;
+    } );
+}
+
+} // namespace
 
 Settings *start_settings( Stage &stage, std::string_view app_id, StandardSettings standard,
                           SettingsError *file_error )
@@ -191,6 +232,7 @@ Settings *start_settings( Stage &stage, std::string_view app_id, const SettingsS
         return nullptr;
     }
     kept.emplace( std::move( *opened ) );
+    preferences::set_current( &*kept ); // what app code reads its settings through
     settings.emplace( stage, *kept, start.standard );
     if( !start.default_look.empty() ) {
         static_cast<void>( settings->set_default_look( start.default_look ) );
@@ -201,7 +243,8 @@ Settings *start_settings( Stage &stage, std::string_view app_id, const SettingsS
             if( file_error != nullptr ) {
                 *file_error = { settings->sections().size() == Settings::max_sections
                                     ? SettingsErrorCode::TooManySections
-                                    : SettingsErrorCode::NotItsKey };
+                                : declares_again( *kept, section ) ? SettingsErrorCode::DuplicateKey
+                                                                   : SettingsErrorCode::NotItsKey };
             }
             break;
         }

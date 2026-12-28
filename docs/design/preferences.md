@@ -212,6 +212,41 @@ view.set_tab_width( tab_width.get_number( kept ) );  // 4 when nothing is kept, 
 opened, squared's sections, the file's from the app's assets
 (`settings.json`) when there is one, applied, the screen added (1.52.0).
 
+### Read by key alone (2026-12-28)
+
+Settings cards Sprint 1 ([../plans/settings-cards.md](../plans/settings-cards.md)).
+The declarations live in `sq.preferences` now (`preferences/declaration.cppm`):
+`sq::preferences::Setting` (sq.settings' `SettingEntry`) and
+`sq::preferences::SettingCard` (its `SettingSection`, with an `id` and an
+`icon` added after `plugin`). `Settings::add` declares each card in the
+preferences, and squared's own Look, Zoom and Input settings are declared the
+same way, so app code reads any declared value by its key, with nothing
+restated:
+
+```cpp
+sq::preferences::Preferences *kept = sq::preferences::current(); // start_settings' preferences
+const double width = kept->get_number( "code.tab_width" );        // 4 when unchanged, always 1 to 8
+```
+
+- `get_bool`, `get_number`, `get_choice` and `get_text` take only the key.
+  A key nobody declared, or one declared as another type, stops a debug
+  build with the key named; a release build reads false, 0 or empty.
+- `declare(card)` refuses a card whole when a key is not its to keep, is in
+  it twice, or is declared already by another setting. The same settings
+  declared again change nothing. `start_settings` says `DuplicateKey` for a
+  section left out that way.
+- A Settings that goes undeclares what it declared (`undeclare`), since the
+  cards it was given may go with it.
+- An entry may say what search finds it by and where it sits: `describe` (one
+  line, shown in a search and behind its ?), `keywords`, `advanced` (its
+  card's Advanced fold) and `shown_when` (the toggle that shows it). In code:
+  `.described(...)`, `.found_by(...)`, `.in_advanced()`, `.shown_when_on(...)`.
+  A settings.json says the same, and may name its list `cards` in place of
+  `sections`, each with an `id` and an `icon`. The screen uses them from
+  Sprint 2.
+- A plugin's declared settings (`Settings::declared_settings`) are not yet
+  declared in the preferences: plugins' cards come in Sprint 5.
+
 ### One start for every app (2026-12-16)
 
 Every app starts its Settings through `start_settings`, the same way, so
