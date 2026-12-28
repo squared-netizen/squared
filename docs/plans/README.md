@@ -50,5 +50,5 @@ now we have enough to do".
 | sqIDE's code editor | sqIDE `sq_app/docs/plans/code-editor.md` | vision confirmed 2026-12-17 |
 | The GUI editor | sqgui `docs/plans/gui-editor.md` | vision confirmed 2026-12-20 |
 | sqgame and its plugin | sqgame `docs/plans/sqgame.md` | vision confirmed 2026-12-21; rewrite decided |
-| One search bar, one file widget, widgets that stay put | [search-and-files.md](search-and-files.md) (research: [../design/research/search-and-files.md](../design/research/search-and-files.md)) | decided 2026-12-28; building |
+| One search bar, one file widget, widgets that stay put | [search-and-files.md](search-and-files.md) (research: [../design/research/search-and-files.md](../design/research/search-and-files.md)) | decided 2026-12-28; built 2026-12-28 (squared 329, sqIDE 263) but player's HUD |
 | Versions every app knows and shows | [versions.md](versions.md) (research: [versions.md](../design/research/versions.md)) | built 2026-12-28 |

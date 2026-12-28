@@ -2,7 +2,7 @@
 
 Dec 28, 2026. Research: [../design/research/search-and-files.md](../design/research/search-and-files.md).
 
-Status: decided Dec 28 (Jesse: "choose your recommendations and get to work. Just follow the path"). Building. Settings cards in sqterm and sqIDE (his item 1) are the settings-cards plan's, not this one's.
+Status: decided Dec 28 (Jesse: "choose your recommendations and get to work. Just follow the path"). Built Dec 28: Sprints 1, 2 and 3, and Sprint 5's squared half, in squared PR 329 (4c43e0c); Sprint 4 in sqIDE PR 263. Open: Sprint 5's sqgame half (player's HUD as layout widgets) and Sprint 6. Settings cards in sqterm and sqIDE (his item 1) are the settings-cards plan's, not this one's.
 
 ## His vision
 
@@ -92,18 +92,25 @@ Done when: a tap in the dialog keeps its scroll and the tapped card's place (a t
 
 ### Sprint 4: sqIDE on squared's widgets (sqIDE)
 
-- [ ] The Commands pane on `SearchBar` and `Query` (its own `words_of` goes).
-- [ ] The Files tab (`:SqFiles`) and the left drawer's tree on `FilesView`; the hold menu moves into squared.
-- [ ] Coordinate with the sqgame channel's sqIDE work: same files (the GUI editor, Home).
+- [x] The Commands pane on `SearchBar` and `Query` (its own `words_of` goes).
+- [x] The Files tab (`:SqFiles`) and the left drawer's tree on `FilesView`; the hold menu moves into squared.
+- [x] Coordinate with the sqgame channel's sqIDE work: this sprint touched neither the GUI editor nor Home.
 
 ### Sprint 5: custom widgets the GUI editor can show (squared, sqgame)
 
 - [x] squared: an unknown custom type is a placeholder box that keeps its place and names it.
-- [ ] sqgame player: `play.json` holds the HUD's widgets around a `map` custom; the HUD code finds them by name.
+- [ ] sqgame player: `play.json` holds the HUD's widgets around a `map` custom; the HUD code finds them by name. Not started: player's `PlayView` draws the HUD itself (its pad, keys, log and cards, with two-thumb touch), so this is a rewrite of the play screen, for sqgame's plan.
 
 ### Sprint 6: later
 
 - [ ] Properties in a query (`ext:`, `size:`, `changed:`), remembered folders, typed paths, history, create mode.
+
+## What was decided while building (Dec 28)
+
+- Commands: nvim has its own `:match`, so in sqIDE's Commands a line that starts with `:` is always a command line; without it, `match ...` searches. Everywhere else there is no `:` rule.
+- A capital after a small letter starts a word (`build` finds `SqBuild`), so Commands lost nothing by moving from "anywhere inside" to word starts.
+- Files' hold menu is also buttons on the chosen card (guideline 2: a long press is never the only way). The i card went: a chosen card shows its path and its type.
+- The file dialog's choice: the chosen folder (or the file's folder), else the tree's top; a `Chosen:` line says it before the button is pressed.
 
 ## Measurements
 
