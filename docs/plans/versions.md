@@ -1,7 +1,8 @@
 # Plan: versions every squared app knows and shows
 
-Status: **draft** (2026-12-28): all five questions answered; the vision in
-section 1 waits on Jesse's confirmation. Research:
+Status: **decided** (2026-12-28): all five questions answered and the vision
+confirmed (Jesse, 2026-12-28: "Start building"). Built in the sprints of
+section 6. Research:
 [../design/research/versions.md](../design/research/versions.md). Questions
 for Jesse in section 5, asked one at a time; nothing is built until the
 vision is confirmed.
@@ -39,7 +40,7 @@ Readings, to correct if wrong:
 - "the same place": the stage is kept beside the version number, in the
   workspace's manifest, and travels everywhere the version goes.
 
-**Draft vision, for Jesse to confirm:**
+**Vision, confirmed by Jesse on 2026-12-28 ("Start building"):**
 
 > Every squared app knows exactly what it is made of. Each build pulls the
 > real numbers in by itself: the app's version and stage, squared's

@@ -51,4 +51,4 @@ now we have enough to do".
 | sqIDE's code editor | sqIDE `sq_app/docs/plans/code-editor.md` | vision confirmed 2026-12-17 |
 | The GUI editor | sqgui `docs/plans/gui-editor.md` | vision confirmed 2026-12-20 |
 | sqgame and its plugin | sqgame `docs/plans/sqgame.md` | vision confirmed 2026-12-21; rewrite decided |
-| Versions every app knows and shows | [versions.md](versions.md) (research: [versions.md](../design/research/versions.md)) | draft 2026-12-28: questions open |
+| Versions every app knows and shows | [versions.md](versions.md) (research: [versions.md](../design/research/versions.md)) | decided 2026-12-28: being built |
