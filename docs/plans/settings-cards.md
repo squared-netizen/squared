@@ -2,7 +2,7 @@
 
 Dec 24, 2026. The editable copy is the Claude Doc "squared Settings: searchable cards"; Jesse edits that one, and this file follows it.
 
-Status: all seven questions answered (Dec 23); building since Dec 28 (Jesse: "go on the setting build"). Sprints 1 to 3 built.
+Status: all seven questions answered (Dec 23); building since Dec 28 (Jesse: "go on the setting build"). Sprints 1 to 4 built (Sprint 4 across squared, sqgui and sqIDE).
 
 ## Your vision
 
@@ -219,14 +219,14 @@ Five sprints, in order, each its own squared release with host tests. The sprint
 1. **Declarations in the preferences.** The entry and card declarations move from `sq.settings` down into `sq.preferences`. `Preferences` loads them at start (code constants and settings.json) and reads any value by key alone, with the declared default and range. A key nobody declared stops a debug build. `SettingEntry::get_*` stays as a thin call through the same code, so sqIDE and sqterm keep building. The packed `.sq` change (decided Dec 23) rewrites the same module’s file handling: I’d do that first, or check with you before running both at once.
 2. **The cards screen.** `Settings::make_view` becomes a column of cards: icon, title, second line, changed dot. A tap opens one in place, and only its rows are built. Advanced fold, Reset per card (and on long press), `shown_when`, Back in its three steps, keys. Cards replace sections in the API, settings.json’s `sections` read as cards, and the limit of 8 goes.
 3. **Search.** The line on top, matching as the Commands pane does over labels, card titles, keywords and descriptions. Matching cards open with only their matching rows and the words marked. A tapped result scrolls and marks the row, and a hidden one leads to its switch. The matching code is shared with sqIDE’s Commands pane, so the two can’t drift.
-4. **The GUI editor’s three steps.** sqIDE’s settings.json editor shows the real screen, + Card (title, icon), + Widget (a palette of the entry types, key suggested). sqgui’s `add settings` writes cards. If you pick 3(c), the editor also writes the constants file.
+4. **The GUI editor’s three steps.** sqIDE’s settings.json editor shows the real screen, + Card (title, icon), + Widget (a palette of the entry types, key suggested). sqgui’s `add settings` writes cards. If you pick 3(c), the editor also writes the constants file. *Built Dec 28:* the editor lays the cards out as the real screen does (Preview still draws the real one); the constants are sqgui-gen’s `settings.hpp`, written by the build when `app.setting_keys = true`.
 5. **Apps move over.** sqterm, sqIDE and sqgame’s player use cards. sqIDE’s Code card has 15 entries, so I’ll propose a split (the 7 “native editor” ones into their own card or its Advanced fold) as a question then. Plugins’ cards follow once plugin Sprint 6 has merged.
 
 ### Tasks
 
-- [ ] Copy this plan and the research into squared’s `docs/plans/settings-cards.md` and `docs/design/research/settings-screens.md`, and link them from `docs/todo.md`.
-- [ ] `describe` and `keywords` on entries, read from settings.json and in code.
+- [x] Copy this plan and the research into squared’s `docs/plans/settings-cards.md` and `docs/design/research/settings-screens.md`, and link them from `docs/todo.md`.
+- [x] `describe` and `keywords` on entries, read from settings.json and in code.
 - [ ] Card icons from squared’s icon set, with a plain square when none is named.
 - [ ] `audit` warns when a card has more than 15 rows outside its Advanced fold.
-- [ ] A programmer’s page for cards in `docs/programmer/`, with the three steps.
+- [x] A programmer’s page for cards in `docs/programmer/`, with the three steps (`settings.md`).
 - [ ] Update `docs/design/preferences.md` and `default-settings.md` where they say sections.

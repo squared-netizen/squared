@@ -13,6 +13,13 @@ without JSON or zstd.
 - `text_place(text, at)` gives the line and column (both from 1) of byte
   `at`, for showing an error. A column counts characters, not bytes.
 
+## Words typed in a search
+
+`words_match(query, fields)` says whether every word of `query` starts a word
+in one of `fields`, case ignored for ASCII letters: "tab wid" matches "Tab
+width". A word is a run of letters and digits. It allocates nothing, so a
+search line can call it every keystroke (Settings' search does).
+
 ## Patterns
 
 A pattern is a parsing expression grammar written as LPeg's `re` module

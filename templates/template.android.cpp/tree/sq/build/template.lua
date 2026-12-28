@@ -36,6 +36,9 @@
 --     device = {"bash", "tools/device.sh"},
 --                                 -- what talks to the device (build/android.lua)
 --     sqgui_gen = "sqgui-gen",    -- for sq/names.json, sq/layouts/
+--     setting_keys = false,       -- true: settings.json's keys as constants
+--                                 -- (settings.hpp: settings::code_tab_width),
+--                                 -- sqgui-gen 0.9.0 or later
 --     sqconsole = "sqconsole",    -- `sqmake console`: a debug build's Console
 --     assets = "sq_app/assets",   -- the folder packed as assets/: another
 --                                 -- (one the build file fills) gives a debug
@@ -78,7 +81,8 @@ end
 local s = include("sq/build/app.lua").read{
   template = "template.android.cpp", squared = true, uses = libraries,
   extra = {"min_sdk", "target_sdk", "background", "debuggable", "console", "dev_log", "libraries", "shared",
-           "key", "package", "device", "sqgui_gen", "sqgen", "sqconsole", "assets", "native", "play"},
+           "key", "package", "device", "sqgui_gen", "sqgen", "sqconsole", "assets", "native", "play",
+           "setting_keys"},
 }
 local a = s.app
 local name = s.name
@@ -207,21 +211,26 @@ end
 -- sqgui-gen (sqgui's; once squared's sqgen): sq/names.json and sq/layouts/*.json
 -- into C++ (names.hpp, layouts.hpp, layouts.cpp in build/gen), for an app
 -- with either; the app's sources include them, so every compile waits. An
--- app with neither builds without it. sqgui-gen is the SDK's, on PATH (or
+-- app with neither builds without it. With app.setting_keys, the assets'
+-- settings.json too: settings.hpp, every setting's key a constant (squared's
+-- settings cards plan, question 3), so a mistyped key fails to compile. sqgui-gen is the SDK's, on PATH (or
 -- app.sqgui_gen; app.sqgen, its old name, still says so), as sqedit is.
 local gen_flags, after = {}, {}
 local names = glob("sq/names.json")
 local layouts = glob("sq/layouts/*.json")
-if #names + #layouts > 0 then
+local settings_json = a.setting_keys and glob((a.assets or "sq_app/assets") .. "/settings.json") or {}
+if #names + #layouts + #settings_json > 0 then
   local gen = toolchain.build .. "/gen"
   -- Which files there are, so adding or removing one regenerates too.
   local inputs = {}
   for _, f in ipairs(names) do inputs[#inputs + 1] = f end
   for _, f in ipairs(layouts) do inputs[#inputs + 1] = f end
+  for _, f in ipairs(settings_json) do inputs[#inputs + 1] = f end
   local listed = write_file(gen .. "/inputs", table.concat(inputs, "\n") .. "\n")
   local cmd = {a.sqgui_gen or a.sqgen or "sqgui-gen"}
   if #names > 0 then cmd[#cmd + 1] = {"--names", names[1]} end
   if #layouts > 0 then cmd[#cmd + 1] = {"--layouts", "sq/layouts"} end
+  if #settings_json > 0 then cmd[#cmd + 1] = {"--settings", settings_json[1]} end
   cmd[#cmd + 1] = {"--out", gen}
   local cpp = gen .. "/layouts.cpp"
   -- touch: sqgui-gen leaves an unchanged file as it was.

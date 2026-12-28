@@ -44,4 +44,5 @@ rather than a tree of branches.
   [plans/settings-cards.md](plans/settings-cards.md); all seven
   questions answered; building since 2026-12-28 (Sprint 1: settings read
   by key alone; Sprint 2: the cards screen; Sprint 3:
-  search).
+  search; Sprint 4: the GUI editor's + Card and + Widget, and the keys
+  as constants).
