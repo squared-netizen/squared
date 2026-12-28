@@ -45,4 +45,7 @@ rather than a tree of branches.
   questions answered; building since 2026-12-28 (Sprint 1: settings read
   by key alone; Sprint 2: the cards screen; Sprint 3:
   search; Sprint 4: the GUI editor's + Card and + Widget, and the keys
-  as constants).
+  as constants; Sprint 5: sqterm, sqIDE and the player on cards, sqIDE's
+  Native editor card). Still open: card icons (gui::Card draws none),
+  Reset on a long press, the typed words marked in a search, plugins'
+  cards.
