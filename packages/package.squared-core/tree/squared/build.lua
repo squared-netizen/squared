@@ -267,7 +267,7 @@ local tests = {
   {"console", "renderer_test", {"console"}},
   {"console", "telegraph_tools_test", {"console", "messaging"}},
   {"console", "crash_file_test", {"console"}},
-  {"console", "bridge_test", {"console"}, needs = {sqconsole},
+  {"console", "bridge_test", {"console"}, needs = {sqconsole}, link = version_stamp.link,
    flags = {"-DSQCONSOLE_PATH=\"" .. here .. "/" .. sqconsole .. "\""}},
 
   {"term", "term_test", {"term"}},

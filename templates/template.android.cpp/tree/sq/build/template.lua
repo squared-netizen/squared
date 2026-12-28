@@ -405,7 +405,7 @@ local built = apk{
 -- The verbs and Android's own words: squared's Android platform says what
 -- each does (squared/build/android.lua); a verb the build file says after
 -- this include wins.
-include(sq .. "/build/android.lua").verbs{apk = built, name = name, package = a.package, device = a.device,
+include(sq .. "/build/android.lua").verbs{apk = built, library = so, name = name, package = a.package, device = a.device,
                                           sqconsole = a.sqconsole, bridge = "build/dev/bridge.conf"}
 
 return built
