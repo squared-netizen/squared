@@ -10,3 +10,4 @@ export import :pattern;
 export import :replacement;
 export import :change;
 export import :search;
+export import :query;

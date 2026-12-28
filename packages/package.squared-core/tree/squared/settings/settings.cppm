@@ -5,6 +5,7 @@ import sq.data;
 import sq.gui;
 import sq.preferences;
 import sq.stage;
+import sq.text;
 
 namespace sq
 {
@@ -519,10 +520,10 @@ class Settings final
         void reset_card( CardRef card );
         /// Its rows, added to `table`: those in its Advanced fold, or the
         /// rest; in a search (`query` not empty), every one that matches
-        /// (`text::words_match`), with its line under it. How many widgets
-        /// were added: none when nothing matched.
+        /// (squared's search bar's query: words, or sqedit's match), with its
+        /// line under it. How many widgets were added: none when nothing matched.
         std::size_t card_rows( CardRef card, gui::Table &table, bool advanced,
-                               std::string_view query );
+                               const text::Query &query );
         /// Back, asked first while the screen is shown: closes the open card.
         static bool back_taken( void *context ) noexcept;
 
