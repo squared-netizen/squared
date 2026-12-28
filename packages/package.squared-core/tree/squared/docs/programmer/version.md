@@ -23,7 +23,9 @@ differ.
   (prototype, pre-alpha, alpha, beta, release: they mean what the developer
   says), and the commit of the repository holding the workspace.
 - **squared:** squared-core's package version and the commit it was built
-  from (a clone's `.git`, or `SQUARED_REV` beside a vendored copy).
+  from: a clone's package manifest and `.git`, or, beside a vendored copy
+  (sqterm's and sqIDE's `squared/`), the `SQUARED_VERSION` and
+  `SQUARED_REV` files their vendor script writes.
 - **The build id:** the linker's `-Wl,--build-id=sha1`. The same bytes give
   the same id; any change gives a new one.
 
@@ -45,6 +47,25 @@ A library built without the stamp says so:
 ```
 version: not stamped (built without squared's build/version.lua), build 9be41c07e1a2
 ```
+
+## Android
+
+The template writes the build's copy of the Android manifest with
+`android:versionCode` (MAJOR * 1000000 + MINOR * 1000 + PATCH: 1.4.2 is
+1004002) and `android:versionName` (`0.1.0 alpha (3f2a1c9)`, the commit in
+every build). The manifest in `sq_android/` is never written; one that
+still has the two attributes is fine, the copy replaces them.
+
+## A stale install
+
+`sqmake console` passes the app's library to sqconsole (`--expect`). On
+connecting it asks the app's `version`, and when the phone's build id is
+not the library's it says so in red, with both ids. It warns and goes on.
+
+## Plugins and play libraries
+
+`sq::plugin::load( path, &why, &warning )` loads a library built from
+another squared, and `warning` names both sides' commits and build ids.
 
 ## Stamping a build of your own
 

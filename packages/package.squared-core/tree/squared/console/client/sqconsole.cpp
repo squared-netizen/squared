@@ -11,6 +11,17 @@
 //                                                        the connection: `--run quit
 //                                                        --until-closed` returns once
 //                                                        the app has gone
+//   sqconsole ... --expect LIBRARY                       interactive: on connecting, ask
+//                                                        the app's `version` and warn,
+//                                                        in red, when the phone runs
+//                                                        another build than LIBRARY
+//                                                        (build/debug/libNAME.so)
+//
+// --expect is how a stale install is named the moment it runs (squared's
+// docs/plans/versions.md, Sprint C): the build id of the library built here,
+// read from its ELF note, against the one the app's version line gives. It
+// warns and goes on; it never refuses the connection (Jesse, 2026-12-28:
+// "Warn loudly").
 //
 // FILE (default build/dev/bridge.conf, which a CONSOLE build writes) holds
 // `port=`, `secret=` and `package=` lines. The app's end is
@@ -54,6 +65,7 @@ struct Settings
         std::vector<std::string> run;
         int wait_seconds = 30;     // --run only: how long to wait for the app to start
         bool until_closed = false; // --run only: success is the app closing the connection
+        std::string expect;        // interactive: the library the phone should be running
 };
 
 struct Bridge
@@ -447,10 +459,154 @@ class Session
         bool failed_ = false;
 };
 
+/// A library's build id (its NT_GNU_BUILD_ID note) as lower-case hex, read
+/// from the file's program headers; empty when it has none or is not a
+/// 64-bit little-endian ELF (the SDK builds aarch64 and x86_64).
+std::string build_id_of( const std::string &path )
+{
+    const int fd = ::open( path.c_str(), O_RDONLY | O_CLOEXEC );
+    if( fd < 0 ) {
+        return {};
+    }
+    const auto read_at = [fd]( std::uint64_t offset, void *out, std::size_t size ) {
+        return ::pread( fd, out, size, static_cast<off_t>( offset ) ) ==
+               static_cast<ssize_t>( size );
+    };
+    const auto u16 = []( const unsigned char *p ) {
+        return static_cast<std::uint16_t>( p[0] | ( p[1] << 8U ) );
+    };
+    const auto u32 = []( const unsigned char *p ) {
+        return static_cast<std::uint32_t>( p[0] ) | ( static_cast<std::uint32_t>( p[1] ) << 8U ) |
+               ( static_cast<std::uint32_t>( p[2] ) << 16U ) |
+               ( static_cast<std::uint32_t>( p[3] ) << 24U );
+    };
+    const auto u64 = [&u32]( const unsigned char *p ) {
+        return static_cast<std::uint64_t>( u32( p ) ) |
+               ( static_cast<std::uint64_t>( u32( p + 4 ) ) << 32U );
+    };
+    std::string hex;
+    std::array<unsigned char, 64> header{};
+    if( read_at( 0, header.data(), header.size() ) &&
+        std::memcmp( header.data(),
+                     "\x7f"
+                     "ELF",
+                     4 ) == 0 &&
+        header[4] == 2 && header[5] == 1 ) {
+        const std::uint64_t phoff = u64( &header[32] );
+        const std::uint16_t phentsize = u16( &header[54] );
+        const std::uint16_t phnum = u16( &header[56] );
+        for( std::uint16_t i = 0; i < phnum && hex.empty() && phentsize >= 56; ++i ) {
+            std::array<unsigned char, 56> ph{};
+            if( !read_at( phoff + std::uint64_t{ i } * phentsize, ph.data(), ph.size() ) ||
+                u32( &ph[0] ) != 4 ) {
+                continue; // not PT_NOTE
+            }
+            const std::uint64_t offset = u64( &ph[8] );
+            const std::uint64_t size = u64( &ph[32] );
+            if( size > 4096 ) {
+                continue;
+            }
+            std::array<unsigned char, 4096> notes{};
+            if( !read_at( offset, notes.data(), static_cast<std::size_t>( size ) ) ) {
+                continue;
+            }
+            std::size_t at = 0;
+            while( at + 12 <= size && hex.empty() ) {
+                const std::uint32_t namesz = u32( &notes[at] );
+                const std::uint32_t descsz = u32( &notes[at + 4] );
+                const std::uint32_t type = u32( &notes[at + 8] );
+                const std::size_t name = at + 12;
+                const std::size_t desc = name + ( ( namesz + 3U ) & ~3U );
+                const std::size_t next = desc + ( ( descsz + 3U ) & ~3U );
+                if( next > size ) {
+                    break;
+                }
+                if( type == 3 && namesz == 4 && std::memcmp( &notes[name], "GNU", 4 ) == 0 ) {
+                    constexpr std::string_view digits = "0123456789abcdef";
+                    for( std::size_t b = 0; b < descsz; ++b ) {
+                        hex += digits[notes[desc + b] >> 4U];
+                        hex += digits[notes[desc + b] & 0xFU];
+                    }
+                }
+                at = next;
+            }
+        }
+    }
+    ::close( fd );
+    return hex;
+}
+
+/// --expect: the app's `version` asked for once a connection is made, its
+/// first line's build id compared with the library's; a warning in red when
+/// they differ, or when the app has no version command (older than squared
+/// 1.68.0, so older than this build). The answer is the last such line before
+/// the command's end (the '.' frame), since the scrollback the app replays on
+/// connecting can hold earlier version lines.
+struct ExpectBuild
+{
+        std::string library;
+        std::string id; // the library's build id; empty: no check
+        bool asked = false;
+        std::string phone{}; // the build id of the last version line seen while asked
+        bool answered = false;
+
+        void connected( int fd )
+        {
+            asked = !id.empty() && send_line( fd, "version" );
+            answered = false;
+            phone.clear();
+        }
+
+        void warn( const std::string &text ) const
+        {
+            print_line( protocol::error, "sqconsole: " + text );
+        }
+
+        /// A line from the app (it is still printed).
+        void line( char type, std::string_view text )
+        {
+            if( !asked ) {
+                return;
+            }
+            if( type == protocol::error && text.starts_with( "unknown command: version" ) ) {
+                asked = false;
+                warn( "the app on the phone has no version command, so it is older than " +
+                      library + " (built " + id.substr( 0, 12 ) +
+                      "): install this build (sqmake --debug install)" );
+                return;
+            }
+            if( !text.starts_with( "version: " ) ) {
+                return;
+            }
+            const auto at = text.find( ", build " );
+            if( at == std::string_view::npos ) {
+                return; // the second line: squared's
+            }
+            const std::string_view tail = text.substr( at + 8 );
+            phone = std::string( tail.substr( 0, tail.find_first_not_of( "0123456789abcdef" ) ) );
+            answered = true;
+        }
+
+        /// A command's end: the version command's, once its first line came.
+        void done()
+        {
+            if( !asked || !answered ) {
+                return;
+            }
+            asked = false;
+            if( phone.empty() || !id.starts_with( phone ) ) {
+                warn(
+                    "the phone runs build " + ( phone.empty() ? std::string( "none" ) : phone ) +
+                    ", but " + library + " is build " + id.substr( 0, 12 ) +
+                    ": the phone has another build (sqmake --debug install puts this one there)" );
+            }
+        }
+};
+
 int usage()
 {
     std::fprintf( stderr, "usage: sqconsole [--conf FILE] [--into DIR] [--run COMMAND]... "
-                          "[--wait SECONDS] [--until-closed]\n" );
+                          "[--wait SECONDS] [--until-closed] [--expect LIBRARY]\n" );
     return 2;
 }
 
@@ -539,6 +695,13 @@ int run_commands( const Bridge &bridge, const Settings &settings )
 /// Interactive: until Ctrl-D, reconnecting whenever the app comes back.
 int interact( const Bridge &bridge, const Settings &settings )
 {
+    ExpectBuild expect{ .library = settings.expect,
+                        .id = settings.expect.empty() ? std::string()
+                                                      : build_id_of( settings.expect ) };
+    if( !settings.expect.empty() && expect.id.empty() ) {
+        note( "sqconsole: " + settings.expect +
+              " has no build id; the phone's build is not checked" );
+    }
     const int announce = listen_for_announce( bridge.port );
     if( announce < 0 ) {
         note( "sqconsole: another sqconsole is waiting on this app; this one connects only now, "
@@ -607,13 +770,17 @@ int interact( const Bridge &bridge, const Settings &settings )
             const bool open = session.read( fd, [&]( char type, std::string_view text ) {
                 if( type == 'o' ) {
                     greeted_now = true;
-                } else if( type != protocol::done ) {
+                } else if( type == protocol::done ) {
+                    expect.done();
+                } else {
                     print_line( type, text );
+                    expect.line( type, text );
                 }
             } );
             if( greeted_now ) {
                 note( "sqconsole: connected to " +
                       ( bridge.package.empty() ? std::string( "the app" ) : bridge.package ) );
+                expect.connected( fd );
             }
             if( !open ) {
                 ::close( fd );
@@ -656,6 +823,8 @@ int main( int argc, char **argv )
             settings.wait_seconds = std::atoi( argv[++i] );
         } else if( argument == "--until-closed" ) {
             settings.until_closed = true;
+        } else if( argument == "--expect" && i + 1 < argc ) {
+            settings.expect = argv[++i];
         } else {
             return usage();
         }

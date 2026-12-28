@@ -140,6 +140,24 @@ resolved at once, none shared), reads its entry and checks it:
 | `OtherInterface` | built for another interface version | `error().at`: the library's version |
 | `MakeFailed` | its `make()` threw | `why`: what it threw |
 
+A third argument asks which squared the library was built from:
+
+```cpp
+std::string why;
+std::string warning;
+auto loaded = sq::plugin::load( path, &why, &warning );
+if( loaded.has_value() && !warning.empty() ) {
+    show( warning ); // built from another squared: both commits and build ids
+}
+```
+
+`plugin_library` writes the library's version stamp (sq.version) and two
+more exports, `sq_plugin_squared_commit` and `sq_plugin_build_id`. When
+the library's squared commit is not the app's, the library still loads
+and `warning` says so, naming both sides (docs/plans/versions.md: "Load
+with a warning"); a library from before squared 1.68.0 is named as one.
+Another interface version is still refused.
+
 A loaded library is never unloaded: pointers into its code would outlive
 it. Removing a library plugin takes effect at the app's next start, and
 Settings says so under the plugin's Remove (sq.settings: a plugin whose

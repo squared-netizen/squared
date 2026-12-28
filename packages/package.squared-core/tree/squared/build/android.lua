@@ -18,7 +18,10 @@
 --             can still be read)
 --   console   a debug build's Console, here in this terminal (sqconsole,
 --             the SDK's, through the bridge file the debug build keeps;
---             CMD='...' runs one command and exits)
+--             CMD='...' runs one command and exits). Given the library
+--             (settings.library), it asks the app's version on connecting
+--             and warns in red when the phone runs another build
+--             (docs/plans/versions.md, Sprint C)
 --
 -- The actions are in group "device" (sqmake 0.14.0; an older sqmake leaves
 -- it out): sqIDE's Home shows them on a Device card.
@@ -66,7 +69,13 @@ function android.verbs(s)
            call = function()
              local cmd = {sqconsole, "--conf", s.bridge, "--into", "build/pulled"}
              local one = os.getenv("CMD")
-             if one and one ~= "" then cmd[#cmd + 1] = {"--run", one} end
+             if one and one ~= "" then
+               cmd[#cmd + 1] = {"--run", one}
+             elseif s.library then
+               -- The phone's build checked against the one built here: a
+               -- red warning when they differ (docs/plans/versions.md, Sprint C).
+               cmd[#cmd + 1] = {"--expect", s.library}
+             end
              return exec(cmd)
            end}
   end

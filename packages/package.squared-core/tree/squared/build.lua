@@ -163,7 +163,10 @@ local tests = {
   {"text", "change_test", {"text"}},
   {"tool", "call_test", {"tool"}},
   {"declare", "declarations_test", {"declare"}},
-  {"plugin", "loader_test", {"plugin"},
+  {"plugin", "loader_test", {"plugin"}, link = version_stamp.link,
+   srcs = {version_stamp.source(toolchain.build .. "/version/loader_test_stamp.cpp", {
+     app = "loader_test", app_version = "1.0.0", squared_version = "1.68.0",
+     squared_commit = "0000000000000000000000000000000000000000", mode = "debug"})},
    needs = {hello_plugin, thrower_plugin, other_interface_plugin, no_entry_plugin},
    flags = {"-DHELLO_PLUGIN=\"" .. here .. "/" .. hello_plugin .. "\"",
             "-DTHROWER_PLUGIN=\"" .. here .. "/" .. thrower_plugin .. "\"",
@@ -267,7 +270,7 @@ local tests = {
   {"console", "renderer_test", {"console"}},
   {"console", "telegraph_tools_test", {"console", "messaging"}},
   {"console", "crash_file_test", {"console"}},
-  {"console", "bridge_test", {"console"}, needs = {sqconsole},
+  {"console", "bridge_test", {"console"}, needs = {sqconsole}, link = version_stamp.link,
    flags = {"-DSQCONSOLE_PATH=\"" .. here .. "/" .. sqconsole .. "\""}},
 
   {"term", "term_test", {"term"}},
