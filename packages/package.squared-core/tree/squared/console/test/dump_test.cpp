@@ -211,15 +211,15 @@ void system_groups()
         joined += joined.empty() ? "" : ",";
         joined += line.line;
     }
-    CHECK( in_sys == "mem,heap,threads,fds,device,smaps,libs" );
+    CHECK( in_sys == "mem,heap,threads,fds,device,smaps,libs,version" );
     CHECK( in_memory == "mem,heap,smaps" );
-    console->run( "dump sys memory" ); // memory's lines are all in sys: 7, not 10
+    console->run( "dump sys memory" ); // memory's lines are all in sys: 8, not 11
     int ran = 0;
     while( console->dumping() ) {
         console->update();
         ++ran;
     }
-    CHECK( ran == 7 );
+    CHECK( ran == 8 );
 }
 
 } // namespace
