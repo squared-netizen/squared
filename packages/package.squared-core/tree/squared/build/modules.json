@@ -202,6 +202,13 @@
       ]
     },
     {
+      "name": "sq.walk",
+      "summary": "a screen walk for an app's tests: every screen and pane, over a second launch",
+      "kinds": [
+        "screen"
+      ]
+    },
+    {
       "name": "sq.settings",
       "summary": "every app's Settings screen, bound to its preferences",
       "kinds": [

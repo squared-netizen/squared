@@ -1565,6 +1565,12 @@ bool Stage::open( const gui::Layout &layout ) noexcept
         say( "stage: open %.*s: a screen: push it", static_cast<int>( name.size() ), name.data() );
         return false;
     }
+    if( after().depth == 0 ) {
+        // Refused now, not when it applies: true would say a pane opened.
+        say( "stage: open %.*s: no screen to open a pane over", static_cast<int>( name.size() ),
+             name.data() );
+        return false;
+    }
     if( after().panes >= max_panes ) {
         say( "stage: open %.*s: %zu panes are open already", static_cast<int>( name.size() ),
              name.data(), max_panes );
@@ -1576,6 +1582,11 @@ bool Stage::open( const gui::Layout &layout ) noexcept
 
 bool Stage::open_screen( const detail::ScreenEntry &screen ) noexcept
 {
+    if( after().depth == 0 ) {
+        say( "stage: open %.*s: no screen to open a pane over",
+             static_cast<int>( screen.name.size() ), screen.name.data() );
+        return false;
+    }
     if( after().panes >= max_panes ) {
         say( "stage: open %.*s: %zu panes are open already", static_cast<int>( screen.name.size() ),
              screen.name.data(), max_panes );
@@ -1665,6 +1676,83 @@ std::string_view Stage::pane_name() const noexcept
         return {};
     }
     return pane->shown.layout != nullptr ? pane->shown.layout->name() : pane->shown.screen->name;
+}
+
+bool Stage::pane_open( std::string_view name ) const noexcept
+{
+    const auto named = [name]( const Shown &shown ) {
+        const std::string_view its = shown.layout != nullptr   ? shown.layout->name()
+                                     : shown.screen != nullptr ? shown.screen->name
+                                                               : std::string_view{};
+        return !name.empty() && its == name;
+    };
+    // The open panes, lowest first, as their order says; then what waits.
+    std::array<bool, max_panes> is{};
+    std::size_t count = 0;
+    for( std::uint8_t order = 1; order <= pane_count_; ++order ) {
+        for( const Pane &pane : panes_ ) {
+            if( pane.order == order && count < is.size() ) {
+                is[count++] = named( pane.shown );
+            }
+        }
+    }
+    for( std::size_t i = 0; i < pending_count_; ++i ) {
+        const Change &change = pending_[i];
+        switch( change.kind ) {
+            case gui::TapKind::push:
+            case gui::TapKind::replace:
+                count = 0;
+                break;
+            case gui::TapKind::back:
+            case gui::TapKind::close:
+                if( count > 0 ) {
+                    --count; // the top one (a close of another slot is rare: counted as the top)
+                }
+                break;
+            case gui::TapKind::open:
+                if( count < is.size() ) {
+                    is[count++] = named( change.shown );
+                }
+                break;
+            default:
+                break;
+        }
+    }
+    return std::any_of( is.begin(), is.begin() + static_cast<std::ptrdiff_t>( count ),
+                        []( bool b ) { return b; } );
+}
+
+std::size_t Stage::names( std::span<std::string_view> out ) const noexcept
+{
+    std::size_t count = 0;
+    const auto put = [&out, &count]( std::string_view name ) {
+        if( count < out.size() ) {
+            out[count] = name;
+        }
+        ++count;
+    };
+    for( const gui::Layout *layout : layouts::all() ) {
+        put( layout->name() );
+    }
+    for( std::size_t i = 0; i < added_count_; ++i ) {
+        put( added_[i]->name );
+    }
+    return count;
+}
+
+bool Stage::visit( std::string_view name ) noexcept
+{
+    const Shown to = resolve( name );
+    if( to.layout != nullptr ) {
+        return to.layout->kind() == gui::LayoutKind::pane ? open( *to.layout ) : push( *to.layout );
+    }
+    if( to.screen != nullptr ) {
+        return push_screen( *to.screen );
+    }
+    missed();
+    say( "stage: visit %.*s: no layout or added screen is called that",
+         static_cast<int>( name.size() ), name.data() );
+    return false;
 }
 
 // --- names -----------------------------------------------------------------
@@ -2066,6 +2154,7 @@ std::size_t Stage::save( std::span<char> out ) noexcept
     for( std::size_t i = 0; i < depth_; ++i ) {
         const std::string_view name = name_of_shown( screens_[i] );
         if( !found( screens_[i] ) ) {
+            missed();
             say( "stage: the screens are not kept: %.*s is not found by its name (a layout "
                  "file, or app.stage.add<...>())",
                  static_cast<int>( name.size() ), name.data() );
@@ -2080,6 +2169,7 @@ std::size_t Stage::save( std::span<char> out ) noexcept
             }
             const std::string_view name = name_of_shown( pane.shown );
             if( !found( pane.shown ) ) {
+                missed();
                 say( "stage: the screens are not kept: the pane %.*s is not found by its name",
                      static_cast<int>( name.size() ), name.data() );
                 return 0;
@@ -3312,7 +3402,18 @@ std::unique_ptr<gui::Widget> Stage::made( void *context, std::string_view name )
             return stage.customs_[i].make( stage );
         }
     }
+    stage.missed();
+    stage.say( "stage: no custom type %.*s: nothing registered it (Stage::custom, in "
+               "squared_main or the start of the module that owns it)",
+               static_cast<int>( name.size() ), name.data() );
     return nullptr;
+}
+
+void Stage::missed() noexcept
+{
+    if( missing_ < 255 ) {
+        ++missing_;
+    }
 }
 
 void Stage::tap( std::string_view line ) noexcept
@@ -3326,6 +3427,7 @@ void Stage::tap( std::string_view line ) noexcept
         case gui::TapKind::replace: {
             const Shown to = resolve( read.target );
             if( to.layout == nullptr && to.screen == nullptr ) {
+                missed();
                 say( "stage: tap %.*s: no layout or added screen is called that",
                      static_cast<int>( line.size() ), line.data() );
                 return;
@@ -3357,6 +3459,7 @@ void Stage::tap( std::string_view line ) noexcept
             } else if( to.screen != nullptr ) {
                 static_cast<void>( open_screen( *to.screen ) );
             } else {
+                missed();
                 say( "stage: tap %.*s: no layout or added screen is called that",
                      static_cast<int>( line.size() ), line.data() );
             }

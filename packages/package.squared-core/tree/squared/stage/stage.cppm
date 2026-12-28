@@ -298,6 +298,31 @@ class Stage final
         /** @brief The name of the top pane; empty when none is open. */
         [[nodiscard]] std::string_view pane_name() const noexcept;
 
+        /**
+         * @brief Whether a pane called `name` is open, once what waits has
+         * happened (an open counts; a close, a back over it, a push or a
+         * replace end it). For an owner that keeps a pane's state for the
+         * process (the file dialog) to tell whether its pane is still there:
+         * a pane closed by Back, or gone with its launch, tells it nothing.
+         */
+        [[nodiscard]] bool pane_open( std::string_view name ) const noexcept;
+
+        /**
+         * @brief Every name `visit` can reach: the app's layouts (sqgen's
+         * `layouts::all()`, screens and panes), then the C++ screens added.
+         * Writes at most `out.size()`; returns how many there are.
+         */
+        [[nodiscard]] std::size_t names( std::span<std::string_view> out ) const noexcept;
+
+        /**
+         * @brief Show what is called `name`, as a tap's push or open does: a
+         * pane layout opens over the screen shown; a screen layout or an
+         * added C++ screen is pushed. False, said and counted
+         * (`missing_names`) when nothing is called that. What a screen walk
+         * (sq.walk) does with each name.
+         */
+        bool visit( std::string_view name ) noexcept;
+
         /** @brief Whether the C++ screen `S` is the one shown. */
         template<ScreenType S>
         [[nodiscard]] bool showing() const noexcept
@@ -436,6 +461,15 @@ class Stage final
 
         /** @brief The skin could not be loaded: the Stage draws dark red. */
         [[nodiscard]] bool failed() const noexcept { return failed_; }
+
+        /**
+         * @brief How many times a name was asked for that nothing registered
+         * (a layout's custom type, a screen a tap or the kept screens name),
+         * since the process started; 255 at most. Each is also said. A
+         * screen walk (sq.walk) and an app's tests check it stays 0: a
+         * missing name otherwise shows only as a line of text on screen.
+         */
+        [[nodiscard]] std::size_t missing_names() const noexcept { return missing_; }
 
         /**
          * @brief Whether the stack is kept for Android, to be shown again,
@@ -769,6 +803,8 @@ class Stage final
         static void tapped_in_row( void *context, std::string_view line ) noexcept;
         static void tapped_row_uid( void *context, std::string_view line ) noexcept;
         static std::unique_ptr<gui::Widget> made( void *context, std::string_view name );
+        /** @brief A name asked for, never registered: counted (missing_names). */
+        void missed() noexcept;
         static std::unique_ptr<gui::Widget> made_in_pane( void *context, std::string_view name );
         static std::unique_ptr<gui::Widget> made_in_row( void *context, std::string_view name );
         static gui::DrawablePtr icon( void *context, std::string_view name );
@@ -818,6 +854,8 @@ class Stage final
         std::uint8_t added_count_ = 0;
         std::uint8_t custom_count_ = 0;
         std::uint8_t pane_count_ = 0;
+        /// missing_names(): asked for, never registered.
+        std::uint8_t missing_ = 0;
         /// The screen's density, dots an inch (`set_density`); 0: not told.
         std::uint16_t density_ = 0;
         bool dispatching_ = false;

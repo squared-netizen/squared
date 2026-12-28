@@ -249,6 +249,10 @@ module("dialogs", {"stage", "gui", "files"})
 -- (not in the umbrella's import, nor linked with it: an app that has the
 -- screen links squared.settings, which brings squared.dialogs).
 module("settings", {"stage", "gui", "preferences", "data", "files", "dialogs", "tool"})
+-- A screen walk, for an app's tests (docs/plans/api-audit.md): every screen
+-- and pane, in a first launch, an activity made again and a second launch.
+-- `import sq.walk;` (not in the umbrella: a test links squared.walk).
+module("walk", {"stage", "app", "assets", "files", "graphics"})
 -- neovim's UI as sq.term's cells (`nvim --embed`, ext_linegrid): `import
 -- sq.nvim;` (not in the umbrella's import, nor linked with it: an app with
 -- an nvim frontend, sqIDE's CodeEditor, links squared.nvim).

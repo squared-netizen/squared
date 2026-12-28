@@ -308,6 +308,9 @@ void App::dispose()
     if( quit_requested() ) {
         shut_down();
     }
+    // What modules keep for this activity (its files, its window) goes
+    // before the Stage lets go of them.
+    tell_end( Ending::activity );
     stage.detach();
     // What the platform handed over lives as long as its activity: the next
     // one hands its own (reopened from the recent apps, the process lives on).
@@ -328,8 +331,48 @@ bool App::take_background_request() noexcept
     return std::exchange( to_background_, false ) || asked;
 }
 
+bool App::at_end( EndHook hook, void *context ) noexcept
+{
+    if( hook == nullptr ) {
+        return false;
+    }
+    for( std::size_t i = 0; i < end_count_; ++i ) {
+        if( ends_[i].hook == hook && ends_[i].context == context ) {
+            return true; // squared_main again, at a new launch
+        }
+    }
+    if( end_count_ == max_end_hooks ) {
+        report_( "app: at_end: " + std::to_string( max_end_hooks ) + " hooks are there already" );
+        return false;
+    }
+    ends_[end_count_++] = { hook, context };
+    return true;
+}
+
+void App::drop_at_end( EndHook hook, void *context ) noexcept
+{
+    for( std::size_t i = 0; i < end_count_; ++i ) {
+        if( ends_[i].hook == hook && ends_[i].context == context ) {
+            std::copy( ends_.begin() + static_cast<std::ptrdiff_t>( i ) + 1,
+                       ends_.begin() + end_count_,
+                       ends_.begin() + static_cast<std::ptrdiff_t>( i ) );
+            ends_[--end_count_] = {};
+            return;
+        }
+    }
+}
+
+void App::tell_end( Ending ending ) noexcept
+{
+    for( std::size_t i = 0; i < end_count_; ++i ) {
+        ends_[i].hook( ends_[i].context, ending );
+    }
+}
+
 void App::shut_down() noexcept
 {
+    // What modules keep for a launch goes first, while its screens are there.
+    tell_end( Ending::launch );
     stop_running(); // the notification goes with the model
     model_.reset();
     // A line is made for one model: it keeps that model's quit, its values

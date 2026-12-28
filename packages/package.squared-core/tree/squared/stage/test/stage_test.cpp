@@ -2916,6 +2916,72 @@ void a_pinch_zooms_the_ui()
     std::filesystem::remove_all( local );
 }
 
+/// What at_end's hook saw, in order.
+std::vector<sq::Ending> endings;
+void note_end( void *context, sq::Ending ending ) noexcept
+{
+    static_cast<void>( context );
+    endings.push_back( ending );
+}
+void other_end( void * /*context*/, sq::Ending /*ending*/ ) noexcept
+{}
+
+/// Three lifetimes (app.cppm, Ending): an activity's end and a launch's are
+/// told; a pane closed by Back is no longer open; a name nothing registered
+/// is counted.
+void ends_are_told()
+{
+    start = Start::inline_model;
+    Platform platform( assets_directory() );
+    sq::App &app = the_app;
+    platform.open( app );
+    endings.clear();
+    int context = 0;
+    CHECK( app.at_end( &note_end, &context ) );
+    CHECK( app.at_end( &note_end, &context ) ); // squared_main again: a no-op
+    CHECK( app.at_end( &other_end, nullptr ) );
+
+    // A pane is open until Back closes it, before and after the frame.
+    CHECK( !app.stage.pane_open( "ask" ) );
+    CHECK( app.stage.open<Ask>() );
+    CHECK( app.stage.pane_open( "ask" ) && !app.stage.pane_open( "titled" ) );
+    platform.frame( app );
+    CHECK( app.stage.pane_open( "ask" ) );
+    press_back( app );
+    CHECK( !app.stage.pane_open( "ask" ) );
+    platform.frame( app );
+    CHECK( !app.stage.pane_open( "ask" ) && app.stage.panes() == 0 );
+
+    // A tap to a name nothing registered is counted, as well as said.
+    const std::size_t missing = app.stage.missing_names();
+    tap( app, "Nowhere" );
+    CHECK( app.stage.missing_names() == missing + 1 );
+
+    // An activity ends (a rotation): only the activity is told.
+    const std::vector<std::byte> kept = kept_for_android( app );
+    app.dispose();
+    CHECK( endings.size() == 1 && endings[0] == sq::Ending::activity );
+    Platform again( assets_directory() );
+    again.open( app, kept );
+
+    // A quit: the launch, while its screens are there, then the activity.
+    endings.clear();
+    app.quit();
+    app.dispose();
+    CHECK( endings.size() == 2 && endings[0] == sq::Ending::launch &&
+           endings[1] == sq::Ending::activity );
+
+    // Kept for the process: the next launch tells it again, until dropped.
+    Platform third( assets_directory() );
+    third.open( app );
+    endings.clear();
+    app.drop_at_end( &note_end, &context );
+    app.quit();
+    app.dispose();
+    CHECK( endings.empty() );
+    app.drop_at_end( &other_end, nullptr );
+}
+
 void a_swipe_starts_fresh()
 {
     start = Start::inline_model;
@@ -3190,6 +3256,7 @@ int main()
     a_new_activity_forgets_the_old_one();
     back_tap_at_the_root_goes_to_the_background();
     a_swipe_starts_fresh();
+    ends_are_told();
     keeps_running_in_the_background();
     a_pinch_zooms_the_ui();
     frames_after_a_build_allocate_nothing();

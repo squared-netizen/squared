@@ -7,6 +7,7 @@
 
 import sq.app;
 import sq.dialogs;
+import sq.gui;
 import sq.stage;
 
 import std;
@@ -47,6 +48,13 @@ std::vector<std::string> names( const sq::FileDialog &dialog )
 }
 
 } // namespace
+
+/// A screen for the dialog's pane to open over.
+struct Under final
+{
+        static constexpr std::string_view name = "under";
+        static void build( sq::gui::LayoutWriter & /*root*/ ) {}
+};
 
 void squared_main( sq::App & /*app*/ )
 {}
@@ -155,6 +163,24 @@ int main()
     // The app's places, with no window: the top alone.
     const std::vector<sq::FilePlace> places = sq::FileDialog::places_of( the_app.stage );
     CHECK( !places.empty() && places.back().path == "/" );
+
+    // Shown, then closed by Back with no answer: the next show is not
+    // refused (until December 2026 the dialog stayed, and every later
+    // show was).
+    {
+        // With no screen, nothing to open over: refused, and said, at once.
+        CHECK( !sq::FileDialog::show( the_app.stage, {} ) );
+        CHECK( sq::FileDialog::current() == nullptr );
+        CHECK( the_app.stage.add<Under>() );
+        CHECK( the_app.stage.push<Under>() );
+        sq::FileDialogOptions options;
+        options.folder = dir.string() + "/";
+        CHECK( sq::FileDialog::show( the_app.stage, options ) );
+        CHECK( !sq::FileDialog::show( the_app.stage, options ) ); // one at a time
+        CHECK( the_app.stage.back() );
+        CHECK( sq::FileDialog::show( the_app.stage, options ) );
+        CHECK( sq::FileDialog::current() != nullptr );
+    }
 
     std::filesystem::remove_all( base );
     std::puts( "file_dialog_test: ok" );

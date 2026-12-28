@@ -87,6 +87,36 @@ struct RunningNotice
 };
 
 /**
+ * @brief What ended (`App::at_end`). squared has three lifetimes:
+ *
+ * - **the process**: the App, its Stage object, the registries in it (added
+ *   screens, custom makers), and every namespace or function static;
+ * - **a launch**: from `squared_main` to a quit, or to a new launch Android
+ *   starts in the same process (a swipe from the recent apps). The stack of
+ *   screens, the panes, every widget, and the model belong to it;
+ * - **an activity**: one window and what the platform hands over with it,
+ *   the `app::Runtime` (files, assets, graphics) and the services. Android
+ *   ends and makes activities within one launch (a rotation, the app
+ *   reopened); the launch's screens are kept and attached to the next.
+ *
+ * A static may hold process state. Anything that holds a launch's or an
+ * activity's object (a widget, a pane's state, a FileSystem or a Runtime)
+ * is reset at its end, by a hook given to `at_end`, or is not kept at all
+ * (ask the Stage for the files each time).
+ */
+enum class Ending : std::uint8_t {
+    activity, ///< The window and the Runtime go; the launch's screens stay.
+    launch,   ///< A quit or a fresh launch: called before the Stage is emptied.
+};
+
+/**
+ * @brief A reset for what a module or an app keeps beyond one launch or one
+ * activity (`App::at_end`). Called on the UI thread; it may not add or drop
+ * hooks.
+ */
+using EndHook = void ( * )( void *context, Ending ending ) noexcept;
+
+/**
  * @brief The app: the Telegraph, the model at its far end, and the Stage at
  * its near one. One for the whole process.
  *
@@ -186,6 +216,23 @@ class App final : public app::Application
         void stop_running() noexcept;
         [[nodiscard]] bool keeps_running() const noexcept { return keeping_; }
 
+        /**
+         * @brief Call `hook` with `context` at the end of every launch and
+         * every activity (`Ending`), for what is kept across them that
+         * belongs to one (a widget, a pane's state, a FileSystem). A launch's
+         * end is told before the Stage is emptied, then the activity's.
+         *
+         * Kept for the process, as the Stage's registries are: the same
+         * hook and context again is a no-op, so `squared_main`, which runs
+         * again at each launch, may give it each time. False, and reported,
+         * once `max_end_hooks` are there. Allocates nothing.
+         */
+        bool at_end( EndHook hook, void *context ) noexcept;
+        /** @brief Stop calling `hook` with `context` (a module that goes). */
+        void drop_at_end( EndHook hook, void *context ) noexcept;
+        /** @brief How many `at_end` hooks an App holds. */
+        static constexpr std::size_t max_end_hooks = 8;
+
         /** @brief The UI end of the Telegraph (the Stage's). */
         [[nodiscard]] messaging::TelegraphUi &telegraph() noexcept { return line_.ui(); }
 
@@ -219,6 +266,12 @@ class App final : public app::Application
         void redraw_all() noexcept override { stage.redraw_all(); }
 
     private:
+        struct EndAt
+        {
+                EndHook hook = nullptr;
+                void *context = nullptr;
+        };
+        void tell_end( Ending ending ) noexcept;
         void shut_down() noexcept;
         void find_saves( files::FileSystem &files );
         [[nodiscard]] detail::ModelFile model_file();
@@ -234,6 +287,9 @@ class App final : public app::Application
         std::string model_path_;
         /// The model's thread could not write its save: said when the app comes back.
         std::atomic<bool> save_failed_{ false };
+        /// at_end's hooks, for the process.
+        std::array<EndAt, max_end_hooks> ends_{};
+        std::uint8_t end_count_ = 0;
         bool started_ = false;
         /// The platform's, for the process (outlives each activity).
         app::BackgroundService *background_ = nullptr;
@@ -249,8 +305,9 @@ class App final : public app::Application
 // bytes, rounded to the line's 64: 92,864 since 12.4 (the Stage's clipboard
 // pointer crossed a 64-byte step); 92,928 since 1.21.0 (the system gestures
 // and the drawer tags kept clear of them crossed the next); 1,536 more since
-// the Stage holds 64 added screens and 64 custom types, not 16 each.
-static_assert( sizeof( App ) <= sizeof( messaging::TelegraphLine ) + 5888 );
+// the Stage holds 64 added screens and 64 custom types, not 16 each; three
+// 64-byte steps more for at_end's eight hooks (Dec 2026, 129 bytes).
+static_assert( sizeof( App ) <= sizeof( messaging::TelegraphLine ) + 6080 );
 
 } // namespace sq
 

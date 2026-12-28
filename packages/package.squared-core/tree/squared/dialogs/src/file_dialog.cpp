@@ -207,9 +207,13 @@ FileDialog::FileDialog( FileDialogOptions options )
 
 bool FileDialog::show( Stage &stage, FileDialogOptions options )
 {
-    if( the_dialog.has_value() ) {
+    // One at a time. A dialog whose pane went without an answer (Back, the
+    // pane's close button, or its launch ended) is forgotten here: until
+    // December 2026 it stayed, and every later show was refused.
+    if( the_dialog.has_value() && stage.pane_open( FileDialogPane::name ) ) {
         return false;
     }
+    the_dialog.reset();
     if( options.places.empty() ) {
         options.places = places_of( stage );
     }
