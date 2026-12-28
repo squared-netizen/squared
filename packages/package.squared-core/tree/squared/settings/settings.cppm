@@ -175,23 +175,23 @@ struct LookName final
  */
 struct PluginName final
 {
-        std::string id;
-        std::string title;
-        std::string program;
+        std::string id{};
+        std::string title{};
+        std::string program{};
         /**
          * @brief What it adds, by kind (sq.declare's shape): its manifest's
          * `consumers.squared.declares`, or else what the app kept for it
          * (`keep_described`); null when neither, and the app asks its
          * program (`describe`) once.
          */
-        data::JsonValue declares;
+        data::JsonValue declares{};
         /**
          * @brief The program versions the cartridge was made for, as
          * sq.tool's `version_in` reads a range (`>=0.2 <0.3`): its
          * manifest's `consumers.squared.plugin.versions`; empty when it
          * names none, which any version meets.
          */
-        std::string versions;
+        std::string versions{};
         /**
          * @brief The package of the compiled library it loads into the app
          * (sq.plugin; sqgame's engine, sqtile): its manifest's
@@ -199,7 +199,7 @@ struct PluginName final
          * installs its library as `lib/sqplugin/lib<package>.so` in the
          * prefix. Empty when it loads none.
          */
-        std::string library;
+        std::string library{};
         /**
          * @brief The package of the game library it runs in the app's play
          * window (sq.plugin's `Play`: sqgame's engine, for test play), not
@@ -207,7 +207,7 @@ struct PluginName final
          * package name, installed as `lib/sqplugin/lib<package>.so` as a
          * library is. Empty when it runs none.
          */
-        std::string play;
+        std::string play{};
 };
 
 /**
@@ -216,8 +216,8 @@ struct PluginName final
  */
 struct RemovedPlugin final
 {
-        std::string id;
-        std::string title;
+        std::string id{};
+        std::string title{};
         /**
          * @brief Its library's package (PluginName::library) for the app to
          * remove (Packages); empty when it named none, or when a kept plugin
