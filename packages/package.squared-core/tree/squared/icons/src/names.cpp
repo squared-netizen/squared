@@ -1,5 +1,7 @@
 module sq.icons;
 
+import sq.text;
+
 namespace sq::icons
 {
 
@@ -34,30 +36,14 @@ std::vector<std::string_view> icon_sets()
 
 std::vector<IconName> find_icons( std::string_view query, std::string_view set, std::size_t most )
 {
-    // The words, lowered; a name is lowercase already.
-    std::vector<std::string> words;
-    std::string word;
-    for( const char c : query ) {
-        if( c == ' ' || c == '-' || c == '_' ) {
-            if( !word.empty() ) {
-                words.push_back( std::exchange( word, {} ) );
-            }
-        } else {
-            word += static_cast<char>( std::tolower( static_cast<unsigned char>( c ) ) );
-        }
-    }
-    if( !word.empty() ) {
-        words.push_back( std::move( word ) );
-    }
+    // As every squared search bar reads a line: words, or sqedit's match.
+    const text::Query wanted = text::Query::parse( query );
     std::vector<IconName> found;
     for( const IconName &icon : icon_names() ) {
         if( !set.empty() && icon_set( icon.name ) != set ) {
             continue;
         }
-        const bool all = std::ranges::all_of( words, [&]( const std::string &w ) {
-            return icon.name.find( w ) != std::string_view::npos;
-        } );
-        if( all ) {
+        if( wanted.matches( icon.name ) ) {
             found.push_back( icon );
             if( found.size() >= most ) {
                 break;

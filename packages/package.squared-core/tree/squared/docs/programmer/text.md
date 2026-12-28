@@ -17,8 +17,38 @@ without JSON or zstd.
 
 `words_match(query, fields)` says whether every word of `query` starts a word
 in one of `fields`, case ignored for ASCII letters: "tab wid" matches "Tab
-width". A word is a run of letters and digits. It allocates nothing, so a
-search line can call it every keystroke (Settings' search does).
+width". A word is a run of letters and digits, and a capital after a small
+letter starts one ("build" finds "SqBuild"). It allocates nothing, so a
+search line can call it every keystroke.
+
+## A search bar's line: `Query`
+
+Every squared search bar reads its line with `Query::parse(line)`, so the
+same line finds the same things in every app (docs/plans/search-and-files.md):
+
+| Line | Read as |
+|---|---|
+| `tab wid` | words: each starts a word (`words_match`) |
+| `match '"tab" %s+ %d'` | sqedit's command: the PEG found anywhere in a text |
+| `match -v -x -F PATTERN` | `-v` the texts it is not in, `-x` the whole text, `-F` literal |
+| `sqedit match '"tab"'` | the same, as typed in a terminal |
+
+The line is split as a shell splits it (`'...'`, `"..."`, `\`), so a line
+copied from zsh works unchanged; sqedit's output options (`-o -c -q -n`) are
+taken and do nothing. `match` begins a pattern only when what follows is
+one: `match brackets` is two words (no rule is named `brackets`), and
+`problem()` says so. After `sqedit`, an error is an error: `kind()` is
+`broken`, nothing matches, and `problem()` is sqedit's message
+(`pattern:1:5: expected a closing quote`).
+
+```cpp
+const sq::text::Query query = sq::text::Query::parse( bar_text );
+const std::array<std::string_view, 2> texts{ entry.label, entry.describe };
+if( query.matches( texts ) ) { /* keep it */ }
+```
+
+A pattern gets `Query::steps_per_text` steps a text, so a pattern that
+backtracks too much finds nothing rather than freezing the screen.
 
 ## Patterns
 

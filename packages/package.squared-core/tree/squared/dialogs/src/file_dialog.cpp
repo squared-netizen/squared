@@ -53,10 +53,74 @@ std::string normal( const std::filesystem::path &path )
 }
 
 /// Shown again: the pane closed and opened, built from the dialog as it is now.
-void show_again( Stage &stage ) noexcept
+/// The pane's parts a choice changes: one dialog at a time, so one set.
+struct Parts final
 {
-    static_cast<void>( stage.close() );
-    static_cast<void>( stage.open<FileDialogPane>() );
+        FilesView *files = nullptr;
+        gui::Label *chosen = nullptr;
+        gui::Label *replaces = nullptr;
+        gui::TextField *name = nullptr;
+};
+Parts parts;
+
+/// The quiet lines under the files: what would be chosen now, and whether
+/// saving replaces a file there. Always there, one line each, so nothing
+/// moves as they change.
+void show_choice()
+{
+    FileDialog *dialog = FileDialog::current();
+    if( dialog == nullptr || parts.files == nullptr ) {
+        return;
+    }
+    const std::optional<std::string> choice = dialog->choice();
+    std::string said = choice.has_value() ? "Chosen: " + parts.files->place_path( *choice )
+                       : dialog->options().mode == FileDialogMode::open
+                           ? std::string( "Choose a file" )
+                           : std::string( "Type a name" );
+    parts.chosen->set_text( said );
+    if( parts.replaces != nullptr ) {
+        parts.replaces->set_text( dialog->replaces() ? "Replaces the file there" : "" );
+    }
+}
+
+/// A card chosen in the files: the dialog's folder and name follow it.
+void card_chosen( void * /*context*/, FilesView &files, std::string_view path,
+                  bool folder ) noexcept
+{
+    FileDialog *dialog = FileDialog::current();
+    if( dialog == nullptr ) {
+        return;
+    }
+    const std::filesystem::path at( path );
+    if( folder ) {
+        static_cast<void>( dialog->go( path ) );
+    } else {
+        static_cast<void>( dialog->go( at.parent_path().string() ) );
+        dialog->set_name( at.filename().string() );
+        if( parts.name != nullptr ) {
+            parts.name->set_text( at.filename().string() );
+        }
+    }
+    static_cast<void>( files );
+    show_choice();
+}
+
+/// The tree's top moved, nothing chosen in it: the dialog's folder is the top.
+void root_moved( void * /*context*/, FilesView &files, std::string_view path ) noexcept
+{
+    if( FileDialog *dialog = FileDialog::current(); dialog != nullptr && files.chosen().empty() ) {
+        static_cast<void>( dialog->go( path ) );
+        show_choice();
+    }
+}
+
+/// The chosen file tapped again (open): chosen, as Open does.
+void card_opened( void *context, FilesView & /*files*/, std::string_view /*path*/ ) noexcept
+{
+    FileDialog *dialog = FileDialog::current();
+    if( dialog != nullptr && dialog->options().mode == FileDialogMode::open ) {
+        static_cast<void>( dialog->finish( *static_cast<Stage *>( context ), true ) );
+    }
 }
 
 /// A file name being typed (save): kept when the field's edit is finished.
@@ -64,10 +128,17 @@ void name_committed( void * /*context*/, gui::TextField &field )
 {
     if( FileDialog *dialog = FileDialog::current(); dialog != nullptr ) {
         dialog->set_name( field.text() );
+        show_choice();
     }
 }
 
-/// The pane's view: the current dialog, laid out.
+gui::DrawablePtr stage_icon( void *stage, std::string_view name )
+{
+    return static_cast<Stage *>( stage )->icon_named( name );
+}
+
+/// The pane's view: squared's file widget (FilesView), and the dialog's own
+/// lines and buttons under it. Made once: a tap changes it in place.
 std::unique_ptr<gui::Widget> make_view( Stage &stage )
 {
     FileDialog *dialog = FileDialog::current();
@@ -75,119 +146,84 @@ std::unique_ptr<gui::Widget> make_view( Stage &stage )
         return nullptr;
     }
     const FileDialogOptions &options = dialog->options();
-    auto table = std::make_unique<gui::Table>();
-    table->set_padding( padding );
-    table->set_spacing( spacing );
-    gui::Table &t = *table;
-    const auto across = [&t]( std::unique_ptr<gui::Widget> widget ) -> gui::Widget & {
-        gui::Widget &made = *widget;
-        t.row();
-        t.add( std::move( widget ) ).column_span( 2 ).fill_x();
-        return made;
-    };
+    parts = {};
+    auto column = std::make_unique<gui::LinearLayout>( gui::Direction::vertical );
+    column->set_padding( padding );
+    column->set_spacing( spacing );
 
     if( !options.title.empty() ) {
-        across( std::make_unique<gui::Label>( options.title ) );
+        static_cast<void>( column->add( std::make_unique<gui::Label>( options.title ) ) );
     }
 
-    // The places, a row of buttons.
-    auto places = std::make_unique<gui::Table>();
-    places->set_spacing( spacing );
-    for( const FilePlace &place : options.places ) {
-        auto button = std::make_unique<gui::Button>( place.label );
-        button->set_on_click( [&stage, path = place.path] {
-            FileDialog *d = FileDialog::current();
-            if( d != nullptr && d->go( path ) ) {
-                show_again( stage );
-            }
-        } );
-        places->add( std::move( button ) );
-    }
-    across( std::move( places ) );
+    FilesViewOptions view;
+    view.root = dialog->folder();
+    view.places = options.places;
+    view.extensions = options.extensions;
+    view.hidden = options.hidden;
+    view.folders_only = options.mode == FileDialogMode::folder;
+    view.icons = &stage_icon;
+    view.icons_context = &stage;
+    auto files = std::make_unique<FilesView>( std::move( view ) );
+    parts.files = files.get();
+    files->set_on_choose( &card_chosen, nullptr );
+    files->set_on_root( &root_moved, nullptr );
+    files->set_on_open( &card_opened, &stage );
+    static_cast<void>( column->add( std::move( files ), 1.0F ) );
 
-    // Where: up, and the folder.
-    t.row();
-    auto up = std::make_unique<gui::Button>( "Up" );
-    up->set_on_click( [&stage] {
-        FileDialog *d = FileDialog::current();
-        if( d != nullptr && d->up() ) {
-            show_again( stage );
-        }
-    } );
-    t.add( std::move( up ) );
-    t.add( std::make_unique<gui::Label>( dialog->folder() ) ).grow_x().fill_x();
-
-    // What is there: a folder goes in; a file is chosen (open) or named after (save).
-    auto list = std::make_unique<gui::Table>();
-    list->set_spacing( 4.0F );
-    for( const FileDialogEntry &entry : dialog->entries() ) {
-        const bool selected = !entry.folder && entry.name == dialog->name();
-        auto button = std::make_unique<gui::Button>( entry.folder ? entry.name + "/"
-                                                     : selected   ? "> " + entry.name
-                                                                  : entry.name );
-        button->set_on_click( [&stage, name = entry.name, folder = entry.folder] {
-            FileDialog *d = FileDialog::current();
-            if( d == nullptr ) {
-                return;
-            }
-            if( folder ) {
-                static_cast<void>( d->enter( name ) );
-            } else {
-                d->set_name( name );
-            }
-            show_again( stage );
-        } );
-        list->row();
-        list->add( std::move( button ) ).fill_x().grow_x();
-    }
-    auto scroll = std::make_unique<gui::ScrollPane>();
-    scroll->set_content( std::move( list ) );
-    t.row();
-    t.add( std::move( scroll ) ).column_span( 2 ).grow().fill();
-
-    if( !dialog->problem().empty() ) {
-        across( std::make_unique<gui::Label>( dialog->problem() ) );
-    }
+    auto chosen = std::make_unique<gui::Label>();
+    chosen->set_muted( true );
+    chosen->set_overflow( gui::TextOverflow::ellipsis );
+    parts.chosen = chosen.get();
+    static_cast<void>( column->add( std::move( chosen ) ) );
 
     // Save: the name, and whether it replaces a file.
-    gui::TextField *field = nullptr;
     if( options.mode == FileDialogMode::save ) {
-        t.row();
-        t.add( std::make_unique<gui::Label>( "Name" ) );
+        auto row = std::make_unique<gui::LinearLayout>( gui::Direction::horizontal );
+        row->set_padding( 0.0F );
+        row->set_spacing( spacing );
+        static_cast<void>( row->add( std::make_unique<gui::Label>( "Name" ) ) );
         auto name = std::make_unique<gui::TextField>( dialog->name() );
-        field = name.get();
+        parts.name = name.get();
         name->set_on_commit( &name_committed, nullptr );
-        t.add( std::move( name ) ).grow_x().fill_x();
-        if( dialog->replaces() ) {
-            across( std::make_unique<gui::Label>( "Replaces the file there" ) );
-        }
+        static_cast<void>( row->add( std::move( name ), 1.0F ) );
+        static_cast<void>( column->add( std::move( row ) ) );
+        auto replaces = std::make_unique<gui::Label>();
+        replaces->set_muted( true );
+        parts.replaces = replaces.get();
+        static_cast<void>( column->add( std::move( replaces ) ) );
     }
 
     // Cancel, and the choice.
-    t.row();
+    auto buttons = std::make_unique<gui::LinearLayout>( gui::Direction::horizontal );
+    buttons->set_padding( 0.0F );
+    buttons->set_spacing( spacing );
     auto cancel = std::make_unique<gui::Button>( "Cancel" );
     cancel->set_on_click( [&stage] {
         if( FileDialog *d = FileDialog::current(); d != nullptr ) {
             static_cast<void>( d->finish( stage, false ) );
         }
     } );
-    t.add( std::move( cancel ) );
+    static_cast<void>( buttons->add( std::move( cancel ) ) );
     const char *act = options.mode == FileDialogMode::open   ? "Open"
                       : options.mode == FileDialogMode::save ? "Save"
                                                              : "Use this folder";
     auto choose = std::make_unique<gui::Button>( act );
-    choose->set_on_click( [&stage, field] {
+    choose->set_on_click( [&stage] {
         FileDialog *d = FileDialog::current();
         if( d == nullptr ) {
             return;
         }
-        if( field != nullptr ) {
-            d->set_name( field->text() ); // what is typed, finished or not
+        if( parts.name != nullptr ) {
+            d->set_name( parts.name->text() ); // what is typed, finished or not
         }
-        static_cast<void>( d->finish( stage, true ) );
+        if( !d->finish( stage, true ) ) {
+            show_choice(); // nothing to choose: the line says what is missing
+        }
     } );
-    t.add( std::move( choose ) ).fill_x();
-    return table;
+    static_cast<void>( buttons->add( std::move( choose ), 1.0F ) );
+    static_cast<void>( column->add( std::move( buttons ) ) );
+    show_choice();
+    return column;
 }
 
 } // namespace

@@ -3377,6 +3377,11 @@ void Stage::set_icons( IconSource source, void *context ) noexcept
     icon_context_ = context;
 }
 
+gui::DrawablePtr Stage::icon_named( std::string_view name ) const
+{
+    return icon_source_ != nullptr ? icon_source_( icon_context_, name ) : nullptr;
+}
+
 gui::DrawablePtr Stage::icon( void *context, std::string_view name )
 {
     const auto &stage = *static_cast<Stage *>( context );

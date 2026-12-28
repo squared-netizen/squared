@@ -854,17 +854,17 @@ class CardsView final : public gui::Widget
         [[nodiscard]] gui::Size minimum_size( gui::Painter &painter,
                                               const gui::Skin &skin ) const override
         {
-            return pane_->minimum_size( painter, skin );
+            return screen_->minimum_size( painter, skin );
         }
         [[nodiscard]] gui::Size preferred_size( gui::Painter &painter,
                                                 const gui::Skin &skin ) const override
         {
-            return pane_->preferred_size( painter, skin );
+            return screen_->preferred_size( painter, skin );
         }
         void layout( gui::Painter &painter, const gui::Skin &skin ) override
         {
-            pane_->set_bounds( 0.0F, 0.0F, width(), height() );
-            pane_->validate_layout( painter, skin );
+            screen_->set_bounds( 0.0F, 0.0F, width(), height() );
+            screen_->validate_layout( painter, skin );
             hold_anchor();
         }
         void act( double delta_seconds ) override;
@@ -898,6 +898,8 @@ class CardsView final : public gui::Widget
         [[nodiscard]] float y_in_view( const gui::Actor &actor ) const noexcept;
 
         Settings &settings_;
+        /// The search bar over the cards' scroll pane, which holds the rest.
+        gui::LinearLayout *screen_ = nullptr;
         gui::ScrollPane *pane_ = nullptr;
         std::vector<Settings::CardRef> cards_;
         /// Each card's place: its Card, then its rows while it is open.
@@ -914,9 +916,10 @@ class CardsView final : public gui::Widget
         /// (Jesse, Dec 28: "the cards move after I press one").
         std::size_t anchor_ = Settings::no_card;
         float anchor_y_ = 0.0F;
-        /// The search line, and what it held when the screen was last shown.
-        gui::TextField *search_ = nullptr;
-        std::string query_;
+        /// The search bar (squared's one: words, or sqedit's match), pinned
+        /// above the scroll pane, and what it held when the cards were last shown.
+        gui::SearchBar *search_ = nullptr;
+        text::Query query_;
         /// The column under the header, the cards' box in it, and what a
         /// search found in its place; the box is kept here while it is out.
         gui::LinearLayout *column_ = nullptr;
@@ -930,26 +933,25 @@ CardsView::CardsView( Settings &settings )
     , cards_( settings.cards() )
 {
     auto column = std::make_unique<gui::LinearLayout>( gui::Direction::vertical );
-    column->set_padding( padding );
     column->set_spacing( spacing );
     column_ = column.get();
 
-    // Back, the search line and its clear, as the Commands pane has it.
-    // Back goes to the screen it was opened over, as the system's back does:
-    // the search clears first, then the open card closes (Settings::back_taken).
-    auto header = std::make_unique<gui::LinearLayout>( gui::Direction::horizontal );
-    header->set_padding( 0.0F );
-    header->set_spacing( spacing );
-    auto &back =
-        static_cast<gui::Button &>( header->add( std::make_unique<gui::Button>( "Back" ) ) );
-    back.set_on_click( [this] { static_cast<void>( settings_.stage().back() ); } );
-    auto search = std::make_unique<gui::TextField>();
+    // Back and squared's search bar, pinned above the cards: it never
+    // scrolls away. Back goes to the screen it was opened over, as the
+    // system's back does: the search clears first, then the open card closes
+    // (Settings::back_taken).
+    auto screen = std::make_unique<gui::LinearLayout>( gui::Direction::vertical );
+    screen->set_padding( padding );
+    screen->set_spacing( spacing );
+    screen_ = screen.get();
+    auto search = std::make_unique<gui::SearchBar>();
     search_ = search.get();
-    static_cast<void>( header->add( std::move( search ), 1.0F ) );
-    auto &clear = static_cast<gui::Button &>(
-        header->add( std::make_unique<gui::Button>( "\u2715" ) ) ); // a cross
-    clear.set_on_click( [this] { static_cast<void>( clear_search() ); } );
-    static_cast<void>( column->add( std::move( header ) ) );
+    auto back = std::make_unique<gui::Button>( "Back" );
+    back->set_on_click( [this] { static_cast<void>( settings_.stage().back() ); } );
+    search->set_leading( std::move( back ) );
+    search->set_hint( "search settings: words, or match 'PEG'" );
+    static_cast<void>( screen->add( std::move( search ) ) );
+    column->set_padding( 0.0F );
 
     // The place it was opened from's own buttons (a game's Quit to title), first.
     for( const SettingEntry &action : settings.actions() ) {
@@ -988,7 +990,8 @@ CardsView::CardsView( Settings &settings )
     auto pane = std::make_unique<gui::ScrollPane>();
     pane->set_content( std::move( column ) );
     pane_ = pane.get();
-    static_cast<void>( add_actor( std::move( pane ) ) );
+    static_cast<void>( screen->add( std::move( pane ), 1.0F ) );
+    static_cast<void>( add_actor( std::move( screen ) ) );
 
     settings_.view_ = this;
     settings_.stage().take_back( &Settings::back_taken, &settings_ );
@@ -1008,10 +1011,10 @@ CardsView::~CardsView()
 void CardsView::act( double delta_seconds )
 {
     gui::Widget::act( delta_seconds );
-    // The search line read at each frame: a compare, nothing allocated,
-    // until what it holds changes.
-    if( search_->text() != query_ ) {
-        query_ = search_->text();
+    // The search bar reads its line at each frame (in Widget::act above): a
+    // compare, nothing allocated, until what it holds changes.
+    if( search_->query().line() != query_.line() ) {
+        query_ = search_->query();
         again_ = false;
         show_found();
         return;
@@ -1028,12 +1031,7 @@ void CardsView::act( double delta_seconds )
 
 bool CardsView::clear_search()
 {
-    if( search_->text().empty() ) {
-        return false;
-    }
-    search_->set_text( "" );
-    request_frame(); // shown at the next frame, never inside the press
-    return true;
+    return search_->clear_search(); // shown at the next frame, never inside the press
 }
 
 void CardsView::show_found()
@@ -1072,13 +1070,7 @@ void CardsView::show_found()
         static_cast<void>( found->add( std::move( card ) ) );
         static_cast<void>( found->add( std::move( table ) ) );
     }
-    if( cards_found == 0 ) {
-        auto none = std::make_unique<gui::Label>(
-            std::format( "Nothing matches \u201C{}\u201D.", query_ ) );
-        none->set_overflow( gui::TextOverflow::wrap );
-        none->set_muted( true );
-        static_cast<void>( found->add( std::move( none ) ) );
-    }
+    search_->set_found( cards_found ); // "nothing matches" when none
     found_ = &column_->add( std::move( found ) );
 }
 
@@ -1575,7 +1567,7 @@ void entry_row( Settings &settings, Rows &rows, const SettingEntry &entry, Cards
 } // namespace
 
 std::size_t Settings::card_rows( CardRef card, gui::Table &table, bool advanced,
-                                 std::string_view query )
+                                 const text::Query &query )
 {
     Rows rows( table );
     const bool searching = !query.empty();
@@ -1585,7 +1577,7 @@ std::size_t Settings::card_rows( CardRef card, gui::Table &table, bool advanced,
         const std::string title = card_title( card );
         const std::string line = card_line( card );
         const std::array<std::string_view, 2> texts{ title, line };
-        if( !text::words_match( query, texts ) ) {
+        if( !query.matches( texts ) ) {
             return 0;
         }
         return card_rows( card, table, false, {} );
@@ -1617,7 +1609,7 @@ std::size_t Settings::card_rows( CardRef card, gui::Table &table, bool advanced,
                 if( searching ) {
                     texts.assign( { entry.label, section.title, entry.describe } );
                     texts.insert( texts.end(), entry.keywords.begin(), entry.keywords.end() );
-                    if( !text::words_match( query, texts ) ) {
+                    if( !query.matches( texts ) ) {
                         continue;
                     }
                 }

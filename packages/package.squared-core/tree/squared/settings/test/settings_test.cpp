@@ -26,6 +26,24 @@ struct sq::detail::StageProbe final
 namespace
 {
 
+/// Text is 8 by 16 a character: enough to lay the screen out.
+class Measured final : public sq::gui::Painter
+{
+    public:
+        [[nodiscard]] sq::gui::Size measure_text( std::string_view text ) override
+        {
+            return { 8.0F * static_cast<float>( text.size() ), 16.0F };
+        }
+        void fill_rectangle( const sq::gui::Rectangle &, sq::graphics::Color ) override {}
+        void stroke_rectangle( const sq::gui::Rectangle &, sq::graphics::Color, float ) override {}
+        void draw_region( const sq::graphics::TextureRegion &, const sq::gui::Rectangle &,
+                          sq::graphics::Color ) override
+        {}
+        void draw_text( std::string_view, float, float, sq::graphics::Color ) override {}
+        void push_clip( const sq::gui::Rectangle & ) override {}
+        void pop_clip() override {}
+};
+
 #define CHECK( ... )                                                                               \
     do {                                                                                           \
         if( !( __VA_ARGS__ ) ) {                                                                   \
@@ -484,12 +502,18 @@ int main()
         CHECK( !settings.add( { "One too many", entries } ) );
         CHECK( settings.sections().size() == sq::Settings::max_sections );
 
-        // The view: made from all of it, a scroll of the sections.
+        // The view: made from all of it, the search bar pinned over a scroll
+        // of the sections.
         const std::unique_ptr<sq::gui::Widget> view = settings.make_view();
-        CHECK( view != nullptr );
-        CHECK( view->child_count() == 1 &&
-               view->child_at( 0 )->actor_interface( sq::gui::ScrollPane::actor_interface_id ) !=
-                   nullptr );
+        CHECK( view != nullptr && view->child_count() == 1 );
+        {
+            const auto *screen = dynamic_cast<const sq::gui::Group *>( view->child_at( 0 ) );
+            CHECK( screen != nullptr && screen->child_count() == 2 );
+            CHECK( screen->child_at( 0 )->actor_interface(
+                       sq::gui::SearchBar::actor_interface_id ) != nullptr );
+            CHECK( screen->child_at( 1 )->actor_interface(
+                       sq::gui::ScrollPane::actor_interface_id ) != nullptr );
+        }
 
         // The place it was opened from's buttons first, under Back; the app's
         // sections before squared's when it asks.
@@ -509,9 +533,9 @@ int main()
             const std::unique_ptr<sq::gui::Widget> first = settings.make_view();
             words.clear();
             words_of( *first, words );
-            // Back, the search line's clear, then the place's buttons.
-            CHECK( words.size() > 3 && words[0] == "Back" && words[1] == "\u2715" &&
-                   words[2] == "Quit to title" );
+            // Back, the search bar's clear and its quiet line, then the place's buttons.
+            CHECK( words.size() > 4 && words[0] == "Back" && words[1] == "\u2715" &&
+                   words[3] == "Quit to title" );
             CHECK( place_of( words, "Not an action" ) == words.size() );
             CHECK( place_of( words, "Terminal" ) < place_of( words, "Look" ) );
             settings.set_actions( {} );
@@ -955,8 +979,24 @@ int main()
         CHECK( place_of( words, "Wrap at: 80" ) < words.size() );
         CHECK( card_of( *view, "Code" )->title() == "Code  \u2022" ); // changed: the dot
 
-        // Another card opened: the first one's rows gone.
-        CHECK( card_of( *view, "Other Things" )->key_down( sq::app::Key::enter ) );
+        // Another card opened: the first one's rows gone, and the card
+        // tapped stays where it was on the screen though the rows above it
+        // went (search-and-files.md, Sprint 3).
+        {
+            Measured painter;
+            sq::gui::Skin skin;
+            view->set_bounds( 0.0F, 0.0F, 400.0F, 160.0F );
+            view->validate_layout( painter, skin );
+            auto *screen = static_cast<sq::gui::Group *>( view->child_at( 0 ) );
+            auto *pane = static_cast<sq::gui::ScrollPane *>( screen->child_at( 1 ) );
+            const sq::gui::Card *other = card_of( *view, "Other Things" );
+            pane->set_scroll_y( pane->scroll_y() + sq::gui::root_bounds( *other ).y -
+                                sq::gui::root_bounds( *pane ).y );
+            const float before = sq::gui::root_bounds( *other ).y;
+            CHECK( card_of( *view, "Other Things" )->key_down( sq::app::Key::enter ) );
+            view->validate_layout( painter, skin );
+            CHECK( std::abs( sq::gui::root_bounds( *other ).y - before ) < 0.5F );
+        }
         CHECK( cards.open_card() == 1 );
         words.clear();
         words_of( *view, words );
@@ -1018,7 +1058,15 @@ int main()
         view->act( 0.0 );
         words.clear();
         words_of( *view, words );
-        CHECK( place_of( words, "Nothing matches \u201Cnothing like it\u201D." ) < words.size() );
+        CHECK( place_of( words, "nothing matches" ) < words.size() &&
+               place_of( words, "Code" ) == words.size() );
+        // sqedit's match, as every search bar reads it.
+        search->set_text( "match '\"Tab\" %s'" );
+        view->act( 0.0 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Tab width: 4" ) < words.size() &&
+               place_of( words, "1 found" ) < words.size() );
         // A found card tapped: the search clears and that card opens, whole.
         search->set_text( "small" );
         view->act( 0.0 );

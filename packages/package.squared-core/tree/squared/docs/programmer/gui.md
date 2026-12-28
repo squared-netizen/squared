@@ -511,6 +511,31 @@ pad.set_on_tap( []( void *view, int ) noexcept {
 }, &view );
 ```
 
+### A search bar
+
+`SearchBar` is every squared search line (Settings, sqIDE's Commands, the
+file widget): a field, a cross that empties it, and a quiet line under it
+that says what was found (`3 found`, `nothing matches`) or what is wrong
+with a pattern. It reads its line as `sq::text::Query` does (words, or
+sqedit's `match PATTERN`; docs/programmer/text.md). Put it above what it
+searches, outside the list's scroll pane, so it never scrolls away; the
+quiet line is always one line high, so nothing under it moves as it
+changes.
+
+```cpp
+auto bar = std::make_unique<sq::gui::SearchBar>();
+bar->set_leading( std::move( back ) );          // a screen's Back, before the field
+bar->set_on_change( []( void *list, sq::gui::SearchBar &bar ) {
+    auto &l = *static_cast<MyList *>( list );
+    bar.set_found( l.filter( bar.query() ) );   // query().matches(...) per row
+}, &list );
+```
+
+The app is told once a change, from `act()` (never inside a key press).
+Back empties it first: `clear_search()` says whether there was something to
+empty. `set_scope("in player/ and below")` says where it looks, after the
+count; `set_hint` what it says while empty.
+
 ### A tree
 
 `Tree` shows what a `TreeModel` gives it. The model is the app's: it keeps

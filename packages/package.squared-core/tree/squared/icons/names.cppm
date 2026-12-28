@@ -33,9 +33,10 @@ struct IconName final
 [[nodiscard]] std::vector<std::string_view> icon_sets();
 
 /**
- * @brief The icons whose names hold every word of `query` (a space between
- * words; "arrow left" finds md-arrow_left and fa-arrow_left), in `set` when
- * one is given, at most `most`, in name order.
+ * @brief The icons `query` finds, as every squared search bar reads a line
+ * (sq::text::Query): each word starting a word of the name ("arrow left"
+ * finds md-arrow_left and fa-arrow_left), or sqedit's `match PATTERN`; in
+ * `set` when one is given, at most `most`, in name order.
  */
 [[nodiscard]] std::vector<IconName> find_icons( std::string_view query, std::string_view set = {},
                                                 std::size_t most = 200 );

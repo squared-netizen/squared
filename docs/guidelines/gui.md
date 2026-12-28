@@ -138,6 +138,17 @@ frames.
   the default settings, [../design/default-settings.md](../design/default-settings.md)).
 - **How:** a widget asks for frames only while it moves
   (`request_frame()`), and stops asking when it is still.
+- **Nothing moves under the finger, animated or not** (Jesse, 2026-12-28:
+  "the widgets move afterwards, inatead of staying where my eyes and
+  fingers are"). What a press changes may move what is *below* the thing
+  pressed; the thing pressed, and everything above it, stays where it was
+  on the screen. A rebuild keeps it there: the scroll takes up what changed
+  above it (`sq::FilesView` and Settings' cards record the pressed card's
+  place, then put it back after the next layout). Nothing moves later on its
+  own, and a line that comes and goes (a count, an error) keeps its room
+  while it is empty. A view is changed in place: never closed and opened
+  again to show a change (the file dialog did, until 2026-12-28). Research:
+  [../design/research/search-and-files.md](../design/research/search-and-files.md).
 
 ## 7. One component, one behaviour
 
@@ -188,7 +199,7 @@ its code colours readable on its `surface`.
 | Predictable | Do Back, Cancel and Escape leave things as they were? |
 | Input | Does it work by touch alone, by keys alone, and with a pointer? |
 | Density | Is each target 48 units to touch, with no padding that groups nothing? |
-| Motion | Would anything be lost if its animation went? Does it sleep when still? |
+| Motion | Would anything be lost if its animation went? Does it sleep when still? Does what was pressed stay where it was? |
 | Component | Does it behave as its widget's page says? |
 | Control | Can the person see what will change, cancel, and recover? |
 

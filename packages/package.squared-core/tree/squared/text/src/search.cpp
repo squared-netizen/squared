@@ -24,8 +24,12 @@ namespace
 [[nodiscard]] bool starts_a_word( std::string_view word, std::string_view text ) noexcept
 {
     for( std::size_t at = 0; at + word.size() <= text.size(); ++at ) {
-        if( at > 0 && word_char( text[at - 1] ) ) {
-            continue; // inside a word, not at its start
+        // Inside a word, not at its start; a capital after a small letter
+        // starts one (SqBuild is Sq and Build, as a programmer reads it).
+        const bool camel = at > 0 && text[at - 1] >= 'a' && text[at - 1] <= 'z' &&
+                           text[at] >= 'A' && text[at] <= 'Z';
+        if( at > 0 && word_char( text[at - 1] ) && !camel ) {
+            continue;
         }
         bool same = true;
         for( std::size_t i = 0; i < word.size(); ++i ) {

@@ -221,7 +221,7 @@ if graphics == "gles" then module("gles", {"graphics"}) end
 module("keys", {})
 module("app", {"keys", "graphics", "files", "assets"})
 module("messaging", {"time"})
-module("gui", {"app", "graphics", "math", "data", "dev", "files", "messaging"})
+module("gui", {"app", "graphics", "math", "data", "dev", "files", "messaging", "text"})
 module("console", {"app", "dev", "graphics", "messaging", "time", "version"},
        glob(root .. "/console/src/" .. (graphics == "gles" and "gles" or "null") .. "/*.cpp"))
 module("term", {"errors", "keys"})
@@ -231,7 +231,7 @@ module("stage", {"app", "gui", "graphics", "assets", "dev", "files", "messaging"
                  "font"})
 -- Icons by name (Nerd Fonts' symbols), drawn as gui drawables: `import
 -- sq.icons;` (not in the umbrella: it brings FreeType).
-module("icons", {"gui", "font", "graphics"}, {}, {flags = freetype_includes})
+module("icons", {"gui", "font", "graphics", "text"}, {}, {flags = freetype_includes})
 -- sq.drive and sq.cart (third_party/sqdrive, third_party/sqcart:
 -- tools/vendor_sqdrive.sh), for the preferences' export and import: sq.cart
 -- with squared's own sq.data and zstd, so there is one of each.
@@ -248,7 +248,7 @@ local drive = library{name = "squared_sqdrive", srcs = {tp .. "/sqdrive/src/driv
 module("preferences", {"files", "data", drive})
 -- Dialogs any app shows over its screen (the file dialog): `import
 -- sq.dialogs;` (not in the umbrella's import, nor linked with it).
-module("dialogs", {"stage", "gui", "files"})
+module("dialogs", {"stage", "gui", "files", "text"})
 -- Every app's Settings screen, bound to its preferences: `import sq.settings;`
 -- (not in the umbrella's import, nor linked with it: an app that has the
 -- screen links squared.settings, which brings squared.dialogs).

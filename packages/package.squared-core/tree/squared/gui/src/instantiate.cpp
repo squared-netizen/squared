@@ -8,6 +8,26 @@ namespace sq::gui
 namespace
 {
 
+/// A custom widget nothing made: a panel with its name, quietly, at the top left.
+[[nodiscard]] std::unique_ptr<Widget> placeholder( std::string_view name )
+{
+    auto box = std::make_unique<Stack>();
+    static_cast<void>( box->add( std::make_unique<Panel>( "default" ) ) );
+    auto margin = std::make_unique<MarginContainer>(
+        Insets{ .left = 6.0F, .top = 4.0F, .right = 6.0F, .bottom = 4.0F } );
+    auto label = std::make_unique<Label>( std::string( name ) + " (custom)" );
+    label->set_muted( true );
+    label->set_overflow( TextOverflow::ellipsis );
+    static_cast<void>( margin->set_content( std::move( label ) ) );
+    static_cast<void>( box->add( std::move( margin ) ) );
+    return box;
+}
+
+} // namespace
+
+namespace
+{
+
 /// A button's tap: the hook, and its line, copied (the layout may be gone).
 struct TapCall
 {
@@ -331,8 +351,12 @@ class Builder final
                 custom = hooks_.custom( hooks_.context, text );
             }
             if( !custom ) {
+                // Nothing here makes it (the GUI editor has none of an app's
+                // hooks): a box in its place, its name in it, taking the
+                // room the layout gives it, so what is around it sits where
+                // the app shows it (docs/plans/search-and-files.md, Sprint 5).
                 built_short( LayoutProblem::unknown_custom, at );
-                custom = std::make_unique<Label>( "no custom type " + text );
+                custom = placeholder( text );
             }
             return custom;
         }

@@ -420,6 +420,11 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     card.text = t.muted_text;
     card.padding = t.padding;
     skin.add_card_style( "default", card );
+    // Chosen (a file widget's card): edged in the accent, and never by its
+    // colour alone: a chosen card also shows more lines (its path, its type).
+    CardStyle chosen = card;
+    chosen.normal = boxed( t.raised, t.accent );
+    skin.add_card_style( "chosen", chosen );
 
     // Code: on a field's ground, the gutter the screen's, the current line a faint
     // band of the text's colour, the guides fainter still.
