@@ -13,6 +13,9 @@
 --   logcat    the app's log and Android's crash lines
 --   devices   what can be reached, and how to connect
 --   uninstall the app removed
+--   console-start  the debug build installed and started with only its
+--             Console, the App waiting for `app start` (a crash at start
+--             can still be read)
 --   console   a debug build's Console, here in this terminal (sqconsole,
 --             the SDK's, through the bridge file the debug build keeps;
 --             CMD='...' runs one command and exits)
@@ -66,6 +69,26 @@ function android.verbs(s)
              if one and one ~= "" then cmd[#cmd + 1] = {"--run", one} end
              return exec(cmd)
            end}
+  end
+  if s.package and s.bridge then
+    -- Build console (sqIDE's Build card): the debug build installed and
+    -- started with only its Console (the squared.console_only extra), its
+    -- App waiting for `app start`, so a crash at start can be read and its
+    -- log exported without root.
+    local desc = "install the debug build and start it with only its Console, " ..
+                 "your App waiting for `app start`"
+    if not mode.debug then
+      action{name = "console-start", group = "build", desc = desc,
+             cmd = {"sh", "-c", "echo 'console-start is the debug build: sqmake --debug console-start'; exit 1"}}
+    elseif sqterm then
+      local request = '{"sq": 1, "command": "launch", "args": {"package": "' .. s.package ..
+                      '", "console_only": true}}'
+      action{name = "console-start", group = "build", desc = desc, needs = {apk},
+             cmds = {{"sqterm-install", apk}, {"sqterm-api", request}}}
+    else
+      action{name = "console-start", group = "build", desc = desc, needs = {apk},
+             cmds = {{device, "install", apk}, {device, "console-only", s.package}}}
+    end
   end
   if s.package then
     if sqterm then
