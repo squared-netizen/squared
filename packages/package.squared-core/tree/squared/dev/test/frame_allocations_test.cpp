@@ -187,14 +187,17 @@ int main()
         std::printf( "  %s\n", next.c_str() );
         lines.push_back( next );
     }
-    // Two "site" lines, each naming this program with an offset addr2line
-    // takes; the summary and the by-site line; then the second window's
-    // summary and by-site line, with no new site.
+    // Two "site" lines, each naming this program once and the functions
+    // from its own symbol table (they are hidden from dladdr); the summary
+    // and the by-site line; then the second window's summary and by-site
+    // line, with no new site.
     assert( lines.size() == 6 );
     assert( starts_with( lines[0], "alloc: site " ) );
     assert( starts_with( lines[1], "alloc: site " ) );
-    assert( lines[0].find( "frame_allocations_test 0x" ) != std::string::npos );
-    assert( lines[1].find( "frame_allocations_test 0x" ) != std::string::npos );
+    assert( lines[0].find( "frame_allocations_test:" ) != std::string::npos );
+    assert( lines[0].find( "allocate_here+0x" ) != std::string::npos );
+    assert( lines[1].find( "allocate_there+0x" ) != std::string::npos );
+    assert( lines[0].find( "frame_allocations_test 0x" ) == std::string::npos );
     assert( lines[0] != lines[1] );
     assert( starts_with( lines[2],
                          "alloc: 5 of the last 120 frames allocated: 5 allocations, 20 bytes" ) );
@@ -208,9 +211,30 @@ int main()
         lines[3].substr( std::string( "alloc: by site: " ).size(), lines[3].find( ':', 16 ) - 16 );
     assert( lines[5] == "alloc: by site: " + here + ":1" );
 
+    // One frame's sites get no line of their own (start-up work): a window
+    // with one allocating frame from a new site counts it as "once".
+    for( int i = 0; i < 120; ++i ) {
+        frame_begin();
+        if( i == 0 ) {
+            allocate_at<200>();
+        }
+        frame_end();
+    }
+    lines.clear();
+    for( std::string next = listener.receive(); !next.empty(); next = listener.receive() ) {
+        std::printf( "  %s\n", next.c_str() );
+        lines.push_back( next );
+    }
+    assert( std::ranges::none_of(
+        lines, []( const std::string &l ) { return starts_with( l, "alloc: site " ); } ) );
+    assert( std::ranges::any_of( lines, []( const std::string &l ) {
+        return starts_with( l, "alloc: by site: " ) && l.find( " once:1" ) != std::string::npos;
+    } ) );
+
     // A full table: one window's frame allocates from seventy new sites, so
-    // some go unnamed; in the next window, ten newer sites take the places of
-    // sites quiet there, each named, none unnamed.
+    // some go unnamed; in the next window, ten newer sites, each allocating
+    // in two frames, take the places of sites quiet there, each named, none
+    // unnamed.
     for( int i = 0; i < 120; ++i ) {
         frame_begin();
         if( i == 0 ) {
@@ -230,7 +254,7 @@ int main()
     } ) );
     for( int i = 0; i < 120; ++i ) {
         frame_begin();
-        if( i == 0 ) {
+        if( i == 0 || i == 1 ) {
             allocate_each_late( std::make_integer_sequence<int, 10>{} );
         }
         frame_end();

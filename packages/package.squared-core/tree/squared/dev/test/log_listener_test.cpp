@@ -58,18 +58,23 @@ int main()
     // report_allocations(): the summary, then a line per site.
     sq::dev::frame_begin();
     static_cast<void>( sq::dev::frame_end() ); // a frame with nothing
-    sq::dev::frame_begin();
-    auto kept = std::make_unique<std::uint64_t>( 7 ); // one allocation, one site
-    g_sink = kept.get();
-    static_cast<void>( sq::dev::frame_end() );
-    const std::size_t before = heard.lines.size(); // frame_end() reported the new site
-    assert( before >= 4 && starts_with( heard.lines[3], "alloc: site 1 (frame 2):" ) );
+    std::array<std::unique_ptr<std::uint64_t>, 2> kept;
+    for( auto &one : kept ) { // one allocation a frame, from one site, in two frames
+        sq::dev::frame_begin();
+        one = std::make_unique<std::uint64_t>( 7 );
+        g_sink = one.get();
+        static_cast<void>( sq::dev::frame_end() );
+    }
+    // The first allocating frame, then the site, named once it allocated in a second frame.
+    const std::size_t before = heard.lines.size();
+    assert( before >= 5 && starts_with( heard.lines[3], "alloc: frame 2: 1 allocations" ) );
+    assert( starts_with( heard.lines[4], "alloc: site 1 (frame 2):" ) );
     sq::dev::report_allocations();
     assert( heard.lines.size() == before + 3 );
     assert( heard.lines[before] ==
-            "alloc: 2 frames counted, 1 allocated: 1 allocations, 8 bytes; most in one frame: 1" );
+            "alloc: 3 frames counted, 2 allocated: 2 allocations, 16 bytes; most in one frame: 1" );
     assert( starts_with( heard.lines[before + 1], "alloc: operator new holds " ) );
-    assert( heard.lines[before + 2] == heard.lines[3] );
+    assert( heard.lines[before + 2] == heard.lines[4] );
 
     // What operator new holds rises by a megabyte with a megabyte held, and
     // falls back when it is freed.

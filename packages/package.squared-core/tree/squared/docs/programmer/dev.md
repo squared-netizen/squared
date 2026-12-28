@@ -140,26 +140,35 @@ The Android template does it for you in `DEV_LOG` builds: every frame's
 over the log sink.
 
 ```
-alloc: site 1 (frame 3): libdemo.so 0x4a5f0 < libdemo.so 0x51c2c < libdemo.so 0x3e110 < libdemo.so 0x3d9a8
 alloc: frame 3: 2 allocations, 96 bytes (the first frame that allocated)
-alloc: site 2 (frame 7): libdemo.so 0x8f1c4 < libdemo.so 0x52018 < libdemo.so 0x3e110 < libdemo.so 0x3d9a8
+alloc: site 1 (frame 3): libdemo.so: operator new+0x18 < basic_string::__grow_by+0x5c < Hud::paint+0x21c < Widget::draw+0x88
+alloc: site 2 (frame 3): libdemo.so: vector::__append+0x40 < Map::draw+0x1a0 < Widget::draw+0x88 < 0x3d9a8
 alloc: 41 of the last 120 frames allocated: 82 allocations, 3936 bytes; most in one frame: 2
-alloc: by site: 1:41 2:41
+alloc: by site: 1:41 2:41 once:12
 ```
 
 - **`frame` and summary lines.** The first arrives the first time any frame
   allocates. After that, at most one summary every 120 frames (two seconds at
   60 frames a second), and only when a frame in that window allocated. A
   program whose frames never allocate prints nothing.
-- **`site` lines** name each place that allocates, once, the first time it
-  does. A site is the four innermost frames above `operator new`, innermost
-  first: the code that called `new` (often a container growing), then what
-  called that. The number is the site's id for the rest of the run.
+- **`site` lines** name each place that allocates, once, when it has
+  allocated in a second frame: a start-up's one-off allocations get no lines
+  of their own. A site is the four innermost frames above `operator new`,
+  innermost first: the code that called `new` (often a container growing),
+  then what called that. The number is the site's id for the rest of the run.
+  The library is named once, after the colon; a frame in another library
+  names its own.
+- **Frames** read `function+0xoffset`: the function's last two name parts
+  (`Hud::paint`), without arguments or template arguments, from the
+  library's own symbol table, which names hidden functions too. Where the
+  library has no symbol table (a stripped build), a frame shows its offset
+  in the library, `0x3d9a8`, for `addr2line` below.
 - **`by site`** follows each summary: the window's busiest sites as
-  `id:allocations`, most first.
+  `id:allocations`, most first, then `once:` for sites that have allocated in
+  one frame only so far.
 
-Turn a site into function names and source lines with the unstripped library
-from your build, one offset or several at once:
+Turn an offset into function names and source lines with the unstripped
+library from your build, one offset or several at once:
 
 ```sh
 addr2line -f -C -i -e build/libdemo.so 0x4a5f0 0x51c2c 0x3e110
@@ -168,7 +177,7 @@ addr2line -f -C -i -e build/libdemo.so 0x4a5f0 0x51c2c 0x3e110
 `-i` matters. It shows the functions inlined at that address, which is where
 `std::vector` and `std::string` growth usually is. The C++ library is linked
 into your library, so its frames resolve the same way, from the same
-unstripped `build/libdemo.so`; the APK's copy is stripped. A frame inside
+unstripped `build/libdemo.so`. A frame inside
 libc++ is usually a container growing: look one frame further out to see who
 asked it to.
 
@@ -237,12 +246,9 @@ frames.
   frame allocation.
 - Not `malloc` called directly, and not the GPU driver.
 - At most 64 sites are kept at once. When the table is full, a new site
-  takes the place of one that was already named and made no allocation in
-  the current window, so a site that starts late is still named. Only when
-  all 64 allocated in this window is a new one counted as `unnamed`.
-- Where the library exports a symbol for a frame, its line carries the name,
-  as ` (mangled+0xoffset)`; pass it to `c++filt`. Unexported frames still need
-  `addr2line` on the unstripped library.
+  takes the place of one that made no allocation in the current window, so a
+  site that starts late is still found. Only when all 64 allocated in this
+  window is a new one counted as `unnamed`.
 
 Linking this part of the module replaces the global `operator new` and
 `operator delete` for the whole process. That is why it exists only in a
