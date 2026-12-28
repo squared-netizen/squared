@@ -41,6 +41,51 @@ sq::App the_app;
     return a.red == b.red && a.green == b.green && a.blue == b.blue && a.alpha == b.alpha;
 }
 
+/// Every character 10 wide, every line 20 high: a layout with no window.
+class Measuring final : public sq::gui::Painter
+{
+    public:
+        [[nodiscard]] sq::gui::Size measure_text( std::string_view text ) override
+        {
+            return { static_cast<float>( text.size() ) * 10.0F, 20.0F };
+        }
+        void fill_rectangle( const sq::gui::Rectangle &, sq::graphics::Color ) override {}
+        void stroke_rectangle( const sq::gui::Rectangle &, sq::graphics::Color, float ) override {}
+        void draw_region( const sq::graphics::TextureRegion &, const sq::gui::Rectangle &,
+                          sq::graphics::Color ) override
+        {}
+        void draw_text( std::string_view, float, float, sq::graphics::Color ) override {}
+        void push_clip( const sq::gui::Rectangle & ) override {}
+        void pop_clip() override {}
+};
+
+/// The first `W` in `actor`; null when none is.
+template<typename W>
+W *find_of( sq::gui::Actor &actor )
+{
+    if( auto *found = dynamic_cast<W *>( &actor ) ) {
+        return found;
+    }
+    if( auto *group = dynamic_cast<sq::gui::Group *>( &actor ) ) {
+        for( std::size_t i = 0; i < group->child_count(); ++i ) {
+            if( W *found = find_of<W>( *group->child_at( i ) ) ) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
+}
+
+/// Where `actor` is in `root`'s units, its scroll counted.
+[[nodiscard]] float y_in( const sq::gui::Actor &actor, const sq::gui::Actor &root )
+{
+    float y = 0.0F;
+    for( const sq::gui::Actor *at = &actor; at != nullptr && at != &root; at = at->parent() ) {
+        y += at->y();
+    }
+    return y;
+}
+
 /// The buttons' and labels' words, in the order they are laid out.
 void words_of( const sq::gui::Actor &actor, std::vector<std::string> &out )
 {
@@ -992,6 +1037,38 @@ int main()
         words_of( *again, words );
         CHECK( place_of( words, "Tab width: 4" ) < words.size() );
         CHECK( cards.open( "" ) && cards.open_card() == sq::Settings::no_card );
+
+        // A card tapped stays where the finger is (Jesse, Dec 28: "the cards
+        // move after I press one"): the card closing above it takes its rows
+        // away from above, and the view scrolls up by as much.
+        {
+            Measuring painter;
+            const sq::gui::Skin skin;
+            const std::unique_ptr<sq::gui::Widget> laid = cards.make_view();
+            laid->set_bounds( 0.0F, 0.0F, 600.0F, 300.0F );
+            laid->validate_layout( painter, skin );
+            CHECK( card_of( *laid, "Code" )->key_down( sq::app::Key::enter ) );
+            laid->validate_layout( painter, skin );
+            sq::gui::Card *other = card_of( *laid, "Other Things" );
+            auto *pane = find_of<sq::gui::ScrollPane>( *laid );
+            CHECK( other != nullptr && pane != nullptr );
+            // Scrolled down past Code's rows, Other Things in view.
+            pane->set_scroll_y( 1.0e6F ); // clamped: as far as it goes
+            CHECK( pane->scroll_y() > 0.0F );
+            laid->validate_layout( painter, skin );
+            const float before = y_in( *other, *laid );
+            CHECK( other->key_down( sq::app::Key::enter ) );
+            laid->act( 0.0 );
+            laid->validate_layout( painter, skin );
+            CHECK( cards.open_card() == 1 );
+            const float after = y_in( *card_of( *laid, "Other Things" ), *laid );
+            if( std::abs( after - before ) > 0.5F ) {
+                std::fprintf( stderr, "Other Things moved from %g to %g\n",
+                              static_cast<double>( before ), static_cast<double>( after ) );
+            }
+            CHECK( std::abs( after - before ) <= 0.5F );
+        }
+        CHECK( cards.open( "" ) );
     }
 
     std::filesystem::remove_all( base );

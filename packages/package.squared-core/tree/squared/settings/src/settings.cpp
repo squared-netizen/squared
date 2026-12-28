@@ -865,6 +865,7 @@ class CardsView final : public gui::Widget
         {
             pane_->set_bounds( 0.0F, 0.0F, width(), height() );
             pane_->validate_layout( painter, skin );
+            hold_anchor();
         }
         void act( double delta_seconds ) override;
 
@@ -890,6 +891,11 @@ class CardsView final : public gui::Widget
         void show_found();
         /// Its card's look: the dot when a setting in it is changed.
         void show_card( std::size_t at );
+        /// The card tapped back where it was before the tap, by the scroll
+        /// (once laid out): the card that closed above it took its rows away.
+        void hold_anchor() noexcept;
+        /// Where `actor` is in this view, the scroll counted.
+        [[nodiscard]] float y_in_view( const gui::Actor &actor ) const noexcept;
 
         Settings &settings_;
         gui::ScrollPane *pane_ = nullptr;
@@ -903,6 +909,11 @@ class CardsView final : public gui::Widget
         gui::LinearLayout *fold_ = nullptr;
         bool fold_open_ = false;
         bool again_ = false;
+        /// The card just tapped (`Settings::no_card`: none), and where it was
+        /// in this view then: it stays there, under the finger and the eye
+        /// (Jesse, Dec 28: "the cards move after I press one").
+        std::size_t anchor_ = Settings::no_card;
+        float anchor_y_ = 0.0F;
         /// The search line, and what it held when the screen was last shown.
         gui::TextField *search_ = nullptr;
         std::string query_;
@@ -1078,9 +1089,41 @@ void CardsView::toggle( std::size_t at )
 
 void CardsView::open( std::size_t at )
 {
+    // The card tapped stays where it is: held at the next layout.
+    anchor_ = Settings::no_card;
+    if( at < shown_.size() && found_ == nullptr ) {
+        anchor_ = at;
+        anchor_y_ = y_in_view( *shown_[at] );
+    }
     settings_.open_card_ = at < cards_.size() ? at : Settings::no_card;
     fold_open_ = false;
     make_rows();
+    invalidate_layout();
+}
+
+float CardsView::y_in_view( const gui::Actor &actor ) const noexcept
+{
+    float y = 0.0F;
+    for( const gui::Actor *at = &actor; at != nullptr && at != this; at = at->parent() ) {
+        y += at->y();
+    }
+    return y;
+}
+
+void CardsView::hold_anchor() noexcept
+{
+    const std::size_t at = anchor_;
+    anchor_ = Settings::no_card;
+    if( at >= shown_.size() || found_ != nullptr ) {
+        return;
+    }
+    // y grows down: a card risen by `drift` comes back as the content moves
+    // down. Near the top there may be less scroll than it rose; then it
+    // comes back as far as the scroll goes.
+    const float drift = y_in_view( *shown_[at] ) - anchor_y_;
+    if( std::abs( drift ) > 0.5F ) {
+        pane_->set_scroll_y( pane_->scroll_y() + drift );
+    }
 }
 
 void CardsView::show_card( std::size_t at )
