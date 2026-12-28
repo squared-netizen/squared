@@ -5,7 +5,13 @@
   This file is YOURS (ownership class: seeded). The generator wrote it once and
   will not overwrite it.
 
-  Two things are deliberately absent:
+  Three things are deliberately absent:
+
+  android:versionCode and android:versionName: the build writes them into
+  its own copy of this file, every build, from the workspace's version and
+  stage (SQ-INF/manifest.json, which square version changes) and its commit
+  (squared's build/version.lua). Written here they would be a second place
+  for the version, and the build would replace them anyway.
 
   <uses-sdk> — minSdkVersion and targetSdkVersion are passed to apkpack by the
   build (app.min_sdk and app.target_sdk in build.lua), so retargeting the
@@ -26,9 +32,7 @@
   as it is (sq_android/README.md).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-          package="{{package_name}}"
-          android:versionCode="1"
-          android:versionName="0.1.0">
+          package="{{package_name}}">
 
     <!-- GLES 3.0. Declared so the Play Store filters devices that cannot run
          it; harmless when a rendering kit is not in use. -->
