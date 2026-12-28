@@ -149,6 +149,7 @@ if tui_dir then squared.tui = squared.add_module("tui", tui_dir, {"term", "keys"
 
 local tests = {
   {"errors", "errors_test", {"errors"}},
+  {"function", "function_ref_test", {"function"}},
   {"text", "pattern_test", {"text"}},
   {"text", "change_test", {"text"}},
   {"tool", "call_test", {"tool"}},
@@ -265,7 +266,7 @@ local tests = {
   {"nvim", "nvim_keys_test", {"nvim", "keys"}},
   {"nvim", "nvim_help_test", {"nvim"}},
   {"code", "code_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys"}},
-  {"code", "cell_view_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys"}},
+  {"code", "cell_view_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys", "dev"}},
   {"code", "nvim_mode_test", {"code", "gui", "font", "graphics", "files", "term", "data", "nvim", "keys"}},
   {"code", "dap_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys"}, needs = {dap_debuggee},
    flags = {"-DDAP_DEBUGGEE=\"" .. here .. "/" .. dap_debuggee .. "\""}},

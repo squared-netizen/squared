@@ -197,6 +197,9 @@ module("plugin", {"errors"})
 module("lua", {"errors", "data", lua_c})
 libs.zstd = zstd
 module("time", {})
+-- Passing something to call, the one way: sq::FunctionRef (16 bytes, never owns
+-- or allocates; docs/plans/zii-and-warnings.md).
+module("function", {})
 module("dev", {"errors"})
 local files_srcs = {}
 for _, f in ipairs(sources(root .. "/files")) do
@@ -254,7 +257,7 @@ module("nvim", {"term", "data", "keys"})
 -- Code shown by squared's own widgets (CodeView), and files of any size
 -- (MappedText): `import sq.code;` (not in the umbrella: an app with a code
 -- screen, sqIDE, links squared.code).
-module("code", {"gui", "font", "graphics", "files", "app", "term", "data", "nvim", "keys"})
+module("code", {"gui", "font", "graphics", "files", "app", "term", "data", "nvim", "keys", "function"})
 -- What only an Android app has, shared by squared's apps instead of each
 -- carrying a copy (docs/developer/android.md): today the tool API, the socket
 -- the sqterm-* commands ask Android through. `import sq.android;` (not in the
@@ -324,7 +327,7 @@ end
 
 -- The umbrella: `import squared;`, and every library in one dependency.
 local every = {}
-for _, name in ipairs({"stage", "console", "term", "font", "gui", "messaging", "time", "app",
+for _, name in ipairs({"stage", "console", "term", "font", "gui", "messaging", "time", "function", "app",
                        "gles", "assets", "graphics", "files", "dev", "data", "text", "errors", "math", "keys"}) do
   if libs[name] then every[#every + 1] = libs[name] end
 end

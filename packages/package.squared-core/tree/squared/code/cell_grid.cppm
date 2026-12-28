@@ -1,6 +1,7 @@
 export module sq.code:cell_grid;
 
 export import :code_glyphs;
+export import sq.function;
 import sq.graphics;
 import sq.gui;
 import sq.term;
@@ -67,11 +68,10 @@ void prepare_cells( CodeGlyphs &glyphs, const CellRows &rows );
  * From sqterm's cell painter (2026-12-08), so its terminal, sqIDE's editor and
  * a game's console paint alike.
  */
-/// Painted over the backgrounds and under the glyphs (a selection).
-using CellsBetween = void ( * )( void *context ) noexcept;
-
+/// `between` is painted over the backgrounds and under the glyphs (a
+/// selection).
 void paint_cells( gui::Painter &painter, CodeGlyphs &glyphs, const CellRows &rows,
-                  const CellPlace &place, const CellCursor &cursor, CellsBetween between = nullptr,
-                  void *between_context = nullptr );
+                  const CellPlace &place, const CellCursor &cursor,
+                  FunctionRef<void() noexcept> between = {} );
 
 } // namespace sq::code

@@ -225,16 +225,16 @@ struct ToolDescribe
 /** @brief One argument a command takes: its name, JSON type, whether it must be given. */
 struct ToolArgument
 {
-        std::string name;
+        std::string name{};
         /// `string`, `integer`, `number`, `boolean`, `array`, `object`, as the tool says.
-        std::string type;
+        std::string type{};
         bool required = false;
 };
 
 /** @brief One command a tool offers: `noun.verb`, a line for people, its arguments. */
 struct ToolCommand
 {
-        std::string name;
+        std::string name{};
         std::string summary{};
         /// By name, as JSON keeps an object's members.
         std::vector<ToolArgument> arguments{};
@@ -243,7 +243,7 @@ struct ToolCommand
 /** @brief What `TOOL describe` says: the tool's name, version, and commands. */
 struct ToolDescription
 {
-        std::string tool;
+        std::string tool{};
         std::string version{};
         /// By name.
         std::vector<ToolCommand> commands{};

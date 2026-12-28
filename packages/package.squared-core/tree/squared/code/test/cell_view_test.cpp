@@ -6,6 +6,7 @@
 #include <stdio.h>
 
 import sq.code;
+import sq.dev;
 import sq.font;
 import sq.graphics;
 import sq.gui;
@@ -174,6 +175,34 @@ int main()
                              f.colour.blue == style.caret.blue && f.colour.red == style.caret.red );
     }
     CHECK( cursor );
+
+    // A frame allocates nothing once its glyphs are in the atlas: the view's
+    // paint, and paint_cells with a selection that captures more than
+    // std::function holds without the heap (sqterm's allocated 64 bytes a
+    // frame that way; docs/plans/zii-and-warnings.md). The recording's own
+    // vectors have room first, so only the painting is counted.
+    painter.fills.clear();
+    painter.glyphs.clear();
+    painter.fills.reserve( 64 );
+    painter.glyphs.reserve( 64 );
+    sq::dev::frame_begin();
+    view.paint( painter, skin, 0.0F, 0.0F );
+    CHECK( sq::dev::frame_end().count == 0 );
+    painter.fills.clear();
+    painter.glyphs.clear();
+    int selections = 0;
+    const float left = 0.0F;
+    const float top = 20.0F;
+    const float width = 10.0F;
+    const graphics::Color selected = graphics::Color::from_rgba8( 0, 0, 255 );
+    const code::CellPlace place{ .cell_width = 10.0F, .cell_height = 20.0F, .scale = 2.0F };
+    sq::dev::frame_begin();
+    code::paint_cells( painter, glyphs, grid.rows(), place, {}, [&]() noexcept {
+        ++selections;
+        painter.fill_rectangle( { left, top, width, 20.0F }, selected );
+    } );
+    CHECK( sq::dev::frame_end().count == 0 );
+    CHECK( selections == 1 );
 
     // A pinch: twice as big while the fingers move, from the same glyphs;
     // the font made at 40 units when they lift, and the app told.

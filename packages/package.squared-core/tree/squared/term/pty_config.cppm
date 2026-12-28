@@ -18,7 +18,7 @@ struct PtyConfig
          * (`zsh`) looked up on PATH, as a shell does: the environment's PATH
          * when `environment` is given, else this process's.
          */
-        std::string_view program;
+        std::string_view program{};
         /** The arguments after the program's name (its `argv[1]` on). */
         std::span<const std::string_view> arguments{};
         /**
