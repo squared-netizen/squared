@@ -48,6 +48,8 @@ void names()
     }
     CHECK( find_icons( "", {}, 7 ).size() == 7 );
     CHECK( find_icons( "zzzz nothing" ).empty() );
+    // sqedit's match, as every search bar reads it.
+    CHECK( !find_icons( "match '\"md-arrow_left\" !.'" ).empty() );
 }
 
 [[nodiscard]] std::vector<std::byte> read_file( const char *path )
