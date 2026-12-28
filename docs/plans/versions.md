@@ -1,6 +1,7 @@
 # Plan: versions every squared app knows and shows
 
-Status: **draft** (2026-12-28; questions 1 to 4 answered). Research:
+Status: **draft** (2026-12-28): all five questions answered; the vision in
+section 1 waits on Jesse's confirmation. Research:
 [../design/research/versions.md](../design/research/versions.md). Questions
 for Jesse in section 5, asked one at a time; nothing is built until the
 vision is confirmed.
@@ -124,8 +125,10 @@ version: squared 1.67.0, commit d6cb5e6; sqmake 0.13.3; square 0.9.0
    a warning line naming both sides' squared versions and build ids
    (Jesse, 2026-12-28, "Load with a warning"). A library built for another
    plugin interface is still refused, as today.
-10. sqterm and sqIDE get a workspace manifest, so they have one place for
-    their version too.
+10. sqterm and sqIDE get a workspace manifest (`SQ-INF/manifest.json`)
+    now, so they keep their version and stage in the same place as every
+    other app and `square version` works on them (Jesse, 2026-12-28, "A
+    workspace manifest now").
 
 ### Extension options
 
@@ -144,8 +147,8 @@ version: squared 1.67.0, commit d6cb5e6; sqmake 0.13.3; square 0.9.0
 3. ~~A stale install~~: **answered 2026-12-28, "Warn loudly"** (feature 8).
 4. ~~A plugin or play library built from another squared~~: **answered
    2026-12-28, "Load with a warning"** (feature 9).
-5. sqterm and sqIDE: give each a workspace manifest now, or keep their
-   version in build.lua until they become square workspaces.
+5. ~~sqterm and sqIDE~~: **answered 2026-12-28, "A workspace manifest
+   now"** (feature 10).
 
 ## 6. Sprints and tasks
 
@@ -161,7 +164,7 @@ Sprints are hard features; tasks are self-explanatory.
 - **Task:** the plugin loader names both sides.
 - **Task:** sqgame's player takes the new template parts (its
   `sq/build/template.lua` and seeded files are its own copy).
-- **Task:** sqterm and sqIDE (question 5).
+- **Task:** sqterm and sqIDE get workspace manifests (feature 10).
 
 The API audit (sqIDE usability task) is changing squared now, so Sprint A
 waits for it or goes through it where files overlap (`console/`,
