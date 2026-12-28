@@ -1,8 +1,9 @@
 # Plan: versions every squared app knows and shows
 
-Status: **decided** (2026-12-28): all five questions answered and the vision
-confirmed (Jesse, 2026-12-28: "Start building"). Built in the sprints of
-section 6. Research:
+Status: **built** (2026-12-28): all five questions answered, the vision
+confirmed (Jesse, 2026-12-28: "Start building"), and every sprint and task of
+section 6 built (squared PRs 317 and 319, square 0.10.0, sqmake 0.14.1,
+sqgame PR 278, sqterm PR 226, sqIDE PR 253). Research:
 [../design/research/versions.md](../design/research/versions.md). Questions
 for Jesse in section 5, asked one at a time; nothing is built until the
 vision is confirmed.
@@ -186,7 +187,8 @@ Sprints are hard features; tasks are self-explanatory.
   library and exports its squared commit and build id. sqIDE showing the
   warning is part of the sqIDE task.
 - **Task:** sqgame's player takes the new template parts (its
-  `sq/build/template.lua` and seeded files are its own copy).
+  `sq/build/template.lua` and seeded files are its own copy). **Built
+  2026-12-28** (sqgame PR 278).
 - **Task:** sqterm and sqIDE get workspace manifests (feature 10).
   **Built 2026-12-28:** `SQ-INF/manifest.json` in each, so `square version`
   works on them; `build/version.lua` reads `SQUARED_VERSION` beside a
