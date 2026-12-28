@@ -48,12 +48,71 @@ void words_of( const sq::gui::Actor &actor, std::vector<std::string> &out )
         out.push_back( button->text() );
     } else if( const auto *label = dynamic_cast<const sq::gui::Label *>( &actor ) ) {
         out.push_back( label->text() );
+    } else if( const auto *card = dynamic_cast<const sq::gui::Card *>( &actor ) ) {
+        // A card's title, without the dot it has while one of its settings is changed.
+        std::string title = card->title();
+        if( title.ends_with( "  \u2022" ) ) {
+            title.resize( title.size() - std::string_view( "  \u2022" ).size() );
+        }
+        out.push_back( std::move( title ) );
     }
     if( const auto *group = dynamic_cast<const sq::gui::Group *>( &actor ) ) {
         for( std::size_t i = 0; i < group->child_count(); ++i ) {
             words_of( *group->child_at( i ), out );
         }
     }
+}
+
+/// The first button (a check box too) whose words are `text`; null when none is.
+sq::gui::Button *button_of( sq::gui::Actor &actor, std::string_view text )
+{
+    if( auto *button = dynamic_cast<sq::gui::Button *>( &actor ) ) {
+        if( button->text() == text ) {
+            return button;
+        }
+    }
+    if( auto *group = dynamic_cast<sq::gui::Group *>( &actor ) ) {
+        for( std::size_t i = 0; i < group->child_count(); ++i ) {
+            if( sq::gui::Button *found = button_of( *group->child_at( i ), text ) ) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
+}
+
+/// The first text field; null when none is.
+sq::gui::TextField *field_of( sq::gui::Actor &actor )
+{
+    if( auto *field = dynamic_cast<sq::gui::TextField *>( &actor ) ) {
+        return field;
+    }
+    if( auto *group = dynamic_cast<sq::gui::Group *>( &actor ) ) {
+        for( std::size_t i = 0; i < group->child_count(); ++i ) {
+            if( sq::gui::TextField *found = field_of( *group->child_at( i ) ) ) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
+}
+
+/// The first card whose title starts with `title`; null when none does.
+sq::gui::Card *card_of( sq::gui::Actor &actor, std::string_view title )
+{
+    if( auto *card = dynamic_cast<sq::gui::Card *>( &actor ) ) {
+        if( card->title().starts_with( title ) ) {
+            return card;
+        }
+    }
+    if( auto *group = dynamic_cast<sq::gui::Group *>( &actor ) ) {
+        for( std::size_t i = 0; i < group->child_count(); ++i ) {
+            if( sq::gui::Card *found = card_of( *group->child_at( i ), title ) ) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
 }
 
 /// Where `word` is first in `words`; its size when it is not there.
@@ -383,14 +442,17 @@ int main()
         // The view: made from all of it, a scroll of the sections.
         const std::unique_ptr<sq::gui::Widget> view = settings.make_view();
         CHECK( view != nullptr );
-        CHECK( view->actor_interface( sq::gui::ScrollPane::actor_interface_id ) != nullptr );
+        CHECK( view->child_count() == 1 &&
+               view->child_at( 0 )->actor_interface( sq::gui::ScrollPane::actor_interface_id ) !=
+                   nullptr );
 
         // The place it was opened from's buttons first, under Back; the app's
         // sections before squared's when it asks.
         {
             std::vector<std::string> words;
             words_of( *view, words );
-            CHECK( place_of( words, "Look" ) < place_of( words, "Terminal" ) );
+            // The app's cards first, as every app's are now.
+            CHECK( place_of( words, "Terminal" ) < place_of( words, "Look" ) );
             static int two = 2;
             static const std::array quit{
                 sq::SettingEntry::action( "Quit to title", &act, &two ),
@@ -402,7 +464,9 @@ int main()
             const std::unique_ptr<sq::gui::Widget> first = settings.make_view();
             words.clear();
             words_of( *first, words );
-            CHECK( words.size() > 2 && words[0] == "Back" && words[1] == "Quit to title" );
+            // Back, the search line's clear, then the place's buttons.
+            CHECK( words.size() > 3 && words[0] == "Back" && words[1] == "\u2715" &&
+                   words[2] == "Quit to title" );
             CHECK( place_of( words, "Not an action" ) == words.size() );
             CHECK( place_of( words, "Terminal" ) < place_of( words, "Look" ) );
             settings.set_actions( {} );
@@ -411,6 +475,8 @@ int main()
             words.clear();
             words_of( *again, words );
             CHECK( place_of( words, "Quit to title" ) == words.size() );
+            CHECK( place_of( words, "Look" ) < place_of( words, "Terminal" ) );
+            settings.set_app_first( true );
         }
 
         // Only what the app keeps: none of squared's, none of its own.
@@ -771,6 +837,161 @@ int main()
         const std::array all{ fine, missing };
         CHECK( sq::make_health_view( all ) != nullptr &&
                sq::make_health_view( std::span<const sq::PluginHealth>() ) != nullptr );
+    }
+
+    // The cards screen (settings cards Sprint 2): a card a purpose, the
+    // app's first; a tap opens one in place, under itself, and closes the
+    // one open before; only the open card's rows exist; Back closes it.
+    {
+        CHECK( preferences.reset_all().has_value() );
+        static constexpr std::array<std::string_view, 2> words_for_dim{ "night", "darker" };
+        static constexpr std::array code{
+            sq::SettingEntry::number( "card.tab", "Tab width", 1, 8, 1, 4 ),
+            sq::SettingEntry::toggle( "card.wrap", "Wrap", false ),
+            sq::SettingEntry::number( "card.wrap_at", "Wrap at", 40, 200, 10, 80 )
+                .shown_when_on( "card.wrap" ),
+            sq::SettingEntry::toggle( "card.a", "Rare A" ).in_advanced(),
+            sq::SettingEntry::toggle( "card.b", "Rare B" ).in_advanced(),
+            sq::SettingEntry::toggle( "card.c", "Rare C" ).in_advanced().found_by( words_for_dim ),
+        };
+        static constexpr std::array two{ sq::SettingEntry::toggle( "two.x", "Small one" ) };
+        sq::Settings cards( stage, preferences );
+        CHECK( cards.add( { .title = "Code", .entries = code, .plugin = {}, .id = "code" } ) );
+        CHECK( cards.add( { .title = "Other Things", .entries = two } ) );
+        CHECK( ( cards.card_ids() == std::vector<std::string>{ "code", "other-things", "look",
+                                                               "zoom", "input", "preferences" } ) );
+        CHECK( cards.open_card() == sq::Settings::no_card );
+
+        const std::unique_ptr<sq::gui::Widget> view = cards.make_view();
+        std::vector<std::string> words;
+        words_of( *view, words );
+        // Every card's title, and none of their rows: nothing is open.
+        CHECK( place_of( words, "Code" ) < place_of( words, "Other Things" ) &&
+               place_of( words, "Other Things" ) < place_of( words, "Look" ) &&
+               place_of( words, "Look" ) < place_of( words, "Preferences" ) );
+        CHECK( place_of( words, "Tab width: 4" ) == words.size() &&
+               place_of( words, "Reset all" ) == words.size() );
+        // Its line names its settings, the first few.
+        sq::gui::Card *code_card = card_of( *view, "Code" );
+        CHECK( code_card != nullptr && code_card->lines().size() == 1 &&
+               code_card->lines()[0] == "Tab width, Wrap, Wrap at, Rare A, \u2026" );
+        CHECK( code_card->title() == "Code" ); // nothing changed: no dot
+
+        // A tap opens it: its rows under it, the gated one hidden while its
+        // toggle is off, three rare ones folded under Advanced, and its Reset.
+        CHECK( code_card->key_down( sq::app::Key::enter ) );
+        CHECK( cards.open_card() == 0 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Tab width: 4" ) < words.size() &&
+               place_of( words, "Wrap" ) < words.size() &&
+               place_of( words, "Wrap at: 80" ) == words.size() &&
+               place_of( words, "Rare A" ) == words.size() &&
+               place_of( words, "\u25B8 Advanced (3)" ) < words.size() &&
+               place_of( words, "Reset Code" ) < words.size() );
+        CHECK( place_of( words, "Code" ) < place_of( words, "Tab width: 4" ) &&
+               place_of( words, "Reset Code" ) < place_of( words, "Other Things" ) );
+
+        // The fold opens beside its button.
+        sq::gui::Button *fold = button_of( *view, "\u25B8 Advanced (3)" );
+        CHECK( fold != nullptr && fold->key_down( sq::app::Key::enter ) );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "\u25BE Advanced (3)" ) < place_of( words, "Rare A" ) &&
+               place_of( words, "Rare C" ) < place_of( words, "Reset Code" ) );
+
+        // The gate on: its row shows once the view acts (never inside the press).
+        sq::gui::Button *wrap = button_of( *view, "Wrap" );
+        CHECK( wrap != nullptr && wrap->key_down( sq::app::Key::enter ) );
+        CHECK( preferences.get_bool( "card.wrap" ) );
+        view->act( 0.0 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Wrap at: 80" ) < words.size() );
+        CHECK( card_of( *view, "Code" )->title() == "Code  \u2022" ); // changed: the dot
+
+        // Another card opened: the first one's rows gone.
+        CHECK( card_of( *view, "Other Things" )->key_down( sq::app::Key::enter ) );
+        CHECK( cards.open_card() == 1 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Tab width: 4" ) == words.size() &&
+               place_of( words, "Small one" ) < words.size() );
+        // Tapped again, it closes.
+        CHECK( card_of( *view, "Other Things" )->key_down( sq::app::Key::enter ) );
+        CHECK( cards.open_card() == sq::Settings::no_card );
+
+        // Opened by its id (a command could), and closed again.
+        CHECK( cards.open( "code" ) && cards.open_card() == 0 );
+        CHECK( !cards.open( "nothing" ) && cards.open_card() == 0 );
+        // (Back asks Settings::back_taken first, which closes it; the host's
+        // Stage has no window here, so Back itself is not asked.)
+        CHECK( cards.open( "" ) && cards.open_card() == sq::Settings::no_card );
+
+        // A card's Reset: its settings back to their defaults, the others kept.
+        CHECK( two[0].set_bool( preferences, true ).has_value() );
+        CHECK( cards.open( "code" ) );
+        sq::gui::Button *reset = button_of( *view, "Reset Code" );
+        CHECK( reset != nullptr && reset->key_down( sq::app::Key::enter ) );
+        CHECK( !preferences.get_bool( "card.wrap" ) && preferences.get_bool( "two.x" ) );
+        view->act( 0.0 );
+        CHECK( card_of( *view, "Code" )->title() == "Code" &&
+               card_of( *view, "Other Things" )->title() == "Other Things  \u2022" );
+
+        // A search (Sprint 3): only the cards with a match, open, with only
+        // their matching rows; a setting's line under its row; a match its
+        // toggle hides leads to the toggle; Advanced's rows found too.
+        sq::gui::TextField *search = field_of( *view );
+        CHECK( search != nullptr && search->text().empty() );
+        search->set_text( "tab" );
+        view->act( 0.0 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Code" ) < place_of( words, "Tab width: 4" ) &&
+               place_of( words, "Wrap" ) == words.size() &&
+               place_of( words, "Other Things" ) == words.size() &&
+               place_of( words, "Look" ) == words.size() );
+        search->set_text( "wrap at" ); // hidden while Wrap is off: Wrap shows
+        view->act( 0.0 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Wrap" ) < words.size() &&
+               place_of( words, "Wrap at: 80" ) == words.size() );
+        search->set_text( "darker" ); // a word it is found by; in Advanced
+        view->act( 0.0 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Rare C" ) < words.size() &&
+               place_of( words, "Rare A" ) == words.size() );
+        search->set_text( "pinch" ); // squared's own cards, by their rows' names
+        view->act( 0.0 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Zoom" ) < place_of( words, "Pinch to zoom" ) &&
+               place_of( words, "Code" ) == words.size() );
+        search->set_text( "nothing like it" );
+        view->act( 0.0 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Nothing matches \u201Cnothing like it\u201D." ) < words.size() );
+        // A found card tapped: the search clears and that card opens, whole.
+        search->set_text( "small" );
+        view->act( 0.0 );
+        CHECK( card_of( *view, "Other Things" )->key_down( sq::app::Key::enter ) );
+        view->act( 0.0 );
+        CHECK( search->text().empty() && cards.open_card() == 1 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Code" ) < place_of( words, "Small one" ) &&
+               place_of( words, "Look" ) < words.size() );
+        CHECK( cards.open( "code" ) );
+
+        // The open card stays open when the screen is made again.
+        const std::unique_ptr<sq::gui::Widget> again = cards.make_view();
+        words.clear();
+        words_of( *again, words );
+        CHECK( place_of( words, "Tab width: 4" ) < words.size() );
+        CHECK( cards.open( "" ) && cards.open_card() == sq::Settings::no_card );
     }
 
     std::filesystem::remove_all( base );

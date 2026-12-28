@@ -143,6 +143,51 @@ made from **sections**, each a list of **entries**, each bound to one key
 of the preferences. A change is written at once and published; there is no
 Save button.
 
+### Cards (2026-12-28)
+
+Settings cards Sprint 2 ([../plans/settings-cards.md](../plans/settings-cards.md)).
+The screen is a column of cards, one by purpose: the app's cards first (its
+sections, in order), then squared's Look, Zoom and Input, then Plugins and
+Preferences. A card is a `gui::Card`: its title, a dot after it while one
+of its settings differs from its default, and a line naming its first four
+settings ("Tab width, Wrap, Wrap at, Rare A, …"). A tap opens it in place,
+under itself, and closes the one open before; only the open card's rows
+exist, and closing it frees them. Back closes the open card before it
+leaves the screen (`Stage::take_back`), and the open card stays open when
+the screen is built again.
+
+- Under the open card: its rows; its Advanced fold (`advanced` entries,
+  only when there are three or more, else they show with the rest); and
+  `Reset <title>`, which puts its settings back to their defaults and
+  leaves the others (a plugin's card resets under `plugin.<id>.`).
+- An entry with `shown_when` shows only while that toggle is on; changing
+  the toggle makes the card's rows again at the next frame, never inside
+  the press.
+- `Settings::card_ids()` lists the cards (an app card's `id`, or its title
+  lowered with dashes), and `open(id)` opens one, so a command can open
+  Settings on a card. An app adds as many cards as it wants (64 is only a
+  guard).
+- Icons on the cards wait for `gui::Card` to draw one: a card's `icon` is
+  kept, not shown yet.
+
+### Search (2026-12-28)
+
+Settings cards Sprint 3. The screen's top row is Back, the search line and
+its clear (✕), as the Commands pane has it. What is typed is matched by
+`sq::text::words_match`: every typed word starts a word in an entry's label,
+its card's title, its `describe` line or its `keywords` (case ignored), so
+"tab wid" finds Tab width and "summar" finds Summarize, but "idth" finds
+nothing. While it holds a search, the cards give way to what it found: each
+card with a match, open, with only its matching rows, and each row's line
+under it; Advanced's rows are found too; a match that its toggle hides
+(`shown_when`) shows the toggle instead. squared's own small cards (Look,
+Zoom, Input, Plugins, Preferences) show whole when their title or the name
+of one of their rows matches. A found card tapped clears the search and
+opens that card whole. Back clears the search first, then closes the open
+card. Out of a search, a setting's line is behind a ? at the end of its row.
+The line is read at each frame with a compare and nothing allocated, until
+it changes.
+
 ### What every app gets
 
 | Section | Entries |

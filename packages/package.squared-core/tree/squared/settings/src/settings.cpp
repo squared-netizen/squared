@@ -9,6 +9,7 @@ import sq.files;
 import sq.gui;
 import sq.preferences;
 import sq.stage;
+import sq.text;
 
 namespace sq
 {
@@ -82,15 +83,6 @@ class Rows final
             : table_( table )
         {}
 
-        void heading( std::string_view title )
-        {
-            table_.row();
-            table_.add( std::make_unique<gui::Label>( std::string( title ) ) )
-                .column_span( 2 )
-                .fill_x()
-                .pad( 6.0F );
-        }
-
         template<typename W>
         W &across( std::unique_ptr<W> widget )
         {
@@ -108,6 +100,20 @@ class Rows final
             table_.add( std::move( label ) ).fill_x();
             table_.add( std::move( control ) ).grow_x().fill_x();
             return made;
+        }
+
+        /** @brief A ? at the end of the row just added: its setting's one line. */
+        void marker( std::string_view line )
+        {
+            table_.add( std::make_unique<gui::HelpMarker>( std::string( line ) ) );
+        }
+
+        /** @brief A quiet line under the row just added: its setting's one line, in a search. */
+        void line_under( std::string_view line )
+        {
+            auto &under = across( std::make_unique<gui::Label>( std::string( line ) ) );
+            under.set_overflow( gui::TextOverflow::wrap );
+            under.set_muted( true );
         }
 
     private:
@@ -234,7 +240,7 @@ const SettingEntry *Settings::find( std::string_view key ) const noexcept
 
 bool Settings::add( SettingSection section ) noexcept
 {
-    if( count_ == max_sections ) {
+    if( sections_.size() == max_sections ) {
         return false;
     }
     // Declared in the preferences first: a key that is not the section's,
@@ -242,7 +248,7 @@ bool Settings::add( SettingSection section ) noexcept
     if( !preferences_.declare( section ) ) {
         return false;
     }
-    sections_[count_++] = section;
+    sections_.push_back( section );
     return true;
 }
 
@@ -825,23 +831,122 @@ void Settings::apply() noexcept
     stage_.pinch_zoom( pinch_entry.get_bool( &preferences_ ) );
 }
 
-std::unique_ptr<gui::Widget> Settings::make_view()
-{
-    auto table = std::make_unique<gui::Table>();
-    table->set_padding( padding );
-    table->set_spacing( spacing );
-    Rows rows( *table );
+// The cards screen (docs/plans/settings-cards.md, Sprint 2): a column of
+// cards, the open one's rows under it.
 
-    // Back to the screen it was opened over, as the system's back does.
-    auto &back = rows.across( std::make_unique<gui::Button>( "Back" ) );
-    back.set_on_click( [this] { static_cast<void>( stage_.back() ); } );
+/**
+ * @brief The Settings screen's view: Back and the place's own buttons, then a
+ * card a purpose; a tap opens one in place and closes the one open before.
+ * Only the open card's rows exist. A change that shows or hides rows (a
+ * toggle another row is shown by), and a card's Reset, make the open card's
+ * rows again at the next frame, never inside the press that asked.
+ */
+class CardsView final : public gui::Widget
+{
+    public:
+        explicit CardsView( Settings &settings );
+        ~CardsView() override;
+        CardsView( const CardsView & ) = delete;
+        CardsView &operator=( const CardsView & ) = delete;
+        CardsView( CardsView && ) = delete;
+        CardsView &operator=( CardsView && ) = delete;
+
+        [[nodiscard]] gui::Size minimum_size( gui::Painter &painter,
+                                              const gui::Skin &skin ) const override
+        {
+            return pane_->minimum_size( painter, skin );
+        }
+        [[nodiscard]] gui::Size preferred_size( gui::Painter &painter,
+                                                const gui::Skin &skin ) const override
+        {
+            return pane_->preferred_size( painter, skin );
+        }
+        void layout( gui::Painter &painter, const gui::Skin &skin ) override
+        {
+            pane_->set_bounds( 0.0F, 0.0F, width(), height() );
+            pane_->validate_layout( painter, skin );
+        }
+        void act( double delta_seconds ) override;
+
+        /** @brief The card at `at` opened, or closed when it is the open one. */
+        void toggle( std::size_t at );
+        /** @brief The card at `at` opened (`Settings::no_card`: the open one closed). */
+        void open( std::size_t at );
+        /** @brief The open card's rows made again at the next frame. */
+        void soon() noexcept
+        {
+            again_ = true;
+            request_frame();
+        }
+        /** @brief The search cleared: true when there was one (Back takes it). */
+        bool clear_search();
+
+    private:
+        /// The open card's rows, under its card.
+        void make_rows();
+        /// What the search found, in place of the cards: each card with a
+        /// match, open, with only its matching rows; or the cards again when
+        /// the search is empty.
+        void show_found();
+        /// Its card's look: the dot when a setting in it is changed.
+        void show_card( std::size_t at );
+
+        Settings &settings_;
+        gui::ScrollPane *pane_ = nullptr;
+        std::vector<Settings::CardRef> cards_;
+        /// Each card's place: its Card, then its rows while it is open.
+        std::vector<gui::LinearLayout *> slots_;
+        std::vector<gui::Card *> shown_;
+        /// The open card's rows; null when none is open.
+        gui::Widget *rows_ = nullptr;
+        /// The open card's Advanced fold: where its rows go, and whether they show.
+        gui::LinearLayout *fold_ = nullptr;
+        bool fold_open_ = false;
+        bool again_ = false;
+        /// The search line, and what it held when the screen was last shown.
+        gui::TextField *search_ = nullptr;
+        std::string query_;
+        /// The column under the header, the cards' box in it, and what a
+        /// search found in its place; the box is kept here while it is out.
+        gui::LinearLayout *column_ = nullptr;
+        gui::LinearLayout *cards_box_ = nullptr;
+        std::unique_ptr<gui::Actor> parked_;
+        gui::Widget *found_ = nullptr;
+};
+
+CardsView::CardsView( Settings &settings )
+    : settings_( settings )
+    , cards_( settings.cards() )
+{
+    auto column = std::make_unique<gui::LinearLayout>( gui::Direction::vertical );
+    column->set_padding( padding );
+    column->set_spacing( spacing );
+    column_ = column.get();
+
+    // Back, the search line and its clear, as the Commands pane has it.
+    // Back goes to the screen it was opened over, as the system's back does:
+    // the search clears first, then the open card closes (Settings::back_taken).
+    auto header = std::make_unique<gui::LinearLayout>( gui::Direction::horizontal );
+    header->set_padding( 0.0F );
+    header->set_spacing( spacing );
+    auto &back =
+        static_cast<gui::Button &>( header->add( std::make_unique<gui::Button>( "Back" ) ) );
+    back.set_on_click( [this] { static_cast<void>( settings_.stage().back() ); } );
+    auto search = std::make_unique<gui::TextField>();
+    search_ = search.get();
+    static_cast<void>( header->add( std::move( search ), 1.0F ) );
+    auto &clear = static_cast<gui::Button &>(
+        header->add( std::make_unique<gui::Button>( "\u2715" ) ) ); // a cross
+    clear.set_on_click( [this] { static_cast<void>( clear_search() ); } );
+    static_cast<void>( column->add( std::move( header ) ) );
 
     // The place it was opened from's own buttons (a game's Quit to title), first.
-    for( const SettingEntry &action : actions_ ) {
+    for( const SettingEntry &action : settings.actions() ) {
         if( action.type != SettingType::action ) {
             continue;
         }
-        auto &button = rows.across( std::make_unique<gui::Button>( std::string( action.label ) ) );
+        auto &button = static_cast<gui::Button &>(
+            column->add( std::make_unique<gui::Button>( std::string( action.label ) ) ) );
         button.set_on_click( [act = action.act, context = action.context] {
             if( act != nullptr ) {
                 act( context );
@@ -849,82 +954,647 @@ std::unique_ptr<gui::Widget> Settings::make_view()
         } );
     }
 
-    // One entry's row: the app's sections' and a plugin's declared settings alike.
-    const auto entry_row = [this, &rows]( const SettingEntry &entry ) {
-        switch( entry.type ) {
-            case SettingType::toggle: {
-                auto &box = rows.across( std::make_unique<gui::CheckBox>(
-                    std::string( entry.label ), entry.get_bool( &preferences_ ) ) );
-                box.set_on_change( [this, &entry]( bool on ) {
-                    static_cast<void>( entry.set_bool( preferences_, on ) );
-                } );
-                break;
-            }
-            case SettingType::number: {
-                const double value = entry.get_number( &preferences_ );
-                auto shows =
-                    std::make_unique<gui::Label>( number_text( entry.label, value, entry.step ) );
-                gui::Label *text = shows.get();
-                auto &slider =
-                    rows.pair( std::move( shows ),
-                               std::make_unique<gui::Slider>( static_cast<float>( entry.least ),
-                                                              static_cast<float>( entry.most ),
-                                                              static_cast<float>( value ) ) );
-                slider.set_step( static_cast<float>( entry.step ) );
-                slider.set_on_change( [this, &entry, text]( float now ) {
-                    static_cast<void>( entry.set_number( preferences_, now ) );
-                    text->set_text(
-                        number_text( entry.label, entry.get_number( &preferences_ ), entry.step ) );
-                } );
-                break;
-            }
-            case SettingType::choice: {
-                // What the app reads: a kept value that is no longer one of
-                // the choices shows as the default, as the app takes it.
-                const std::string_view now = entry.get_choice( &preferences_ );
-                std::vector<std::string> items( entry.choices.begin(), entry.choices.end() );
-                const auto at = std::ranges::find( entry.choices, now );
-                const std::size_t index =
-                    at == entry.choices.end()
-                        ? gui::Choice::none
-                        : static_cast<std::size_t>( at - entry.choices.begin() );
-                auto &box = rows.pair( std::make_unique<gui::Label>( std::string( entry.label ) ),
-                                       std::make_unique<gui::Choice>( std::move( items ), index ) );
-                if( index == gui::Choice::none ) {
-                    box.set_placeholder(
-                        std::string( now ) ); // a default that is none of the choices
-                }
-                // The callback's context is void *; choice_changed only reads the entry.
-                // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-                box.set_on_change( &choice_changed, const_cast<SettingEntry *>( &entry ) );
-                break;
-            }
-            case SettingType::text: {
-                auto &field = rows.pair(
-                    std::make_unique<gui::Label>( std::string( entry.label ) ),
-                    std::make_unique<gui::TextField>( entry.get_text( &preferences_ ) ) );
-                // The callback's context is void *; text_committed only reads the entry.
-                // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-                field.set_on_commit( &text_committed, const_cast<SettingEntry *>( &entry ) );
-                break;
-            }
-            case SettingType::action: {
-                auto &button =
-                    rows.across( std::make_unique<gui::Button>( std::string( entry.label ) ) );
-                button.set_on_click( [act = entry.act, context = entry.context] {
-                    if( act != nullptr ) {
-                        act( context );
-                    }
-                } );
+    auto box = std::make_unique<gui::LinearLayout>( gui::Direction::vertical );
+    box->set_padding( 0.0F );
+    box->set_spacing( spacing );
+    cards_box_ = box.get();
+    slots_.reserve( cards_.size() );
+    shown_.reserve( cards_.size() );
+    for( std::size_t at = 0; at < cards_.size(); ++at ) {
+        auto slot = std::make_unique<gui::LinearLayout>( gui::Direction::vertical );
+        slot->set_padding( 0.0F );
+        slot->set_spacing( spacing );
+        auto card = std::make_unique<gui::Card>( settings.card_title( cards_[at] ),
+                                                 [this, at] { toggle( at ); } );
+        shown_.push_back( card.get() );
+        static_cast<void>( slot->add( std::move( card ) ) );
+        slots_.push_back( slot.get() );
+        static_cast<void>( box->add( std::move( slot ) ) );
+        show_card( at );
+    }
+    static_cast<void>( column->add( std::move( box ) ) );
+
+    auto pane = std::make_unique<gui::ScrollPane>();
+    pane->set_content( std::move( column ) );
+    pane_ = pane.get();
+    static_cast<void>( add_actor( std::move( pane ) ) );
+
+    settings_.view_ = this;
+    settings_.stage().take_back( &Settings::back_taken, &settings_ );
+    if( settings_.open_card_ >= cards_.size() ) {
+        settings_.open_card_ = Settings::no_card;
+    }
+    make_rows();
+}
+
+CardsView::~CardsView()
+{
+    if( settings_.view_ == this ) {
+        settings_.view_ = nullptr;
+    }
+}
+
+void CardsView::act( double delta_seconds )
+{
+    gui::Widget::act( delta_seconds );
+    // The search line read at each frame: a compare, nothing allocated,
+    // until what it holds changes.
+    if( search_->text() != query_ ) {
+        query_ = search_->text();
+        again_ = false;
+        show_found();
+        return;
+    }
+    if( again_ ) {
+        again_ = false;
+        if( query_.empty() ) {
+            make_rows();
+        } else {
+            show_found();
+        }
+    }
+}
+
+bool CardsView::clear_search()
+{
+    if( search_->text().empty() ) {
+        return false;
+    }
+    search_->set_text( "" );
+    request_frame(); // shown at the next frame, never inside the press
+    return true;
+}
+
+void CardsView::show_found()
+{
+    if( found_ != nullptr ) {
+        static_cast<void>( column_->remove_actor( *found_ ) );
+        found_ = nullptr;
+    }
+    if( query_.empty() ) {
+        if( parked_ != nullptr ) {
+            static_cast<void>( column_->add(
+                std::unique_ptr<gui::Widget>( static_cast<gui::Widget *>( parked_.release() ) ) ) );
+        }
+        make_rows();
+        return;
+    }
+    if( parked_ == nullptr ) {
+        parked_ = column_->remove_actor( *cards_box_ );
+    }
+    auto found = std::make_unique<gui::LinearLayout>( gui::Direction::vertical );
+    found->set_padding( 0.0F );
+    found->set_spacing( spacing );
+    std::size_t cards_found = 0;
+    for( std::size_t at = 0; at < cards_.size(); ++at ) {
+        auto table = std::make_unique<gui::Table>();
+        table->set_spacing( spacing );
+        if( settings_.card_rows( cards_[at], *table, false, query_ ) == 0 ) {
+            continue;
+        }
+        ++cards_found;
+        // Tapped, the search clears and the card opens, whole.
+        auto card = std::make_unique<gui::Card>( settings_.card_title( cards_[at] ), [this, at] {
+            settings_.open_card_ = at;
+            static_cast<void>( clear_search() );
+        } );
+        static_cast<void>( found->add( std::move( card ) ) );
+        static_cast<void>( found->add( std::move( table ) ) );
+    }
+    if( cards_found == 0 ) {
+        auto none = std::make_unique<gui::Label>(
+            std::format( "Nothing matches \u201C{}\u201D.", query_ ) );
+        none->set_overflow( gui::TextOverflow::wrap );
+        none->set_muted( true );
+        static_cast<void>( found->add( std::move( none ) ) );
+    }
+    found_ = &column_->add( std::move( found ) );
+}
+
+void CardsView::toggle( std::size_t at )
+{
+    open( at == settings_.open_card_ ? Settings::no_card : at );
+}
+
+void CardsView::open( std::size_t at )
+{
+    settings_.open_card_ = at < cards_.size() ? at : Settings::no_card;
+    fold_open_ = false;
+    make_rows();
+}
+
+void CardsView::show_card( std::size_t at )
+{
+    const Settings::CardRef card = cards_[at];
+    std::string title = settings_.card_title( card );
+    if( settings_.card_changed( card ) ) {
+        title += "  \u2022"; // a dot: something in it is changed
+    }
+    shown_[at]->set_title( std::move( title ) );
+    shown_[at]->set_lines( { settings_.card_line( card ) } );
+}
+
+void CardsView::make_rows()
+{
+    // The rows that were: gone with their slot's child, and every card's dot
+    // brought up to date (a Reset, or a change in the open card).
+    if( rows_ != nullptr ) {
+        for( gui::LinearLayout *slot : slots_ ) {
+            std::unique_ptr<gui::Actor> gone = slot->remove_actor( *rows_ );
+            if( gone != nullptr ) {
                 break;
             }
         }
-    };
+        rows_ = nullptr;
+        fold_ = nullptr;
+    }
+    for( std::size_t at = 0; at < cards_.size(); ++at ) {
+        show_card( at );
+    }
+    const std::size_t at = settings_.open_card_;
+    if( at >= cards_.size() ) {
+        return;
+    }
+    const Settings::CardRef card = cards_[at];
+    auto rows = std::make_unique<gui::LinearLayout>( gui::Direction::vertical );
+    rows->set_padding( 0.0F );
+    rows->set_spacing( spacing );
 
-    // Squared's sections: Look, Zoom and Input.
-    const auto standard_rows = [&] {
+    // The Advanced fold only when it holds three or more (Android's rule):
+    // fewer are shown with the rest.
+    const std::size_t advanced = settings_.card_advanced( card );
+    const bool folds = advanced >= 3;
+    auto table = std::make_unique<gui::Table>();
+    table->set_spacing( spacing );
+    static_cast<void>( settings_.card_rows( card, *table, false, {} ) );
+    if( !folds && advanced > 0 ) {
+        static_cast<void>( settings_.card_rows( card, *table, true, {} ) );
+    }
+    static_cast<void>( rows->add( std::move( table ) ) );
+
+    if( folds ) {
+        auto &fold_button = static_cast<gui::Button &>( rows->add( std::make_unique<gui::Button>(
+            std::format( "{} Advanced ({})", fold_open_ ? "\u25BE" : "\u25B8", advanced ) ) ) );
+        auto fold = std::make_unique<gui::LinearLayout>( gui::Direction::vertical );
+        fold->set_padding( 0.0F );
+        fold_ = fold.get();
+        static_cast<void>( rows->add( std::move( fold ) ) );
+        fold_button.set_on_click( [this, card, &fold_button, advanced] {
+            // Its rows made or dropped beside the button, never the button itself.
+            fold_open_ = !fold_open_;
+            fold_button.set_text(
+                std::format( "{} Advanced ({})", fold_open_ ? "\u25BE" : "\u25B8", advanced ) );
+            fold_->clear();
+            if( fold_open_ ) {
+                auto more = std::make_unique<gui::Table>();
+                more->set_spacing( spacing );
+                static_cast<void>( settings_.card_rows( card, *more, true, {} ) );
+                static_cast<void>( fold_->add( std::move( more ) ) );
+            }
+        } );
+        if( fold_open_ ) {
+            auto more = std::make_unique<gui::Table>();
+            more->set_spacing( spacing );
+            static_cast<void>( settings_.card_rows( card, *more, true, {} ) );
+            static_cast<void>( fold_->add( std::move( more ) ) );
+        }
+    }
+
+    if( settings_.card_resets( card ) ) {
+        auto &reset = static_cast<gui::Button &>( rows->add( std::make_unique<gui::Button>(
+            std::format( "Reset {}", settings_.card_title( card ) ) ) ) );
+        reset.set_on_click( [this, card] {
+            settings_.reset_card( card );
+            soon(); // its rows show the defaults, made after this press
+        } );
+    }
+    rows_ = &slots_[at]->add( std::move( rows ) );
+}
+
+std::unique_ptr<gui::Widget> Settings::make_view()
+{
+    return std::make_unique<CardsView>( *this );
+}
+
+bool Settings::back_taken( void *context ) noexcept
+{
+    auto *settings = static_cast<Settings *>( context );
+    if( settings == nullptr || settings->view_ == nullptr ) {
+        return false;
+    }
+    if( settings->view_->clear_search() ) {
+        return true; // the search first
+    }
+    if( settings->open_card_ == no_card ) {
+        return false;
+    }
+    settings->view_->open( no_card );
+    return true;
+}
+
+std::vector<Settings::CardRef> Settings::cards() const
+{
+    std::vector<CardRef> out;
+    out.reserve( sections_.size() + 5 );
+    const auto app = [&] {
+        for( std::size_t at = 0; at < sections_.size(); ++at ) {
+            out.push_back( { .kind = CardRef::Kind::app, .section = at } );
+        }
+    };
+    const auto standard = [&] {
         if( has( standard_, StandardSettings::look ) ) {
-            rows.heading( "Look" );
+            out.push_back( { .kind = CardRef::Kind::look, .section = 0 } );
+        }
+        if( has( standard_, StandardSettings::zoom ) ) {
+            out.push_back( { .kind = CardRef::Kind::zoom, .section = 0 } );
+        }
+        if( has( standard_, StandardSettings::input ) ) {
+            out.push_back( { .kind = CardRef::Kind::input, .section = 0 } );
+        }
+    };
+    // The app's first ("The app's first", 2026-12-23), unless it asks otherwise.
+    if( app_first_ ) {
+        app();
+        standard();
+    } else {
+        standard();
+        app();
+    }
+    if( has( standard_, StandardSettings::plugins ) ) {
+        out.push_back( { .kind = CardRef::Kind::plugins, .section = 0 } );
+    }
+    if( has( standard_, StandardSettings::preferences ) ) {
+        out.push_back( { .kind = CardRef::Kind::preferences, .section = 0 } );
+    }
+    return out;
+}
+
+std::string Settings::card_id( CardRef card ) const
+{
+    switch( card.kind ) {
+        case CardRef::Kind::look:
+            return "look";
+        case CardRef::Kind::zoom:
+            return "zoom";
+        case CardRef::Kind::input:
+            return "input";
+        case CardRef::Kind::plugins:
+            return "plugins";
+        case CardRef::Kind::preferences:
+            return "preferences";
+        case CardRef::Kind::app:
+            break;
+    }
+    const SettingSection &section = sections_[card.section];
+    if( !section.id.empty() ) {
+        return std::string( section.id );
+    }
+    std::string id( section.title );
+    for( char &c : id ) {
+        c = c == ' ' ? '-' : static_cast<char>( std::tolower( static_cast<unsigned char>( c ) ) );
+    }
+    return id;
+}
+
+std::vector<std::string> Settings::card_ids() const
+{
+    std::vector<std::string> out;
+    for( const CardRef card : cards() ) {
+        out.push_back( card_id( card ) );
+    }
+    return out;
+}
+
+bool Settings::open( std::string_view id )
+{
+    std::size_t at = no_card;
+    if( !id.empty() ) {
+        const std::vector<std::string> ids = card_ids();
+        const auto found = std::ranges::find( ids, id );
+        if( found == ids.end() ) {
+            return false;
+        }
+        at = static_cast<std::size_t>( found - ids.begin() );
+    }
+    if( view_ != nullptr ) {
+        view_->open( at );
+    } else {
+        open_card_ = at;
+    }
+    return true;
+}
+
+std::string Settings::card_title( CardRef card ) const
+{
+    switch( card.kind ) {
+        case CardRef::Kind::look:
+            return "Look";
+        case CardRef::Kind::zoom:
+            return "Zoom";
+        case CardRef::Kind::input:
+            return "Input";
+        case CardRef::Kind::plugins:
+            return "Plugins";
+        case CardRef::Kind::preferences:
+            return "Preferences";
+        case CardRef::Kind::app:
+            break;
+    }
+    return std::string( sections_[card.section].title );
+}
+
+std::string Settings::card_line( CardRef card ) const
+{
+    std::vector<std::string_view> names;
+    std::vector<std::string> titles; // the plugins', which are made here
+    switch( card.kind ) {
+        case CardRef::Kind::look:
+            names = { "Look", "Import a look", "Reduce motion" };
+            break;
+        case CardRef::Kind::zoom:
+            names = { "Zoom", "Pinch to zoom", "Least", "Most" };
+            break;
+        case CardRef::Kind::input:
+            names = { "Keyboard on start" };
+            break;
+        case CardRef::Kind::plugins:
+            for( const PluginName &one : plugins() ) {
+                titles.push_back( one.title );
+            }
+            names.assign( titles.begin(), titles.end() );
+            names.emplace_back( "Import a plugin" );
+            break;
+        case CardRef::Kind::preferences:
+            names = { "Export", "Import", "Reset all" };
+            break;
+        case CardRef::Kind::app:
+            for( const SettingEntry &entry : sections_[card.section].entries ) {
+                names.push_back( entry.label );
+            }
+            break;
+    }
+    // The first few, then "…": what is behind the card at a glance.
+    constexpr std::size_t shown = 4;
+    std::string line;
+    for( std::size_t at = 0; at < names.size() && at < shown; ++at ) {
+        line += at == 0 ? "" : ", ";
+        line += names[at];
+    }
+    if( names.size() > shown ) {
+        line += ", \u2026";
+    }
+    return line;
+}
+
+bool Settings::card_changed( CardRef card ) const
+{
+    const auto kept = [this]( std::string_view key ) {
+        return preferences_.find( key ) != nullptr;
+    };
+    switch( card.kind ) {
+        case CardRef::Kind::look:
+            return kept( look_key ) || kept( reduce_motion_key );
+        case CardRef::Kind::zoom:
+            return kept( zoom_pinch ) || kept( zoom_least ) || kept( zoom_most );
+        case CardRef::Kind::input:
+            return kept( keyboard_on_start );
+        case CardRef::Kind::plugins:
+        case CardRef::Kind::preferences:
+            return false;
+        case CardRef::Kind::app:
+            break;
+    }
+    return std::ranges::any_of( sections_[card.section].entries, [&]( const SettingEntry &entry ) {
+        return entry.type != SettingType::action && kept( entry.key );
+    } );
+}
+
+std::size_t Settings::card_advanced( CardRef card ) const
+{
+    if( card.kind != CardRef::Kind::app ) {
+        return 0;
+    }
+    return static_cast<std::size_t>(
+        std::ranges::count_if( sections_[card.section].entries,
+                               []( const SettingEntry &entry ) { return entry.advanced; } ) );
+}
+
+bool Settings::card_resets( CardRef card ) const
+{
+    switch( card.kind ) {
+        case CardRef::Kind::look:
+        case CardRef::Kind::zoom:
+        case CardRef::Kind::input:
+            return true;
+        case CardRef::Kind::plugins:
+        case CardRef::Kind::preferences:
+            return false;
+        case CardRef::Kind::app:
+            break;
+    }
+    return std::ranges::any_of( sections_[card.section].entries, []( const SettingEntry &entry ) {
+        return entry.type != SettingType::action;
+    } );
+}
+
+void Settings::reset_card( CardRef card )
+{
+    std::vector<std::string_view> keys;
+    switch( card.kind ) {
+        case CardRef::Kind::look:
+            keys = { look_key, reduce_motion_key };
+            break;
+        case CardRef::Kind::zoom:
+            keys = { zoom_pinch, zoom_least, zoom_most };
+            break;
+        case CardRef::Kind::input:
+            keys = { keyboard_on_start };
+            break;
+        case CardRef::Kind::plugins:
+        case CardRef::Kind::preferences:
+            return;
+        case CardRef::Kind::app: {
+            const SettingSection &section = sections_[card.section];
+            if( !section.plugin.empty() ) {
+                static_cast<void>( reset_plugin( section.plugin ) );
+                return;
+            }
+            for( const SettingEntry &entry : section.entries ) {
+                if( entry.type != SettingType::action ) {
+                    keys.push_back( entry.key );
+                }
+            }
+            break;
+        }
+    }
+    for( const std::string_view key : keys ) {
+        static_cast<void>( preferences_.reset( key ) );
+    }
+    apply();
+}
+
+namespace
+{
+
+/// One entry's row: an app's card's and a plugin's declared settings alike.
+/// A toggle that `gates` other rows (their `shown_when`) has the open card
+/// made again once it changes.
+void entry_row( Settings &settings, Rows &rows, const SettingEntry &entry, CardsView *gates,
+                bool searching )
+{
+    preferences::Preferences &kept = settings.preferences();
+    // Its one line: under its row in a search, behind its ? otherwise
+    // ("In search and behind ?", 2026-12-23).
+    const auto described = [&rows, &entry, searching] {
+        if( entry.describe.empty() ) {
+            return;
+        }
+        if( searching ) {
+            rows.line_under( entry.describe );
+        } else {
+            rows.marker( entry.describe );
+        }
+    };
+    switch( entry.type ) {
+        case SettingType::toggle: {
+            auto &box = rows.across( std::make_unique<gui::CheckBox>( std::string( entry.label ),
+                                                                      entry.get_bool( &kept ) ) );
+            box.set_on_change( [&kept, &entry, gates]( bool on ) {
+                static_cast<void>( entry.set_bool( kept, on ) );
+                if( gates != nullptr ) {
+                    gates->soon();
+                }
+            } );
+            described();
+            break;
+        }
+        case SettingType::number: {
+            const double value = entry.get_number( &kept );
+            auto shows =
+                std::make_unique<gui::Label>( number_text( entry.label, value, entry.step ) );
+            gui::Label *text = shows.get();
+            auto &slider =
+                rows.pair( std::move( shows ),
+                           std::make_unique<gui::Slider>( static_cast<float>( entry.least ),
+                                                          static_cast<float>( entry.most ),
+                                                          static_cast<float>( value ) ) );
+            slider.set_step( static_cast<float>( entry.step ) );
+            slider.set_on_change( [&kept, &entry, text]( float now ) {
+                static_cast<void>( entry.set_number( kept, now ) );
+                text->set_text( number_text( entry.label, entry.get_number( &kept ), entry.step ) );
+            } );
+            described();
+            break;
+        }
+        case SettingType::choice: {
+            // What the app reads: a kept value that is no longer one of the
+            // choices shows as the default, as the app takes it.
+            const std::string_view now = entry.get_choice( &kept );
+            std::vector<std::string> items( entry.choices.begin(), entry.choices.end() );
+            const auto at = std::ranges::find( entry.choices, now );
+            const std::size_t index = at == entry.choices.end()
+                                          ? gui::Choice::none
+                                          : static_cast<std::size_t>( at - entry.choices.begin() );
+            auto &box = rows.pair( std::make_unique<gui::Label>( std::string( entry.label ) ),
+                                   std::make_unique<gui::Choice>( std::move( items ), index ) );
+            if( index == gui::Choice::none ) {
+                box.set_placeholder( std::string( now ) ); // a default that is none of the choices
+            }
+            // The callback's context is void *; choice_changed only reads the entry.
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+            box.set_on_change( &choice_changed, const_cast<SettingEntry *>( &entry ) );
+            described();
+            break;
+        }
+        case SettingType::text: {
+            auto &field = rows.pair( std::make_unique<gui::Label>( std::string( entry.label ) ),
+                                     std::make_unique<gui::TextField>( entry.get_text( &kept ) ) );
+            // The callback's context is void *; text_committed only reads the entry.
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
+            field.set_on_commit( &text_committed, const_cast<SettingEntry *>( &entry ) );
+            described();
+            break;
+        }
+        case SettingType::action: {
+            auto &button =
+                rows.across( std::make_unique<gui::Button>( std::string( entry.label ) ) );
+            button.set_on_click( [act = entry.act, context = entry.context] {
+                if( act != nullptr ) {
+                    act( context );
+                }
+            } );
+            described();
+            break;
+        }
+    }
+}
+
+} // namespace
+
+std::size_t Settings::card_rows( CardRef card, gui::Table &table, bool advanced,
+                                 std::string_view query )
+{
+    Rows rows( table );
+    const bool searching = !query.empty();
+    // squared's own cards are small: in a search, all of a card's rows show
+    // when its title or the name of one of its rows matches, none otherwise.
+    if( searching && card.kind != CardRef::Kind::app ) {
+        const std::string title = card_title( card );
+        const std::string line = card_line( card );
+        const std::array<std::string_view, 2> texts{ title, line };
+        if( !text::words_match( query, texts ) ) {
+            return 0;
+        }
+        return card_rows( card, table, false, {} );
+    }
+    const std::size_t before = table.child_count();
+    switch( card.kind ) {
+        case CardRef::Kind::app: {
+            const SettingSection &section = sections_[card.section];
+            // What leads to an entry hidden by its toggle: the toggle, once.
+            std::vector<const SettingEntry *> shown;
+            const auto show = [&]( const SettingEntry &entry ) {
+                if( std::ranges::contains( shown, &entry ) ) {
+                    return;
+                }
+                shown.push_back( &entry );
+                const bool gates =
+                    entry.type == SettingType::toggle &&
+                    std::ranges::any_of( section.entries, [&entry]( const SettingEntry &other ) {
+                        return other.shown_when == entry.key;
+                    } );
+                entry_row( *this, rows, entry, gates ? view_ : nullptr, searching );
+            };
+            std::vector<std::string_view> texts;
+            for( const SettingEntry &entry : section.entries ) {
+                // In a search, its Advanced fold opens: every match shows.
+                if( !searching && entry.advanced != advanced ) {
+                    continue;
+                }
+                if( searching ) {
+                    texts.assign( { entry.label, section.title, entry.describe } );
+                    texts.insert( texts.end(), entry.keywords.begin(), entry.keywords.end() );
+                    if( !text::words_match( query, texts ) ) {
+                        continue;
+                    }
+                }
+                // Shown only while its toggle is on (CleverKeys' gated
+                // settings): a match hidden so leads to its toggle.
+                if( !entry.shown_when.empty() ) {
+                    const SettingEntry *gate = preferences_.declared( entry.shown_when );
+                    if( gate != nullptr && gate->type == SettingType::toggle &&
+                        !gate->get_bool( &preferences_ ) ) {
+                        if( searching ) {
+                            show( *gate );
+                        }
+                        continue;
+                    }
+                }
+                show( entry );
+            }
+            break;
+        }
+        case CardRef::Kind::look: {
             const std::vector<LookName> looks = this->looks();
             const std::string chosen = look().id;
             std::vector<std::string> titles;
@@ -944,13 +1614,12 @@ std::unique_ptr<gui::Widget> Settings::make_view()
             auto &still = rows.across(
                 std::make_unique<gui::CheckBox>( "Reduce motion", stage_.reduces_motion() ) );
             still.set_on_change( [this]( bool on ) {
-                static_cast<void>( preferences_.set( reduce_motion_key, data::JsonValue( on ) ) );
+                static_cast<void>( reduce_motion_entry.set_bool( preferences_, on ) );
                 apply();
             } );
+            break;
         }
-
-        if( has( standard_, StandardSettings::zoom ) ) {
-            rows.heading( "Zoom" );
+        case CardRef::Kind::zoom: {
             // The zoom is the Stage's (kept as a pinch keeps it); the rest are
             // the preferences', applied as they change.
             auto zoom_text =
@@ -970,7 +1639,7 @@ std::unique_ptr<gui::Widget> Settings::make_view()
             auto &pinch = rows.across(
                 std::make_unique<gui::CheckBox>( "Pinch to zoom", stage_.pinch_zooms() ) );
             pinch.set_on_change( [this]( bool on ) {
-                static_cast<void>( preferences_.set( zoom_pinch, data::JsonValue( on ) ) );
+                static_cast<void>( pinch_entry.set_bool( preferences_, on ) );
                 apply();
             } );
 
@@ -993,8 +1662,10 @@ std::unique_ptr<gui::Widget> Settings::make_view()
                         int percent = static_cast<int>( std::lround( value ) );
                         percent = least ? std::min( percent, stage_.zoom_most() )
                                         : std::max( percent, stage_.zoom_least() );
-                        static_cast<void>( preferences_.set(
-                            key, data::JsonValue( static_cast<std::int64_t>( percent ) ) ) );
+                        const SettingEntry *entry = preferences_.declared( key );
+                        if( entry != nullptr ) {
+                            static_cast<void>( entry->set_number( preferences_, percent ) );
+                        }
                         apply();
                         text->set_text( number_text( label, percent, 1.0, "%" ) );
                         shown->set_range( static_cast<float>( stage_.zoom_least() ),
@@ -1005,95 +1676,63 @@ std::unique_ptr<gui::Widget> Settings::make_view()
             };
             range_row( "Least", zoom_least, true );
             range_row( "Most", zoom_most, false );
+            break;
         }
-
-        if( has( standard_, StandardSettings::input ) ) {
-            rows.heading( "Input" );
-            auto &keyboard = rows.across( std::make_unique<gui::CheckBox>(
-                "Keyboard on start", preferences_.get_bool( keyboard_on_start, false ) ) );
-            keyboard.set_on_change( [this]( bool on ) {
-                static_cast<void>( preferences_.set( keyboard_on_start, data::JsonValue( on ) ) );
+        case CardRef::Kind::input: {
+            auto &box = rows.across(
+                std::make_unique<gui::CheckBox>( std::string( input_entries[0].label ),
+                                                 input_entries[0].get_bool( &preferences_ ) ) );
+            box.set_on_change( [this]( bool on ) {
+                static_cast<void>( input_entries[0].set_bool( preferences_, on ) );
             } );
+            break;
         }
-    };
-
-    // The app's sections, each a heading and its rows.
-    const auto app_rows = [&] {
-        for( const SettingSection &section : sections() ) {
-            rows.heading( section.title );
-            for( const SettingEntry &entry : section.entries ) {
-                entry_row( entry );
-            }
-            if( !section.plugin.empty() ) {
-                // A plugin's settings reset alone, the app's and other plugins' kept.
-                auto &reset = rows.across(
-                    std::make_unique<gui::Button>( std::format( "Reset {}", section.title ) ) );
-                reset.set_on_click( [this, id = section.plugin] {
-                    static_cast<void>( reset_plugin( id ) );
+        case CardRef::Kind::plugins: {
+            for( PluginName &one : plugins() ) {
+                // Its declared settings first, then its Remove.
+                for( const SettingEntry *entry : declared_settings( one ) ) {
+                    entry_row( *this, rows, *entry, nullptr, false );
+                }
+                const bool carries_library = !one.library.empty();
+                auto &remove = rows.pair( std::make_unique<gui::Label>( std::move( one.title ) ),
+                                          std::make_unique<gui::Button>( "Remove" ) );
+                remove.set_on_click( [this, id = std::move( one.id )] {
+                    static_cast<void>( forget_plugin( id ) );
                     static_cast<void>( stage_.replace<SettingsScreen>() );
                 } );
+                if( carries_library ) {
+                    // A loaded library is never unloaded (sq.plugin): said before the Remove is pressed.
+                    auto &note = rows.across( std::make_unique<gui::Label>(
+                        "Its library stays in the app until the app starts again." ) );
+                    note.set_overflow( gui::TextOverflow::wrap );
+                    note.set_muted( true );
+                }
             }
+            auto &take = rows.across( std::make_unique<gui::Button>( "Import a plugin..." ) );
+            take.set_on_click( [this] { plugin_dialog(); } );
+            break;
         }
-    };
-
-    // The app's first when it asks (a game's settings before squared's look).
-    if( app_first_ ) {
-        app_rows();
-        standard_rows();
-    } else {
-        standard_rows();
-        app_rows();
-    }
-
-    if( has( standard_, StandardSettings::plugins ) ) {
-        rows.heading( "Plugins" );
-        for( PluginName &one : plugins() ) {
-            // Its declared settings first, then its Remove.
-            for( const SettingEntry *entry : declared_settings( one ) ) {
-                entry_row( *entry );
+        case CardRef::Kind::preferences: {
+            if( export_to_ != nullptr ) {
+                auto &out = rows.across( std::make_unique<gui::Button>( "Export..." ) );
+                out.set_on_click( [this] { transfer_dialog( true ); } );
             }
-            const bool carries_library = !one.library.empty();
-            auto &remove = rows.pair( std::make_unique<gui::Label>( std::move( one.title ) ),
-                                      std::make_unique<gui::Button>( "Remove" ) );
-            remove.set_on_click( [this, id = std::move( one.id )] {
-                static_cast<void>( forget_plugin( id ) );
+            if( import_from_ != nullptr ) {
+                auto &in = rows.across( std::make_unique<gui::Button>( "Import..." ) );
+                in.set_on_click( [this] { transfer_dialog( false ); } );
+            }
+            auto &reset = rows.across( std::make_unique<gui::Button>( "Reset all" ) );
+            reset.set_on_click( [this] {
+                static_cast<void>( preferences_.reset_all() );
+                static_cast<void>( migrate() ); // the defaults are this version's
+                apply();
+                // Shown again from the defaults.
                 static_cast<void>( stage_.replace<SettingsScreen>() );
             } );
-            if( carries_library ) {
-                // A loaded library is never unloaded (sq.plugin): said before the Remove is pressed.
-                auto &note = rows.across( std::make_unique<gui::Label>(
-                    "Its library stays in the app until the app starts again." ) );
-                note.set_overflow( gui::TextOverflow::wrap );
-                note.set_muted( true );
-            }
+            break;
         }
-        auto &take = rows.across( std::make_unique<gui::Button>( "Import a plugin..." ) );
-        take.set_on_click( [this] { plugin_dialog(); } );
     }
-
-    if( has( standard_, StandardSettings::preferences ) ) {
-        rows.heading( "Preferences" );
-        if( export_to_ != nullptr ) {
-            auto &out = rows.across( std::make_unique<gui::Button>( "Export..." ) );
-            out.set_on_click( [this] { transfer_dialog( true ); } );
-        }
-        if( import_from_ != nullptr ) {
-            auto &in = rows.across( std::make_unique<gui::Button>( "Import..." ) );
-            in.set_on_click( [this] { transfer_dialog( false ); } );
-        }
-        auto &reset = rows.across( std::make_unique<gui::Button>( "Reset all" ) );
-        reset.set_on_click( [this] {
-            static_cast<void>( preferences_.reset_all() );
-            static_cast<void>( migrate() ); // the defaults are this version's
-            apply();
-            // Shown again from the defaults.
-            static_cast<void>( stage_.replace<SettingsScreen>() );
-        } );
-    }
-
-    auto pane = std::make_unique<gui::ScrollPane>();
-    pane->set_content( std::move( table ) );
-    return pane;
+    return table.child_count() - before;
 }
 
 void Settings::set_actions( std::span<const SettingEntry> actions ) noexcept

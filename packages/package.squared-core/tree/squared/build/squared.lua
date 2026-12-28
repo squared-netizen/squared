@@ -252,7 +252,7 @@ module("dialogs", {"stage", "gui", "files"})
 -- Every app's Settings screen, bound to its preferences: `import sq.settings;`
 -- (not in the umbrella's import, nor linked with it: an app that has the
 -- screen links squared.settings, which brings squared.dialogs).
-module("settings", {"stage", "gui", "preferences", "data", "files", "dialogs", "tool"})
+module("settings", {"stage", "gui", "preferences", "data", "files", "dialogs", "tool", "text"})
 -- A screen walk, for an app's tests (docs/plans/api-audit.md): every screen
 -- and pane, in a first launch, an activity made again and a second launch.
 -- `import sq.walk;` (not in the umbrella: a test links squared.walk).

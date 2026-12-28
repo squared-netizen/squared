@@ -161,6 +161,7 @@ local tests = {
      squared_commit = "d6cb5e68252a2ee0278a52d54aecbc48ee58ac71", sqmake = "", mode = "debug"})}},
   {"text", "pattern_test", {"text"}},
   {"text", "change_test", {"text"}},
+  {"text", "search_test", {"text"}},
   {"tool", "call_test", {"tool"}},
   {"declare", "declarations_test", {"declare"}},
   {"plugin", "loader_test", {"plugin"}, link = version_stamp.link,
