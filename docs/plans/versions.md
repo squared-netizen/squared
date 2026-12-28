@@ -1,6 +1,6 @@
 # Plan: versions every squared app knows and shows
 
-Status: **draft** (2026-12-28). Research:
+Status: **draft** (2026-12-28; question 1 answered). Research:
 [../design/research/versions.md](../design/research/versions.md). Questions
 for Jesse in section 5, asked one at a time; nothing is built until the
 vision is confirmed.
@@ -72,7 +72,11 @@ sqmake owns build.lua; square may call sqmake, never the reverse).
 - **Stage:** one of `prototype`, `pre-alpha`, `alpha`, `beta`, `release`.
   Order only; no meaning beyond the developer's. New workspaces start at
   `prototype`.
-- **versionCode:** worked out from the version (question 1).
+- **versionCode:** worked out from the version: `MAJOR*1000000 + MINOR*1000 +
+  PATCH`, so 1.4.2 is 1004002 (each part 0 to 999, major at most 2099,
+  under Google Play's 2100000000). Decided by Jesse, 2026-12-28: "From the
+  version number". A forgotten bump leaves it equal, which Android installs
+  over; only an older number is refused.
 - **versionName:** the version, the stage and the short commit, for
   example `0.1.0 alpha (3f2a1c9)`, so Android's app info tells two builds
   apart even when nobody bumped the number.
@@ -127,8 +131,8 @@ version: squared 1.67.0, commit d6cb5e6; sqmake 0.13.3; square 0.9.0
 
 ## 5. Questions for Jesse (one at a time)
 
-1. How versionCode is made: from the version (1.4.2 becomes 1004002), a
-   counter the build raises, or the commit count.
+1. ~~How versionCode is made~~: **answered 2026-12-28, "From the version
+   number"** (section 3).
 2. Whether a release-stage build's versionName keeps the commit.
 3. A stale install: a warning from sqmake and a red console line, or
    sqmake refusing to open the console until the right build is installed.
