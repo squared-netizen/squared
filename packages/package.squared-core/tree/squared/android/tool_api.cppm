@@ -9,6 +9,9 @@
 //
 //   {"sq": 1, "command": "status", "args": {}}
 //   {"sq": 1, "command": "launch", "args": {"package": "dev.me.game"}}
+//   {"sq": 1, "command": "launch", "args": {"package": "dev.me.game", "console_only": true}}
+//     (a CONSOLE build started again with only its Console: its App waits
+//     for `app start`, so a crash at start can still be read)
 //   {"sq": 1, "command": "install", "args": {"apk": "/abs/path/game.apk"}}
 //   {"sq": 1, "command": "uninstall", "args": {"package": "dev.me.game"}}
 //   {"sq": 1, "command": "open", "args": {"target": "/abs/path/a.pdf"}}

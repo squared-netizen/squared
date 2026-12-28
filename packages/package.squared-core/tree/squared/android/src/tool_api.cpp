@@ -55,7 +55,8 @@ namespace
 {
 
 constexpr jint kFrame = 32;
-constexpr jint kFlagActivityNewTask = 0x10000000; // Intent.FLAG_ACTIVITY_NEW_TASK
+constexpr jint kFlagActivityNewTask = 0x10000000;   // Intent.FLAG_ACTIVITY_NEW_TASK
+constexpr jint kFlagActivityClearTask = 0x00008000; // Intent.FLAG_ACTIVITY_CLEAR_TASK
 constexpr std::size_t kRequestLimit = 64 * 1024;
 constexpr int kRequestTimeoutMs = 5000;
 constexpr int kFlagUpdateCurrent = 0x08000000; // PendingIntent.FLAG_UPDATE_CURRENT
@@ -377,7 +378,7 @@ class Server final
         /// The installed APK's path (Context.getPackageCodePath), or "".
         std::string apk_path( JNIEnv *env ) noexcept;
         /// Starts the package's launcher activity: "" when it did, else why not.
-        std::string launch( JNIEnv *env, const std::string &package ) noexcept;
+        std::string launch( JNIEnv *env, const std::string &package, bool console_only ) noexcept;
         /// Starts one of the app's own activities by its class, in a task of
         /// its own (the play window): "" when it did, else why not.
         std::string start_activity( JNIEnv *env, const std::string &class_name ) noexcept;
@@ -791,7 +792,7 @@ std::string Server::handle( std::string_view request, int connection, JNIEnv *en
         if( p == nullptr || !good_package( *p ) ) {
             return fail( "bad_request", "launch: args.package, a package name" );
         }
-        const std::string why = launch( env, *p );
+        const std::string why = launch( env, *p, flag_arg( "console_only" ) );
         if( !why.empty() ) {
             return fail( "not_launched", why );
         }
@@ -885,7 +886,7 @@ std::string Server::apk_path( JNIEnv *env ) noexcept
     return path;
 }
 
-std::string Server::launch( JNIEnv *env, const std::string &package ) noexcept
+std::string Server::launch( JNIEnv *env, const std::string &package, bool console_only ) noexcept
 {
     if( env->PushLocalFrame( kFrame ) != JNI_OK ) {
         return "out of memory";
@@ -916,8 +917,22 @@ std::string Server::launch( JNIEnv *env, const std::string &package ) noexcept
         jclass intent_class = env->GetObjectClass( intent );
         jmethodID add_flags =
             env->GetMethodID( intent_class, "addFlags", "(I)Landroid/content/Intent;" );
+        // Console only (a CONSOLE build's squared.console_only extra): its
+        // task cleared, so a running app starts again and reads the extra,
+        // and its App waits for `app start` (a crash at start still lets
+        // the Console be reached).
         if( add_flags != nullptr ) {
-            env->CallObjectMethod( intent, add_flags, kFlagActivityNewTask );
+            env->CallObjectMethod( intent, add_flags,
+                                   console_only ? kFlagActivityNewTask | kFlagActivityClearTask
+                                                : kFlagActivityNewTask );
+        }
+        if( console_only ) {
+            jmethodID put = env->GetMethodID( intent_class, "putExtra",
+                                              "(Ljava/lang/String;Z)Landroid/content/Intent;" );
+            if( put != nullptr ) {
+                env->CallObjectMethod( intent, put, env->NewStringUTF( "squared.console_only" ),
+                                       JNI_TRUE );
+            }
         }
         jmethodID start =
             env->GetMethodID( context_class, "startActivity", "(Landroid/content/Intent;)V" );
