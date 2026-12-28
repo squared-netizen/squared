@@ -44,6 +44,7 @@ squared_settings = {root = sq, platform = "host", graphics = "null", debug = not
 local squared = include(sq .. "/build/squared.lua")
 local squared_deps = s.link(squared)
 squared_deps[#squared_deps + 1] = squared.term
+squared_deps[#squared_deps + 1] = squared.version -- nil before squared-core 1.68.0
 
 -- What the kits and packages add.
 local kit_flags, kit_link, kit_srcs = {}, {}, {}
@@ -90,6 +91,15 @@ local link = {kit_link, s.app.link or {}}
 for _, f in ipairs(pkg_srcs) do modules[#modules + 1] = f end
 local modules_lib = library{name = name .. "_modules", srcs = modules, deps = squared_deps,
                             flags = flags, default = false}
+-- Which build this is (squared's docs/programmer/version.md): the version
+-- stamp, a source written again only when a number changes, and the build
+-- id; sq.version reads them, and `NAME --version` prints them. Only with a
+-- squared that has them (squared-core 1.68.0 and later).
+if #glob(sq .. "/build/version.lua") > 0 and squared.version then
+  local version = include(sq .. "/build/version.lua")
+  srcs[#srcs + 1] = version.stamp(version.numbers{app = name, squared = sq})
+  link[#link + 1] = version.link
+end
 local bin = exe{name = name, srcs = srcs, deps = {modules_lib}, flags = flags, link = link}
 
 verb("run", {needs = {bin}, call = function() return exec{bin} end})

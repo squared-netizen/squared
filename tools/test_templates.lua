@@ -158,6 +158,15 @@ for _, entry in ipairs(terminal) do
   local status, out = build(ws, as_it_comes, runs and "run" or "")
   check(t .. (runs and ": builds and runs as it comes" or ": builds as it comes"), status == 0, out)
 
+  -- `hello --version`: the stamped build says which it is (sq.version).
+  if t == "template.sq_tui.cpp" or t == "template.tui_tool.cpp" then
+    local p = io.popen("cd " .. q(ws) .. " && ./build/hello --version 2>&1")
+    local said = p:read("a")
+    p:close()
+    check(t .. ": hello --version names the build",
+          said:find("version: hello ", 1, true) and said:find("version: squared ", 1, true), said)
+  end
+
   -- C++23 as it comes, with `import std;`, whether or not squared is used.
   write(ws .. "/sq_app/src/main.cpp", std_main)
   status, out = build(ws, as_it_comes)
