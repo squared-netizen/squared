@@ -34,6 +34,10 @@ int main()
     const std::array<std::string_view, 1> dotted{ "ui.zoom.pinch" };
     CHECK( words_match( "pinch", dotted ) && words_match( "zoom-pi", dotted ) );
     CHECK( !words_match( "x", std::span<const std::string_view>() ) );
+    // camelCase: a capital after a small letter starts a word.
+    const std::array<std::string_view, 1> camel{ "SqgameRun" };
+    CHECK( words_match( "run", camel ) && words_match( "sqgame", camel ) &&
+           !words_match( "game", camel ) );
     std::puts( "search_test: ok" );
     return 0;
 }

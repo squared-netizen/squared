@@ -17,7 +17,8 @@ without JSON or zstd.
 
 `words_match(query, fields)` says whether every word of `query` starts a word
 in one of `fields`, case ignored for ASCII letters: "tab wid" matches "Tab
-width". A word is a run of letters and digits. It allocates nothing, so a
+width". A word is a run of letters and digits, and a capital after a small
+letter starts one ("build" finds "SqBuild"). It allocates nothing, so a
 search line can call it every keystroke.
 
 ## A search bar's line: `Query`
