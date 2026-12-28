@@ -248,7 +248,7 @@ local drive = library{name = "squared_sqdrive", srcs = {tp .. "/sqdrive/src/driv
 module("preferences", {"files", "data", drive})
 -- Dialogs any app shows over its screen (the file dialog): `import
 -- sq.dialogs;` (not in the umbrella's import, nor linked with it).
-module("dialogs", {"stage", "gui", "files"})
+module("dialogs", {"stage", "gui", "files", "text"})
 -- Every app's Settings screen, bound to its preferences: `import sq.settings;`
 -- (not in the umbrella's import, nor linked with it: an app that has the
 -- screen links squared.settings, which brings squared.dialogs).

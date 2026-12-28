@@ -22,7 +22,7 @@ Jesse, Dec 28, 2026:
 
 ## Ambiguous words, and how this plan reads them
 
-1. **"The sqedit peg commands."** sqedit has seven commands; most change files (`sub`, `wrap`, `recipe`). A search only finds, so the bar takes `match` and its finding options (`-v`, `-x`, `-F`). Plain words keep Settings' rule. Anything else is said to be unknown, under the bar.
+1. **"The sqedit peg commands."** sqedit has seven commands; most change files (`sub`, `wrap`, `recipe`). A search only finds, so the bar takes `match` and its finding options (`-v`, `-x`, `-F`). Plain words keep Settings' rule. Another command after `sqedit` is said to be no search, under the bar; without `sqedit`, a line such as `wrap long` is words (it finds "Wrap long lines").
 2. **"Accepts sqedit peg commands"**: a pattern with no command (`"tab" %s`)? Plain words are never a pattern, and a pattern's literal is quoted, so a bare pattern would read as words. The bar needs the word `match` to know a pattern is meant. No guessing: the same line means the same thing everywhere.
 3. **"Relative to the apps root."** An app has more than one root (its files, shared storage, the file system's top). The header shows the path from the root of the place in use, named by the place: `App/cartridges/`, `Shared/Download/`, `player/sq_app/` in sqIDE (the workspace is the place). Top shows the whole path.
 4. **"Follows the user as they scroll."** In a tree, the folder a person is in changes as they scroll through open folders. The header shows the folder of the card at the top of the view, so it follows them, as a sticky section header does.
@@ -66,21 +66,21 @@ Checked against the priorities: the query allocates only when its text changes, 
 
 ### Sprint 1: the query and the SearchBar (squared)
 
-- [ ] `sq.text:query`: `Query::parse(line)`, `matches(texts)`, `problem()`; words, `match` with `-v -x -F`, shell quoting, `sqedit` prefix. Tests.
-- [ ] `sq.gui:search_bar`: a TextField, a clear, the line under it; `set_found(count)`; asks the app nothing per frame unless the text changed.
-- [ ] Settings on it: pinned above the cards' scroll pane; `card_rows` takes a `Query`.
-- [ ] `docs/programmer/gui.md`'s SearchBar page; the query in `docs/programmer/text.md`.
+- [x] `sq.text:query`: `Query::parse(line)`, `matches(texts)`, `problem()`; words, `match` with `-v -x -F`, shell quoting, `sqedit` prefix. Tests.
+- [x] `sq.gui:search_bar`: a TextField, a clear, the line under it; `set_found(count)`; asks the app nothing per frame unless the text changed.
+- [x] Settings on it: pinned above the cards' scroll pane; `card_rows` takes a `Query`.
+- [x] `docs/programmer/gui.md`'s SearchBar page; the query in `docs/programmer/text.md`.
 
 Done when: Settings' tests pass with `match '"tab"'` and words alike; a pattern error shows its column.
 
 ### Sprint 2: FilesView and FileDialog on it (squared)
 
-- [ ] `sq.dialogs:files_view`: the tree of cards from sqIDE's Files (folders first, by name; a folder's card opens in place; the i; the `ls -l` line), each a `gui::Card` (name at the left, icon as its picture).
-- [ ] The pinned header: places, the path of the top card's folder from the place's root, the SearchBar.
-- [ ] Search: the folder in view and below, at most `max_entries` names read, results as a flat list of cards with their relative paths.
-- [ ] A tap keeps the tapped card at its place on the screen (the scroll moves by what changed above it).
-- [ ] FileDialog's pane is a FilesView plus its footer (the name to save as, Cancel, the choice); no `show_again`.
-- [ ] Tests without a window, as FileDialog's are.
+- [x] `sq.dialogs:files_view`: the tree of cards from sqIDE's Files (folders first, by name; a folder's card opens in place; the i; the `ls -l` line), each a `gui::Card` (name at the left, icon as its picture).
+- [x] The pinned header: places, the path of the top card's folder from the place's root, the SearchBar.
+- [x] Search: the folder in view and below, at most `max_entries` names read, results as a flat list of cards with their relative paths.
+- [x] A tap keeps the tapped card at its place on the screen (the scroll moves by what changed above it).
+- [x] FileDialog's pane is a FilesView plus its footer (the name to save as, Cancel, the choice); no `show_again`.
+- [x] Tests without a window, as FileDialog's are.
 
 Done when: a tap in the dialog keeps its scroll and the tapped card's place (a test reads the card's place before and after); player's Export crash logs shows the header and search.
 

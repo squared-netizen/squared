@@ -453,6 +453,9 @@ class Stage final
          */
         void set_icons( IconSource source, void *context ) noexcept;
 
+        /** @brief The icon named `name` (`"md-folder"`), from `set_icons`' source; null when none. */
+        [[nodiscard]] gui::DrawablePtr icon_named( std::string_view name ) const;
+
         /** @brief How many widgets on the screen and its panes show a value of the model's. */
         [[nodiscard]] std::size_t bindings() const noexcept;
 

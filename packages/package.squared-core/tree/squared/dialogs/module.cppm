@@ -4,4 +4,5 @@
 
 export module sq.dialogs;
 
+export import :files_view;
 export import :file_dialog;

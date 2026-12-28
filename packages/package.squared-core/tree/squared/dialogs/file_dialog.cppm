@@ -1,6 +1,7 @@
 export module sq.dialogs:file_dialog;
 
 import std;
+export import :files_view;
 import sq.gui;
 import sq.stage;
 
@@ -12,13 +13,6 @@ enum class FileDialogMode : std::uint8_t {
     open,   ///< an existing file (Import...)
     save,   ///< a folder and a new file's name (Export...)
     folder, ///< a folder
-};
-
-/** @brief A place the dialog offers as a button: a label and a folder. */
-struct FilePlace final
-{
-        std::string label;
-        std::string path;
 };
 
 /** @brief What a folder shows: a name, and whether it is a folder. */
