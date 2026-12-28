@@ -1,12 +1,12 @@
 // sq::walk::walk over a small app: every screen, pane and custom type shows
-// in a first launch, an activity made again and a second launch; Settings
-// (start_settings, kept for the process) shows in all three, as it did not
-// after squared PR 297; and a custom type nothing made is caught.
+// in a first launch, an activity made again and a second launch, a custom
+// type registered once for the process included (the pattern that broke
+// Settings after squared PR 297; settings_test checks Settings itself); and
+// a custom type nothing made is caught.
 
 #include <stdio.h>
 #include <stdlib.h>
 
-import sq.settings;
 import sq.walk;
 
 import std;
@@ -70,14 +70,12 @@ void squared_main( sq::App &app )
         CHECK( app.stage.custom( "gauge", &make_gauge ) );
         once = true;
     }
-    // Settings, kept for the process by start_settings.
-    static_cast<void>( sq::start_settings( app.stage, "dev.squared.walk_test" ) );
     app.stage.push<Landing>();
 }
 
 int main()
 {
-    // Private files, so the preferences open and Settings is there.
+    // Private files, as an app has.
     const char *tmp = std::getenv( "TMPDIR" );
     const std::filesystem::path local =
         std::filesystem::path( tmp != nullptr ? tmp : "/tmp" ) /
@@ -92,8 +90,8 @@ int main()
     }
     CHECK( mains == 2 );
     CHECK( report.ok() );
-    // Landing, the gauge screen, the pane and Settings, in three passes.
-    CHECK( report.visited >= 12 );
+    // Landing, the gauge screen and the pane, in three passes.
+    CHECK( report.visited == 9 );
 
     // A custom type nothing made is caught, in every pass.
     forget = true;
