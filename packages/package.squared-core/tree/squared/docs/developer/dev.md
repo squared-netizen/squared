@@ -124,10 +124,22 @@ allocation walks the stack with `_Unwind_Backtrace`, skips frames until it
 reaches that address (the counter's own frames, however many inlining left),
 and keeps the four frames from there outwards. That is the site's key. Sites
 live in a fixed table of 64, searched linearly. When it is full, a new site
-replaces one that is already named and has no allocation in the current
-window (its id goes to the new site); only when every slot allocated in this
-window is the new site counted as `unnamed`. A named frame carries `dladdr`'s
-symbol and offset when the library exports one. A guard flag stops the walk from recursing if
+replaces one with no allocation in the current window (its id goes to the new
+site); only when every slot allocated in this window is the new site counted
+as `unnamed`. A site gets its line once it has allocated in a second frame
+(`frames`, counted through `last_frame`); until then its allocations show as
+`once:` in the by-site line.
+
+**Names.** `dladdr` reads only the dynamic symbol table, and the build hides
+what it need not export, so it names almost nothing. At report time (after
+`frame_end()`, not counted) the reporter maps the library's file once and
+keeps it for the process, reads its `.symtab` and its string table, and finds
+the `STT_FUNC` symbol whose range holds the frame's offset from `dli_fbase`.
+A library loaded straight from an APK (`base.apk!/lib/...`) is found as a
+stored zip entry. The name is demangled (`__cxa_demangle`, the C library's
+malloc), cut to its last two parts without arguments, template arguments or
+a return type, and at most 63 characters. Without a `.symtab`, `dladdr`'s
+exported name is used, else the offset. A guard flag stops the walk from recursing if
 an unwinder ever allocated. LLVM's libunwind grows its frame cache with
 `malloc`, which is not counted.
 

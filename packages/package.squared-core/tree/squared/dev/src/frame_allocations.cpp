@@ -1,10 +1,17 @@
 module;
 
+#include <cxxabi.h>
 #include <dlfcn.h>
+#include <elf.h>
+#include <fcntl.h>
 #include <malloc.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <unwind.h>
 
 module sq.dev;
@@ -59,6 +66,8 @@ struct Site
         std::array<std::uintptr_t, kSiteFrames> pcs{};
         std::uint64_t window_count = 0; ///< Allocations in the current window.
         std::uint64_t first_frame = 0;  ///< The frame it was first seen in.
+        std::uint64_t last_frame = 0;   ///< The last frame it allocated in.
+        std::uint64_t frames = 0;       ///< In how many frames it allocated.
         bool used = false;
         bool named = false; ///< Its "new site" line has been sent.
 };
@@ -103,32 +112,38 @@ void record_site( std::uintptr_t caller ) noexcept
     }
     // Linear search: a frame allocates a handful of times, from a handful of
     // sites, and only in a development build.
+    const std::uint64_t now = g_frames + 1;
+    const auto start = [&]( Site &site ) {
+        site = Site{};
+        site.used = true;
+        site.pcs = capture.pcs;
+        site.window_count = 1;
+        site.first_frame = now;
+        site.last_frame = now;
+        site.frames = 1;
+        g_capturing = false;
+    };
     for( Site &site : g_sites ) {
         if( site.used && site.pcs == capture.pcs ) {
             ++site.window_count;
+            if( site.last_frame != now ) {
+                site.last_frame = now;
+                ++site.frames;
+            }
             g_capturing = false;
             return;
         }
         if( !site.used ) {
-            site.used = true;
-            site.pcs = capture.pcs;
-            site.window_count = 1;
-            site.first_frame = g_frames + 1;
-            g_capturing = false;
+            start( site );
             return;
         }
     }
     // The table is full: a site quiet in this window gives its place to the
-    // new one, which is named afresh, so a long play names what allocates now
-    // and not only what allocated first.
+    // new one, so a long play names what allocates now and not only what
+    // allocated first (a start-up's one-off sites fill the table at once).
     for( Site &site : g_sites ) {
-        if( site.named && site.window_count == 0 ) {
-            site = Site{};
-            site.used = true;
-            site.pcs = capture.pcs;
-            site.window_count = 1;
-            site.first_frame = g_frames + 1;
-            g_capturing = false;
+        if( site.window_count == 0 ) {
+            start( site );
             return;
         }
     }
@@ -152,6 +167,278 @@ inline void count( std::size_t bytes, std::uintptr_t caller ) noexcept
 // in, so it has to be written in each operator new. #undef at the end of file.
 #define SQ_DEV_CALLER reinterpret_cast<std::uintptr_t>( __builtin_return_address( 0 ) )
 
+// Function names for a phone's log. dladdr reads only the dynamic symbol
+// table, and the build hides every symbol it need not export, so it names
+// almost nothing; the library file's own table (.symtab) names every
+// function. The file is mapped once, on the first site in it, and kept for
+// the process: a development build's cost. A library loaded straight from an
+// APK (`base.apk!/lib/arm64-v8a/libgame.so`) is found inside the APK, where
+// it is stored uncompressed. Reporting runs after frame_end(), so the little
+// it allocates (the C library's, for the demangled name) is not counted.
+
+std::uint16_t read16( const unsigned char *at ) noexcept
+{
+    std::uint16_t value = 0;
+    std::memcpy( &value, at, sizeof( value ) );
+    return value;
+}
+
+std::uint32_t read32( const unsigned char *at ) noexcept
+{
+    std::uint32_t value = 0;
+    std::memcpy( &value, at, sizeof( value ) );
+    return value;
+}
+
+/// The whole file, mapped read-only; null when it will not open.
+const unsigned char *map_file( const char *path, std::size_t &size ) noexcept
+{
+    const int fd = ::open( path, O_RDONLY | O_CLOEXEC );
+    if( fd < 0 ) {
+        return nullptr;
+    }
+    struct stat info{};
+    if( ::fstat( fd, &info ) != 0 || info.st_size <= 0 ) {
+        ::close( fd );
+        return nullptr;
+    }
+    size = static_cast<std::size_t>( info.st_size );
+    void *mapped = ::mmap( nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0 );
+    ::close( fd );
+    return mapped == MAP_FAILED ? nullptr : static_cast<const unsigned char *>( mapped );
+}
+
+/// A stored (uncompressed) entry of a zip, by its name; null when absent.
+const unsigned char *zip_entry( const unsigned char *zip, std::size_t size, std::string_view name,
+                                std::size_t &entry_size ) noexcept
+{
+    constexpr std::size_t end_record = 22;
+    if( size < end_record ) {
+        return nullptr;
+    }
+    // The end record is the last 22 bytes, unless a comment (at most 64 KB) follows it.
+    const std::size_t lowest = size > end_record + 65535 ? size - end_record - 65535 : 0;
+    const unsigned char *end = nullptr;
+    for( std::size_t at = size - end_record + 1; at-- > lowest; ) {
+        if( read32( zip + at ) == 0x06054b50U ) {
+            end = zip + at;
+            break;
+        }
+    }
+    if( end == nullptr ) {
+        return nullptr;
+    }
+    const std::size_t entries = read16( end + 10 );
+    std::size_t at = read32( end + 16 );
+    for( std::size_t entry = 0; entry < entries; ++entry ) {
+        if( at + 46 > size || read32( zip + at ) != 0x02014b50U ) {
+            return nullptr;
+        }
+        const unsigned char *header = zip + at;
+        const std::size_t name_size = read16( header + 28 );
+        const std::size_t skip = name_size + read16( header + 30 ) + read16( header + 32 );
+        if( at + 46 + name_size > size ) {
+            return nullptr;
+        }
+        const std::string_view entry_name( reinterpret_cast<const char *>( header + 46 ),
+                                           name_size );
+        if( entry_name == name ) {
+            const std::size_t local = read32( header + 42 );
+            if( read16( header + 10 ) != 0 || local + 30 > size ||
+                read32( zip + local ) != 0x04034b50U ) {
+                return nullptr; // compressed, or not where it says
+            }
+            const std::size_t data =
+                local + 30 + read16( zip + local + 26 ) + read16( zip + local + 28 );
+            entry_size = read32( header + 20 );
+            return data + entry_size <= size ? zip + data : nullptr;
+        }
+        at += 46 + skip;
+    }
+    return nullptr;
+}
+
+/// A library's .symtab and its names, found in its ELF image.
+struct Symbols
+{
+        const char *path = nullptr; ///< dladdr's dli_fname, which stays put.
+        const unsigned char *table = nullptr;
+        std::size_t count = 0;
+        const char *names = nullptr;
+        std::size_t names_size = 0;
+};
+
+std::array<Symbols, 8> g_libraries{};
+
+void read_symbols( const unsigned char *image, std::size_t size, Symbols &out ) noexcept
+{
+#if UINTPTR_MAX == UINT64_MAX
+    Elf64_Ehdr header{};
+    if( size < sizeof( header ) ) {
+        return;
+    }
+    std::memcpy( &header, image, sizeof( header ) );
+    if( std::memcmp( header.e_ident, ELFMAG, SELFMAG ) != 0 ||
+        header.e_ident[EI_CLASS] != ELFCLASS64 || header.e_shentsize != sizeof( Elf64_Shdr ) ||
+        header.e_shoff + std::uint64_t{ header.e_shnum } * sizeof( Elf64_Shdr ) > size ) {
+        return;
+    }
+    const auto section = [&]( std::size_t index ) {
+        Elf64_Shdr result{};
+        std::memcpy( &result, image + header.e_shoff + index * sizeof( Elf64_Shdr ),
+                     sizeof( result ) );
+        return result;
+    };
+    for( std::size_t index = 0; index < header.e_shnum; ++index ) {
+        const Elf64_Shdr table = section( index );
+        if( table.sh_type != SHT_SYMTAB || table.sh_link >= header.e_shnum ||
+            table.sh_offset + table.sh_size > size ) {
+            continue;
+        }
+        const Elf64_Shdr names = section( table.sh_link );
+        if( names.sh_offset + names.sh_size > size ) {
+            continue;
+        }
+        out.table = image + table.sh_offset;
+        out.count = table.sh_size / sizeof( Elf64_Sym );
+        out.names = reinterpret_cast<const char *>( image + names.sh_offset );
+        out.names_size = names.sh_size;
+        return;
+    }
+#else
+    static_cast<void>( image );
+    static_cast<void>( size );
+    static_cast<void>( out );
+#endif
+}
+
+/// The symbols of the library at `path`, read on first use; null when it has none.
+const Symbols *symbols_of( const char *path ) noexcept
+{
+    for( Symbols &library : g_libraries ) {
+        if( library.path == path ||
+            ( library.path != nullptr && std::strcmp( library.path, path ) == 0 ) ) {
+            return library.table != nullptr ? &library : nullptr;
+        }
+        if( library.path != nullptr ) {
+            continue;
+        }
+        library.path = path; // tried, whether or not it has a table
+        const std::string_view whole( path );
+        const std::size_t bang = whole.find( "!/" );
+        std::size_t size = 0;
+        if( bang == std::string_view::npos ) {
+            if( const unsigned char *image = map_file( path, size ) ) {
+                read_symbols( image, size, library );
+            }
+        } else if( bang < 4096 ) {
+            std::array<char, 4097> apk{};
+            std::memcpy( apk.data(), path, bang );
+            if( const unsigned char *zip = map_file( apk.data(), size ) ) {
+                std::size_t image_size = 0;
+                if( const unsigned char *image =
+                        zip_entry( zip, size, whole.substr( bang + 2 ), image_size ) ) {
+                    read_symbols( image, image_size, library );
+                }
+            }
+        }
+        return library.table != nullptr ? &library : nullptr;
+    }
+    return nullptr; // more libraries than the table holds
+}
+
+/// The function holding `offset` in the library, and where it starts; false when none.
+bool function_at( const Symbols &library, std::uintptr_t offset, std::string_view &name,
+                  std::uintptr_t &start ) noexcept
+{
+#if UINTPTR_MAX == UINT64_MAX
+    for( std::size_t index = 0; index < library.count; ++index ) {
+        Elf64_Sym symbol{};
+        std::memcpy( &symbol, library.table + index * sizeof( symbol ), sizeof( symbol ) );
+        if( ELF64_ST_TYPE( symbol.st_info ) != STT_FUNC || symbol.st_size == 0 ||
+            offset < symbol.st_value || offset - symbol.st_value >= symbol.st_size ||
+            symbol.st_name >= library.names_size ) {
+            continue;
+        }
+        const char *text = library.names + symbol.st_name;
+        name = std::string_view( text, ::strnlen( text, library.names_size - symbol.st_name ) );
+        start = static_cast<std::uintptr_t>( symbol.st_value );
+        return true;
+    }
+#else
+    static_cast<void>( library );
+    static_cast<void>( offset );
+    static_cast<void>( name );
+    static_cast<void>( start );
+#endif
+    return false;
+}
+
+/// A demangled name made short: no arguments, no template arguments, the
+/// last two parts (`PlayView::draw_cell_thing`); at most 63 characters.
+std::size_t short_name( std::string_view name, std::span<char> out ) noexcept
+{
+    // Demangling allocates with malloc, which is not counted; a name that
+    // does not demangle (C, or not mangled) is shown as it is.
+    std::array<char, 512> mangled{};
+    const std::size_t take = std::min( name.size(), mangled.size() - 1 );
+    std::memcpy( mangled.data(), name.data(), take );
+    int status = 0;
+    char *demangled = abi::__cxa_demangle( mangled.data(), nullptr, nullptr, &status );
+    const std::string_view full = demangled != nullptr ? std::string_view( demangled )
+                                                       : std::string_view( mangled.data(), take );
+    // Strip template arguments, "(anonymous namespace)::" and a template's
+    // return type, and stop at the argument list, at depth 0.
+    std::array<char, 512> plain{};
+    std::size_t length = 0;
+    int depth = 0;
+    constexpr std::string_view anonymous = "(anonymous namespace)::";
+    for( std::size_t at = 0; at < full.size(); ++at ) {
+        const char c = full[at];
+        if( full.substr( at ).starts_with( anonymous ) ) {
+            at += anonymous.size() - 1;
+            continue;
+        }
+        if( c == ' ' && depth == 0 &&
+            !std::string_view( plain.data(), length ).ends_with( "operator" ) ) {
+            length = 0; // what came before was the return type
+            continue;
+        }
+        if( c == '<' &&
+            !( length >= 8 && std::string_view( plain.data(), length ).ends_with( "operator" ) ) ) {
+            ++depth;
+            continue;
+        }
+        if( c == '>' && depth > 0 ) {
+            --depth;
+            continue;
+        }
+        if( depth > 0 ) {
+            continue;
+        }
+        if( c == '(' && length > 0 ) {
+            break;
+        }
+        if( length + 1 < plain.size() ) {
+            plain[length++] = c;
+        }
+    }
+    // NOLINTNEXTLINE(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory): __cxa_demangle's buffer is the C library's
+    std::free( demangled );
+    // The last two parts.
+    std::string_view kept( plain.data(), length );
+    const std::size_t last = kept.rfind( "::" );
+    if( last != std::string_view::npos && last > 0 ) {
+        const std::size_t before = kept.rfind( "::", last - 1 );
+        if( before != std::string_view::npos ) {
+            kept.remove_prefix( before + 2 );
+        }
+    }
+    const std::size_t size = std::min( kept.size(), out.size() );
+    std::memcpy( out.data(), kept.data(), size );
+    return size;
+}
+
 /** @brief A short line built in place: integers through to_chars, no allocation. */
 struct Report
 {
@@ -173,8 +460,11 @@ struct Report
             const auto result = std::to_chars( digits, digits + sizeof( digits ), value, base );
             add( std::string_view( digits, static_cast<std::size_t>( result.ptr - digits ) ) );
         }
-        /// A program counter as `library 0xoffset`, the form addr2line takes.
-        void add_frame( std::uintptr_t pc ) noexcept
+        /// A program counter as `name+0xoffset` within its function, or
+        /// `0xoffset` in its library (the form addr2line takes) when no
+        /// name is known; the library's file name before it when it is not
+        /// `library`, the line's first, which the caller names once.
+        void add_frame( std::uintptr_t pc, const char *library ) noexcept
         {
             Dl_info info{};
             // NOLINTNEXTLINE(performance-no-int-to-ptr): a program counter is an address held as an integer
@@ -184,22 +474,37 @@ struct Report
                 add( pc, 16 );
                 return;
             }
-            const std::string_view path( info.dli_fname );
-            const std::size_t slash = path.rfind( '/' );
-            add( slash == std::string_view::npos ? path : path.substr( slash + 1 ) );
-            add( " 0x" );
-            add( pc - reinterpret_cast<std::uintptr_t>( info.dli_fbase ), 16 );
-            // The nearest exported symbol, as the linker keeps it (mangled:
-            // demangling allocates), when the library exports one: a log
-            // from a phone names its functions without a matching build.
-            if( info.dli_sname != nullptr && info.dli_saddr != nullptr ) {
-                const std::string_view name( info.dli_sname );
-                add( " (" );
-                add( name.substr( 0, std::min<std::size_t>( name.size(), 96 ) ) );
-                add( "+0x" );
-                add( pc - reinterpret_cast<std::uintptr_t>( info.dli_saddr ), 16 );
-                add( ")" );
+            if( library == nullptr || std::strcmp( library, info.dli_fname ) != 0 ) {
+                add( file_name( info.dli_fname ) );
+                add( " " );
             }
+            const std::uintptr_t offset = pc - reinterpret_cast<std::uintptr_t>( info.dli_fbase );
+            std::string_view name;
+            std::uintptr_t start = 0;
+            if( const Symbols *symbols = symbols_of( info.dli_fname );
+                symbols != nullptr && function_at( *symbols, offset, name, start ) ) {
+                add_name( name, offset - start );
+                return;
+            }
+            // The nearest exported symbol, when the library exports one.
+            if( info.dli_sname != nullptr && info.dli_saddr != nullptr ) {
+                add_name( info.dli_sname, pc - reinterpret_cast<std::uintptr_t>( info.dli_saddr ) );
+                return;
+            }
+            add( "0x" );
+            add( offset, 16 );
+        }
+        void add_name( std::string_view name, std::uintptr_t within ) noexcept
+        {
+            std::array<char, 63> shortened{};
+            add( std::string_view( shortened.data(), short_name( name, shortened ) ) );
+            add( "+0x" );
+            add( within, 16 );
+        }
+        static std::string_view file_name( std::string_view path ) noexcept
+        {
+            const std::size_t slash = path.rfind( '/' );
+            return slash == std::string_view::npos ? path : path.substr( slash + 1 );
         }
         void send() const noexcept { log_line( std::string_view( text, length ) ); }
 };
@@ -214,9 +519,20 @@ void report_site( std::size_t index ) noexcept
     line.add( " (frame " );
     line.add( site.first_frame );
     line.add( "):" );
+    // The innermost frame's library is named once, in front.
+    Dl_info first{};
+    // NOLINTNEXTLINE(performance-no-int-to-ptr): a program counter is an address held as an integer
+    const char *library = ::dladdr( reinterpret_cast<const void *>( site.pcs[0] ), &first ) != 0
+                              ? first.dli_fname
+                              : nullptr;
+    if( library != nullptr ) {
+        line.add( " " );
+        line.add( Report::file_name( library ) );
+        line.add( ":" );
+    }
     for( std::size_t frame = 0; frame < kSiteFrames && site.pcs[frame] != 0; ++frame ) {
         line.add( frame == 0 ? " " : " < " );
-        line.add_frame( site.pcs[frame] );
+        line.add_frame( site.pcs[frame], library );
     }
     line.send();
 }
@@ -226,7 +542,9 @@ void report_new_sites() noexcept
 {
     for( std::size_t index = 0; index < kSites; ++index ) {
         Site &site = g_sites[index];
-        if( !site.used || site.named ) {
+        // Named once it allocates in a second frame: a start-up's one-off
+        // sites are counted, not each given a line.
+        if( !site.used || site.named || site.frames < 2 ) {
             continue;
         }
         site.named = true;
@@ -237,8 +555,7 @@ void report_new_sites() noexcept
         Report line;
         line.add( "alloc: the site table is full (" );
         line.add( kSites );
-        line.add( "); a new site takes the place of one quiet this window, others are counted but "
-                  "not named" );
+        line.add( "); a new site takes the place of one quiet this window" );
         line.send();
     }
 }
@@ -255,7 +572,7 @@ void report_window_sites() noexcept
         std::size_t best = kSites;
         for( std::size_t index = 0; index < kSites; ++index ) {
             const Site &site = g_sites[index];
-            if( site.used && site.window_count != 0 && site.window_count < ceiling &&
+            if( site.used && site.named && site.window_count != 0 && site.window_count < ceiling &&
                 ( best == kSites || site.window_count > g_sites[best].window_count ) ) {
                 best = index;
             }
@@ -266,13 +583,23 @@ void report_window_sites() noexcept
         ceiling = g_sites[best].window_count;
         // Every site with this count, in table order.
         for( std::size_t index = 0; index < kSites; ++index ) {
-            if( g_sites[index].used && g_sites[index].window_count == ceiling ) {
+            if( g_sites[index].used && g_sites[index].named &&
+                g_sites[index].window_count == ceiling ) {
                 line.add( " " );
                 line.add( index + 1 );
                 line.add( ":" );
                 line.add( ceiling );
             }
         }
+    }
+    // Sites that allocated in one frame only, so far: start-up work.
+    std::uint64_t once = 0;
+    for( const Site &site : g_sites ) {
+        once += site.used && !site.named ? site.window_count : 0;
+    }
+    if( once != 0 ) {
+        line.add( " once:" );
+        line.add( once );
     }
     if( g_unnamed != 0 ) {
         line.add( " unnamed:" );
