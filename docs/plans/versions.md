@@ -169,6 +169,9 @@ Sprints are hard features; tasks are self-explanatory.
     The vendor script copying squared-core's version in is part of the
     sqterm and sqIDE task.
   - The terminal templates are not stamped yet: they have no launch log.
+    **Built 2026-12-28:** every terminal template stamps its program when
+    squared is there; template.sq_tui.cpp's and template.tui_tool.cpp's
+    programs print the lines with `NAME --version`.
   - Apps take it with their template files: sqgame's player has its own
     copies of `sq/build/template.lua` and `sq_android/entry.cpp`.
 - **Sprint B, Android and square:** versionCode and versionName in the

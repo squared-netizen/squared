@@ -8,11 +8,26 @@
 
 import board;
 import sq.tui;
+import sq.version;
 import std;
 
 int
-main()
+main(int argc, char **argv)
 {
+    // `{{project_name}} --version`: which build this is
+    // (its version, squared's, and the build id), then
+    // nothing else.
+    if (argc > 1
+        && std::string_view{argv[1]} == "--version")
+    {
+        std::array<char, 256> line{};
+        for (std::size_t i = 0; i < sq::version::line_count;
+             ++i)
+        {
+            std::println("{}", sq::version::line(i, line));
+        }
+        return 0;
+    }
     auto terminal = sq::tui::Terminal::open();
     if (!terminal)
     {
