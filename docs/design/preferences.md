@@ -170,6 +170,24 @@ the screen is built again.
 - Icons on the cards wait for `gui::Card` to draw one: a card's `icon` is
   kept, not shown yet.
 
+### Search (2026-12-28)
+
+Settings cards Sprint 3. The screen's top row is Back, the search line and
+its clear (✕), as the Commands pane has it. What is typed is matched by
+`sq::text::words_match`: every typed word starts a word in an entry's label,
+its card's title, its `describe` line or its `keywords` (case ignored), so
+"tab wid" finds Tab width and "summar" finds Summarize, but "idth" finds
+nothing. While it holds a search, the cards give way to what it found: each
+card with a match, open, with only its matching rows, and each row's line
+under it; Advanced's rows are found too; a match that its toggle hides
+(`shown_when`) shows the toggle instead. squared's own small cards (Look,
+Zoom, Input, Plugins, Preferences) show whole when their title or the name
+of one of their rows matches. A found card tapped clears the search and
+opens that card whole. Back clears the search first, then closes the open
+card. Out of a search, a setting's line is behind a ? at the end of its row.
+The line is read at each frame with a compare and nothing allocated, until
+it changes.
+
 ### What every app gets
 
 | Section | Entries |

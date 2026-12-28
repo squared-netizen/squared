@@ -42,7 +42,7 @@ now we have enough to do".
 | Standard extension facilities | [extensions.md](extensions.md) | vision confirmed 2026-12-20; all questions answered |
 | Plugin removal, health and safe start | [plugin-removal-health.md](plugin-removal-health.md) | answered 2026-12-23, built 2026-12-24 |
 | Text selection, one way in every app | [text-selection.md](text-selection.md) | all questions answered 2026-12-22; built in sq.gui:text_selection |
-| Widgets on Vulkan, render targets, texture view | [vulkan-drawing.md](vulkan-drawing.md) | accepted 2026-12-23; Sprints 1 and 2 done, Sprint 3 waits for the phone check |
+| Widgets on Vulkan, render targets, texture view | [vulkan-drawing.md](vulkan-drawing.md) | accepted 2026-12-23; Sprints 1 to 3 done, Sprint 3 waits for the phone check |
 | Settings as searchable cards | [settings-cards.md](settings-cards.md) (research: [../design/research/settings-screens.md](../design/research/settings-screens.md)) | all 7 questions answered 2026-12-23 (PT); building since 2026-12-28, Sprints 1 and 2 done |
 | Settings as searchable cards | [settings-cards.md](settings-cards.md) (research: [../design/research/settings-screens.md](../design/research/settings-screens.md)) | all 7 questions answered 2026-12-23 (PT); building since 2026-12-28, Sprint 1 done |
 | Audit: the API between squared and its apps (lifetimes, screen walks) | [api-audit.md](api-audit.md) | findings and decisions 2026-12-26 (his go); Sprint A building |

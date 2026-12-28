@@ -517,8 +517,12 @@ class Settings final
         [[nodiscard]] bool card_resets( CardRef card ) const;
         /// Its settings back to their defaults; the others kept.
         void reset_card( CardRef card );
-        /// Its rows, added to `table`: those in its Advanced fold, or the rest.
-        void card_rows( CardRef card, gui::Table &table, bool advanced );
+        /// Its rows, added to `table`: those in its Advanced fold, or the
+        /// rest; in a search (`query` not empty), every one that matches
+        /// (`text::words_match`), with its line under it. How many widgets
+        /// were added: none when nothing matched.
+        std::size_t card_rows( CardRef card, gui::Table &table, bool advanced,
+                               std::string_view query );
         /// Back, asked first while the screen is shown: closes the open card.
         static bool back_taken( void *context ) noexcept;
 

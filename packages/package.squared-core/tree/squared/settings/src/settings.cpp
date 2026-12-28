@@ -9,6 +9,7 @@ import sq.files;
 import sq.gui;
 import sq.preferences;
 import sq.stage;
+import sq.text;
 
 namespace sq
 {
@@ -99,6 +100,20 @@ class Rows final
             table_.add( std::move( label ) ).fill_x();
             table_.add( std::move( control ) ).grow_x().fill_x();
             return made;
+        }
+
+        /** @brief A ? at the end of the row just added: its setting's one line. */
+        void marker( std::string_view line )
+        {
+            table_.add( std::make_unique<gui::HelpMarker>( std::string( line ) ) );
+        }
+
+        /** @brief A quiet line under the row just added: its setting's one line, in a search. */
+        void line_under( std::string_view line )
+        {
+            auto &under = across( std::make_unique<gui::Label>( std::string( line ) ) );
+            under.set_overflow( gui::TextOverflow::wrap );
+            under.set_muted( true );
         }
 
     private:
@@ -863,10 +878,16 @@ class CardsView final : public gui::Widget
             again_ = true;
             request_frame();
         }
+        /** @brief The search cleared: true when there was one (Back takes it). */
+        bool clear_search();
 
     private:
         /// The open card's rows, under its card.
         void make_rows();
+        /// What the search found, in place of the cards: each card with a
+        /// match, open, with only its matching rows; or the cards again when
+        /// the search is empty.
+        void show_found();
         /// Its card's look: the dot when a setting in it is changed.
         void show_card( std::size_t at );
 
@@ -882,6 +903,15 @@ class CardsView final : public gui::Widget
         gui::LinearLayout *fold_ = nullptr;
         bool fold_open_ = false;
         bool again_ = false;
+        /// The search line, and what it held when the screen was last shown.
+        gui::TextField *search_ = nullptr;
+        std::string query_;
+        /// The column under the header, the cards' box in it, and what a
+        /// search found in its place; the box is kept here while it is out.
+        gui::LinearLayout *column_ = nullptr;
+        gui::LinearLayout *cards_box_ = nullptr;
+        std::unique_ptr<gui::Actor> parked_;
+        gui::Widget *found_ = nullptr;
 };
 
 CardsView::CardsView( Settings &settings )
@@ -891,12 +921,24 @@ CardsView::CardsView( Settings &settings )
     auto column = std::make_unique<gui::LinearLayout>( gui::Direction::vertical );
     column->set_padding( padding );
     column->set_spacing( spacing );
+    column_ = column.get();
 
-    // Back to the screen it was opened over, as the system's back does: the
-    // open card closes first (Settings::back_taken).
-    auto &back = column->add( std::make_unique<gui::Button>( "Back" ) );
-    static_cast<gui::Button &>( back ).set_on_click(
-        [this] { static_cast<void>( settings_.stage().back() ); } );
+    // Back, the search line and its clear, as the Commands pane has it.
+    // Back goes to the screen it was opened over, as the system's back does:
+    // the search clears first, then the open card closes (Settings::back_taken).
+    auto header = std::make_unique<gui::LinearLayout>( gui::Direction::horizontal );
+    header->set_padding( 0.0F );
+    header->set_spacing( spacing );
+    auto &back =
+        static_cast<gui::Button &>( header->add( std::make_unique<gui::Button>( "Back" ) ) );
+    back.set_on_click( [this] { static_cast<void>( settings_.stage().back() ); } );
+    auto search = std::make_unique<gui::TextField>();
+    search_ = search.get();
+    static_cast<void>( header->add( std::move( search ), 1.0F ) );
+    auto &clear = static_cast<gui::Button &>(
+        header->add( std::make_unique<gui::Button>( "\u2715" ) ) ); // a cross
+    clear.set_on_click( [this] { static_cast<void>( clear_search() ); } );
+    static_cast<void>( column->add( std::move( header ) ) );
 
     // The place it was opened from's own buttons (a game's Quit to title), first.
     for( const SettingEntry &action : settings.actions() ) {
@@ -912,6 +954,10 @@ CardsView::CardsView( Settings &settings )
         } );
     }
 
+    auto box = std::make_unique<gui::LinearLayout>( gui::Direction::vertical );
+    box->set_padding( 0.0F );
+    box->set_spacing( spacing );
+    cards_box_ = box.get();
     slots_.reserve( cards_.size() );
     shown_.reserve( cards_.size() );
     for( std::size_t at = 0; at < cards_.size(); ++at ) {
@@ -923,9 +969,10 @@ CardsView::CardsView( Settings &settings )
         shown_.push_back( card.get() );
         static_cast<void>( slot->add( std::move( card ) ) );
         slots_.push_back( slot.get() );
-        static_cast<void>( column->add( std::move( slot ) ) );
+        static_cast<void>( box->add( std::move( slot ) ) );
         show_card( at );
     }
+    static_cast<void>( column->add( std::move( box ) ) );
 
     auto pane = std::make_unique<gui::ScrollPane>();
     pane->set_content( std::move( column ) );
@@ -950,10 +997,78 @@ CardsView::~CardsView()
 void CardsView::act( double delta_seconds )
 {
     gui::Widget::act( delta_seconds );
+    // The search line read at each frame: a compare, nothing allocated,
+    // until what it holds changes.
+    if( search_->text() != query_ ) {
+        query_ = search_->text();
+        again_ = false;
+        show_found();
+        return;
+    }
     if( again_ ) {
         again_ = false;
-        make_rows();
+        if( query_.empty() ) {
+            make_rows();
+        } else {
+            show_found();
+        }
     }
+}
+
+bool CardsView::clear_search()
+{
+    if( search_->text().empty() ) {
+        return false;
+    }
+    search_->set_text( "" );
+    request_frame(); // shown at the next frame, never inside the press
+    return true;
+}
+
+void CardsView::show_found()
+{
+    if( found_ != nullptr ) {
+        static_cast<void>( column_->remove_actor( *found_ ) );
+        found_ = nullptr;
+    }
+    if( query_.empty() ) {
+        if( parked_ != nullptr ) {
+            static_cast<void>( column_->add(
+                std::unique_ptr<gui::Widget>( static_cast<gui::Widget *>( parked_.release() ) ) ) );
+        }
+        make_rows();
+        return;
+    }
+    if( parked_ == nullptr ) {
+        parked_ = column_->remove_actor( *cards_box_ );
+    }
+    auto found = std::make_unique<gui::LinearLayout>( gui::Direction::vertical );
+    found->set_padding( 0.0F );
+    found->set_spacing( spacing );
+    std::size_t cards_found = 0;
+    for( std::size_t at = 0; at < cards_.size(); ++at ) {
+        auto table = std::make_unique<gui::Table>();
+        table->set_spacing( spacing );
+        if( settings_.card_rows( cards_[at], *table, false, query_ ) == 0 ) {
+            continue;
+        }
+        ++cards_found;
+        // Tapped, the search clears and the card opens, whole.
+        auto card = std::make_unique<gui::Card>( settings_.card_title( cards_[at] ), [this, at] {
+            settings_.open_card_ = at;
+            static_cast<void>( clear_search() );
+        } );
+        static_cast<void>( found->add( std::move( card ) ) );
+        static_cast<void>( found->add( std::move( table ) ) );
+    }
+    if( cards_found == 0 ) {
+        auto none = std::make_unique<gui::Label>(
+            std::format( "Nothing matches \u201C{}\u201D.", query_ ) );
+        none->set_overflow( gui::TextOverflow::wrap );
+        none->set_muted( true );
+        static_cast<void>( found->add( std::move( none ) ) );
+    }
+    found_ = &column_->add( std::move( found ) );
 }
 
 void CardsView::toggle( std::size_t at )
@@ -1011,9 +1126,9 @@ void CardsView::make_rows()
     const bool folds = advanced >= 3;
     auto table = std::make_unique<gui::Table>();
     table->set_spacing( spacing );
-    settings_.card_rows( card, *table, false );
+    static_cast<void>( settings_.card_rows( card, *table, false, {} ) );
     if( !folds && advanced > 0 ) {
-        settings_.card_rows( card, *table, true );
+        static_cast<void>( settings_.card_rows( card, *table, true, {} ) );
     }
     static_cast<void>( rows->add( std::move( table ) ) );
 
@@ -1033,14 +1148,14 @@ void CardsView::make_rows()
             if( fold_open_ ) {
                 auto more = std::make_unique<gui::Table>();
                 more->set_spacing( spacing );
-                settings_.card_rows( card, *more, true );
+                static_cast<void>( settings_.card_rows( card, *more, true, {} ) );
                 static_cast<void>( fold_->add( std::move( more ) ) );
             }
         } );
         if( fold_open_ ) {
             auto more = std::make_unique<gui::Table>();
             more->set_spacing( spacing );
-            settings_.card_rows( card, *more, true );
+            static_cast<void>( settings_.card_rows( card, *more, true, {} ) );
             static_cast<void>( fold_->add( std::move( more ) ) );
         }
     }
@@ -1064,7 +1179,13 @@ std::unique_ptr<gui::Widget> Settings::make_view()
 bool Settings::back_taken( void *context ) noexcept
 {
     auto *settings = static_cast<Settings *>( context );
-    if( settings == nullptr || settings->view_ == nullptr || settings->open_card_ == no_card ) {
+    if( settings == nullptr || settings->view_ == nullptr ) {
+        return false;
+    }
+    if( settings->view_->clear_search() ) {
+        return true; // the search first
+    }
+    if( settings->open_card_ == no_card ) {
         return false;
     }
     settings->view_->open( no_card );
@@ -1318,9 +1439,22 @@ namespace
 /// One entry's row: an app's card's and a plugin's declared settings alike.
 /// A toggle that `gates` other rows (their `shown_when`) has the open card
 /// made again once it changes.
-void entry_row( Settings &settings, Rows &rows, const SettingEntry &entry, CardsView *gates )
+void entry_row( Settings &settings, Rows &rows, const SettingEntry &entry, CardsView *gates,
+                bool searching )
 {
     preferences::Preferences &kept = settings.preferences();
+    // Its one line: under its row in a search, behind its ? otherwise
+    // ("In search and behind ?", 2026-12-23).
+    const auto described = [&rows, &entry, searching] {
+        if( entry.describe.empty() ) {
+            return;
+        }
+        if( searching ) {
+            rows.line_under( entry.describe );
+        } else {
+            rows.marker( entry.describe );
+        }
+    };
     switch( entry.type ) {
         case SettingType::toggle: {
             auto &box = rows.across( std::make_unique<gui::CheckBox>( std::string( entry.label ),
@@ -1331,6 +1465,7 @@ void entry_row( Settings &settings, Rows &rows, const SettingEntry &entry, Cards
                     gates->soon();
                 }
             } );
+            described();
             break;
         }
         case SettingType::number: {
@@ -1348,6 +1483,7 @@ void entry_row( Settings &settings, Rows &rows, const SettingEntry &entry, Cards
                 static_cast<void>( entry.set_number( kept, now ) );
                 text->set_text( number_text( entry.label, entry.get_number( &kept ), entry.step ) );
             } );
+            described();
             break;
         }
         case SettingType::choice: {
@@ -1367,6 +1503,7 @@ void entry_row( Settings &settings, Rows &rows, const SettingEntry &entry, Cards
             // The callback's context is void *; choice_changed only reads the entry.
             // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
             box.set_on_change( &choice_changed, const_cast<SettingEntry *>( &entry ) );
+            described();
             break;
         }
         case SettingType::text: {
@@ -1375,6 +1512,7 @@ void entry_row( Settings &settings, Rows &rows, const SettingEntry &entry, Cards
             // The callback's context is void *; text_committed only reads the entry.
             // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
             field.set_on_commit( &text_committed, const_cast<SettingEntry *>( &entry ) );
+            described();
             break;
         }
         case SettingType::action: {
@@ -1385,6 +1523,7 @@ void entry_row( Settings &settings, Rows &rows, const SettingEntry &entry, Cards
                     act( context );
                 }
             } );
+            described();
             break;
         }
     }
@@ -1392,30 +1531,66 @@ void entry_row( Settings &settings, Rows &rows, const SettingEntry &entry, Cards
 
 } // namespace
 
-void Settings::card_rows( CardRef card, gui::Table &table, bool advanced )
+std::size_t Settings::card_rows( CardRef card, gui::Table &table, bool advanced,
+                                 std::string_view query )
 {
     Rows rows( table );
+    const bool searching = !query.empty();
+    // squared's own cards are small: in a search, all of a card's rows show
+    // when its title or the name of one of its rows matches, none otherwise.
+    if( searching && card.kind != CardRef::Kind::app ) {
+        const std::string title = card_title( card );
+        const std::string line = card_line( card );
+        const std::array<std::string_view, 2> texts{ title, line };
+        if( !text::words_match( query, texts ) ) {
+            return 0;
+        }
+        return card_rows( card, table, false, {} );
+    }
+    const std::size_t before = table.child_count();
     switch( card.kind ) {
         case CardRef::Kind::app: {
             const SettingSection &section = sections_[card.section];
-            for( const SettingEntry &entry : section.entries ) {
-                if( entry.advanced != advanced ) {
-                    continue;
+            // What leads to an entry hidden by its toggle: the toggle, once.
+            std::vector<const SettingEntry *> shown;
+            const auto show = [&]( const SettingEntry &entry ) {
+                if( std::ranges::contains( shown, &entry ) ) {
+                    return;
                 }
-                // Shown only while its toggle is on (CleverKeys' gated settings).
-                if( !entry.shown_when.empty() ) {
-                    const SettingEntry *gate = preferences_.declared( entry.shown_when );
-                    if( gate != nullptr && gate->type == SettingType::toggle &&
-                        !gate->get_bool( &preferences_ ) ) {
-                        continue;
-                    }
-                }
+                shown.push_back( &entry );
                 const bool gates =
                     entry.type == SettingType::toggle &&
                     std::ranges::any_of( section.entries, [&entry]( const SettingEntry &other ) {
                         return other.shown_when == entry.key;
                     } );
-                entry_row( *this, rows, entry, gates ? view_ : nullptr );
+                entry_row( *this, rows, entry, gates ? view_ : nullptr, searching );
+            };
+            std::vector<std::string_view> texts;
+            for( const SettingEntry &entry : section.entries ) {
+                // In a search, its Advanced fold opens: every match shows.
+                if( !searching && entry.advanced != advanced ) {
+                    continue;
+                }
+                if( searching ) {
+                    texts.assign( { entry.label, section.title, entry.describe } );
+                    texts.insert( texts.end(), entry.keywords.begin(), entry.keywords.end() );
+                    if( !text::words_match( query, texts ) ) {
+                        continue;
+                    }
+                }
+                // Shown only while its toggle is on (CleverKeys' gated
+                // settings): a match hidden so leads to its toggle.
+                if( !entry.shown_when.empty() ) {
+                    const SettingEntry *gate = preferences_.declared( entry.shown_when );
+                    if( gate != nullptr && gate->type == SettingType::toggle &&
+                        !gate->get_bool( &preferences_ ) ) {
+                        if( searching ) {
+                            show( *gate );
+                        }
+                        continue;
+                    }
+                }
+                show( entry );
             }
             break;
         }
@@ -1516,7 +1691,7 @@ void Settings::card_rows( CardRef card, gui::Table &table, bool advanced )
             for( PluginName &one : plugins() ) {
                 // Its declared settings first, then its Remove.
                 for( const SettingEntry *entry : declared_settings( one ) ) {
-                    entry_row( *this, rows, *entry, nullptr );
+                    entry_row( *this, rows, *entry, nullptr, false );
                 }
                 const bool carries_library = !one.library.empty();
                 auto &remove = rows.pair( std::make_unique<gui::Label>( std::move( one.title ) ),
@@ -1557,6 +1732,7 @@ void Settings::card_rows( CardRef card, gui::Table &table, bool advanced )
             break;
         }
     }
+    return table.child_count() - before;
 }
 
 void Settings::set_actions( std::span<const SettingEntry> actions ) noexcept

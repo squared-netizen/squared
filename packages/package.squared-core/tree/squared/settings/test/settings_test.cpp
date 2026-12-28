@@ -81,7 +81,23 @@ sq::gui::Button *button_of( sq::gui::Actor &actor, std::string_view text )
     return nullptr;
 }
 
-/// The card whose title starts with `title`; null when none does.
+/// The first text field; null when none is.
+sq::gui::TextField *field_of( sq::gui::Actor &actor )
+{
+    if( auto *field = dynamic_cast<sq::gui::TextField *>( &actor ) ) {
+        return field;
+    }
+    if( auto *group = dynamic_cast<sq::gui::Group *>( &actor ) ) {
+        for( std::size_t i = 0; i < group->child_count(); ++i ) {
+            if( sq::gui::TextField *found = field_of( *group->child_at( i ) ) ) {
+                return found;
+            }
+        }
+    }
+    return nullptr;
+}
+
+/// The first card whose title starts with `title`; null when none does.
 sq::gui::Card *card_of( sq::gui::Actor &actor, std::string_view title )
 {
     if( auto *card = dynamic_cast<sq::gui::Card *>( &actor ) ) {
@@ -448,7 +464,9 @@ int main()
             const std::unique_ptr<sq::gui::Widget> first = settings.make_view();
             words.clear();
             words_of( *first, words );
-            CHECK( words.size() > 2 && words[0] == "Back" && words[1] == "Quit to title" );
+            // Back, the search line's clear, then the place's buttons.
+            CHECK( words.size() > 3 && words[0] == "Back" && words[1] == "\u2715" &&
+                   words[2] == "Quit to title" );
             CHECK( place_of( words, "Not an action" ) == words.size() );
             CHECK( place_of( words, "Terminal" ) < place_of( words, "Look" ) );
             settings.set_actions( {} );
@@ -919,6 +937,54 @@ int main()
         view->act( 0.0 );
         CHECK( card_of( *view, "Code" )->title() == "Code" &&
                card_of( *view, "Other Things" )->title() == "Other Things  \u2022" );
+
+        // A search (Sprint 3): only the cards with a match, open, with only
+        // their matching rows; a setting's line under its row; a match its
+        // toggle hides leads to the toggle; Advanced's rows found too.
+        sq::gui::TextField *search = field_of( *view );
+        CHECK( search != nullptr && search->text().empty() );
+        search->set_text( "tab" );
+        view->act( 0.0 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Code" ) < place_of( words, "Tab width: 4" ) &&
+               place_of( words, "Wrap" ) == words.size() &&
+               place_of( words, "Other Things" ) == words.size() &&
+               place_of( words, "Look" ) == words.size() );
+        search->set_text( "wrap at" ); // hidden while Wrap is off: Wrap shows
+        view->act( 0.0 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Wrap" ) < words.size() &&
+               place_of( words, "Wrap at: 80" ) == words.size() );
+        search->set_text( "darker" ); // a word it is found by; in Advanced
+        view->act( 0.0 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Rare C" ) < words.size() &&
+               place_of( words, "Rare A" ) == words.size() );
+        search->set_text( "pinch" ); // squared's own cards, by their rows' names
+        view->act( 0.0 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Zoom" ) < place_of( words, "Pinch to zoom" ) &&
+               place_of( words, "Code" ) == words.size() );
+        search->set_text( "nothing like it" );
+        view->act( 0.0 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Nothing matches \u201Cnothing like it\u201D." ) < words.size() );
+        // A found card tapped: the search clears and that card opens, whole.
+        search->set_text( "small" );
+        view->act( 0.0 );
+        CHECK( card_of( *view, "Other Things" )->key_down( sq::app::Key::enter ) );
+        view->act( 0.0 );
+        CHECK( search->text().empty() && cards.open_card() == 1 );
+        words.clear();
+        words_of( *view, words );
+        CHECK( place_of( words, "Code" ) < place_of( words, "Small one" ) &&
+               place_of( words, "Look" ) < words.size() );
+        CHECK( cards.open( "code" ) );
 
         // The open card stays open when the screen is made again.
         const std::unique_ptr<sq::gui::Widget> again = cards.make_view();
