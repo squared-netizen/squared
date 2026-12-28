@@ -26,6 +26,24 @@ struct sq::detail::StageProbe final
 namespace
 {
 
+/// Text is 8 by 16 a character: enough to lay the screen out.
+class Measured final : public sq::gui::Painter
+{
+    public:
+        [[nodiscard]] sq::gui::Size measure_text( std::string_view text ) override
+        {
+            return { 8.0F * static_cast<float>( text.size() ), 16.0F };
+        }
+        void fill_rectangle( const sq::gui::Rectangle &, sq::graphics::Color ) override {}
+        void stroke_rectangle( const sq::gui::Rectangle &, sq::graphics::Color, float ) override {}
+        void draw_region( const sq::graphics::TextureRegion &, const sq::gui::Rectangle &,
+                          sq::graphics::Color ) override
+        {}
+        void draw_text( std::string_view, float, float, sq::graphics::Color ) override {}
+        void push_clip( const sq::gui::Rectangle & ) override {}
+        void pop_clip() override {}
+};
+
 #define CHECK( ... )                                                                               \
     do {                                                                                           \
         if( !( __VA_ARGS__ ) ) {                                                                   \
@@ -961,8 +979,24 @@ int main()
         CHECK( place_of( words, "Wrap at: 80" ) < words.size() );
         CHECK( card_of( *view, "Code" )->title() == "Code  \u2022" ); // changed: the dot
 
-        // Another card opened: the first one's rows gone.
-        CHECK( card_of( *view, "Other Things" )->key_down( sq::app::Key::enter ) );
+        // Another card opened: the first one's rows gone, and the card
+        // tapped stays where it was on the screen though the rows above it
+        // went (search-and-files.md, Sprint 3).
+        {
+            Measured painter;
+            sq::gui::Skin skin;
+            view->set_bounds( 0.0F, 0.0F, 400.0F, 160.0F );
+            view->validate_layout( painter, skin );
+            auto *screen = static_cast<sq::gui::Group *>( view->child_at( 0 ) );
+            auto *pane = static_cast<sq::gui::ScrollPane *>( screen->child_at( 1 ) );
+            const sq::gui::Card *other = card_of( *view, "Other Things" );
+            pane->set_scroll_y( pane->scroll_y() + sq::gui::root_bounds( *other ).y -
+                                sq::gui::root_bounds( *pane ).y );
+            const float before = sq::gui::root_bounds( *other ).y;
+            CHECK( card_of( *view, "Other Things" )->key_down( sq::app::Key::enter ) );
+            view->validate_layout( painter, skin );
+            CHECK( std::abs( sq::gui::root_bounds( *other ).y - before ) < 0.5F );
+        }
         CHECK( cards.open_card() == 1 );
         words.clear();
         words_of( *view, words );

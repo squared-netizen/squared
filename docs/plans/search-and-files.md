@@ -86,9 +86,9 @@ Done when: a tap in the dialog keeps its scroll and the tapped card's place (a t
 
 ### Sprint 3: widgets stay put (squared, then the apps)
 
-- [ ] GUI guideline 6 says it for layout, not only animation: a press never moves what was pressed or what is above it; nothing moves later on its own; never close and reopen a pane to show a change.
-- [ ] Settings: opening a card keeps that card where it was.
-- [ ] The checklist gets the question.
+- [x] GUI guideline 6 says it for layout, not only animation: a press never moves what was pressed or what is above it; nothing moves later on its own; never close and reopen a pane to show a change.
+- [x] Settings: opening a card keeps that card where it was.
+- [x] The checklist gets the question.
 
 ### Sprint 4: sqIDE on squared's widgets (sqIDE)
 
@@ -98,7 +98,7 @@ Done when: a tap in the dialog keeps its scroll and the tapped card's place (a t
 
 ### Sprint 5: custom widgets the GUI editor can show (squared, sqgame)
 
-- [ ] squared: an unknown custom type is a placeholder box that keeps its place and names it.
+- [x] squared: an unknown custom type is a placeholder box that keeps its place and names it.
 - [ ] sqgame player: `play.json` holds the HUD's widgets around a `map` custom; the HUD code finds them by name.
 
 ### Sprint 6: later

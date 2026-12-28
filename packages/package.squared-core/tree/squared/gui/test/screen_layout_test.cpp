@@ -727,7 +727,8 @@ void instantiates_every_kind()
     CHECK( static_cast<const Table *>( root.child_at( 3 ) )->child_count() == 2 );
     CHECK( static_cast<const ScrollPane *>( root.child_at( 4 ) )->child_count() == 1 );
     CHECK( static_cast<const Stack *>( root.child_at( 5 ) )->child_count() == 2 );
-    CHECK( static_cast<const Label *>( root.child_at( 6 ) )->text() == "no custom type gauge" );
+    // A custom type nothing makes: a box in its place, its name in it.
+    CHECK( static_cast<const Stack *>( root.child_at( 6 ) )->child_count() == 2 );
     CHECK( seen.customs == 1 && seen.bound.size() == 1 && seen.bound[0] == "settings.volume" );
     CHECK( static_cast<Button *>( root.child_at( 7 ) )->key_down( sq::app::Key::enter ) );
     CHECK( seen.taps.size() == 1 && seen.taps[0] == "do file.open \"notes.txt\"" );
