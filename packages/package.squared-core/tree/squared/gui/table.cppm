@@ -90,6 +90,14 @@ class Table final : public Widget
      */
         void layout( Painter &, const Skin & ) override;
 
+        /**
+         * @brief Mirrored left to right: the first column on the right, a cell
+         * aligned to the start at its right, and the tables inside it too (a
+         * left-handed HUD, sqgame's setting).
+         */
+        void set_mirrored( bool mirrored ) noexcept;
+        [[nodiscard]] bool mirrored() const noexcept { return mirrored_; }
+
     protected:
         /// A child taken out by Group::remove_actor or clear(): its place here goes too.
         void subtree_leaving( const Actor &subtree ) noexcept override;
@@ -107,6 +115,7 @@ class Table final : public Widget
         std::size_t current_row_{ 0 };
         std::size_t current_column_{ 0 };
         std::deque<Cell> cells_;
+        bool mirrored_{ false };
 };
 
 } // namespace sq::gui

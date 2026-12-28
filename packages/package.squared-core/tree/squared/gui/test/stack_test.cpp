@@ -62,6 +62,45 @@ int main()
     over.set_bounds( 0.0F, 0.0F, 100.0F, 100.0F );
     CHECK( covered.hit( 50.0F, 50.0F ) == &over );
 
+    // A mirrored table: its first column on the right, and so are the
+    // tables inside it (a left-handed HUD).
+    {
+        struct Flat final : Painter
+        {
+                [[nodiscard]] Size measure_text( std::string_view text ) override
+                {
+                    return { 8.0F * static_cast<float>( text.size() ), 16.0F };
+                }
+                void fill_rectangle( const Rectangle &, sq::graphics::Color ) override {}
+                void stroke_rectangle( const Rectangle &, sq::graphics::Color, float ) override {}
+                void draw_region( const sq::graphics::TextureRegion &, const Rectangle &,
+                                  sq::graphics::Color ) override
+                {}
+                void draw_text( std::string_view, float, float, sq::graphics::Color ) override {}
+                void push_clip( const Rectangle & ) override {}
+                void pop_clip() override {}
+        };
+        Flat painter;
+        const Skin skin;
+        Table row;
+        row.set_bounds( 0.0F, 0.0F, 300.0F, 50.0F );
+        auto &first = static_cast<Box &>( row.add( std::make_unique<Box>() ).widget() );
+        first.set_size( 40.0F, 20.0F );
+        row.add( std::make_unique<Box>() ).grow_x();
+        auto inner = std::make_unique<Table>();
+        Table &nested = *inner;
+        auto &deep = static_cast<Box &>( nested.add( std::make_unique<Box>() ).widget() );
+        deep.set_size( 10.0F, 10.0F );
+        row.add( std::move( inner ) );
+        row.validate_layout( painter, skin );
+        const float left = first.x();
+        CHECK( !row.mirrored() && left < 150.0F );
+        row.set_mirrored( true );
+        row.validate_layout( painter, skin );
+        CHECK( first.x() > 150.0F );
+        CHECK( nested.mirrored() );
+    }
+
     std::printf( "stack_test: ok\n" );
     return 0;
 }

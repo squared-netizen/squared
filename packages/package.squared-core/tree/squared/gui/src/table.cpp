@@ -418,12 +418,24 @@ void Table::layout( Painter &painter, const Skin &skin )
             }
             return 0.0F;
         };
-        cell.widget_->set_bounds( column_x[cell.column_] + look.padding.left +
-                                      offset( available_width, child_wide, look.horizontal ),
+        const float x = column_x[cell.column_] + look.padding.left +
+                        offset( available_width, child_wide, look.horizontal );
+        cell.widget_->set_bounds( mirrored_ ? width() - x - child_wide : x,
                                   row_y[cell.row_] + look.padding.top +
                                       offset( available_height, child_height, look.vertical ),
                                   child_wide, child_height );
+        if( auto *inner = actor_cast<Table>( cell.widget_ ) ) {
+            inner->set_mirrored( mirrored_ ); // the tables inside it, as it
+        }
         cell.widget_->validate_layout( painter, skin );
+    }
+}
+
+void Table::set_mirrored( bool mirrored ) noexcept
+{
+    if( mirrored_ != mirrored ) {
+        mirrored_ = mirrored;
+        invalidate_layout();
     }
 }
 
