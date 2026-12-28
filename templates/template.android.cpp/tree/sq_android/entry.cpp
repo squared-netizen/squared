@@ -54,6 +54,7 @@ import sq.assets;
 import sq.files;
 import sq.graphics;
 import sq.stage;
+import sq.version;
 import std;
 
 
@@ -2302,6 +2303,16 @@ void android_main(android_app* app) {
     app->userData = platform.get();
     char process[128];
     process_name(process, sizeof(process));
+    // Which build this is (sq.version; docs/plans/versions.md): the app's
+    // and squared's versions and commits as the build stamped them, and the
+    // library's build id, first in every build's log, release too.
+    {
+        std::array<char, 160> line{};
+        for (std::size_t i = 0; i < sq::version::line_count; ++i) {
+            const std::string_view text = sq::version::line(i, line);
+            SQ_LOGI("%.*s", static_cast<int>(text.size()), text.data());
+        }
+    }
     SQ_LOGI("device: API %d, process %s", platform->api_level, process);
     if (platform->saved_state_size != 0) {
         SQ_LOGI("saved state: %zu bytes: Android brings the activity back",

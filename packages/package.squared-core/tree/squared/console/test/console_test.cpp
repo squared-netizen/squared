@@ -243,7 +243,7 @@ int main()
 
     // --- the system commands: real /proc, real libc ----------------------------------------
     assert( add_system_commands( *console ) == 0 );
-    assert( add_system_commands( *console ) == 7 ); // the second time, every name is taken
+    assert( add_system_commands( *console ) == 8 ); // the second time, every name is taken
     const auto starts = []( const std::string &text, const char *prefix ) {
         return text.rfind( prefix, 0 ) == 0;
     };
@@ -310,6 +310,14 @@ int main()
         assert( starts( std::string( ( *it ).text ), "device: " ) );
     }
 #endif
+    // version: two lines; this test program is not stamped, and says so.
+    console->run( "version" );
+    {
+        auto it = console->lines().last( 2 );
+        assert( starts( std::string( ( *it ).text ), "version: not stamped" ) );
+        ++it;
+        assert( starts( std::string( ( *it ).text ), "version: squared " ) );
+    }
     // --- copy: all, errors, the last n; the echo left out; a missing clipboard ----------
     {
         struct Clip

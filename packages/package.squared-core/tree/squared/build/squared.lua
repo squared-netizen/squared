@@ -200,6 +200,10 @@ module("time", {})
 -- Passing something to call, the one way: sq::FunctionRef (16 bytes, never owns
 -- or allocates; docs/plans/zii-and-warnings.md).
 module("function", {})
+-- Which build this is: the stamp a template writes (build/version.lua) and
+-- the library's build id (docs/plans/versions.md): libc's dl_iterate_phdr
+-- alone.
+module("version", {})
 module("dev", {"errors"})
 local files_srcs = {}
 for _, f in ipairs(sources(root .. "/files")) do
@@ -218,7 +222,7 @@ module("keys", {})
 module("app", {"keys", "graphics", "files", "assets"})
 module("messaging", {"time"})
 module("gui", {"app", "graphics", "math", "data", "dev", "files", "messaging"})
-module("console", {"app", "dev", "graphics", "messaging", "time"},
+module("console", {"app", "dev", "graphics", "messaging", "time", "version"},
        glob(root .. "/console/src/" .. (graphics == "gles" and "gles" or "null") .. "/*.cpp"))
 module("term", {"errors", "keys"})
 module("font", {"errors", freetype}, {}, {flags = freetype_includes})
@@ -331,7 +335,7 @@ end
 
 -- The umbrella: `import squared;`, and every library in one dependency.
 local every = {}
-for _, name in ipairs({"stage", "console", "term", "font", "gui", "messaging", "time", "function", "app",
+for _, name in ipairs({"stage", "console", "term", "font", "gui", "messaging", "time", "function", "version", "app",
                        "gles", "assets", "graphics", "files", "dev", "data", "text", "errors", "math", "keys"}) do
   if libs[name] then every[#every + 1] = libs[name] end
 end

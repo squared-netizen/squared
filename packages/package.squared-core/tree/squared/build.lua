@@ -147,9 +147,18 @@ local tui_dir = "../../../package.squared-tui/tree/sq_pkg/squared_tui"
 if #glob(tui_dir .. "/module.cppm") == 0 then tui_dir = nil end
 if tui_dir then squared.tui = squared.add_module("tui", tui_dir, {"term", "keys"}) end
 
+-- The version stamp's writer (build/version.lua), for version_stamped_test.
+local version_stamp = include("build/version.lua")
+
 local tests = {
   {"errors", "errors_test", {"errors"}},
   {"function", "function_ref_test", {"function"}},
+  {"version", "version_test", {"version"}, link = version_stamp.link},
+  {"version", "version_stamped_test", {"version"}, link = version_stamp.link,
+   srcs = {version_stamp.source(toolchain.build .. "/version/test_stamp.cpp", {
+     app = "demo", app_version = "1.4.2", stage = "alpha",
+     app_commit = "3f2a1c9d0e1f2a3b4c5d6e7f8091a2b3c4d5e6f7", squared_version = "1.67.0",
+     squared_commit = "d6cb5e68252a2ee0278a52d54aecbc48ee58ac71", sqmake = "", mode = "debug"})}},
   {"text", "pattern_test", {"text"}},
   {"text", "change_test", {"text"}},
   {"tool", "call_test", {"tool"}},

@@ -23,10 +23,11 @@ export namespace sq::console
  * | `device` | maker, model, Android version, API level and ABI (system properties), and the kernel (`uname`) |
  * | `smaps` | memory by kind (this program, native heap, GPU driver, Java runtime, stacks, other libraries, files, anonymous): PSS, RSS and private dirty, from `/proc/self/smaps` |
  * | `libs` | every shared library the process has mapped, with the address space it takes (`/proc/self/maps`) |
+ * | `version` | which build this is: the app's and squared's versions, stage and commits, and the build id (sq.version) |
  *
  * Each reads into the stack and prints through the Console: nothing is
  * allocated, nothing is kept. Two groups for `dump` come with them: `sys`
- * (all seven) and `memory` (`mem`, `heap`, `smaps`).
+ * (all eight) and `memory` (`mem`, `heap`, `smaps`).
  *
  * @return How many did not fit in the command or group tables: 0 when all were added.
  */

@@ -184,6 +184,11 @@ add(glob("sq_app/src/**/*.cppm"))
 add(glob("sq_app/src/**/*.cpp"))
 add(glob("sq_android/*.cpp"))
 add(glob("sq_app/third_party/**/*.c"))
+-- Which build this is (docs/plans/versions.md): the version stamp, a source
+-- of the app's library written again only when a number changes
+-- (build/version.lua), and the build id every library here is linked with.
+local version = include(sq .. "/build/version.lua")
+srcs[#srcs + 1] = version.stamp{app = name, squared = sq}
 local glue = sq .. "/third_party/native_app_glue"
 -- Google's code, with its own warnings: compiled without the app's (squared's
 -- build compiles it so too), and linked as an object, not from an archive.
@@ -256,7 +261,7 @@ local so = shlib{
   after = after,
   flags = app_flags,
   link = {"-Wl,--hash-style=both", "-Wl,--gc-sections", "-Wl,--no-undefined", runtime_link,
-          graphics_libs, kit_link, a.link or {}},
+          graphics_libs, kit_link, version.link, a.link or {}},
 }
 
 -- The app as a game library for a play window (app.play): the app's own
@@ -291,7 +296,7 @@ if a.play then
     deps = deps,
     flags = app_flags,
     link = {"-Wl,--hash-style=both", "-Wl,--gc-sections", runtime_link,
-            graphics_libs, kit_link, a.link or {}},
+            graphics_libs, kit_link, version.link, a.link or {}},
     plugin = p.make,
   }
 end
@@ -321,7 +326,7 @@ for _, n in ipairs(a.native or {}) do
     srcs = n.srcs,
     deps = native_deps,
     flags = app_flags,
-    link = {"-Wl,--hash-style=both", "-Wl,--gc-sections", "-Wl,--no-undefined", runtime_link},
+    link = {"-Wl,--hash-style=both", "-Wl,--gc-sections", "-Wl,--no-undefined", runtime_link, version.link},
   }
   local out = toolchain.build .. "/apk/" .. n.name .. "/lib" .. n.name .. ".so"
   target{out = out, ins = {lib}, desc = "strip lib" .. n.name .. ".so", cmds = {
