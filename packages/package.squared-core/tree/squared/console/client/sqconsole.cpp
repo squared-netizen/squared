@@ -539,21 +539,30 @@ std::string build_id_of( const std::string &path )
 /// --expect: the app's `version` asked for once a connection is made, its
 /// first line's build id compared with the library's; a warning in red when
 /// they differ, or when the app has no version command (older than squared
-/// 1.68.0, so older than this build).
+/// 1.68.0, so older than this build). The answer is the last such line before
+/// the command's end (the '.' frame), since the scrollback the app replays on
+/// connecting can hold earlier version lines.
 struct ExpectBuild
 {
         std::string library;
         std::string id; // the library's build id; empty: no check
         bool asked = false;
+        std::string phone{}; // the build id of the last version line seen while asked
+        bool answered = false;
 
-        void connected( int fd ) { asked = !id.empty() && send_line( fd, "version" ); }
+        void connected( int fd )
+        {
+            asked = !id.empty() && send_line( fd, "version" );
+            answered = false;
+            phone.clear();
+        }
 
         void warn( const std::string &text ) const
         {
             print_line( protocol::error, "sqconsole: " + text );
         }
 
-        /// A line from the app: true when it answered the check (it is still printed).
+        /// A line from the app (it is still printed).
         void line( char type, std::string_view text )
         {
             if( !asked ) {
@@ -573,13 +582,21 @@ struct ExpectBuild
             if( at == std::string_view::npos ) {
                 return; // the second line: squared's
             }
-            asked = false;
             const std::string_view tail = text.substr( at + 8 );
-            const std::string_view phone =
-                tail.substr( 0, tail.find_first_not_of( "0123456789abcdef" ) );
+            phone = std::string( tail.substr( 0, tail.find_first_not_of( "0123456789abcdef" ) ) );
+            answered = true;
+        }
+
+        /// A command's end: the version command's, once its first line came.
+        void done()
+        {
+            if( !asked || !answered ) {
+                return;
+            }
+            asked = false;
             if( phone.empty() || !id.starts_with( phone ) ) {
                 warn(
-                    "the phone runs build " + std::string( phone.empty() ? "none" : phone ) +
+                    "the phone runs build " + ( phone.empty() ? std::string( "none" ) : phone ) +
                     ", but " + library + " is build " + id.substr( 0, 12 ) +
                     ": the phone has another build (sqmake --debug install puts this one there)" );
             }
@@ -753,7 +770,9 @@ int interact( const Bridge &bridge, const Settings &settings )
             const bool open = session.read( fd, [&]( char type, std::string_view text ) {
                 if( type == 'o' ) {
                     greeted_now = true;
-                } else if( type != protocol::done ) {
+                } else if( type == protocol::done ) {
+                    expect.done();
+                } else {
                     print_line( type, text );
                     expect.line( type, text );
                 }
