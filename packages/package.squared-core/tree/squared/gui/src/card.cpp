@@ -51,6 +51,11 @@ void Card::set_actions( std::vector<std::string> actions )
     invalidate_layout();
 }
 
+void Card::set_action_styles( std::vector<std::string> styles )
+{
+    action_styles_ = std::move( styles );
+}
+
 Rectangle Card::action_bounds( std::size_t index ) const noexcept
 {
     if( index >= action_rects_.size() ) {
@@ -219,10 +224,13 @@ void Card::paint( Painter &painter, const Skin &skin, float x, float y ) const
         // button, so they read as buttons on the card.
         at += style.spacing;
         static_cast<void>( place_actions( painter, skin, inner ) );
-        const ButtonStyle &button = skin.button_style( "default" );
         const float base_x = text_x - x;
         const float base_y = at - y;
         for( std::size_t i = 0; i < action_rects_.size(); ++i ) {
+            const ButtonStyle &button =
+                skin.button_style( i < action_styles_.size() && !action_styles_[i].empty()
+                                       ? std::string_view( action_styles_[i] )
+                                       : std::string_view( "default" ) );
             const Rectangle &r = action_rects_[i];
             const Rectangle at_card{ base_x + r.x, base_y + r.y, r.width, r.height };
             const Rectangle on_stage{ x + at_card.x, y + at_card.y, r.width, r.height };

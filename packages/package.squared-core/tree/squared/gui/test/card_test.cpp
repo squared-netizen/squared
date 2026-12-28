@@ -260,6 +260,14 @@ int main()
             build.pointer_event( at( PointerAction::down, release.x + 5.0F, release.y + 5.0F ) ) );
         CHECK( build.pointer_event( at( PointerAction::up, release.x + 5.0F, release.y + 5.0F ) ) );
         CHECK( picked == 1 );
+        // Each action's button style (sqIDE's build line: errors red,
+        // warnings orange); none given is the default.
+        build.set_actions( { "2 errors", "5 warnings", "Output" } );
+        build.set_action_styles( { "danger", "warning" } );
+        CHECK( build.action_styles().size() == 2 && build.action_styles()[1] == "warning" );
+        build.validate_layout( painter, skin );
+        build.paint( painter, skin, 0.0F, 0.0F );
+        CHECK( build.action_bounds( 2 ).width > 0.0F );
     }
 
     std::printf( "card_test: all passed  sizeof(Card)=%zu\n", sizeof( Card ) );

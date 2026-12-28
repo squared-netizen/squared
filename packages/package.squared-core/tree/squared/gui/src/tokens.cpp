@@ -290,6 +290,13 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     skin.add_button_style( "default", button( t.raised, t.pressed, t.text ) );
     skin.add_button_style( "accent", button( t.accent, t.pressed, t.accent_text ) );
     skin.add_button_style( "danger", button( t.danger, t.pressed, t.text ) );
+    // Warning's words: whichever of the text and the ground reads on its
+    // orange (a light look's is deep, a dark look's bright).
+    skin.add_button_style( "warning", button( t.warning, t.pressed,
+                                              contrast_ratio( t.text, t.warning ) >=
+                                                      contrast_ratio( t.background, t.warning )
+                                                  ? t.text
+                                                  : t.background ) );
     ButtonStyle plain = button( t.surface, t.pressed, t.text );
     plain.normal = nullptr; // text alone, until pressed
     skin.add_button_style( "plain", plain );

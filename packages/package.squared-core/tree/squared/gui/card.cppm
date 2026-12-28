@@ -73,6 +73,17 @@ class Card final : public Widget
             action_ = action;
             action_context_ = context;
         }
+        /**
+         * @brief Each action's button style, by the skin's names ("danger",
+         * "warning", "accent"), in the order of `set_actions`; an
+         * action with none, or an empty name, is "default". A build's count
+         * of errors drawn red and of warnings orange (sqIDE's Home).
+         */
+        void set_action_styles( std::vector<std::string> styles );
+        [[nodiscard]] const std::vector<std::string> &action_styles() const noexcept
+        {
+            return action_styles_;
+        }
         /** @brief Where action `index`'s button is, in the card's own units (empty before a paint). */
         [[nodiscard]] Rectangle action_bounds( std::size_t index ) const noexcept;
         /** @brief A picture at its left, `size` across (0: the touch size); empty: none. */
@@ -117,6 +128,7 @@ class Card final : public Widget
         mutable float wrapped_inner_ = -1.0F;
         mutable const FontResource *wrapped_font_ = nullptr;
         std::vector<std::string> actions_;
+        std::vector<std::string> action_styles_;
         Action action_ = nullptr;
         void *action_context_ = nullptr;
         /// Each action's button, in the card's units, from the last layout of them.
