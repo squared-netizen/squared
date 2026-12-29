@@ -107,6 +107,7 @@ export import :stack;
 export import :table;
 export import :text_area;
 export import :text_field;
+export import :text_reader;
 export import :search_bar;
 export import :text_model;
 export import :toggle_button;

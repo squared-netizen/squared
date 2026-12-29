@@ -556,6 +556,22 @@ class Stage final
          */
         void describe( app::Report out ) noexcept;
 
+        /**
+         * @brief What a person could read on the screen now, and where, in
+         * the window's pixels: each text the widgets would draw, but those
+         * clipped away or under an opaque fill (gui::TextReader). For a test
+         * to look and to tap by; it paints every widget and allocates, so
+         * never in a frame.
+         */
+        [[nodiscard]] std::vector<gui::TextReader::Text> texts();
+
+        /**
+         * @brief `texts` in lines: "WIDTH HEIGHT" first, then "X Y WIDTH
+         * HEIGHT TEXT" each, in whole pixels, a long text cut. What the
+         * Console's `screens read` shows and a device's test taps by.
+         */
+        void read( app::Report out );
+
     private:
         friend class App;
         friend struct detail::StageProbe;

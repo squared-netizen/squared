@@ -139,6 +139,25 @@ int main()
         CHECK( nested.mirrored() );
     }
 
+    // A cast finds the type asked for, not any widget: until 1.72.0 Button
+    // and Stack only inherited Widget's interface, so a Table was a Button
+    // (sqgame's player_test read past its end). One with no interface of its
+    // own does not compile.
+    {
+        static_assert( PublishesInterface<Button> && PublishesInterface<Stack> );
+        static_assert( !PublishesInterface<Label> );
+        Table table;
+        Button button( "Go" );
+        CheckBox box;
+        Stack stack;
+        CHECK( actor_cast<Button>( static_cast<Actor *>( &table ) ) == nullptr );
+        CHECK( actor_cast<Stack>( static_cast<Actor *>( &table ) ) == nullptr );
+        CHECK( actor_cast<Button>( static_cast<Actor *>( &button ) ) == &button );
+        CHECK( actor_cast<Button>( static_cast<Actor *>( &box ) ) == &box );
+        CHECK( actor_cast<Stack>( static_cast<Actor *>( &stack ) ) == &stack );
+        CHECK( actor_cast<Widget>( static_cast<Actor *>( &stack ) ) == &stack );
+    }
+
     std::printf( "stack_test: ok\n" );
     return 0;
 }

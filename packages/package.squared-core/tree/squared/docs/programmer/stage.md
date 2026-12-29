@@ -167,6 +167,7 @@ edit not finished ([What is kept](#what-is-kept)).
 | `pinch_zoom( false )` | in `squared_main`: two fingers are touches, not a pinch, for a game's canvas; `pinch_zooms()` says which |
 | `set_on_two_finger_tap( tapped, context )` | told where two fingers tapped (down and up within 400 ms, never pinched) where no widget takes the pinch: an app's own gesture, such as the soft keyboard up or away; a pinch there still zooms the UI (1.33.0) |
 | `describe( report )` | the stack, a line a screen from the root, then the panes, with what each keeps: the Console's `screens` |
+| `texts()`, `read( report )` | the words a person could read on the screen now, each with where it is in the window's pixels: the Console's `screens read`. For a test to look and to tap by; it paints every widget and allocates |
 
 A layout passed to `push` or `replace` must outlive its place on the stack:
 a compiled one (`layouts::settings`) is a constant, so it always does.

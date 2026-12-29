@@ -320,10 +320,10 @@ void freed_by_its_action()
 void next_step()
 {
     Recording painter;
+    Told told; // before the Ui: a sheet still open says it closed as the Ui goes
     Ui ui( 400.0F, 480.0F );
     Widget &owner = ui.set_content( std::make_unique<Space>() );
     ui.layout( painter );
-    Told told;
     told.owner = &owner;
 
     // The action opens the next step's sheet: this one goes, that one stays.

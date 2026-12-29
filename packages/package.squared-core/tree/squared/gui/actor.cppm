@@ -225,6 +225,24 @@ class Actor
         std::vector<ListenerEntry> listeners_;
 };
 
+namespace detail
+{
+
+/** @brief The class whose own `actor_interface` this is (deduced, never called). */
+template<typename Class>
+Class interface_owner( void *( Class::*found )( ActorInterfaceId ) noexcept );
+
+} // namespace detail
+
+/**
+ * @brief A type actor_cast() can tell from its base: it publishes an
+ * interface of its own. One that only inherits its base's would be found in
+ * every widget (actor_cast<Button>, on any Widget, until 1.72.0).
+ */
+template<typename Interface>
+concept PublishesInterface =
+    std::same_as<decltype( detail::interface_owner( &Interface::actor_interface ) ), Interface>;
+
 /**
  * @brief Downcast an actor to a derived interface without RTTI.
  * @tparam Interface Type publishing a static `actor_interface_id` constant and
@@ -234,7 +252,7 @@ class Actor
  * @note One virtual call. This replaces dynamic_cast on every actor and GUI
  * traversal, so the framework builds with `-fno-rtti`.
  */
-template<typename Interface>
+template<PublishesInterface Interface>
 [[nodiscard]] Interface *actor_cast( Actor *actor ) noexcept
 {
     if( actor == nullptr ) {
@@ -249,7 +267,7 @@ template<typename Interface>
  * @param actor Actor to inspect; null is accepted and yields null.
  * @return Pointer to the interface, or null when the actor does not publish it.
  */
-template<typename Interface>
+template<PublishesInterface Interface>
 [[nodiscard]] const Interface *actor_cast( const Actor *actor ) noexcept
 {
     if( actor == nullptr ) {

@@ -21,6 +21,19 @@ class Skin;
 class Stack final : public Widget
 {
     public:
+        /** @brief Identifier published for actor_cast<Stack>(). */
+        static constexpr ActorInterfaceId actor_interface_id = 0x53'54'43'4BU; // "STCK"
+
+        [[nodiscard]] void *actor_interface( ActorInterfaceId id ) noexcept override
+        {
+            return id == actor_interface_id ? this : Widget::actor_interface( id );
+        }
+
+        [[nodiscard]] const void *actor_interface( ActorInterfaceId id ) const noexcept override
+        {
+            return id == actor_interface_id ? this : Widget::actor_interface( id );
+        }
+
         /**
      * @brief Add a child widget to the stack.
      * @param child Widget to adopt; ownership transfers to the stack.

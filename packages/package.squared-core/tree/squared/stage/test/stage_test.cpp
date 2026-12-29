@@ -1151,7 +1151,8 @@ void starts_and_navigates()
     // What holds the window's files is told the new one's, as squared_main
     // does not run again (sqIDE's preferences read through the gone one's
     // and it crashed, 2026-12-29). Once a pair, a few pairs.
-    sq::files::FileSystem *moved_to = nullptr;
+    // Kept for the process, as the pair is: later tests open windows too.
+    static sq::files::FileSystem *moved_to = nullptr;
     constexpr auto moved = []( void *context, sq::files::FileSystem &files ) noexcept {
         *static_cast<sq::files::FileSystem **>( context ) = &files;
     };
@@ -2267,6 +2268,19 @@ void kept_beneath_the_top()
     CHECK( reported( "  1 landing" ) && reported( "  3 shelf  scroll 0" ) );
     CHECK( reported( "  2 notes  scroll 120  edit in text field 1, 127 bytes" ) );
     CHECK( reported( "bound: " ) );
+
+    // The Console's `screens read`: the words on screen, in pixels.
+    reports.clear();
+    app.stage.read( { .write = collect, .context = nullptr } );
+    CHECK( reports.size() > 2 && reports.front() == "1080 2340" );
+    CHECK( std::ranges::any_of( reports, []( const std::string &line ) {
+        return line.ends_with( " Back" ); // the bar's button, under the list
+    } ) );
+    // The rows scrolled past, the screens under this one and the closed
+    // panes are not there to read.
+    CHECK( std::ranges::none_of(
+        reports, []( const std::string &line ) { return line.ends_with( " book 40" ); } ) );
+    CHECK( app.stage.texts().size() == reports.size() - 1 );
 
     // Low memory: the frame's scratch (the tables' working sizes among it)
     // gives its pages back at the next frame, and the frame still lays out.

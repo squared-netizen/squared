@@ -382,12 +382,14 @@ void App::shut_down() noexcept
     tell_end( Ending::launch );
     stop_running(); // the notification goes with the model
     model_.reset();
+    // The screens before the line: their bindings are in its cache, and what
+    // their widgets say as they go is this launch's, not the next one's.
+    stage.clear();
     // A line is made for one model: it keeps that model's quit, its values
     // and its rings. The next start gets a new one, in the same storage, so
     // the Stage's reference to its UI end stays good.
     std::destroy_at( &line_ );
     std::construct_at( &line_ );
-    stage.clear();
     started_ = false;
     quit_ = false;
     to_background_ = false;

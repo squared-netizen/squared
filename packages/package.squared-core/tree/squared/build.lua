@@ -3,7 +3,17 @@
 --
 --   sqmake          every library, sqconsole, dexgen and every test's program
 --   sqmake test     the tests, each run from its module's folder
---   sqmake --debug  -O0 (build/sqmake-debug; else build/sqmake)
+--   sqmake --debug  -O0 (build/sqmake-debug; else build/sqmake). Its
+--                   asserts are on: `sqmake --debug test` runs them, as CI
+--                   does (the release build is -DNDEBUG)
+--
+--   SQUARED_SANITIZE=1 sqmake --debug test
+--                   the tests, with asserts, under AddressSanitizer and
+--                   UndefinedBehaviorSanitizer (build/sqmake-sanitize): a
+--                   use after free, a read past an end or undefined
+--                   behaviour fails its test. Not the ones that say why
+--                   not in `tests` below. Needs clang's compiler-rt
+--                   (apt.llvm.org: libclang-rt-23-dev)
 --
 --   SQUARED_GRAPHICS=vulkan sqmake
 --                   the libraries with the vulkan backend, a compile check
@@ -29,9 +39,10 @@ if os.getenv("SQUARED_TARGET") == "android" then
 end
 
 local opt = mode.debug and {"-O0", "-g"} or {"-O1", "-g"}
-toolchain.cxxflags = {"-std=c++23", "-stdlib=libc++", opt}
-toolchain.cflags = {opt}
-toolchain.ldflags = {"-stdlib=libc++", "-pthread", "-ldl"}
+local sanitize = include("build/sanitize.lua")
+toolchain.cxxflags = {"-std=c++23", "-stdlib=libc++", opt, sanitize.flags}
+toolchain.cflags = {opt, sanitize.flags}
+toolchain.ldflags = {"-stdlib=libc++", "-pthread", "-ldl", sanitize.flags}
 
 -- SQUARED_GRAPHICS=vulkan sqmake: every library for this machine with the
 -- vulkan graphics backend (kit.vulkan's), in build/sqmake-vulkan: a compile
@@ -67,7 +78,7 @@ if os.getenv("SQUARED_GRAPHICS") == "vulkan" then
 end
 -- build/ holds this build's own Lua (squared.lua, toolchain.lua): the
 -- outputs go in a folder of their own there.
-toolchain.build = mode.debug and "build/sqmake-debug" or "build/sqmake"
+toolchain.build = sanitize.on and "build/sqmake-sanitize" or mode.debug and "build/sqmake-debug" or "build/sqmake"
 
 -- Headers are <squared/...>: the root is named from the folder above.
 squared_settings = {root = "../squared", platform = "host", graphics = "null", debug = mode.debug}
@@ -145,6 +156,7 @@ action{name = "arena-bench", needs = {arena_bench}, desc = "sq::Arena against ne
 -- Every test: {module, name, deps (squared's libraries by name), and what
 -- else it compiles (its stubs, a source the host's library leaves out) or
 -- says}. The source is <module>/test/<name>.cpp unless `src` says.
+-- `unsanitized`: why SQUARED_SANITIZE leaves it out.
 -- package.squared-tui's sq.tui, beside squared-core in this repository
 -- (packages/package.squared-tui), three folders up (sqmake 0.13.2 keeps its
 -- objects in the build folder all the same). Only in squared's repository: a
@@ -186,7 +198,7 @@ local tests = {
             "-DNOT_A_LIBRARY=\"" .. here .. "/" .. not_a_library .. "\""}},
   {"lua", "sandbox_test", {"lua"}},
 
-  {"dev", "dev_log_test", {"dev"}},
+  {"dev", "dev_log_test", {"dev"}, unsanitized = "its crash handlers' own frames are read, and the sanitizers' come first"},
   {"dev", "frame_allocations_test", {"dev"}},
   {"dev", "log_listener_test", {"dev"}},
 
@@ -228,6 +240,7 @@ local tests = {
   {"stage", "stage_alone_test", {"stage"}},
 
   {"gui", "batch_painter_test", {"gui"}},
+  {"gui", "text_reader_test", {"gui"}},
   {"gui", "ui_safe_area_test", {"gui"}},
   {"gui", "skin_loader_test", {"gui"}},
   {"gui", "ui_keys_test", {"gui"}},
@@ -277,7 +290,7 @@ local tests = {
   {"graphics", "spirv_clean_test", {"graphics"}},
 
   {"console", "scrollback_test", {"console"}},
-  {"console", "console_test", {"console"}},
+  {"console", "console_test", {"console"}, unsanitized = "it reads the heap's mappings, which are the sanitizer's"},
   {"console", "bridge_client_test", {"console"}},
   {"console", "layout_test", {"console"}},
   {"console", "dump_test", {"console"}},
@@ -296,6 +309,7 @@ local tests = {
   {"code", "cell_view_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys", "dev"}},
   {"code", "nvim_mode_test", {"code", "gui", "font", "graphics", "files", "term", "data", "nvim", "keys"}},
   {"code", "dap_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys"}, needs = {dap_debuggee},
+   unsanitized = "a debugger runs its program",
    flags = {"-DDAP_DEBUGGEE=\"" .. here .. "/" .. dap_debuggee .. "\""}},
   {"term", "pty_test", {"term"}},
   {"term", "piped_process_test", {"term"}},
@@ -336,7 +350,8 @@ for _, t in ipairs(tests) do
   local program = exe{name = mod .. "/" .. name, srcs = srcs, deps = deps,
                       flags = {warn, "-I" .. dir .. "/src", "-I" .. dir .. "/test", t.flags or {}}, link = t.link}
   programs[#programs + 1] = program
-  runs[#runs + 1] = {mod = mod, name = name, dir = t.dir, program = program, needs = t.needs}
+  runs[#runs + 1] = {mod = mod, name = name, dir = t.dir, program = program, needs = t.needs,
+                      unsanitized = t.unsanitized}
 end
 for _, r in ipairs(runs) do
   if r.needs then for _, n in ipairs(r.needs) do programs[#programs + 1] = n end end
@@ -345,10 +360,19 @@ end
 verb("test", {needs = {programs, dexgen, dexgen_self_test}, call = function()
   local failed = {}
   for _, r in ipairs(runs) do
-    print("  test " .. r.mod .. "/" .. r.name)
-    if exec{"sh", "-c", "cd \"$1\" && exec \"$2\"", "sh", r.dir or r.mod, here .. "/" .. r.program} ~= 0 then
-      failed[#failed + 1] = r.mod .. "/" .. r.name
+    if sanitize.on and r.unsanitized then
+      print("  not under the sanitizers: " .. r.mod .. "/" .. r.name .. " (" .. r.unsanitized .. ")")
+    else
+      print("  test " .. r.mod .. "/" .. r.name)
+      if exec{sanitize.command(here .. "/" .. r.program, r.dir or r.mod)} ~= 0 then
+        failed[#failed + 1] = r.mod .. "/" .. r.name
+      end
     end
+  end
+  if sanitize.on then
+    -- dexgen has no test of its own to sanitize; the plain runs check it.
+    print(#failed == 0 and "all tests passed" or "FAILED: " .. table.concat(failed, ", "))
+    return #failed == 0 and 0 or 1
   end
   -- dexgen (as tools/dexgen.sh checks it): the committed shim dex written
   -- again byte for byte, and the self-test's dex read back.
