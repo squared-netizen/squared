@@ -600,6 +600,39 @@ void spaces_have_room_and_an_outline()
 
 /// The selected node dragged: told as it goes, where it is let go; a drag
 /// that starts anywhere else pans.
+void an_overlay_is_see_through()
+{
+    // A stack whose top layer is a custom type nothing makes (a game's overlay
+    // over its HUD): that layer shows only its name and outline and takes no
+    // touch, so a node of the layer under it is picked where it is.
+    Ui ui( 400.0F, 600.0F );
+    Recording painter;
+    auto made = std::make_unique<LayoutView>();
+    LayoutView &view = *made;
+    ui.set_content( std::move( made ) );
+    Scratch scratch;
+    LayoutWriter writer( scratch.nodes, scratch.text, scratch.numbers );
+    NodeWriter stack = writer.add<Stack>().grow();
+    stack.add_custom( "map" );
+    stack.add<Label>( "HUD" );
+    stack.add_custom( "over" );
+    CHECK( writer.complete() );
+    CHECK( !view.show( writer.layout(), ui.skin(), {} ).ok() ); // no makers: built short, shown
+    ui.layout( painter );
+    // Nodes: 0 the stack, 1 map, 2 the label, 3 over.
+    CHECK( view.widget_of( 3 ) != nullptr && view.widget_of( 2 ) != nullptr );
+    const Rectangle hud = view.bounds_of( 2 );
+    const Point at = middle( hud );
+    CHECK( view.node_at( at.x, at.y ) == 2 );
+    // The bottom layer's stand-in is a box of its own, as before.
+    CHECK( actor_cast<Stack>( view.widget_of( 1 ) ) != nullptr );
+    painter.texts.clear();
+    ui.paint( painter );
+    CHECK( std::ranges::any_of( painter.texts, []( const Recording::Text &t ) {
+        return t.text == "over (custom, over)";
+    } ) );
+}
+
 void the_selected_node_is_grabbed()
 {
     Ui ui( 400.0F, 600.0F );
@@ -870,6 +903,7 @@ int main()
     swipe_key_is_nine_keys();
     track_pad_moves_and_taps();
     spaces_have_room_and_an_outline();
+    an_overlay_is_see_through();
     the_selected_node_is_grabbed();
 
     std::printf( "layout_view: all assertions passed\n" );
