@@ -265,3 +265,19 @@ menu (sqterm's own `Sheet`, painted from the skin's default panel).
 scratch), and the view sets a changed label on its button, rebuilding the
 drawers only when a session comes, goes or ends. Moving the drawers to a
 layout bound to the list is a larger change, left for a plan of its own.
+
+## 22. sqIDE: held to still frames by a test
+
+The sqIDE log named the GUI editor (its texts and the audit made in every
+act and layout, 16 allocations a still frame on the host), the terminal
+(one a frame: `paint_cells` took a `std::function` that the selection's
+lambda did not fit) and the drawers (sqterm's rebuild, with the Commands
+panel inside). Home and Workspaces read their JSON once per new answer
+from the model: a screen being made, an event, not a frame.
+
+**Pick:** each fixed where it allocated, and sqIDE gets `test/idle_test.cpp`,
+which opens Workspaces, Home, the terminal and the GUI editor headless and
+holds ten still frames of each to zero allocations. A still frame that
+allocates again fails a test before it reaches a phone. sqIDE is 162
+commits behind sqterm's main; the two fixes it shares were brought over
+by hand, and the full merge from sqterm is left to its own task.
