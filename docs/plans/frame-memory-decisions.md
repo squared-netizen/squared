@@ -281,3 +281,19 @@ holds ten still frames of each to zero allocations. A still frame that
 allocates again fails a test before it reaches a phone. sqIDE is 162
 commits behind sqterm's main; the two fixes it shares were brought over
 by hand, and the full merge from sqterm is left to its own task.
+
+## 23. sqIDE: where clangd starts
+
+Jesse's second sqIDE log showed the first C++ file of a workspace taking
+up to 174 ms in one frame: Code started clangd there (a fork, the client's
+reader thread, its first messages, `.clang-format` read).
+
+1. Left in the frame: once per workspace, and after a crash.
+2. Started on a thread of its own; Code keeps its files without a server
+   until it is ready, then gives it every C++ file kept so far.
+
+**Pick: 2** (Jesse, 2026-12-29: "Yes, move it"). The thread holds its own
+share of the start, so a restart or a closed workspace drops it without
+waiting: the server it made goes when the thread ends.
+`test/code_server_test.cpp` in sqIDE checks the hand-over with a stand-in
+server.
