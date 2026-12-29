@@ -1036,6 +1036,12 @@ int main()
                place_of( words, "Wrap" ) == words.size() &&
                place_of( words, "Other Things" ) == words.size() &&
                place_of( words, "Look" ) == words.size() );
+        // A key that finds the same leaves the rows as they are: the same card.
+        const sq::gui::Card *found_code = card_of( *view, "Code" );
+        CHECK( found_code != nullptr );
+        search->set_text( "TAB" );
+        view->act( 0.0 );
+        CHECK( card_of( *view, "Code" ) == found_code );
         search->set_text( "wrap at" ); // hidden while Wrap is off: Wrap shows
         view->act( 0.0 );
         words.clear();

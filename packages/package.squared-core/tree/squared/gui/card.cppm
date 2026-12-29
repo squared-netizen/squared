@@ -3,6 +3,7 @@ export module sq.gui:card;
 export import :src.size;
 export import :src.drawable_ptr;
 export import :widget;
+export import :wrapped_text;
 import sq.app;
 import std;
 
@@ -123,8 +124,11 @@ class Card final : public Widget
         std::string title_;
         std::vector<std::string> lines_;
         /// What paint() drew last, kept so a frame that changes nothing allocates nothing.
-        mutable std::vector<std::string> wrapped_title_;
-        mutable std::vector<std::vector<std::string>> wrapped_lines_;
+        mutable WrappedText wrapped_title_;
+        /// Every paragraph's lines, one after another, and where each
+        /// paragraph's end (a count of lines): reused at each new width.
+        mutable WrappedText wrapped_lines_;
+        mutable std::vector<std::size_t> paragraph_ends_;
         mutable float wrapped_inner_ = -1.0F;
         mutable const FontResource *wrapped_font_ = nullptr;
         std::vector<std::string> actions_;

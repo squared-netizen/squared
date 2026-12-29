@@ -66,11 +66,11 @@ void Label::set_text( std::string_view text )
     invalidate_layout();
 }
 
-const std::vector<std::string> &Label::wrapped( Painter &painter, float width,
-                                                const FontResource *font ) const
+const WrappedText &Label::wrapped( Painter &painter, float width, const FontResource *font ) const
 {
     if( width != wrapped_width_ || font != wrapped_font_ ) {
-        wrapped_ = wrap_text( painter, text_, width, font );
+        wrapped_.clear();
+        wrapped_.add( painter, text_, width, font );
         wrapped_width_ = width;
         wrapped_font_ = font;
     }
@@ -129,8 +129,9 @@ void Label::paint( Painter &painter, const Skin &skin, float x, float y ) const
     if( overflow_ == TextOverflow::wrap ) {
         const float line = painter.measure_text( "M", font ).height;
         float at = y;
-        for( const std::string &part : wrapped( painter, width(), font ) ) {
-            painter.draw_text( part, x, at, font, color );
+        const WrappedText &lines = wrapped( painter, width(), font );
+        for( std::size_t i = 0; i < lines.size(); ++i ) {
+            painter.draw_text( lines.line( i ), x, at, font, color );
             at += line;
         }
         return;

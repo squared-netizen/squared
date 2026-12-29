@@ -8,10 +8,12 @@ export namespace sq::dev
 /// What one thread's frame cost between frame_begin() and frame_end().
 struct FrameAllocations
 {
-        std::uint64_t count = 0;         ///< Calls to operator new, every form.
-        std::uint64_t bytes = 0;         ///< Bytes those calls asked for.
-        std::uint64_t scratch = 0;       ///< The most of `sq::scratch()` it held, in bytes.
-        std::chrono::nanoseconds time{}; ///< From frame_begin() to frame_end().
+        std::uint64_t count = 0;   ///< Calls to operator new, every form.
+        std::uint64_t bytes = 0;   ///< Bytes those calls asked for.
+        std::uint64_t scratch = 0; ///< The most of `sq::scratch()` it held, in bytes.
+        /// The thread's CPU time from frame_begin() to frame_end(): its work,
+        /// not its waits (the driver's, a lock's, a sleep's).
+        std::chrono::nanoseconds time{};
 };
 
 /**
@@ -23,8 +25,9 @@ struct FrameBudget
 {
         /// Of `sq::scratch()`, the most a frame holds at once.
         std::uint64_t scratch = std::uint64_t{ 1 } << 20U;
-        /// From frame_begin() to frame_end(): the frame's own work (update
-        /// and render), not the wait for the screen. One 60 Hz frame.
+        /// Of the thread's CPU time from frame_begin() to frame_end(): the
+        /// frame's own work (update and render), not a wait for the driver
+        /// or the screen. One 60 Hz frame.
         std::chrono::nanoseconds time{ 16'000'000 };
 };
 

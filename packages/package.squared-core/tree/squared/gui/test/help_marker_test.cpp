@@ -65,6 +65,19 @@ int main()
            std::vector<std::string>{ "a", "b c" } );
     CHECK( wrap_text( painter, "", 100.0F, nullptr ) == std::vector<std::string>{ "" } );
 
+    // WrappedText: the same lines, kept one after another; added to, then
+    // cleared and wrapped again in the memory it held.
+    WrappedText kept;
+    kept.add( painter, "one two three", 64.0F, nullptr );
+    CHECK( kept.size() == 2 && kept.line( 0 ) == "one two" && kept.line( 1 ) == "three" );
+    kept.add( painter, "a\nb c", 400.0F, nullptr );
+    CHECK( kept.size() == 4 && kept.line( 2 ) == "a" && kept.line( 3 ) == "b c" );
+    const char *held = kept.line( 0 ).data();
+    kept.clear();
+    CHECK( kept.empty() );
+    kept.add( painter, "one two three", 64.0F, nullptr );
+    CHECK( kept.size() == 2 && kept.line( 1 ) == "three" && kept.line( 0 ).data() == held );
+
     Ui ui( 400.0F, 800.0F );
     int taps = 0;
     auto content = std::make_unique<LinearLayout>();

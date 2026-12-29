@@ -524,6 +524,14 @@ class Settings final
         /// line under it. How many widgets were added: none when nothing matched.
         std::size_t card_rows( CardRef card, gui::Table &table, bool advanced,
                                const text::Query &query );
+        /// What a search finds in a card, with no row made: added to `found`,
+        /// the entries of an app's card in the order card_rows shows them (a
+        /// match its toggle hides leads to the toggle), or `card_mark` for
+        /// one of squared's whose title or line matches. False when none.
+        /// The Settings screen compares what it finds at each key typed with
+        /// what it last showed, and makes the rows again only when it differs.
+        bool card_found( CardRef card, const text::Query &query, const void *card_mark,
+                         std::vector<const void *> &found ) const;
         /// Back, asked first while the screen is shown: closes the open card.
         static bool back_taken( void *context ) noexcept;
 
