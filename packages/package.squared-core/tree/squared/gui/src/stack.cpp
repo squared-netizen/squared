@@ -65,9 +65,11 @@ Actor *Stack::hit( float local_x, float local_y, bool require_touchable ) noexce
         }
         Actor *found = child->hit( local_x - child->x(), local_y - child->y(), require_touchable );
         // Nothing there, or only a table's empty space over another layer:
-        // the layer under it. The bottom layer's is its own, as before.
-        if( found == nullptr ||
-            ( index > 0 && found == child && actor_cast<Table>( child ) != nullptr ) ) {
+        // the layer under it. A table inside a table layer is the layer's
+        // too (a group of keys in one cell), so its empty space is as well.
+        // The bottom layer's is its own, as before.
+        if( found == nullptr || ( index > 0 && actor_cast<Table>( child ) != nullptr &&
+                                  actor_cast<Table>( found ) != nullptr ) ) {
             continue;
         }
         return found;

@@ -53,6 +53,22 @@ int main()
     // Beside it, in the table's empty space: the map under it.
     CHECK( stack.hit( 20.0F, 60.0F ) == &map );
 
+    // A table inside the layer (a group of keys in one cell): its parts
+    // take their taps, and its empty space is the layer's, so the map's.
+    {
+        auto inner_table = std::make_unique<Table>();
+        Table &inner = *inner_table;
+        inner.add( std::make_unique<Box>() );
+        hud.add( std::move( inner_table ) );
+        inner.set_bounds( 0.0F, 40.0F, 100.0F, 60.0F );
+        Actor *key = inner.child_at( 0 );
+        CHECK( key != nullptr );
+        key->set_bounds( 0.0F, 30.0F, 30.0F, 30.0F ); // the inner table's bottom left
+        CHECK( stack.hit( 10.0F, 80.0F ) == key );
+        CHECK( stack.hit( 60.0F, 50.0F ) == &map );
+        CHECK( stack.hit( 170.0F, 10.0F ) == part );
+    }
+
     // Any other top layer still takes its whole box.
     Stack covered;
     covered.set_bounds( 0.0F, 0.0F, 100.0F, 100.0F );
