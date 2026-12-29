@@ -189,3 +189,79 @@ Measured, not chosen: `Arena::format` is within about 10% of
 plain `char *` was as slow as the arena. So it is used where it saves a
 heap block (a line longer than 22 bytes) or holds a frame to zero
 allocations, not for speed.
+
+## Round 2 (2026-12-29): what Jesse's phone logs showed
+
+Jesse ran sqterm and sqIDE on the vendored squared 1.70.0 and sent their
+Console logs. No frame allocated steadily from squared's own code; what
+was left came in bursts from events (a key typed, a list sent again), and
+the time budget read 17 ms on frames that did almost nothing.
+
+## 16. What does the time budget count?
+
+1. Wall time from frame_begin() to frame_end(), as 1.70.0 did.
+2. The thread's CPU time over the same span.
+
+**Pick: 2.** The log showed plain terminal frames at 17 to 18 ms. The
+GL driver blocks inside render, before present, until a buffer is free,
+so wall time counted the screen's wait as the frame's work. CPU time
+counts only the work, so a frame over its budget did that much. A wait
+the app causes itself (a file read on the UI thread) no longer counts;
+the allocation lines and the Console's frame line still show those.
+
+## 17. How many call sites does the allocation table keep?
+
+**Pick: 128 (was 64).** sqterm filled 64 in one session, and a full table
+names no new site. A site is 72 bytes, so the table is 9 KB, in debug
+builds only.
+
+## 18. Settings search: how are rows kept between keys?
+
+1. Rows made again at each key (as before: 61 allocations and 44 ms a key).
+2. What the search finds noted with no widget made (`card_found`), and the
+   rows made again only when that differs from what they show.
+3. Every row made once and hidden or shown by the search.
+
+**Pick: 2.** Most keys after the first few find the same rows. Option 3
+saves more but changes how the screen is built (rows a search found carry
+their line under them), which is a larger change than this round. The
+matching and the rows share one walk (`each_shown`), so they cannot
+disagree. The texts a row is found by are put in the frame's scratch.
+
+## 19. Wrapped text: one string, or one string a line?
+
+1. `std::vector<std::string>`, a heap block a line, made new at each width.
+2. `WrappedText`: the lines one after another in one string, with their
+   ends, cleared and refilled at a new width.
+
+**Pick: 2.** Label and Card used 1, so each new card or label cost a block
+a line, and a layout trying widths made them again. With 2 a widget holds
+two blocks whatever its line count, and wrapping again allocates only
+when its text grows past any before. `wrap_text` stays for its callers.
+
+## 20. What is left as it is?
+
+- `TextSelection::show_menu`: it makes its menu when a selection is made,
+  once, on a person's action. That is the right time to allocate.
+- `GlyphLayout::set_text` from `SelectableText::preferred_size`: the
+  painter's kept layout grows to the longest text measured so far, then
+  never again. A first long text costs one growth.
+- `SearchBar` and `Query::parse`: a query is the bar's state, kept until
+  the next key; parsing it at a key is an event, not a frame.
+
+## 21. sqterm's drawers
+
+Jesse wrote that the side drawer "hasn't changed in a while" and is
+"mostly hand-drawn widgets, ones without a look cartridge". Read against
+the code, both drawers are squared widgets (Drawer, Table, Button, Label)
+styled by the skin, so a look cartridge does reach them; the hand-made
+part is that sqterm fills them in C++, and filled them again whenever the
+model sent the sessions list. The shell sets its title at every prompt,
+and each title change sent the list, so every command rebuilt both
+drawers (about 35 allocations). The one hand-drawn piece is the session
+menu (sqterm's own `Sheet`, painted from the skin's default panel).
+
+**Pick:** the model sends the list only when it differs (built in its
+scratch), and the view sets a changed label on its button, rebuilding the
+drawers only when a session comes, goes or ends. Moving the drawers to a
+layout bound to the list is a larger change, left for a plan of its own.

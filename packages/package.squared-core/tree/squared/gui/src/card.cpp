@@ -34,11 +34,15 @@ void Card::wrap_for( Painter &painter, float inner, const FontResource *font ) c
     }
     wrapped_inner_ = inner;
     wrapped_font_ = font;
-    wrapped_title_ =
-        title_.empty() ? std::vector<std::string>{} : wrap_text( painter, title_, inner, font );
+    wrapped_title_.clear();
+    if( !title_.empty() ) {
+        wrapped_title_.add( painter, title_, inner, font );
+    }
     wrapped_lines_.clear();
+    paragraph_ends_.clear();
     for( const std::string &paragraph : lines_ ) {
-        wrapped_lines_.push_back( wrap_text( painter, paragraph, inner, font ) );
+        wrapped_lines_.add( painter, paragraph, inner, font );
+        paragraph_ends_.push_back( wrapped_lines_.size() );
     }
 }
 
@@ -136,9 +140,8 @@ float Card::height_at( Painter &painter, const Skin &skin, float width ) const
     if( std::isfinite( inner ) && inner == wrapped_inner_ && font == wrapped_font_ ) {
         // The lines kept for this width, as paint uses.
         height += static_cast<float>( wrapped_title_.size() ) * line;
-        for( const std::vector<std::string> &paragraph : wrapped_lines_ ) {
-            height += style.spacing + ( static_cast<float>( paragraph.size() ) * line );
-        }
+        height += ( static_cast<float>( paragraph_ends_.size() ) * style.spacing ) +
+                  ( static_cast<float>( wrapped_lines_.size() ) * line );
     } else {
         // Another width (a layout trying one, the preferred size's unwrapped
         // one): the lines counted, none made, so measuring allocates nothing.
@@ -210,14 +213,15 @@ void Card::paint( Painter &painter, const Skin &skin, float x, float y ) const
     float at = y + style.padding;
     // Wrapped once for its width and font, not every frame.
     wrap_for( painter, inner, font );
-    for( const std::string &part : wrapped_title_ ) {
-        painter.draw_text( part, text_x, at, font, style.title );
+    for( std::size_t i = 0; i < wrapped_title_.size(); ++i ) {
+        painter.draw_text( wrapped_title_.line( i ), text_x, at, font, style.title );
         at += line;
     }
-    for( const std::vector<std::string> &paragraph : wrapped_lines_ ) {
+    std::size_t next = 0;
+    for( const std::size_t end : paragraph_ends_ ) {
         at += style.spacing;
-        for( const std::string &part : paragraph ) {
-            painter.draw_text( part, text_x, at, font, style.text );
+        for( ; next < end; ++next ) {
+            painter.draw_text( wrapped_lines_.line( next ), text_x, at, font, style.text );
             at += line;
         }
     }

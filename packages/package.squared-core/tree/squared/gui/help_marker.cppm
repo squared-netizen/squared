@@ -1,6 +1,7 @@
 export module sq.gui:help_marker;
 
 export import :popups;
+export import :wrapped_text;
 export import :src.size;
 export import :widget;
 import std;

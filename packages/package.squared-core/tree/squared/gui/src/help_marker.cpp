@@ -78,6 +78,15 @@ std::vector<std::string> wrap_text( Painter &painter, std::string_view text, flo
     return lines;
 }
 
+void WrappedText::add( Painter &painter, std::string_view text, float width,
+                       const FontResource *font )
+{
+    each_wrapped_line( painter, text, width, font, [this]( std::string_view part ) {
+        text_ += part;
+        ends_.push_back( text_.size() );
+    } );
+}
+
 std::size_t wrapped_line_count( Painter &painter, std::string_view text, float width,
                                 const FontResource *font )
 {

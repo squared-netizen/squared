@@ -7,6 +7,7 @@ import sq.data;
 import sq.dialogs;
 import sq.files;
 import sq.gui;
+import sq.memory;
 import sq.preferences;
 import sq.stage;
 import sq.text;
@@ -926,6 +927,11 @@ class CardsView final : public gui::Widget
         gui::LinearLayout *cards_box_ = nullptr;
         std::unique_ptr<gui::Actor> parked_;
         gui::Widget *found_ = nullptr;
+        /// What the shown search found (Settings::card_found, every card),
+        /// and what the newest one finds: kept, so a key that finds the
+        /// same leaves the rows as they are; their room is reused.
+        std::vector<const void *> found_key_;
+        std::vector<const void *> finding_;
 };
 
 CardsView::CardsView( Settings &settings )
@@ -1016,6 +1022,19 @@ void CardsView::act( double delta_seconds )
     if( search_->query().line() != query_.line() ) {
         query_ = search_->query();
         again_ = false;
+        // What it finds, noted with no row made: the rows made again only
+        // when that differs from what they show (Jesse's log, Dec 29: each
+        // key typed made every row again, 61 allocations and 44 ms).
+        finding_.clear();
+        if( !query_.empty() ) {
+            for( std::size_t at = 0; at < cards_.size(); ++at ) {
+                static_cast<void>(
+                    settings_.card_found( cards_[at], query_, &cards_[at], finding_ ) );
+            }
+        }
+        if( found_ != nullptr && !query_.empty() && finding_ == found_key_ ) {
+            return;
+        }
         show_found();
         return;
     }
@@ -1040,6 +1059,7 @@ void CardsView::show_found()
         static_cast<void>( column_->remove_actor( *found_ ) );
         found_ = nullptr;
     }
+    found_key_.clear();
     if( query_.empty() ) {
         if( parked_ != nullptr ) {
             static_cast<void>( column_->add(
@@ -1072,6 +1092,10 @@ void CardsView::show_found()
     }
     search_->set_found( cards_found ); // "nothing matches" when none
     found_ = &column_->add( std::move( found ) );
+    found_key_.clear();
+    for( std::size_t at = 0; at < cards_.size(); ++at ) {
+        static_cast<void>( settings_.card_found( cards_[at], query_, &cards_[at], found_key_ ) );
+    }
 }
 
 void CardsView::toggle( std::size_t at )
@@ -1471,6 +1495,50 @@ void Settings::reset_card( CardRef card )
 namespace
 {
 
+/// An app card's entries as its rows show them, each given to `show` (a
+/// toggle may come more than once: `show` keeps it once): those in its
+/// Advanced fold or the rest; in a search, the matches, and for a match its
+/// toggle hides, the toggle. Settings::card_rows makes rows of them and
+/// Settings::card_found only notes them.
+template<typename Show>
+void each_shown( const preferences::Preferences &kept, const SettingSection &section, bool advanced,
+                 const text::Query &query, const Show &show )
+{
+    const bool searching = !query.empty();
+    for( const SettingEntry &entry : section.entries ) {
+        // In a search, its Advanced fold opens: every match shows.
+        if( !searching && entry.advanced != advanced ) {
+            continue;
+        }
+        if( searching ) {
+            // The texts it is found by, in the frame's scratch: a search runs
+            // at each key typed.
+            const Arena::Scope working = scratch().scope();
+            const std::span<std::string_view> texts =
+                scratch().push<std::string_view>( 3 + entry.keywords.size() );
+            texts[0] = entry.label;
+            texts[1] = section.title;
+            texts[2] = entry.describe;
+            std::ranges::copy( entry.keywords, texts.begin() + 3 );
+            if( !query.matches( texts ) ) {
+                continue;
+            }
+        }
+        // Shown only while its toggle is on (CleverKeys' gated settings): a
+        // match hidden so leads to its toggle.
+        if( !entry.shown_when.empty() ) {
+            const SettingEntry *gate = kept.declared( entry.shown_when );
+            if( gate != nullptr && gate->type == SettingType::toggle && !gate->get_bool( &kept ) ) {
+                if( searching ) {
+                    show( *gate );
+                }
+                continue;
+            }
+        }
+        show( entry );
+    }
+}
+
 /// One entry's row: an app's card's and a plugin's declared settings alike.
 /// A toggle that `gates` other rows (their `shown_when`) has the open card
 /// made again once it changes.
@@ -1566,6 +1634,31 @@ void entry_row( Settings &settings, Rows &rows, const SettingEntry &entry, Cards
 
 } // namespace
 
+bool Settings::card_found( CardRef card, const text::Query &query, const void *card_mark,
+                           std::vector<const void *> &found ) const
+{
+    if( card.kind != CardRef::Kind::app ) {
+        const std::string title = card_title( card );
+        const std::string line = card_line( card );
+        const std::array<std::string_view, 2> texts{ title, line };
+        if( !query.matches( texts ) ) {
+            return false;
+        }
+        found.push_back( card_mark );
+        return true;
+    }
+    const std::size_t before = found.size();
+    each_shown(
+        preferences_, sections_[card.section], false, query,
+        [&found, before]( const SettingEntry &entry ) {
+            if( !std::ranges::contains( found.begin() + static_cast<std::ptrdiff_t>( before ),
+                                        found.end(), &entry ) ) {
+                found.push_back( &entry );
+            }
+        } );
+    return found.size() != before;
+}
+
 std::size_t Settings::card_rows( CardRef card, gui::Table &table, bool advanced,
                                  const text::Query &query )
 {
@@ -1588,7 +1681,7 @@ std::size_t Settings::card_rows( CardRef card, gui::Table &table, bool advanced,
             const SettingSection &section = sections_[card.section];
             // What leads to an entry hidden by its toggle: the toggle, once.
             std::vector<const SettingEntry *> shown;
-            const auto show = [&]( const SettingEntry &entry ) {
+            each_shown( preferences_, section, advanced, query, [&]( const SettingEntry &entry ) {
                 if( std::ranges::contains( shown, &entry ) ) {
                     return;
                 }
@@ -1599,34 +1692,7 @@ std::size_t Settings::card_rows( CardRef card, gui::Table &table, bool advanced,
                         return other.shown_when == entry.key;
                     } );
                 entry_row( *this, rows, entry, gates ? view_ : nullptr, searching );
-            };
-            std::vector<std::string_view> texts;
-            for( const SettingEntry &entry : section.entries ) {
-                // In a search, its Advanced fold opens: every match shows.
-                if( !searching && entry.advanced != advanced ) {
-                    continue;
-                }
-                if( searching ) {
-                    texts.assign( { entry.label, section.title, entry.describe } );
-                    texts.insert( texts.end(), entry.keywords.begin(), entry.keywords.end() );
-                    if( !query.matches( texts ) ) {
-                        continue;
-                    }
-                }
-                // Shown only while its toggle is on (CleverKeys' gated
-                // settings): a match hidden so leads to its toggle.
-                if( !entry.shown_when.empty() ) {
-                    const SettingEntry *gate = preferences_.declared( entry.shown_when );
-                    if( gate != nullptr && gate->type == SettingType::toggle &&
-                        !gate->get_bool( &preferences_ ) ) {
-                        if( searching ) {
-                            show( *gate );
-                        }
-                        continue;
-                    }
-                }
-                show( entry );
-            }
+            } );
             break;
         }
         case CardRef::Kind::look: {

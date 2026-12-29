@@ -197,7 +197,7 @@ struct FrameAllocations {
     std::uint64_t count = 0;    // calls to operator new, every form
     std::uint64_t bytes = 0;    // bytes those calls asked for
     std::uint64_t scratch = 0;  // the most of sq::scratch() the frame held
-    std::chrono::nanoseconds time{};  // from frame_begin() to frame_end()
+    std::chrono::nanoseconds time{};  // the thread's CPU time, frame_begin() to frame_end()
 };
 ```
 
@@ -215,8 +215,11 @@ FrameBudget frame_budget() noexcept;
 What a frame may cost before it is reported. A frame over either is told
 over the log sink as an allocating frame is: the first at once, then a
 summary every 120 frames that had any. Heap allocations have no budget of
-their own: every one is reported. The time is the frame's own work, not the
-wait for the screen; the scratch is [memory.md](memory.md)'s, which
+their own: every one is reported. The time is the thread's CPU time from
+`frame_begin()` to `frame_end()`: the frame's own work. A wait is not in it
+(the GL driver blocking in render until a buffer is free, a lock, a sleep),
+so a 60 Hz app does not read 17 ms a frame for doing nothing; a frame over
+its time did that much work. The scratch is [memory.md](memory.md)'s, which
 `App::update` takes back as each frame starts.
 
 ```text
@@ -273,9 +276,9 @@ frames.
 - Not other threads: a loader or audio thread allocating meanwhile is not a
   frame allocation.
 - Not `malloc` called directly, and not the GPU driver.
-- At most 64 sites are kept at once. When the table is full, a new site
+- At most 128 sites are kept at once. When the table is full, a new site
   takes the place of one that made no allocation in the current window, so a
-  site that starts late is still found. Only when all 64 allocated in this
+  site that starts late is still found. Only when all 128 allocated in this
   window is a new one counted as `unnamed`.
 
 Linking this part of the module replaces the global `operator new` and

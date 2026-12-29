@@ -72,10 +72,14 @@ Over g_over{};
 bool g_reported_first_over = false;
 std::uint64_t g_scratch_most = 0; ///< The most scratch any frame held.
 
-std::int64_t monotonic_ns() noexcept
+/// This thread's CPU time: the frame's own work. A wait is not in it: the
+/// GL driver blocking until a buffer is free (it does in render, before
+/// present), a lock, a sleep. Wall time made every frame of a 60 Hz app
+/// look 17 ms long, whatever it did.
+std::int64_t thread_cpu_ns() noexcept
 {
     timespec now{};
-    static_cast<void>( ::clock_gettime( CLOCK_MONOTONIC, &now ) );
+    static_cast<void>( ::clock_gettime( CLOCK_THREAD_CPUTIME_ID, &now ) );
     return ( static_cast<std::int64_t>( now.tv_sec ) * 1'000'000'000 ) + now.tv_nsec;
 }
 
@@ -84,7 +88,7 @@ std::int64_t monotonic_ns() noexcept
 // both the container that grew and the code that grew it. Sites live in a
 // fixed table, because recording them must not allocate either.
 constexpr std::size_t kSiteFrames = 4;
-constexpr std::size_t kSites = 64;
+constexpr std::size_t kSites = 128;
 constexpr std::size_t kSkipLimit = 16;
 
 struct Site
@@ -866,7 +870,7 @@ FrameBudget frame_budget() noexcept
 void frame_begin() noexcept
 {
     g_frame = {};
-    g_frame_started_ns = monotonic_ns();
+    g_frame_started_ns = thread_cpu_ns();
     g_thread.store( pthread_self(), std::memory_order_relaxed );
     g_armed.store( true, std::memory_order_release );
 }
@@ -879,7 +883,7 @@ FrameAllocations frame_end() noexcept
     }
     g_armed.store( false, std::memory_order_release );
     FrameAllocations frame = g_frame;
-    frame.time = std::chrono::nanoseconds( monotonic_ns() - g_frame_started_ns );
+    frame.time = std::chrono::nanoseconds( thread_cpu_ns() - g_frame_started_ns );
     // The frame's scratch: taken back when it started (App::update), so its
     // peak is this frame's.
     frame.scratch = scratch().peak();

@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 import sq.dev;
@@ -85,7 +86,25 @@ void allocate_each( std::integer_sequence<int, N...> /*sites*/ )
 template<int... N>
 void allocate_each_late( std::integer_sequence<int, N...> /*sites*/ )
 {
-    ( allocate_at<N + 100>(), ... );
+    ( allocate_at<N + 300>(), ... );
+}
+
+/// Works (spins) until this thread has used `cpu` of CPU time.
+void busy_for( std::chrono::nanoseconds cpu )
+{
+    timespec at{};
+    ::clock_gettime( CLOCK_THREAD_CPUTIME_ID, &at );
+    const std::int64_t until = ( at.tv_sec * 1'000'000'000LL ) + at.tv_nsec + cpu.count();
+    volatile std::uint64_t spin = 0;
+    for( ;; ) {
+        for( int i = 0; i < 10'000; ++i ) {
+            spin = spin + 1;
+        }
+        ::clock_gettime( CLOCK_THREAD_CPUTIME_ID, &at );
+        if( ( at.tv_sec * 1'000'000'000LL ) + at.tv_nsec >= until ) {
+            return;
+        }
+    }
 }
 
 bool starts_with( const std::string &text, std::string_view prefix )
@@ -236,14 +255,14 @@ int main()
         return starts_with( l, "alloc: by site: " ) && l.find( " once:1" ) != std::string::npos;
     } ) );
 
-    // A full table: one window's frame allocates from seventy new sites, so
+    // A full table: one window's frame allocates from 140 new sites, so
     // some go unnamed; in the next window, ten newer sites, each allocating
     // in two frames, take the places of sites quiet there, each named, none
     // unnamed.
     for( int i = 0; i < 120; ++i ) {
         frame_begin();
         if( i == 0 ) {
-            allocate_each( std::make_integer_sequence<int, 70>{} );
+            allocate_each( std::make_integer_sequence<int, 140>{} );
         }
         frame_end();
     }
@@ -252,7 +271,7 @@ int main()
         lines.push_back( next );
     }
     assert( std::ranges::any_of( lines, []( const std::string &l ) {
-        return starts_with( l, "alloc: the site table is full (64)" );
+        return starts_with( l, "alloc: the site table is full (128)" );
     } ) );
     assert( std::ranges::any_of( lines, []( const std::string &l ) {
         return starts_with( l, "alloc: by site: " ) && l.find( " unnamed:" ) != std::string::npos;
@@ -291,6 +310,10 @@ int main()
         sq::reset_scratch();
         frame_begin();
         if( i == 10 ) {
+            busy_for( std::chrono::milliseconds( 8 ) );
+        }
+        if( i == 15 ) {
+            // A wait is not work: a sleep keeps the frame within its 5 ms.
             std::this_thread::sleep_for( std::chrono::milliseconds( 8 ) );
         }
         if( i == 20 ) {
@@ -299,6 +322,9 @@ int main()
         frame = frame_end();
         if( i == 10 ) {
             assert( frame.time >= std::chrono::milliseconds( 8 ) && frame.scratch == 0 );
+        }
+        if( i == 15 ) {
+            assert( frame.time < std::chrono::milliseconds( 5 ) );
         }
         if( i == 20 ) {
             assert( frame.scratch == 128 * 1024 && frame.count == 0 );
