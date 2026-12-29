@@ -242,6 +242,7 @@ local tests = {
   {"gui", "search_bar_test", {"gui"}},
   {"gui", "layout_class_test", {"gui"}},
   {"gui", "drawer_test", {"gui"}},
+  {"gui", "stack_test", {"gui"}},
   {"gui", "text_area_test", {"gui"}},
   {"gui", "flow_test", {"gui"}},
   {"gui", "label_test", {"gui"}},

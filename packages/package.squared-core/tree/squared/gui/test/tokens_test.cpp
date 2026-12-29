@@ -131,6 +131,11 @@ void skin_from_tokens()
     CHECK( b.normal && b.pressed && b.disabled );
     CHECK( b.minimum_height == 50.0F && same( b.text, t.text ) );
     CHECK( same( skin.button_style( "accent" ).text, t.accent_text ) );
+    // Words that warn, in the look's own danger and warning colours.
+    CHECK( skin.label_style( "danger" ).text &&
+           same( *skin.label_style( "danger" ).text, t.danger ) );
+    CHECK( skin.label_style( "warning" ).text &&
+           same( *skin.label_style( "warning" ).text, t.warning ) );
     CHECK( skin.text_field_style( "default" ).focused != nullptr );
     CHECK( skin.check_box_style( "default" ).checked != nullptr );
     CHECK( skin.slider_style( "default" ).knob != nullptr );

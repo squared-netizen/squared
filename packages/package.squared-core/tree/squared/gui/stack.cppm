@@ -10,7 +10,14 @@ export namespace sq::gui
 class Painter;
 class Skin;
 
-/** @brief Container overlaying children into the same box, later on top. */
+/**
+ * @brief Container overlaying children into the same box, later on top.
+ *
+ * A layer that is a Table takes no touch of its own: where none of its
+ * widgets is, the touch goes to the layer under it. So a table of HUD
+ * parts can lie over a game's map and leave the map its taps (sqgame's
+ * play.json, 2026-12-28).
+ */
 class Stack final : public Widget
 {
     public:
@@ -38,6 +45,9 @@ class Stack final : public Widget
      * providing style values.
      */
         void layout( Painter &, const Skin & ) override;
+        /** @brief The top layer's widget at the point; a table's own empty space passes through. */
+        [[nodiscard]] Actor *hit( float local_x, float local_y,
+                                  bool require_touchable = true ) noexcept override;
 };
 
 } // namespace sq::gui
