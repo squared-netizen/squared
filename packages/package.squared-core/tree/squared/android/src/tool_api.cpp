@@ -1769,6 +1769,22 @@ std::optional<Server::Outcome> Server::install( JNIEnv *env, const std::string &
                 ? env->NewObject( params_class, env->GetMethodID( params_class, "<init>", "(I)V" ),
                                   1 ) // MODE_FULL_INSTALL
                 : nullptr;
+        // Android 12 and later: no prompt for an update of an app this one
+        // installed before, when that app targets a recent enough API (31
+        // on Android 14, 33 on Android 15; android.md) and the manifest
+        // declares UPDATE_PACKAGES_WITHOUT_USER_ACTION. Otherwise Android
+        // asks, as before (STATUS_PENDING_USER_ACTION).
+        if( !thrown( env, why ) && params != nullptr && api_level_ >= 31 ) {
+            constexpr jint kUserActionNotRequired = 2; // SessionParams.USER_ACTION_NOT_REQUIRED
+            const jmethodID require =
+                env->GetMethodID( params_class, "setRequireUserAction", "(I)V" );
+            if( require != nullptr ) {
+                env->CallVoidMethod( params, require, kUserActionNotRequired );
+            }
+            if( env->ExceptionCheck() ) {
+                env->ExceptionClear(); // not offered: Android asks, as before
+            }
+        }
         if( !thrown( env, why ) && params != nullptr ) {
             session_id = env->CallIntMethod(
                 installer,
