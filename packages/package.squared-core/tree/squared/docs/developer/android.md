@@ -50,6 +50,15 @@ As sqterm's was after its install fix (sqterm PR 206, squared PR 288):
   and otherwise kept (a global reference) until `on_resume`.
   `watch_tool_api` puts `on_resume` and `on_pause` in front of the glue's
   own callbacks, and calls them.
+- **No prompt for an update, where Android allows it** (Android 12 and
+  later). The session asks for `USER_ACTION_NOT_REQUIRED`; Android then
+  installs without asking when the app installed an earlier version itself,
+  its manifest declares `android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION`,
+  and the app being installed targets API 29 or later on Android 12, 30 on
+  13, 31 on 14 and 33 on 15 (PackageInstaller.SessionParams'
+  setRequireUserAction; the bar rises with each Android). A first install,
+  or an app that targets less, is asked about as before. squared's template
+  targets 28: an app that wants this sets `target_sdk` (sqgame's player: 35).
 - **Never in silence.** A request with `"progress": true` gets a line for each
   step; after 20 s with no prompt it says why that may be (Play Protect).
 - **A command that goes is abandoned.** The waiting thread polls its
