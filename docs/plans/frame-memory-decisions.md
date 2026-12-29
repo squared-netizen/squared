@@ -162,9 +162,16 @@ API. The frame arena gives the per-frame win without that.
    where they want to.
 
 **Pick: 2.** "Hidden behind the stage abstraction": sqterm and sqIDE get
-the frame's scratch by vendoring the new squared. sqgame's player uses it
-for its model's per-turn lines, where it shows a measured gain (no heap
-block per line).
+the frame's scratch by vendoring the new squared.
+
+Found while building (2026-12-28): the player's model keeps its log lines
+(`log_lines_`, the last 100), so those are state, not scratch. What it does
+make and forget each turn is `publish_info`'s text: one `std::string` built
+from dozens of `std::format` and `field()` strings, sent, then freed. The
+scratch fits that, but it needs a text that grows in the arena (a builder
+over `Arena::grow`), and the rewrite touches most of `publish_info`. So the
+player is left as it is in this round; the builder and that rewrite are
+the plan's task T4.
 
 ## 14. What becomes of `Table::release_kept` and `Table::kept_count`?
 

@@ -57,8 +57,8 @@ extensibility.
 
 6. sqterm and sqIDE carry the new squared (they get the frame's reset
    through `App` with no change of their own).
-7. sqgame's player formats each turn's messages into its model's scratch
-   where it sends them at once.
+7. sqgame's player builds each turn's published text (`publish_info`) in
+   its model's scratch, with a text builder that grows in the arena.
 
 **Could**
 
@@ -132,7 +132,7 @@ A sprint is a hard feature. A task is self-explanatory.
 | T1 | developer.md section 3 gets the two rows: scratch for a frame or turn, an `Arena` for a lifetime of one's own | squared | Sprint 1 |
 | T2 | `docs/developer/memory-profile.md`'s "no arena, no pool, and no frame allocator" corrected; `stage.md` and `messaging.md` say when the scratch resets | squared | Sprint 1 |
 | T3 | sqterm and sqIDE vendor squared with Sprints 1 to 3 | sqterm, sqIDE | Sprint 3 |
-| T4 | sqgame's player model builds each turn's message lines in its scratch | sqgame | Sprint 1 |
+| T4 | A text builder that grows in an arena (`append`, `format`), then sqgame's player builds `publish_info`'s text with it (decision 13) | squared, sqgame | not started |
 | T5 | zii-and-warnings.md says the frame arena and budgets are built, the rest still research | squared | Sprint 1 |
 
 Done when: `sqmake test` passes with no warning in squared; sqterm and
