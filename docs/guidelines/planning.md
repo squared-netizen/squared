@@ -115,4 +115,5 @@ The squared system's own draft vision is in [../plans/README.md](../plans/README
 | sqgame | sqgame `docs/research/sqgame.md` | sqgame `docs/plans/sqgame.md` |
 | squared's widgets on Vulkan, render targets, texture view | [vulkan-drawing.md](../design/research/vulkan-drawing.md) | [vulkan-drawing.md](../plans/vulkan-drawing.md) |
 | ZII, arenas, plain data; zero warnings (Jesse's note: [zii-note.md](../design/research/zii-note.md)) | [zii.md](../design/research/zii.md), [warnings-audit.md](../design/research/warnings-audit.md) | [zii-and-warnings.md](../plans/zii-and-warnings.md) |
+| Frame arenas, frame budgets, handles (Jesse, 2026-12-28: answer the questions, log them) | [frame-memory.md](../design/research/frame-memory.md) | [frame-memory.md](../plans/frame-memory.md), decisions in [frame-memory-decisions.md](../plans/frame-memory-decisions.md) |
 | One search bar, one file widget, widgets that stay put | [search-and-files.md](../design/research/search-and-files.md) | [search-and-files.md](../plans/search-and-files.md) |
