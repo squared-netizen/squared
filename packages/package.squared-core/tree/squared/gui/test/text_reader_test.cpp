@@ -55,9 +55,8 @@ class Measures final : public gui::Painter
 
 [[nodiscard]] bool says( const gui::TextReader &reader, std::string_view text )
 {
-    return std::ranges::any_of( reader.texts(), [text]( const gui::TextReader::Text &one ) {
-        return one.text == text;
-    } );
+    return std::ranges::any_of(
+        reader.texts(), [text]( const gui::TextReader::Text &one ) { return one.text == text; } );
 }
 
 } // namespace

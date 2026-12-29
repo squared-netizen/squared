@@ -24,14 +24,20 @@ Rectangle TextReader::shown( const Rectangle &rectangle ) const noexcept
     return clips_.empty() ? rectangle : common( rectangle, clips_.back() );
 }
 
-Size TextReader::measure_text( std::string_view text ) { return measures_->measure_text( text ); }
+Size TextReader::measure_text( std::string_view text )
+{
+    return measures_->measure_text( text );
+}
 
 Size TextReader::measure_text( std::string_view text, const FontResource *font )
 {
     return measures_->measure_text( text, font );
 }
 
-const FontResource *TextReader::default_font() const noexcept { return measures_->default_font(); }
+const FontResource *TextReader::default_font() const noexcept
+{
+    return measures_->default_font();
+}
 
 void TextReader::fill_rectangle( const Rectangle &rectangle, graphics::Color color )
 {

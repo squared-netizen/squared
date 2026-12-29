@@ -2278,9 +2278,8 @@ void kept_beneath_the_top()
     } ) );
     // The rows scrolled past, the screens under this one and the closed
     // panes are not there to read.
-    CHECK( std::ranges::none_of( reports, []( const std::string &line ) {
-        return line.ends_with( " book 40" );
-    } ) );
+    CHECK( std::ranges::none_of(
+        reports, []( const std::string &line ) { return line.ends_with( " book 40" ); } ) );
     CHECK( app.stage.texts().size() == reports.size() - 1 );
 
     // Low memory: the frame's scratch (the tables' working sizes among it)

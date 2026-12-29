@@ -681,19 +681,20 @@ void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
     // Typed keys and commands sent wait in queues of their own in nvim: a
     // question answered says that the commands before a line were run, and a
     // second line typed after it that the line itself was.
-    const char *after = "return { vim.v.errmsg, vim.api.nvim_get_mode().blocking and 1 or 0, "
-                        "vim.fn.winheight(0), vim.o.lines, vim.fn.winnr('$'), vim.g.sq_typed or 0 }";
+    const char *after =
+        "return { vim.v.errmsg, vim.api.nvim_get_mode().blocking and 1 or 0, "
+        "vim.fn.winheight(0), vim.o.lines, vim.fn.winnr('$'), vim.g.sq_typed or 0 }";
     std::int64_t count = 0;
     for( const std::string &line : typed ) {
         mode.command( "silent! tabonly!" );
         mode.command( "silent! only!" );
         mode.command( "buffer " + f );
         mode.command( "let v:errmsg = ''" );
-        CHECK( asked( mode, view, ui, painter, "return vim.v.errmsg",
-                      []( const data::JsonValue &v ) {
-                          const std::string *e = v.string_if();
-                          return e != nullptr && e->empty();
-                      } ) );
+        CHECK(
+            asked( mode, view, ui, painter, "return vim.v.errmsg", []( const data::JsonValue &v ) {
+                const std::string *e = v.string_if();
+                return e != nullptr && e->empty();
+            } ) );
         mode.run( line );
         mode.run( "let g:sq_typed = " + std::to_string( ++count ) );
         std::string error;
