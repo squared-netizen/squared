@@ -226,7 +226,7 @@ Five sprints, in order, each its own squared release with host tests. The sprint
 
 - [x] Copy this plan and the research into squared’s `docs/plans/settings-cards.md` and `docs/design/research/settings-screens.md`, and link them from `docs/todo.md`.
 - [x] `describe` and `keywords` on entries, read from settings.json and in code.
-- [ ] Card icons from squared’s icon set, with a plain square when none is named.
-- [ ] `audit` warns when a card has more than 15 rows outside its Advanced fold.
+- [x] Card icons from squared’s icon set, with a plain square when none is named (1.74.0: the app’s icons, `Stage::set_icons`; an app with none draws none).
+- [x] `audit` warns when a card has more than 15 rows outside its Advanced fold (1.74.0: `Settings::audit()`, which each app’s walk test finds empty).
 - [x] A programmer’s page for cards in `docs/programmer/`, with the three steps (`settings.md`).
-- [ ] Update `docs/design/preferences.md` and `default-settings.md` where they say sections.
+- [x] Update `docs/design/preferences.md` and `default-settings.md` where they say sections.

@@ -69,8 +69,8 @@ None had handles, so a selection could not be changed after the lift.
 - [x] Tests: the same gestures through all three widgets (text_selection_test)
 
 **Tasks (sqIDE)**
-- [ ] Vendor the new squared; Home output, notes, problems and the `:` line
+- [x] Vendor the new squared; Home output, notes, problems and the `:` line
       pick it up with no code of their own
-- [ ] Test build for Jesse's phone
+- [x] Test build for Jesse's phone (every one since 2026-12-23 has it)
 
 **Later:** the same gestures in sqterm's terminal.

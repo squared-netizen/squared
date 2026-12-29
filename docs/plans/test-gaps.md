@@ -44,6 +44,9 @@ section), and every new feature.
       `Stack` have one.
 - [x] `nvim_mode_test` waits for each command it types;
       `telegraph_thread_test` asks for what a turn promises.
+- [x] `gles_sprite_test`: the backend a phone draws with, run on Mesa in CI,
+      its pixels read back. Nothing had run it off a phone (`vulkan` had a
+      test, `null` draws nothing).
 
 ### Sprint 2: CI for sqgame
 

@@ -153,14 +153,17 @@ bool ensure_surface( void *native_window ) noexcept
         return false;
     }
 
-    auto *window = static_cast<ANativeWindow *>( native_window );
-
 #if defined( __ANDROID__ )
+    auto *window = static_cast<ANativeWindow *>( native_window );
     EGLint visual_id = 0;
     if( eglGetConfigAttrib( g_display, g_config, EGL_NATIVE_VISUAL_ID, &visual_id ) == EGL_TRUE ) {
         static_cast<void>( ANativeWindow_setBuffersGeometry(
             window, 0, 0, static_cast<std::int32_t>( visual_id ) ) );
     }
+#else
+    // This machine's: a number in Mesa's headers. Compiled for the backend's
+    // tests (graphics/test/gles_sprite_test.cpp), which make no window.
+    const auto window = reinterpret_cast<EGLNativeWindowType>( native_window );
 #endif
 
     g_surface = eglCreateWindowSurface( g_display, g_config, window, nullptr );

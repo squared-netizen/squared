@@ -84,17 +84,17 @@ set, and Reset all sets it again. A step that fails leaves the version, so
 it runs again at the next start.
 
 **Plugins** (built 2026-12-16). Keys under `plugin.<id>.` belong to that
-plugin. Its section names it (`SettingSection::plugin`, or `"plugin"` in a
-settings.json section); `Settings::add` refuses a plugin's section with a
-key outside its prefix, and any other section with a key under `plugin.`
+plugin. Its card names it (`SettingSection::plugin`, or `"plugin"` in a
+settings.json card); `Settings::add` refuses a plugin's card with a
+key outside its prefix, and any other card with a key under `plugin.`
 (`SettingSection::owns` is the one rule; a settings.json says
-`NotItsKey`). The screen gives a plugin's section a Reset of its own
+`NotItsKey`). The screen gives a plugin's card a Reset of its own
 (`Settings::reset_plugin(id)`, through `Preferences::reset_prefix`), which
 leaves the app's and the other plugins' settings as they are.
 
 **Plugin cartridges** (built 2026-12-16). An app that runs plugins keeps
 `StandardSettings::plugins` (not in `all`), and its screen gets a Plugins
-section: each imported plugin with a Remove, then Import a plugin....
+card: each imported plugin with a Remove, then Import a plugin....
 `Settings::import_plugin(path)` keeps a cartridge of kind `plugin` through
 `Preferences::keep_cartridge(path, "plugin", "plugins")`; its manifest's
 `consumers.squared.plugin` names the `program` the app calls as an SDK tool
@@ -139,15 +139,15 @@ of `import squared;` for an app that wants none of it.
 ## 2. The Settings screen
 
 `sq::SettingsScreen`, in squared (sq.stage, drawn with sq.gui): one screen,
-made from **sections**, each a list of **entries**, each bound to one key
-of the preferences. A change is written at once and published; there is no
+made from **cards** (`sq::SettingSection`, their name before cards), each a
+list of **entries**, each bound to one key of the preferences. A change is written at once and published; there is no
 Save button.
 
 ### Cards (2026-12-28)
 
 Settings cards Sprint 2 ([../plans/settings-cards.md](../plans/settings-cards.md)).
-The screen is a column of cards, one by purpose: the app's cards first (its
-sections, in order), then squared's Look, Zoom and Input, then Plugins and
+The screen is a column of cards, one by purpose: the app's cards first (in the
+order it added them), then squared's Look, Zoom and Input, then Plugins and
 Preferences. A card is a `gui::Card`: its title, a dot after it while one
 of its settings differs from its default, and a line naming its first four
 settings ("Tab width, Wrap, Wrap at, Rare A, …"). A tap opens it in place,
@@ -190,7 +190,7 @@ it changes.
 
 ### What every app gets
 
-| Section | Entries |
+| Card | Entries |
 |---|---|
 | Look (1.69.0) | Look: one of the built-in looks (Dark, Motif light, Motif dark), kept in `ui.look` by its cartridge id and applied at once; `Settings::set_default_look` sets an app's own default. Import a look... keeps a look cartridge (`tree/looks/<id>/`) and offers it after the built-in ones (2026-12-16; design/default-settings.md, section 2). Reduce motion (`ui.motion.reduce`, 2026-12-16): drawers open at once, scrolls do not fling |
 | Zoom | Zoom: the UI's size, a slider from the least to the most, in the Stage's steps (5%), applied live · Pinch to zoom: on or off · Least and Most: the range a pinch and the slider keep to, within squared's 50% to 300% |
@@ -201,14 +201,14 @@ it changes.
 
 An app turns any of these off, and adds its own.
 
-### An app's own sections
+### An app's own cards
 
 Declared as data, in code or as JSON: the app's `sq_app/assets/settings.json`,
 which the GUI editor edits, read by `sq::SettingsFile` (1.51.0):
 
 ```json
-{"sections": [
-  {"title": "Terminal", "entries": [
+{"cards": [
+  {"id": "terminal", "title": "Terminal", "icon": "md-console", "entries": [
     {"key": "terminal.scrollback", "type": "number", "label": "Scrollback", "least": 100, "most": 100000, "step": 100, "default": 5000},
     {"key": "terminal.bell", "type": "choice", "label": "Bell", "choices": ["off", "flash", "vibrate"], "default": "flash"},
     {"key": "terminal.wrap", "type": "toggle", "label": "Wrap lines", "default": true},
@@ -223,7 +223,8 @@ if( file.has_value() ) { file->add_to( settings ); }      // else settings_place
 ```
 
 The file has `toggle`, `number`, `choice` and `text`; an `action` calls
-the app's code, so it stays in a section the app adds in code.
+the app's code, so it stays in a card the app adds in code. The list was
+`sections` before cards, which still reads.
 
 ### One declaration per setting (2026-12-15)
 
@@ -254,7 +255,7 @@ view.set_tab_width( tab_width.get_number( kept ) );  // 4 when nothing is kept, 
 
 `sq::start_settings( app.stage, "com.example.game" )` does it all in
 `squared_main` (what sqgui's `add settings` writes): the app's preferences
-opened, squared's sections, the file's from the app's assets
+opened, squared's cards, the file's from the app's assets
 (`settings.json`) when there is one, applied, the screen added (1.52.0).
 
 ### Read by key alone (2026-12-28)
@@ -279,7 +280,7 @@ const double width = kept->get_number( "code.tab_width" );        // 4 when unch
 - `declare(card)` refuses a card whole when a key is not its to keep, is in
   it twice, or is declared already by another setting. The same settings
   declared again change nothing. `start_settings` says `DuplicateKey` for a
-  section left out that way.
+  card left out that way.
 - A Settings that goes undeclares what it declared (`undeclare`), since the
   cards it was given may go with it.
 - An entry may say what search finds it by and where it sits: `describe` (one
@@ -306,16 +307,16 @@ sq::start_settings( app.stage, "dev.squared.sqterm",
 sq::preferences::Preferences &kept = sq::Settings::current()->preferences();
 ```
 
-- `standard`: squared's sections the app keeps; `default_look`: the look
-  before the person chooses one; `sections`: the app's own, in code, before
-  its settings.json's. An app built on another adds its sections after
+- `standard`: squared's cards the app keeps; `default_look`: the look
+  before the person chooses one; `sections`: the app's own cards, in code, before
+  its settings.json's. An app built on another adds its cards after
   (`Settings::add`: sqIDE's Code after sqterm's Terminal).
 - `Settings::apply` does nothing when the preferences' generation and the
   default look are as they were at the last apply, so an app may call it at
   every frame to follow a change made elsewhere (an import, another view).
 
 A GUI editor previews another app's file with `Settings( Settings::preview,
-stage, scratch )`: its sections alone, over a scratch preferences store,
+stage, scratch )`: its cards alone, over a scratch preferences store,
 neither `current()` nor the screen's, so the editor's own Settings stays
 its own (1.53.0).
 
@@ -362,7 +363,7 @@ screen:
   next pinch, and applied at a start it would undo it (changed 2026-11-25,
   from "the zoom moves into the preferences"). An export does not carry the
   zoom until the Stage reads it from the preferences itself.
-- An app that never zooms (a game's canvas) turns the section off.
+- An app that never zooms (a game's canvas) turns the card off.
 
 Done (2026-11-25): `set_zoom_range`, `zoom_least()`, `zoom_most()`, and
 `pinch_zoom` at any time (off mid-pinch, the pinch ends with the zoom it
@@ -376,7 +377,7 @@ reached and its fingers reach nothing until lifted).
   read for one release, then go.
 - sqterm gets the screen as its first screen besides the terminal (its
   drawer: Settings); sqIDE's left drawer: Settings, on every screen.
-- Their own sections: Terminal (scrollback, bell, the shell), and sqIDE's
+- Their own cards: Terminal (scrollback, bell, the shell), and sqIDE's
   Workspaces (where they are kept; the default template).
 
 ## 4. Phases
@@ -397,7 +398,7 @@ reached and its fingers reach nothing until lifted).
    the colour and file entries. Sections declared as JSON:
    `sq::SettingsFile` (1.51.0).
 3. sqterm and sqIDE: their settings moved in, the screen in their drawers.
-4. sqgui: sections shown and edited in the GUI editor.
+4. sqgui: cards shown and edited in the GUI editor.
 
 ## Decided (2026-11-25)
 

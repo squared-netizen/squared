@@ -46,6 +46,5 @@ rather than a tree of branches.
   by key alone; Sprint 2: the cards screen; Sprint 3:
   search; Sprint 4: the GUI editor's + Card and + Widget, and the keys
   as constants; Sprint 5: sqterm, sqIDE and the player on cards, sqIDE's
-  Native editor card). Still open: card icons (gui::Card draws none),
-  Reset on a long press, the typed words marked in a search, plugins'
-  cards.
+  Native editor card). Still open: Reset on a long press, the typed words
+  marked in a search, plugins' cards.

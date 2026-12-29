@@ -73,6 +73,11 @@ const double width = sq::preferences::current()->get_number( settings::code_tab_
 
 - A card: `title`, `entries`, and `id` (what `Settings::open` takes),
   `icon`, and `plugin` for a plugin's card (its keys under `plugin.<id>.`).
+  The icon is one of the app's (`Stage::set_icons`: `md-console` from
+  `sq.icons`); a card that names none gets a plain square, and an app with
+  no icons draws none.
+- At most 15 settings show outside a card's Advanced fold.
+  `Settings::audit()` names each card past that, for the app's walk test.
 - An entry: `key`, `type` (toggle, number, choice, text), `label`,
   `default`; a number's `least`, `most` and `step`; a choice's `choices`.
   Then, for every type: `describe` (one line, shown in a search and behind

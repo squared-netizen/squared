@@ -19,13 +19,14 @@ namespace sq::graphics
 namespace
 {
 
-/// Floats per vertex: x, y, u, v, r, g, b, a.
-constexpr std::size_t k_floats_per_vertex = 8;
-
 /// Four corners to a quad.
 constexpr std::size_t k_vertices_per_sprite = 4;
 
-constexpr std::size_t k_floats_per_sprite = k_floats_per_vertex * k_vertices_per_sprite;
+/// A colour's channel as a byte, to the nearest.
+[[nodiscard]] std::uint8_t channel( float value ) noexcept
+{
+    return static_cast<std::uint8_t>( std::lround( std::clamp( value, 0.0F, 1.0F ) * 255.0F ) );
+}
 
 /**
  * @brief Upper bound on one batch.
@@ -58,8 +59,7 @@ bool SpriteBatch::initialize( std::size_t maximum_sprites ) noexcept
     // The whole batch is allocated once, here, and never grows: a frame loop
     // must not allocate, and a vector that reallocated mid-frame would be
     // exactly that. Capacity is the budget, and flush() is what enforces it.
-    vertices_.assign( maximum_sprites_ * k_floats_per_sprite, 0.0F );
-    vertices_.clear();
+    vertices_.reserve( maximum_sprites_ * k_vertices_per_sprite );
 
     if( !allocate_gpu_objects() ) {
         destroy();
@@ -180,15 +180,14 @@ void SpriteBatch::append_quad( const TextureRegion &region, const float *positio
         u1, v_at_y, u1, v_at_y_plus_height, u2, v_at_y_plus_height, u2, v_at_y
     };
 
+    const std::array<std::uint8_t, 4> tint = { channel( color.red ), channel( color.green ),
+                                               channel( color.blue ), channel( color.alpha ) };
     for( std::size_t corner = 0; corner < k_vertices_per_sprite; ++corner ) {
-        vertices_.push_back( positions[corner * 2] );
-        vertices_.push_back( positions[corner * 2 + 1] );
-        vertices_.push_back( texture_coordinates[corner * 2] );
-        vertices_.push_back( texture_coordinates[corner * 2 + 1] );
-        vertices_.push_back( color.red );
-        vertices_.push_back( color.green );
-        vertices_.push_back( color.blue );
-        vertices_.push_back( color.alpha );
+        vertices_.push_back( { .x = positions[corner * 2],
+                               .y = positions[corner * 2 + 1],
+                               .u = texture_coordinates[corner * 2],
+                               .v = texture_coordinates[corner * 2 + 1],
+                               .color = tint } );
     }
     ++sprite_count_;
 }

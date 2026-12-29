@@ -76,22 +76,25 @@ turned off and said in the status line ("Status line, left off");
 ## Sprints and tasks
 
 **Sprint 6a: Remove leaves nothing behind**
-- [ ] Each plugin's data folder, given in `context`, deleted on Remove
-- [ ] Pins to a removed plugin's commands dropped
-- [ ] Its library package removed through pkg unless another plugin names it
-- [ ] Its off-list line cleared
-- [ ] Declared file kinds kept on Remove; opening such a file names the plugin
+- [x] Each plugin's data folder, given in `context`, deleted on Remove
+- [x] Pins to a removed plugin's commands dropped
+- [x] Its library package removed through pkg unless another plugin names it
+- [x] Its off-list line cleared
+- [x] Declared file kinds kept on Remove; opening such a file names the plugin
 
 **Sprint 6b: The health view**
-- [ ] `health` answers `{level, text, advice}` lines; the old shape still read
-- [ ] `PluginHealth` and its screen in squared
-- [ ] sqIDE's temporary Health tab from `:SqPluginCheck`, one plugin by id
+- [x] `health` answers `{level, text, advice}` lines; the old shape still read
+- [x] `PluginHealth` and its screen in squared
+- [x] sqIDE's temporary Health tab from `:SqPluginCheck`, one plugin by id
 
 **Sprint 6c: Start with plugins off**
-- [ ] The off list and an "all off" state in `sq.plugin`
-- [ ] `:SqPluginsOff` and `:SqPluginsOn`; the offer after two crashes in a row
+- [x] The off list and an "all off" state in `sq.plugin`
+- [x] `:SqPluginsOff` and `:SqPluginsOn`; the offer after two crashes in a row
 
 **Tasks**
-- [ ] Tick Sprint 1's sqIDE box (PluginCatalog reads declarations)
+- [x] Tick Sprint 1's sqIDE box (PluginCatalog reads declarations)
 - [ ] Measure launch time and RAM with and without a test plugin
-- [ ] Test build for Jesse's phone
+- [x] Test build for Jesse's phone (test-a1ca1b1)
+
+The boxes above were ticked 2026-12-29, each checked against the code: they
+were built on 2026-12-24 and nobody had ticked them.

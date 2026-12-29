@@ -487,6 +487,14 @@ class Settings final
          * no card has that id.
          */
         bool open( std::string_view id );
+        /** @brief The most settings a card shows outside its Advanced fold. */
+        static constexpr std::size_t most_card_settings = 15;
+        /**
+         * @brief What makes the screen hard to use, a line each: an app's card
+         * with more than `most_card_settings` settings outside its Advanced
+         * fold. For an app's test to find empty; allocates.
+         */
+        [[nodiscard]] std::vector<std::string> audit() const;
         ///@}
 
     private:
@@ -508,6 +516,9 @@ class Settings final
         [[nodiscard]] std::vector<CardRef> cards() const;
         [[nodiscard]] std::string card_id( CardRef card ) const;
         [[nodiscard]] std::string card_title( CardRef card ) const;
+        /// Its icon from the app's icons (`Stage::set_icons`): the one the card
+        /// names, a plain square when it names none; null when the app has none.
+        [[nodiscard]] gui::DrawablePtr card_icon( CardRef card ) const;
         /// The names of its settings, cut short: the line under its title.
         [[nodiscard]] std::string card_line( CardRef card ) const;
         /// Whether one of its settings differs from its default.
