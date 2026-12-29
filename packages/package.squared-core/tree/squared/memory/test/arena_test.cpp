@@ -1,7 +1,7 @@
 // sq.memory: an Arena hands out zeroed, aligned memory; a Scope takes back
 // what was pushed inside it; reset keeps the pages and trim gives them back;
 // grow extends in place when it can; copy and format make views; and none of
-// it touches the heap.
+// it touches the heap. ArenaText builds text a piece at a time.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -176,6 +176,24 @@ int main()
         sq::Arena small( 1 );
         static_cast<void>( small.push<char>( 10 ) );
         CHECK( small.reserved() == sq::Arena::step );
+
+        // ArenaText: pieces land one after another, with no copy; something
+        // pushed between moves the text to the top, once.
+        arena.reset();
+        sq::ArenaText text( arena );
+        CHECK( text.empty() && text.view().empty() );
+        text += "#date\n";
+        const char *first = text.view().data();
+        text.format( "{}\t{}", 12, "Mar" );
+        text += '\n';
+        text += std::string_view{};
+        CHECK( text.view() == "#date\n12\tMar\n" && text.view().data() == first );
+        static_cast<void>( arena.push<int>( 3 ) );
+        text += "end";
+        CHECK( text.view() == "#date\n12\tMar\nend" && text.view().data() != first );
+        text += "!";
+        const std::string_view whole = text;
+        CHECK( whole == "#date\n12\tMar\nend!" && text.size() == whole.size() );
 
         // release: back to a new arena's zero.
         arena.release();

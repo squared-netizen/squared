@@ -132,7 +132,7 @@ A sprint is a hard feature. A task is self-explanatory.
 | T1 | developer.md section 3 gets the two rows: scratch for a frame or turn, an `Arena` for a lifetime of one's own | squared | Sprint 1 |
 | T2 | `docs/developer/memory-profile.md`'s "no arena, no pool, and no frame allocator" corrected; `stage.md` and `messaging.md` say when the scratch resets | squared | Sprint 1 |
 | T3 | sqterm and sqIDE vendor squared with Sprints 1 to 3 | sqterm, sqIDE | Sprint 3 |
-| T4 | A text builder that grows in an arena (`append`, `format`), then sqgame's player builds `publish_info`'s text with it (decision 13) | squared, sqgame | not started |
+| T4 | A text builder that grows in an arena (`sq::ArenaText`), then sqgame's player builds `publish_info`'s text with it (decision 13) | squared, sqgame | built 2026-12-28 |
 | T5 | zii-and-warnings.md says the frame arena and budgets are built, the rest still research | squared | Sprint 1 |
 
 Done when: `sqmake test` passes with no warning in squared; sqterm and

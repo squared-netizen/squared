@@ -12,6 +12,7 @@ and its [decision log](../../../../../../docs/plans/frame-memory-decisions.md).
 |---|---|---|
 | `sq::Arena` | `memory/arena.cppm` | Reserve once, grow 64 KiB at a time, hand out zeroed memory, `Scope` to take back, `reset`, `trim` |
 | `sq::ArenaValue<T>` | `memory/arena.cppm` | What may go in: a type with no destructor to run |
+| `sq::ArenaText` | `memory/arena_text.cppm` | Text built a piece at a time in an arena (`+=`, `format`), read as a `std::string_view` |
 | `sq::scratch()` | `memory/scratch.cppm` | This thread's scratch for the turn: the frame on the UI thread, the turn on the model's |
 | `sq::reset_scratch()`, `sq::trim_scratch()` | `memory/scratch.cppm` | Take a turn's back (squared calls it); give pages back (squared calls it on low memory and in the background) |
 | `sq::ScratchThread` | `memory/scratch.cppm` | Scratch of its own for a thread an app makes |
@@ -42,6 +43,18 @@ static_cast<void>( telegraph.event( keys::message, line ) );
 - `scope()`: what is pushed while it lives is taken back when it ends. Use
   one around work that would otherwise keep its memory to the frame's end
   (a layout, a loop). Return nothing made inside one.
+
+Text made of many parts, as a model builds what it sends, is an
+`sq::ArenaText`: `+=` and `format` as on a `std::string`, and it passes where
+a `std::string_view` is taken. Each piece lands after the last with no copy
+while nothing else is pushed between them.
+
+```cpp
+sq::ArenaText out( sq::scratch() );
+out += "#date\n";
+out.format( "{}\t{}\n", game_date( turn ), turn );
+put_text( telegraph, info_snapshot, out ); // the send copies it
+```
 
 Only types with nothing to destroy go in: numbers, plain structs, views and
 spans. `std::string`, `std::vector` and `std::unique_ptr` are refused by the
