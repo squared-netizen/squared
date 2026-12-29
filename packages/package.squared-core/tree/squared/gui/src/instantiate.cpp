@@ -23,6 +23,44 @@ namespace
     return box;
 }
 
+/// A custom widget nothing made, as a stack's layer over others (a game's
+/// overlay, filling the screen): its name and its outline only, and no touch
+/// of its own, so the layers under it show and their nodes are picked.
+class OverlayPlaceholder final : public Widget
+{
+    public:
+        explicit OverlayPlaceholder( std::string_view name )
+        {
+            auto margin = std::make_unique<MarginContainer>(
+                Insets{ .left = 6.0F, .top = 4.0F, .right = 6.0F, .bottom = 4.0F } );
+            auto label = std::make_unique<Label>( std::string( name ) + " (custom, over)" );
+            label->set_muted( true );
+            label->set_overflow( TextOverflow::ellipsis );
+            static_cast<void>( margin->set_content( std::move( label ) ) );
+            margin_ = &static_cast<MarginContainer &>( add_actor( std::move( margin ) ) );
+        }
+        [[nodiscard]] Size preferred_size( Painter &painter, const Skin &skin ) const override
+        {
+            return margin_->preferred_size( painter, skin );
+        }
+        void layout( Painter &painter, const Skin &skin ) override
+        {
+            const Size label = margin_->preferred_size( painter, skin );
+            margin_->set_bounds( 0.0F, 0.0F, std::min( width(), label.width ), label.height );
+            margin_->validate_layout( painter, skin );
+        }
+        void paint( Painter &painter, const Skin &skin, float x, float y ) const override
+        {
+            graphics::Color edge = skin.accent;
+            edge.alpha *= 0.35F;
+            painter.stroke_rectangle( { x, y, width(), height() }, edge, 1.0F );
+        }
+        [[nodiscard]] Actor *hit( float, float, bool ) noexcept override { return nullptr; }
+
+    private:
+        MarginContainer *margin_ = nullptr;
+};
+
 } // namespace
 
 namespace
@@ -262,8 +300,12 @@ class Builder final
                 case NodeType::stack: {
                     auto stack = std::make_unique<Stack>();
                     for( std::size_t inner = at + 1; inner < end; inner = after( inner ) ) {
+                        // A layer over others: a custom one nothing makes
+                        // shows see-through (OverlayPlaceholder).
+                        over_layer_ = inner != at + 1 ? inner : no_node;
                         stack->add( make( inner ) );
                     }
+                    over_layer_ = no_node;
                     return stack;
                 }
                 case NodeType::flow: {
@@ -356,7 +398,11 @@ class Builder final
                 // room the layout gives it, so what is around it sits where
                 // the app shows it (docs/plans/search-and-files.md, Sprint 5).
                 built_short( LayoutProblem::unknown_custom, at );
-                custom = placeholder( text );
+                if( at == over_layer_ ) {
+                    custom = std::make_unique<OverlayPlaceholder>( text );
+                } else {
+                    custom = placeholder( text );
+                }
             }
             return custom;
         }
@@ -380,6 +426,8 @@ class Builder final
         const Skin &skin_;
         const LayoutHooks &hooks_;
         LayoutCheck short_{};
+        static constexpr std::size_t no_node = static_cast<std::size_t>( -1 );
+        std::size_t over_layer_ = no_node; ///< the stack layer being made, when over another
 };
 
 } // namespace
