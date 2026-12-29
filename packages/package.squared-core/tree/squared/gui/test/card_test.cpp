@@ -8,6 +8,42 @@ import sq.gui;
 
 import std;
 
+// Every allocation counted, as term_test does.
+namespace
+{
+std::size_t allocations = 0;
+} // namespace
+
+void *operator new( std::size_t size )
+{
+    ++allocations;
+    void *p = std::malloc( size == 0 ? 1 : size ); // NOLINT(cppcoreguidelines-no-malloc)
+    if( p == nullptr ) {
+        std::abort();
+    }
+    return p;
+}
+void *operator new[]( std::size_t size )
+{
+    return operator new( size );
+}
+void operator delete( void *p ) noexcept
+{
+    std::free( p ); // NOLINT(cppcoreguidelines-no-malloc)
+}
+void operator delete( void *p, std::size_t /*size*/ ) noexcept
+{
+    std::free( p ); // NOLINT(cppcoreguidelines-no-malloc)
+}
+void operator delete[]( void *p ) noexcept
+{
+    std::free( p ); // NOLINT(cppcoreguidelines-no-malloc)
+}
+void operator delete[]( void *p, std::size_t /*size*/ ) noexcept
+{
+    std::free( p ); // NOLINT(cppcoreguidelines-no-malloc)
+}
+
 namespace
 {
 
@@ -88,6 +124,19 @@ int main()
     const float wrapped = card.height_for_width( painter, skin, 120.0F );
     CHECK( wrapped == one.height + 20.0F );
     CHECK( card.preferred_size( painter, skin ).height == one.height );
+    // Measured again, at its preferred and at other widths, as a layout
+    // tries them each turn: nothing allocated (sqIDE's Home cards made a
+    // string a line each time, about 1,600 allocations a layout).
+    {
+        static_cast<void>( card.height_for_width( painter, skin, 300.0F ) );
+        const std::size_t before = allocations;
+        static_cast<void>( card.preferred_size( painter, skin ) );
+        static_cast<void>( card.minimum_size( painter, skin ) );
+        CHECK( card.height_for_width( painter, skin, 120.0F ) == wrapped );
+        static_cast<void>( card.height_for_width( painter, skin, 300.0F ) );
+        static_cast<void>( card.height_for_width( painter, skin, 80.0F ) );
+        CHECK( allocations == before );
+    }
     card.set_bounds( 0.0F, 0.0F, 120.0F, wrapped );
     card.validate_layout( painter, skin );
     card.act( 0.0 );

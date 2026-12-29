@@ -52,8 +52,11 @@ constexpr std::array kinds{ Kind{ ": fatal error: ", 1 }, Kind{ ": error: ", 1 }
 
 std::optional<BuildProblem> build_problem( std::string_view line )
 {
-    const std::string text = plain( line );
-    const std::string_view l = text;
+    // A line with no escape is read as it is: no copy, so a build's output
+    // read line by line allocates only for its problems.
+    const bool coloured = line.find( '\x1b' ) != std::string_view::npos;
+    const std::string text = coloured ? plain( line ) : std::string{};
+    const std::string_view l = coloured ? std::string_view( text ) : line;
     std::size_t at = std::string_view::npos;
     const Kind *kind = nullptr;
     for( const Kind &k : kinds ) {
