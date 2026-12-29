@@ -133,6 +133,21 @@ class Quiet final : public gui::Painter
         void pop_clip() override {}
 };
 
+/// Whether `error`, in v:errmsg after `line` was typed, is what nvim says of
+/// it anywhere: the one window has no other to leave its screen to, and a
+/// help tag is found from a help buffer alone. And netrw unmaps keys it may
+/// not have mapped, silenced (:sil! nunmap): nobody is shown it.
+[[nodiscard]] bool expected( std::string_view line, std::string_view error )
+{
+    if( error.starts_with( "E31:" ) ) {
+        return true;
+    }
+    if( line == "close" || line == "hide" || line == "pclose" ) {
+        return error.starts_with( "E444:" );
+    }
+    return line == "tag help.txt" && error.starts_with( "E426:" );
+}
+
 /// `lua`'s answer, asked of `mode` until `done` takes it (five seconds at most).
 template<typename Done>
 bool asked( code::NvimMode &mode, code::CodeView &view, gui::Ui &ui, Quiet &painter,
@@ -663,8 +678,9 @@ void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
             typed.emplace_back( more );
         }
     }
-    // Typed keys wait in nvim's queue, where a question overtakes them: a
-    // second line typed after each says that the first was run.
+    // Typed keys and commands sent wait in queues of their own in nvim: a
+    // question answered says that the commands before a line were run, and a
+    // second line typed after it that the line itself was.
     const char *after = "return { vim.v.errmsg, vim.api.nvim_get_mode().blocking and 1 or 0, "
                         "vim.fn.winheight(0), vim.o.lines, vim.fn.winnr('$'), vim.g.sq_typed or 0 }";
     std::int64_t count = 0;
@@ -673,6 +689,11 @@ void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
         mode.command( "silent! only!" );
         mode.command( "buffer " + f );
         mode.command( "let v:errmsg = ''" );
+        CHECK( asked( mode, view, ui, painter, "return vim.v.errmsg",
+                      []( const data::JsonValue &v ) {
+                          const std::string *e = v.string_if();
+                          return e != nullptr && e->empty();
+                      } ) );
         mode.run( line );
         mode.run( "let g:sq_typed = " + std::to_string( ++count ) );
         std::string error;
@@ -682,9 +703,7 @@ void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
                 return false;
             }
             if( const std::string *e = ( *a )[0].string_if() ) {
-                // netrw unmaps keys it may not have mapped, silenced (:sil!
-                // nunmap): nobody is shown it, and v:errmsg keeps it.
-                error = e->starts_with( "E31:" ) ? std::string() : *e;
+                error = expected( line, *e ) ? std::string() : *e;
             }
             return number( v, 4 ) == 1 && number( v, 2 ) >= number( v, 3 ) - 1;
         } );

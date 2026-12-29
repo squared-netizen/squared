@@ -640,6 +640,7 @@ void inline_runner()
 struct ScratchShared
 {
         std::atomic<const sq::Arena *> arena{ nullptr };
+        std::atomic<int> empty{ 0 }; ///< receives that found the turn's scratch empty
 };
 
 class ScratchModel final
@@ -658,10 +659,8 @@ class ScratchModel final
             const std::string_view line =
                 scratch.format( "turn {}", received.telegram.as_integer() );
             CHECK( line.starts_with( "turn " ) );
-            // The value back when the turn found it empty; -1 when not.
-            static_cast<void>( telegraph.state( names::echo, at_start == 0
-                                                                 ? received.telegram.as_integer()
-                                                                 : std::int64_t{ -1 } ) );
+            shared_.empty.fetch_add( at_start == 0 ? 1 : 0 );
+            static_cast<void>( telegraph.state( names::echo, received.telegram.as_integer() ) );
         }
 
     private:
@@ -677,11 +676,16 @@ void model_scratch()
     TelegraphUi &ui = line.ui();
     Handler handler{ .ui = &ui };
     ModelRunner<ScratchModel> runner( line, std::ref( shared ) );
-    // Each turn finds its scratch empty, after the one before pushed.
+    // Each turn finds its scratch empty, after the one before pushed. A turn
+    // takes every telegram waiting, and an answer read at once can be
+    // answered within the turn that sent it: those find what the turn pushed
+    // before. So most are asked for, not each (it was each, and 1 run in 5
+    // failed on a busy machine).
     for( std::int64_t i = 1; i <= 100; ++i ) {
         CHECK( ui.set( names::echo, i ) == SendResult::sent );
         CHECK( wait_for( ui, handler, [&] { return ui.value( names::echo ) == i; } ) );
     }
+    CHECK( shared.empty.load() > 50 );
     CHECK( shared.arena.load() != nullptr && shared.arena.load() != &sq::scratch() );
 }
 

@@ -1151,7 +1151,8 @@ void starts_and_navigates()
     // What holds the window's files is told the new one's, as squared_main
     // does not run again (sqIDE's preferences read through the gone one's
     // and it crashed, 2026-12-29). Once a pair, a few pairs.
-    sq::files::FileSystem *moved_to = nullptr;
+    // Kept for the process, as the pair is: later tests open windows too.
+    static sq::files::FileSystem *moved_to = nullptr;
     constexpr auto moved = []( void *context, sq::files::FileSystem &files ) noexcept {
         *static_cast<sq::files::FileSystem **>( context ) = &files;
     };

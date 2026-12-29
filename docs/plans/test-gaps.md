@@ -42,7 +42,8 @@ section), and every new feature.
 - [x] CI jobs Asserts and Sanitizers, beside the release build's.
 - [x] `actor_cast` refuses a type with no interface of its own; `Button` and
       `Stack` have one.
-- [x] `nvim_mode_test` waits for each command it types.
+- [x] `nvim_mode_test` waits for each command it types;
+      `telegraph_thread_test` asks for what a turn promises.
 
 ### Sprint 2: CI for sqgame
 

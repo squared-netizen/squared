@@ -35,7 +35,8 @@ Run here on 2026-12-29, clang 23.1.8, before anything was changed:
 |---|---|
 | squared's debug tests | `App::shut_down` made a new Telegraph line and only then cleared the Stage, so each binding was let go in a cache that never held it. `stage_test` stops at the assert. In a release build what a widget says as it goes would have reached the next launch |
 | Sanitizers, squared | `sheet_test`'s sheets told a caller that was gone. The test's own mistake |
-| Sanitizers, slower machine, squared | `nvim_mode_test` asked about a typed command before nvim had run it, so for about 60 commands it checked nothing. It waits now |
+| Sanitizers, squared, on the change merged the same afternoon | `stage_test` left a hook for the process with the address of a local. The test's own mistake |
+| A slower build, squared | two tests that raced. `nvim_mode_test` asked about a typed command before nvim had run it, so it could pass without looking; it waits now, and what nvim answers to four of them is written down. `telegraph_thread_test` asked for more than a turn promises, and failed about 1 run in 5 |
 | sqgame's debug tests | the player's frame-time line made a heap string inside a frame, which the zero-allocation rule forbids |
 | Sanitizers, sqgame | a `memcpy` from null in `session.cppm`; and `actor_cast<Button>` returning things that are not buttons (next) |
 
