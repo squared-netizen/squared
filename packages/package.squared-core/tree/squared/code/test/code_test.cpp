@@ -93,9 +93,14 @@ void mapped()
 }
 
 /// This process's anonymous memory (heap, stacks), from /proc; 0 where
-/// there is none to read.
+/// there is none to read. Nor under the address sanitizer: its shadow of
+/// every allocation is anonymous too (640 kB for the index's room alone), so
+/// the number is not the file's. The release and debug runs measure it.
 [[nodiscard]] std::size_t anonymous_bytes()
 {
+#if __has_feature( address_sanitizer )
+    return 0;
+#else
     std::ifstream status( "/proc/self/status" );
     std::string line;
     while( std::getline( status, line ) ) {
@@ -104,6 +109,7 @@ void mapped()
         }
     }
     return 0;
+#endif
 }
 
 void ram()
@@ -122,7 +128,7 @@ void ram()
     }
     const std::size_t before = anonymous_bytes();
     if( before == 0 ) {
-        return; // no /proc to read here
+        return; // nothing to measure with here
     }
     auto file = std::make_unique<code::MappedText>( held( text ) );
     file->wait();
