@@ -1148,12 +1148,22 @@ void starts_and_navigates()
     // Android keeps what the App gives it for the new one.
     app.stage.push( settings.layout );
     const std::vector<std::byte> android = kept_for_android( app );
+    // What holds the window's files is told the new one's, as squared_main
+    // does not run again (sqIDE's preferences read through the gone one's
+    // and it crashed, 2026-12-29). Once a pair, a few pairs.
+    sq::files::FileSystem *moved_to = nullptr;
+    constexpr auto moved = []( void *context, sq::files::FileSystem &files ) noexcept {
+        *static_cast<sq::files::FileSystem **>( context ) = &files;
+    };
+    CHECK( app.stage.on_files_moved( +moved, &moved_to ) );
+    CHECK( app.stage.on_files_moved( +moved, &moved_to ) );
     app.dispose();
     CHECK( app.running() );
     CHECK( widgets_of( app ) == nullptr );
     Platform again( assets_directory() );
     again.open( app, android );
     CHECK( mains == 1 && counts.made == 1 );
+    CHECK( moved_to == &again.files );
     CHECK( app.stage.depth() == 2 && app.stage.top() == &settings.layout );
     CHECK( button( app, "Back" ) != nullptr );
     tap( app, "Back" );
