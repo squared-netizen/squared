@@ -650,6 +650,12 @@ widgets for each row on screen and one more, and 4 bytes a row it asks for.
 A C++ screen itself allocates nothing. **A frame allocates nothing**, a
 list scrolling included, once each part of the screen has been laid out once.
 
+Each frame starts (`App::update`) with the frame's scratch taken back:
+`sq::scratch()` ([memory.md](memory.md)), where the widgets' working sizes
+and cut labels are made and where an app may make what one frame needs. A
+model on the UI thread shares it. Low memory and the background (`App`)
+give its pages back, but one 64 KiB step, at the next frame.
+
 A pinch allocates nothing: the zoom is a byte of the Stage, the fingers
 are in the window's block, and the zoom's file is read once a process (a
 few bytes, briefly) and written from the stack.

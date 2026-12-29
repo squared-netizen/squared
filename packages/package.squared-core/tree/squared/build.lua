@@ -135,6 +135,13 @@ local sizes = exe{name = "measure_sizes", srcs = {root .. "/tools/sizes/measure_
 action{name = "sizes", needs = {sizes}, desc = "the core types' sizes (docs/developer/memory-profile.md)",
        cmd = {sizes}}
 
+-- sq::Arena against new and std::pmr, on this machine: `sqmake arena-bench`
+-- (docs/design/research/frame-memory.md, Measured).
+local arena_bench = exe{name = "arena_bench", srcs = {root .. "/tools/bench/arena_bench.cpp"},
+                        deps = {squared.memory}, flags = {warn, "-O2"}, default = false}
+action{name = "arena-bench", needs = {arena_bench}, desc = "sq::Arena against new and std::pmr",
+       cmd = {arena_bench}}
+
 -- Every test: {module, name, deps (squared's libraries by name), and what
 -- else it compiles (its stubs, a source the host's library leaves out) or
 -- says}. The source is <module>/test/<name>.cpp unless `src` says.
@@ -153,6 +160,8 @@ local version_stamp = include("build/version.lua")
 local tests = {
   {"errors", "errors_test", {"errors"}},
   {"function", "function_ref_test", {"function"}},
+  {"memory", "arena_test", {"memory"}},
+  {"memory", "scratch_test", {"memory"}},
   {"version", "version_test", {"version"}, link = version_stamp.link},
   {"version", "version_stamped_test", {"version"}, link = version_stamp.link,
    srcs = {version_stamp.source(toolchain.build .. "/version/test_stamp.cpp", {

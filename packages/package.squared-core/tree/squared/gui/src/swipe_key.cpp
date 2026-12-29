@@ -1,5 +1,6 @@
 module sq.gui;
 
+import sq.memory;
 import std;
 
 namespace sq::gui
@@ -172,12 +173,11 @@ void SwipeKey::paint( Painter &painter, const Skin &skin, float x, float y ) con
     const float room = ( sides ? cell_w : width() ) * 0.94F;
     const std::string_view whole = centre;
     const std::size_t keep = fitted( painter, whole, room, font );
+    const Arena::Scope working = scratch().scope(); // the cut label, until it is drawn
     std::string_view shown = whole;
     if( keep < whole.size() ) {
-        // Cut into a buffer the key keeps, so a frame makes no string.
-        cut_.assign( whole.substr( 0, keep ) );
-        cut_.append( "…" );
-        shown = cut_;
+        // Cut in the frame's scratch, so a frame makes no string.
+        shown = scratch().format( "{}…", whole.substr( 0, keep ) );
     }
     const Size size = painter.measure_text( shown, font );
     painter.draw_text( shown, x + ( ( width() - size.width ) / 2.0F ),

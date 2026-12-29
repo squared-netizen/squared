@@ -5,6 +5,7 @@ module;
 export module sq.messaging:model_runner;
 
 export import :telegraph;
+import sq.memory;
 import sq.time;
 import std;
 
@@ -88,7 +89,8 @@ inline constexpr bool starts_on_ui_thread<First, Rest...> =
  * between turns until the UI sends, Android's lifecycle reaches it, a
  * `tick` is due, or its `wake_at()` time comes. A turn is `deliver`, then
  * `tick` if due, then `due` if its time has come; the clock is read once a
- * turn. The runner's
+ * turn. Each turn starts with its scratch (`sq::scratch()`) taken back; on
+ * the UI thread a turn shares the frame's. The runner's
  * destructor asks the model to quit (it saves, in `background`), wakes it,
  * and waits for its thread: the model is destroyed on the thread it lived on.
  *
@@ -117,6 +119,9 @@ class ModelRunner final
             // throws, and noexcept makes that a terminate.
             auto body = [this, ... copied = std::forward<Args>( args )]() mutable noexcept {
                 detail::name_this_thread( "model" );
+                // sq::scratch() on this thread is the model's own, taken
+                // back at each turn; its pages go when the thread ends.
+                const ScratchThread scratch;
                 model_.emplace( std::move( copied )... );
                 run();
                 model_.reset();
@@ -191,6 +196,7 @@ class ModelRunner final
             Telegraph &telegraph = line_.model();
             telegraph.start( *model_ );
             for( ;; ) {
+                reset_scratch(); // a turn starts: the last one's scratch is taken back
                 telegraph.deliver( *model_ );
                 if( telegraph.quitting() ) {
                     break;

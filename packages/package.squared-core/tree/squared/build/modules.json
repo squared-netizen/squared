@@ -36,6 +36,14 @@
       ]
     },
     {
+      "name": "sq.memory",
+      "summary": "Arena: memory handed out zeroed by moving a pointer on and taken back all at once; sq::scratch(), the one each frame and model turn gets",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
       "name": "sq.version",
       "summary": "which build this is: the app's and squared's versions, stage and commits as the build stamped them, and the library's build id",
       "kinds": [

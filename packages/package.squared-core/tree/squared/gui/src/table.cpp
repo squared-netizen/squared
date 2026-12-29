@@ -1,5 +1,6 @@
 module sq.gui;
 
+import sq.memory;
 import std;
 
 namespace sq::gui
@@ -12,55 +13,20 @@ using namespace detail;
 namespace
 {
 
-/// A table's working sizes, by column and by row, while it is measured or
-/// laid out. A table in a table is measured while its parent's are in use,
-/// so each nesting borrows its own; they are kept, so once every depth has
-/// been laid out at its largest, a layout allocates nothing. The UI thread
-/// only, as the widgets are.
-struct Lines final
+/// Zeroed working sizes, `count` of them, in the frame's scratch: a table
+/// in a table borrows its own while its parent's are in use, and each set is
+/// taken back when the scope that made it ends (GridMetrics, or a layout's
+/// own scope).
+[[nodiscard]] std::span<float> working_sizes( std::size_t count ) noexcept
 {
-        std::vector<float> columns;
-        std::vector<float> rows;
-};
-
-[[nodiscard]] std::vector<std::unique_ptr<Lines>> &lines_kept()
-{
-    static std::vector<std::unique_ptr<Lines>> kept;
-    return kept;
+    return scratch().push<float>( count );
 }
-
-std::size_t lines_in_use = 0;
-
-/// One `Lines`, borrowed until the end of its scope.
-class Borrowed final
-{
-    public:
-        Borrowed()
-        {
-            std::vector<std::unique_ptr<Lines>> &kept = lines_kept();
-            if( lines_in_use == kept.size() ) {
-                kept.push_back( std::make_unique<Lines>() );
-            }
-            lines_ = kept[lines_in_use++].get();
-        }
-        ~Borrowed() { --lines_in_use; }
-        Borrowed( const Borrowed & ) = delete;
-        Borrowed &operator=( const Borrowed & ) = delete;
-        Borrowed( Borrowed && ) = delete;
-        Borrowed &operator=( Borrowed && ) = delete;
-
-        [[nodiscard]] std::vector<float> &columns() noexcept { return lines_->columns; }
-        [[nodiscard]] std::vector<float> &rows() noexcept { return lines_->rows; }
-
-    private:
-        Lines *lines_ = nullptr;
-};
 
 /// `shortage` taken from the lines `growing` picks (those that grow, or all),
 /// toward their minimums, in proportion to how far each can go; what is
 /// left of it.
-float shrink_lines( std::vector<float> &sizes, const std::vector<float> &minimums,
-                    const std::vector<float> &weights, float shortage, bool growing )
+float shrink_lines( std::span<float> sizes, std::span<const float> minimums,
+                    std::span<const float> weights, float shortage, bool growing )
 {
     float room = 0.0F;
     for( std::size_t index = 0; index < sizes.size(); ++index ) {
@@ -86,8 +52,8 @@ float shrink_lines( std::vector<float> &sizes, const std::vector<float> &minimum
 /// title or a row of buttons keeps its height while the pane's content
 /// gets long), then all of them, each toward its minimum in proportion to
 /// how far it can go; too small, grown by their weights.
-void fit_lines( std::vector<float> &sizes, const std::vector<float> &minimums,
-                const std::vector<float> &weights, float target )
+void fit_lines( std::span<float> sizes, std::span<const float> minimums,
+                std::span<const float> weights, float target )
 {
     float used = 0.0F;
     for( float size : sizes ) {
@@ -122,23 +88,13 @@ void fit_lines( std::vector<float> &sizes, const std::vector<float> &minimums,
 
 } // namespace
 
-void Table::release_kept() noexcept
-{
-    if( lines_in_use == 0 ) {
-        std::vector<std::unique_ptr<Lines>>().swap( lines_kept() );
-    }
-}
-
-std::size_t Table::kept_count() noexcept
-{
-    return lines_kept().size();
-}
-
+/// A table's sizes by column and by row, while it is measured or laid out:
+/// in the frame's scratch, taken back when the metrics go.
 struct Table::GridMetrics
 {
-        Borrowed lines;
-        std::vector<float> &columns = lines.columns();
-        std::vector<float> &rows = lines.rows();
+        const Arena::Scope working = scratch().scope();
+        std::span<float> columns{};
+        std::span<float> rows{};
         float width{ 0.0F };
         float height{ 0.0F };
 };
@@ -212,8 +168,8 @@ void Table::measure( Painter &painter, const Skin *skin, bool minimum, GridMetri
         column_count = std::max( column_count, cell.column_ + cell.column_span_ );
         row_count = std::max( row_count, cell.row_ + 1 );
     }
-    result.columns.assign( column_count, 0.0F );
-    result.rows.assign( row_count, 0.0F );
+    result.columns = working_sizes( column_count );
+    result.rows = working_sizes( row_count );
 
     // Each cell as the window's width class has it (`Cell::when`): a hidden
     // one takes no room.
@@ -291,9 +247,8 @@ void Table::fit_width( Painter &painter, const Skin &skin, float width, GridMetr
     measure( painter, &skin, true, minimum );
     const float outer = padding_ < 0.0F ? skin.padding : padding_;
     const float gap = spacing_ < 0.0F ? skin.spacing : spacing_;
-    Borrowed grows;
-    std::vector<float> &column_grow = grows.columns();
-    column_grow.assign( metrics.columns.size(), 0.0F );
+    const Arena::Scope working = scratch().scope();
+    const std::span<float> column_grow = working_sizes( metrics.columns.size() );
     const WidthClass width_class = layout_class_of( *this ).width;
     for( const Cell &cell : cells_ ) {
         const CellLook look = cell.look( width_class );
@@ -355,9 +310,8 @@ void Table::layout( Painter &painter, const Skin &skin )
     fit_width( painter, skin, width(), metrics, minimum );
     const float outer = padding_ < 0.0F ? skin.padding : padding_;
     const float gap = spacing_ < 0.0F ? skin.spacing : spacing_;
-    Borrowed grows;
-    std::vector<float> &row_grow = grows.rows();
-    row_grow.assign( metrics.rows.size(), 0.0F );
+    const Arena::Scope working = scratch().scope();
+    const std::span<float> row_grow = working_sizes( metrics.rows.size() );
     const WidthClass width_class = layout_class_of( *this ).width;
     for( const Cell &cell : cells_ ) {
         const CellLook look = cell.look( width_class );
@@ -370,11 +324,10 @@ void Table::layout( Painter &painter, const Skin &skin )
     fit_lines( metrics.rows, minimum.rows, row_grow,
                std::max( 0.0F, height() - 2.0F * outer - row_gaps ) );
 
-    Borrowed at;
-    std::vector<float> &column_x = at.columns();
-    std::vector<float> &row_y = at.rows();
-    column_x.assign( metrics.columns.size(), outer );
-    row_y.assign( metrics.rows.size(), outer );
+    const std::span<float> column_x = working_sizes( metrics.columns.size() );
+    const std::span<float> row_y = working_sizes( metrics.rows.size() );
+    std::ranges::fill( column_x, outer );
+    std::ranges::fill( row_y, outer );
     for( std::size_t index = 1; index < column_x.size(); ++index ) {
         column_x[index] = column_x[index - 1] + metrics.columns[index - 1] + gap;
     }

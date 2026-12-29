@@ -37,6 +37,7 @@ internal: for that, see [../developer/README.md](../developer/README.md).
 - [term](term.md) &mdash; a terminal emulator's core: bytes from a program in, a screen of 12-byte cells out (ECMA-48 over UTF-8), and a program in a pseudo-terminal (`Pty`); sqterm's, Sprint 12
 - [messaging](messaging.md) &mdash; the Telegraph: names, addresses, keys, the 32-byte telegram and its text form, the rings, the cache, lists, both ends, and the model's thread
 - [math](math.md) &mdash; small value types used across the framework
+- [memory](memory.md) &mdash; `sq::Arena` (memory for things that go together, freed at once) and `sq::scratch()`, the scratch each frame and model turn gets and squared takes back by itself
 - [time](time.md) &mdash; the time between ticks (`Timepiece`), the clocks, and a model's timers (`DeadlineQueue`)
 - [version](version.md) &mdash; which build this is: the app's and squared's versions, stage and commits as the build stamped them, and the library's build id
 

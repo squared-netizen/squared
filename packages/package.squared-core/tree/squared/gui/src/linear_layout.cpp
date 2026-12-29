@@ -1,5 +1,6 @@
 module sq.gui;
 
+import sq.memory;
 import std;
 
 namespace sq::gui
@@ -115,17 +116,17 @@ void LinearLayout::layout( Painter &painter, const Skin &skin )
     const float gaps = slots_.empty() ? 0.0F : spacing * static_cast<float>( slots_.size() - 1 );
     const float available = std::max( 0.0F, main_extent - 2.0F * padding - gaps );
 
-    std::vector<SizeHints> &hints = hints_;
-    std::vector<float> &main_sizes = main_sizes_;
-    hints.clear();
-    main_sizes.clear();
-    hints.reserve( slots_.size() );
-    main_sizes.reserve( slots_.size() );
+    // Each child's hints and size, in the frame's scratch until the layout ends.
+    Arena &arena = scratch();
+    const Arena::Scope working = arena.scope();
+    const std::span<SizeHints> hints = arena.push<SizeHints>( slots_.size() );
+    const std::span<float> main_sizes = arena.push<float>( slots_.size() );
     float used = 0.0F;
     float total_grow = 0.0F;
-    for( const Slot &slot : slots_ ) {
-        hints.push_back( slot.widget->size_hints( painter, skin ) );
-        const SizeHints &hint = hints.back();
+    for( std::size_t index = 0; index < slots_.size(); ++index ) {
+        const Slot &slot = slots_[index];
+        hints[index] = slot.widget->size_hints( painter, skin );
+        const SizeHints &hint = hints[index];
         // Vertical: as tall as it is at the width it will have (the room across).
         const float value =
             direction_ == Direction::horizontal
@@ -134,7 +135,7 @@ void LinearLayout::layout( Painter &painter, const Skin &skin )
                       painter, skin,
                       clamp_dimension( std::max( 0.0F, cross_extent - 2.0F * padding ),
                                        hint.minimum.width, hint.maximum.width ) );
-        main_sizes.push_back( value );
+        main_sizes[index] = value;
         used += value;
         total_grow += slot.grow;
     }

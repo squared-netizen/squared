@@ -204,7 +204,10 @@ module("time", {})
 -- Passing something to call, the one way: sq::FunctionRef (16 bytes, never owns
 -- or allocates; docs/plans/zii-and-warnings.md).
 module("function", {})
-module("dev", {"errors"})
+-- Memory for things that go together: sq::Arena, and the scratch each frame
+-- and model turn gets, sq::scratch() (docs/plans/frame-memory.md).
+module("memory", {})
+module("dev", {"errors", "memory"})
 local files_srcs = {}
 for _, f in ipairs(sources(root .. "/files")) do
   if platform == "android" or not f:match("/android_[^/]*$") then files_srcs[#files_srcs + 1] = f end
@@ -220,15 +223,15 @@ module("graphics", {"dev", "errors", "math", "files", stb}, glob(root .. "/graph
 if graphics == "gles" then module("gles", {"graphics"}) end
 module("keys", {})
 module("app", {"keys", "graphics", "files", "assets"})
-module("messaging", {"time"})
-module("gui", {"app", "graphics", "math", "data", "dev", "files", "messaging", "text"})
+module("messaging", {"time", "memory"})
+module("gui", {"app", "graphics", "math", "data", "dev", "files", "messaging", "text", "memory"})
 module("console", {"app", "dev", "graphics", "messaging", "time", "version"},
        glob(root .. "/console/src/" .. (graphics == "gles" and "gles" or "null") .. "/*.cpp"))
 module("term", {"errors", "keys"})
 module("font", {"errors", freetype}, {}, {flags = freetype_includes})
 -- The stage bakes its skin's font (default.ttf) with sq.font.
 module("stage", {"app", "gui", "graphics", "assets", "dev", "files", "messaging", "data", "time", "math",
-                 "font"})
+                 "font", "memory"})
 -- Icons by name (Nerd Fonts' symbols), drawn as gui drawables: `import
 -- sq.icons;` (not in the umbrella: it brings FreeType).
 module("icons", {"gui", "font", "graphics", "text"}, {}, {flags = freetype_includes})
@@ -354,7 +357,7 @@ end
 
 -- The umbrella: `import squared;`, and every library in one dependency.
 local every = {}
-for _, name in ipairs({"stage", "console", "term", "font", "gui", "messaging", "time", "function", "version", "app",
+for _, name in ipairs({"stage", "console", "term", "font", "gui", "messaging", "time", "memory", "function", "version", "app",
                        "gles", "assets", "graphics", "files", "dev", "data", "text", "errors", "math", "keys"}) do
   if libs[name] then every[#every + 1] = libs[name] end
 end

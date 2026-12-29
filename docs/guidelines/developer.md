@@ -63,6 +63,8 @@ always used in a similar manner; no surprises."
   |---|---|
   | report an error | `sq.errors`: `Error<Code>` and `Result<T>` ([errors.md](../../packages/package.squared-core/tree/squared/docs/developer/errors.md)) |
   | something to call during a call (a painter's selection, a visitor) | `sq::FunctionRef<R( Args... )>` from `sq.function`: 16 bytes, refers and never owns or allocates; never kept past the call (2026-12-27) |
+  | memory a frame or a model turn needs and then forgets | `sq::scratch()` from `sq.memory`: taken back by squared as the next starts; `Arena::Scope` for work nested inside one; never a buffer kept in a member only to avoid allocating (2026-12-28, [frame-memory.md](../plans/frame-memory.md)) |
+  | memory for things that live and go together (a level, a parse) | an `sq::Arena` you own: zeroed, freed all at once; only types with nothing to destroy go in |
   | a callback a widget keeps | function pointer plus `void*` (16 bytes), not `std::function` (32) ([gui.md](../../packages/package.squared-core/tree/squared/docs/developer/gui.md)) |
   | move between screens | `Stage`: push, pop, back, the deferred navigation queue ([stage.md](../../packages/package.squared-core/tree/squared/docs/developer/stage.md)) |
   | talk between threads, wait on a file descriptor | `Telegraph`, its watched descriptors ([messaging.md](../../packages/package.squared-core/tree/squared/docs/developer/messaging.md)) |
