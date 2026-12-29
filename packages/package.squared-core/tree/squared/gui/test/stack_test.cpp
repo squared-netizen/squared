@@ -69,6 +69,28 @@ int main()
         CHECK( stack.hit( 170.0F, 10.0F ) == part );
     }
 
+    // A table inside a widget of the layer (a panel's own lines) is that
+    // widget's: a tap on its empty space is the widget's, not the map's.
+    {
+        class Panel final : public Widget
+        {
+            public:
+                Panel() { lines = &static_cast<Table &>( add_actor( std::make_unique<Table>() ) ); }
+                [[nodiscard]] Size preferred_size( Painter &, const Skin & ) const override
+                {
+                    return { width(), height() };
+                }
+                void paint( Painter &, const Skin &, float, float ) const override {}
+                Table *lines = nullptr;
+        };
+        auto panel_widget = std::make_unique<Panel>();
+        Panel &panel = *panel_widget;
+        hud.add( std::move( panel_widget ) );
+        panel.set_bounds( 150.0F, 60.0F, 50.0F, 40.0F );
+        panel.lines->set_bounds( 0.0F, 0.0F, 50.0F, 40.0F );
+        CHECK( stack.hit( 170.0F, 80.0F ) == panel.lines );
+    }
+
     // Any other top layer still takes its whole box.
     Stack covered;
     covered.set_bounds( 0.0F, 0.0F, 100.0F, 100.0F );
