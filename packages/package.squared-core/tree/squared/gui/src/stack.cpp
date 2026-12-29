@@ -53,6 +53,27 @@ void Stack::layout( Painter &painter, const Skin &skin )
     }
 }
 
+namespace
+{
+
+// Whether `found`, hit in the layer `layer`, is only the layer's empty space:
+// the layer is a table, and so is `found` and everything between them (a
+// group of keys in one cell of a HUD table). A table inside a widget, such as
+// a panel's own lines, is that widget's, and takes its taps.
+[[nodiscard]] bool layer_space( const Actor &layer, const Actor &found ) noexcept
+{
+    for( const Actor *at = &found;; at = at->parent() ) {
+        if( at == nullptr || actor_cast<Table>( at ) == nullptr ) {
+            return false;
+        }
+        if( at == &layer ) {
+            return true;
+        }
+    }
+}
+
+} // namespace
+
 Actor *Stack::hit( float local_x, float local_y, bool require_touchable ) noexcept
 {
     if( !visible() || !contains( local_x, local_y ) ) {
@@ -66,8 +87,7 @@ Actor *Stack::hit( float local_x, float local_y, bool require_touchable ) noexce
         Actor *found = child->hit( local_x - child->x(), local_y - child->y(), require_touchable );
         // Nothing there, or only a table's empty space over another layer:
         // the layer under it. The bottom layer's is its own, as before.
-        if( found == nullptr ||
-            ( index > 0 && found == child && actor_cast<Table>( child ) != nullptr ) ) {
+        if( found == nullptr || ( index > 0 && layer_space( *child, *found ) ) ) {
             continue;
         }
         return found;
