@@ -126,7 +126,7 @@ name in the build is its file's: `settings.json` is the layout `settings`
 | `space` | `Space` | nothing but the cell's keys: an empty cell (libGDX's `table.add()`), there to keep a place; how big is its `pad`, `grow` and `span`. sqIDE's GUI editor outlines it and drops widgets on it |
 | `table` | `Table` | `rows` |
 | `scroll` | `ScrollPane` | one node |
-| `stack` | `Stack` | nodes, later on top. A `table` over another layer takes no touch of its own: where none of its nodes is, the touch goes to the layer under it (a HUD over a game's map) |
+| `stack` | `Stack` | nodes, later on top. A `table` over another layer takes no touch of its own: where none of its nodes is, the touch goes to the layer under it (a HUD over a game's map). A `table` inside it, with only tables between, counts as the layer's, so its empty space passes touches through too; one inside another widget is that widget's |
 | `flow` | `Flow` | `nodes`, `vertical` (a column): its nodes in a row that wraps to the next line, each at its preferred size (1.23.0) |
 | `tabs` | `TabbedPane` | `items` (the titles, `["Tree", "Model"]`), `nodes` (a page for each title), `style` (`"quiet"`: thin, as neovim's). Tabs along the bottom. In C++: `add<TabbedPane>("Tree\nModel")` (1.23.0) |
 | `drawer` | `Drawer` | `node` (its panel), `edge` (`"left"`, the default, or `"right"`), `style`. Behind a small tag at the edge; put it over the content in a `stack`: `{"type": "stack", "nodes": [the work, {"type": "drawer", ...}]}` (1.23.0) |
