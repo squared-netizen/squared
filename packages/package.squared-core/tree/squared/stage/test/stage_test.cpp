@@ -2269,6 +2269,20 @@ void kept_beneath_the_top()
     CHECK( reported( "  2 notes  scroll 120  edit in text field 1, 127 bytes" ) );
     CHECK( reported( "bound: " ) );
 
+    // The Console's `screens read`: the words on screen, in pixels.
+    reports.clear();
+    app.stage.read( { .write = collect, .context = nullptr } );
+    CHECK( reports.size() > 2 && reports.front() == "1080 2340" );
+    CHECK( std::ranges::any_of( reports, []( const std::string &line ) {
+        return line.ends_with( " Back" ); // the bar's button, under the list
+    } ) );
+    // The rows scrolled past, the screens under this one and the closed
+    // panes are not there to read.
+    CHECK( std::ranges::none_of( reports, []( const std::string &line ) {
+        return line.ends_with( " book 40" );
+    } ) );
+    CHECK( app.stage.texts().size() == reports.size() - 1 );
+
     // Low memory: the frame's scratch (the tables' working sizes among it)
     // gives its pages back at the next frame, and the frame still lays out.
     static_cast<void>( sq::scratch().push<std::byte>( 4 * sq::Arena::step ) );

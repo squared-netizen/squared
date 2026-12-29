@@ -240,6 +240,7 @@ local tests = {
   {"stage", "stage_alone_test", {"stage"}},
 
   {"gui", "batch_painter_test", {"gui"}},
+  {"gui", "text_reader_test", {"gui"}},
   {"gui", "ui_safe_area_test", {"gui"}},
   {"gui", "skin_loader_test", {"gui"}},
   {"gui", "ui_keys_test", {"gui"}},

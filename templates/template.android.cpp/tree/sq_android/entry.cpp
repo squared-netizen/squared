@@ -1227,8 +1227,9 @@ struct Platform {
         refused += console.add("app", "app [stop | start | restart]: the application, in this process",
                                app_command, this) != Added::added ? 1 : 0;
         refused += console.add("screens",
-                               "screens [low-memory]: the screen stack, its panes and what each "
-                               "keeps; low-memory: what the system sends when memory is short",
+                               "screens [read | low-memory]: the screen stack, its panes and what "
+                               "each keeps; read: the words on screen and where, in pixels; "
+                               "low-memory: what the system sends when memory is short",
                                screens_command, this) != Added::added ? 1 : 0;
         refused += console.add("paste", "paste: the clipboard into the input line, to read before Enter",
                                [](sq::console::Console&, const sq::console::Args&, void* self) {
@@ -1351,13 +1352,18 @@ struct Platform {
             self.app.low_memory();
             out.print("screens: low memory sent: the Stage let go of what it keeps warm, the "
                       "model hears of it at its next turn");
-        } else if (!verb.empty()) {
-            out.print("screens: screens, or screens low-memory", sq::console::Level::error);
+        } else if (!verb.empty() && verb != "read") {
+            out.print("screens: screens, screens read, or screens low-memory",
+                      sq::console::Level::error);
             return;
         }
         const auto line = [](void* console, std::string_view text) noexcept {
             static_cast<sq::console::Console*>(console)->print(text);
         };
+        if (verb == "read") {
+            self.app.stage.read({.write = line, .context = &out});
+            return;
+        }
         self.app.stage.describe({.write = line, .context = &out});
     }
 

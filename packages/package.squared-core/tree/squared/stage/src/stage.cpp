@@ -2389,6 +2389,46 @@ void Stage::describe( app::Report out ) noexcept
     } );
 }
 
+std::vector<gui::TextReader::Text> Stage::texts()
+{
+    if( drawing_ == nullptr || logical_width_ <= 0.0F || logical_height_ <= 0.0F ) {
+        return {};
+    }
+    gui::TextReader reader( drawing_->painter );
+    drawing_->ui.paint( reader );
+    std::vector<gui::TextReader::Text> out = reader.texts();
+    const float sx = static_cast<float>( drawing_->redraw.pixel_width ) / logical_width_;
+    const float sy = static_cast<float>( drawing_->redraw.pixel_height ) / logical_height_;
+    for( gui::TextReader::Text &text : out ) {
+        text.area = { text.area.x * sx, text.area.y * sy, text.area.width * sx,
+                      text.area.height * sy };
+    }
+    return out;
+}
+
+void Stage::read( app::Report out )
+{
+    if( drawing_ == nullptr ) {
+        out( "0 0" ); // no window: nothing to read
+        return;
+    }
+    out( std::format( "{} {}", drawing_->redraw.pixel_width, drawing_->redraw.pixel_height ) );
+    // A Console line's worth, cut between characters.
+    constexpr std::size_t most = 200;
+    for( const gui::TextReader::Text &text : texts() ) {
+        std::string_view words = text.text;
+        if( words.size() > most ) {
+            std::size_t end = most;
+            while( end > 0 && ( static_cast<unsigned char>( words[end] ) & 0xC0U ) == 0x80U ) {
+                --end;
+            }
+            words = words.substr( 0, end );
+        }
+        out( std::format( "{:.0f} {:.0f} {:.0f} {:.0f} {}", text.area.x, text.area.y,
+                          text.area.width, text.area.height, words ) );
+    }
+}
+
 // --- panes -----------------------------------------------------------------
 
 Stage::Pane *Stage::top_pane_slot() noexcept

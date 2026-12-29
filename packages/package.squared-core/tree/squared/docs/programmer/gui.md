@@ -59,6 +59,7 @@ as they arrived, and `squared/gui/input.cppm` and `module.cppm` include them.
 | `NinePatchDrawable` | `squared/gui/src/nine_patch_drawable.cppm` | Scalable drawable that preserves corners and stretches edges and center |
 | `BatchPainter` | `squared/gui/batch_painter.cppm` | The `Painter` that draws widgets through a `graphics::SpriteBatch` |
 | `ScaledPainter` | `squared/gui/scaled_painter.cppm` | A `Painter` that draws through another, moved and scaled: text measured unscaled, drawn scaled |
+| `TextReader` | `squared/gui/text_reader.cppm` | A `Painter` that draws nothing and keeps the words that would show, and where: what a test reads the screen with (`Stage::texts()`, the Console's `screens read`) |
 
 `paint_tree( actor, painter, skin, x, y )` paints an actor and what is in it
 as the Ui does: what a widget keeping widgets outside the tree paints them
