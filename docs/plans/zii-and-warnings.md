@@ -17,6 +17,7 @@ arenas are unproven, he chose: "Take the first three". So:
 | No allocation on a frame, held by tests | `code/test/cell_view_test.cpp` and `stage/test/stage_test.cpp` count zero; sqterm's per-frame `std::function` gone (sqterm 222) |
 | One non-owning callback type | `sq::FunctionRef` in `sq.function` (16 bytes, never owns or allocates); `sq::code::paint_cells` takes it |
 | Arenas (process, window, screen, frame), handles for skin resources, interned names, subsystem budgets (Sprints 1 to 5 below) | **research only**: not built until a measurement on the phone shows they pay off |
+| The arena, the frame's scratch and frame budgets (Sprints 1 and 2 here, and budgets) | **taken up 2026-12-28**: [frame-memory.md](frame-memory.md), its decisions logged in [frame-memory-decisions.md](frame-memory-decisions.md); handles and screen arenas still research |
 
 The draft vision in section 1 is kept as the record of what was researched.
 It is not squared's vision; the questions in section 4 after the first are

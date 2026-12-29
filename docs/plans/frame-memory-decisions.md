@@ -1,0 +1,184 @@
+# Decision log: frame arenas and frame budgets
+
+For [frame-memory.md](frame-memory.md). Jesse, 2026-12-28: "instead of
+questions this time answer them yourself and put a log of it in the docs."
+So each question that would have gone to him is here, with the options,
+the pick and why. Any of them can be reopened; the log says what would
+change.
+
+Priorities, in order: RAM, speed, developer ergonomics, extensibility.
+
+## 1. squared's own arena, or the standard library's `std::pmr`?
+
+1. `sq::Arena`, squared's own.
+2. `std::pmr::monotonic_buffer_resource` and `polymorphic_allocator`.
+
+**Pick: 1.** Measured here (research, Measured): 1,721 ns against 2,178 for
+1000 small blocks, with no virtual call per allocation and no 8-byte
+resource pointer in every container. squared's uses need spans and views,
+not standard containers in the arena. His rule for exceptions ("dont
+reinvent exceptions unless tests prove you can do better") applied: the
+bench is `sqmake arena-bench`. Reopen if a standard container has to live
+in an arena; a `memory_resource` face can be added then.
+
+## 2. How does code reach the frame's scratch?
+
+1. A `thread_local` (Unreal's, Unity's way).
+2. Passed down: through the `Painter` in widgets, the `Telegraph` in a model.
+3. One call, `sq::scratch()`, that knows the UI thread from the few threads
+   that have scratch of their own, by comparing `pthread_self()`.
+
+**Pick: 3.** At the apps' API level, 28, a `thread_local` read is a call to
+`__emutls_get_address` every time (compiled here; research). Passing it
+down means two ways (painters and telegraphs), and a painter is not where
+a model's helper is. One call is the same in a widget, a model and a
+helper both use; it costs a comparison while only the UI and the model
+have scratch.
+
+## 3. When is the scratch taken back?
+
+1. At the start of each frame (`App::update`), and of each model turn.
+2. At the end of each frame (after render).
+3. Only by hand.
+
+**Pick: 1.** squared owns both points already, so nothing is asked of an
+app. A model on the UI thread runs inside `App::update`, after the reset,
+so it shares the frame's scratch with the same lifetime. What input
+handling made before the frame is gone when the frame starts: what must
+reach the next frame is state, kept in members. Reopen if input handling
+needs scratch that survives into its frame.
+
+## 4. What may go in?
+
+1. Anything; the arena runs no destructors.
+2. Only types with no destructor to run, checked by the compiler
+   (`sq::ArenaValue`).
+
+**Pick: 2.** A `std::string` in an arena that is reset leaks its heap
+block, silently. The check makes the leak a compile error. Text goes in as
+`std::string_view` (`copy`, `format`).
+
+## 5. How much memory does it reserve and keep?
+
+1. A fixed block (Unity's 64 KB to 4 MB per thread).
+2. Address space reserved once (64 MiB), pages made real 64 KiB at a time,
+   kept between frames, given back past one step on low memory and in the
+   background.
+
+**Pick: 2.** Address space is plentiful on arm64 (the only ABI the template
+builds) and costs no RAM; a loading frame that needs 2 MB gets it without a
+second allocator, and gives it back when memory is short. Keeping pages
+between frames saves the system calls a frame would otherwise make.
+
+## 6. What happens past the reserve?
+
+1. Chain a second reservation.
+2. End the process with a line saying so, as `operator new` failing does.
+3. Fall back to the heap (Unity's way).
+
+**Pick: 2.** 64 MiB of scratch in one frame is a bug, and the budget
+(decision 10) says so at 1 MiB, long before. A heap fallback would make
+the "no allocation on a frame" rule fail quietly. Reopen with a measured
+frame that needs more.
+
+## 7. Nested work inside a frame
+
+1. A second scratch to pass to callees (Fleury's conflict pairs).
+2. A scope that rewinds on leaving (Unreal's `FMemMark`):
+   `const sq::Arena::Scope working = scratch.scope();`.
+
+**Pick: 2.** Layout is nested (a table in a table), and squared's `Table`
+already solved it with a stack of borrowed buffers: the scope is the same
+shape, shared. Rule: return nothing made inside a scope.
+
+## 8. Which of squared's kept buffers move onto it now?
+
+1. All that die with the frame: `Table`'s working sizes, `LinearLayout`'s
+   `hints_` and `main_sizes_`, `SwipeKey`'s `cut_`, text wrapping's
+   `thread_local` strings.
+2. Those, and `BatchPainter`'s glyph layout.
+3. None yet.
+
+**Pick: 1.** Each is scratch kept in a member only to avoid allocating,
+which is what the arena is for; each saves bytes per widget (RAM), and the
+`thread_local` an emulated-TLS call (speed). `BatchPainter`'s
+`GlyphLayout` owns vectors (it has a destructor) and there is one per
+painter, so it stays.
+
+## 9. Threads other than the UI's and the model's
+
+1. They share the UI's scratch.
+2. They get none; a debug build stops `sq::scratch()` on them.
+3. They make a `sq::ScratchThread` to get their own, and reset it per
+   turn; or own an `sq::Arena`.
+
+**Pick: 2 and 3.** Sharing would be a data race. A worker that wants the
+same convenience makes a `ScratchThread` (eight at once); the model's
+runner is the first user of it.
+
+## 10. Frame budgets: what, where, how loud
+
+1. Heap allocations only (today's Console report).
+2. Heap allocations (0), scratch used (1 MiB) and the frame's own work
+   time (16 ms), reported by the debug build like allocations: the first
+   at once, then a summary every 120 frames; the `alloc` command says how
+   they stand. Release builds measure nothing.
+3. The same, failing an assertion.
+
+**Pick: 2.** The allocation report already works that way and finds things
+(PR 333 came from it); the same shape is "no surprises". An assertion
+would stop a debug session over one slow frame, such as a screen's first.
+The numbers are settable (`sq::dev::set_frame_budget`) for an app with
+another target. 16 ms is one 60 Hz frame; the time measured is update and
+render, not waiting for the screen. Unity's report (research) shows most
+frames under 64 KB of scratch, so 1 MiB flags only outliers.
+
+## 11. Handles now?
+
+1. Build an index-and-generation handle type now, for the skin's resources
+   and widgets' style names.
+2. Not now: keep `messaging::Name` and `Address`, which are handles
+   already, and let sqgame's entities show what a squared handle needs.
+
+**Pick: 2.** Handles change how widgets and models refer to each other, so
+they would change the API, which Jesse wants to change little. sqgame's
+entity store is the first squared code with many items that come and go,
+and it will show what generations and saving need. Reopen when that store
+is designed.
+
+## 12. Screen arenas (a screen's widgets built in one block)
+
+1. Now.
+2. Later, if measured to matter.
+
+**Pick: 2.** Widgets own children through `std::unique_ptr` and hold
+`std::string`s; moving them into an arena changes every widget, and the
+API. The frame arena gives the per-frame win without that.
+
+## 13. Do the apps change?
+
+1. sqterm, sqIDE and the player call `reset_scratch()` themselves.
+2. `App` does it; apps change nothing to get it, and use `sq::scratch()`
+   where they want to.
+
+**Pick: 2.** "Hidden behind the stage abstraction": sqterm and sqIDE get
+the frame's scratch by vendoring the new squared. sqgame's player uses it
+for its model's per-turn lines, where it shows a measured gain (no heap
+block per line).
+
+## 14. What becomes of `Table::release_kept` and `Table::kept_count`?
+
+1. Kept, doing nothing.
+2. Removed; the Stage's low-memory hook trims the scratch instead, and its
+   Console line reports the scratch.
+
+**Pick: 2.** Two ways to say the same thing is the surprise to avoid.
+Nothing outside squared calls them (searched sqterm, sqIDE and sqgame).
+
+## 15. What does `format` cost?
+
+Measured, not chosen: `Arena::format` is within about 10% of
+`std::format` to a `std::string` (libc++'s fastest path), and writing to a
+plain `char *` was as slow as the arena. So it is used where it saves a
+heap block (a line longer than 22 bytes) or holds a frame to zero
+allocations, not for speed.
