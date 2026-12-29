@@ -133,22 +133,24 @@ float Card::height_at( Painter &painter, const Skin &skin, float width ) const
     const float inner = std::max( 1.0F, width - ( 2.0F * style.padding ) - beside );
     const float line = painter.measure_text( "M", font ).height;
     float height = style.padding;
-    if( std::isfinite( inner ) ) {
-        // The lines kept for this width, as paint uses: measuring again
-        // (a layout each turn) allocates nothing.
-        wrap_for( painter, inner, font );
+    if( std::isfinite( inner ) && inner == wrapped_inner_ && font == wrapped_font_ ) {
+        // The lines kept for this width, as paint uses.
         height += static_cast<float>( wrapped_title_.size() ) * line;
         for( const std::vector<std::string> &paragraph : wrapped_lines_ ) {
             height += style.spacing + ( static_cast<float>( paragraph.size() ) * line );
         }
     } else {
+        // Another width (a layout trying one, the preferred size's unwrapped
+        // one): the lines counted, none made, so measuring allocates nothing.
         if( !title_.empty() ) {
-            height += static_cast<float>( wrap_text( painter, title_, inner, font ).size() ) * line;
+            height +=
+                static_cast<float>( wrapped_line_count( painter, title_, inner, font ) ) * line;
         }
         for( const std::string &paragraph : lines_ ) {
-            height += style.spacing +
-                      ( static_cast<float>( wrap_text( painter, paragraph, inner, font ).size() ) *
-                        line );
+            height +=
+                style.spacing +
+                ( static_cast<float>( wrapped_line_count( painter, paragraph, inner, font ) ) *
+                  line );
         }
     }
     if( !actions_.empty() && std::isfinite( inner ) ) {

@@ -313,10 +313,15 @@ end
 
 -- The APK's copy is stripped (--strip-unneeded keeps the dynamic symbols the
 -- loader and dladdr() read); build/libNAME.so keeps its symbols for addr2line.
--- llvm-objcopy, which sqterm's llvm package has (llvm-strip it may not).
+-- A debug build's copy keeps its function table (.symtab; --strip-debug
+-- drops only debug information), so the Console's allocation lines name
+-- functions on the phone (sq.dev reads the table from the APK); a release
+-- build's has none. llvm-objcopy, which sqterm's llvm package has (llvm-strip
+-- it may not).
+local strip = mode.debug and "--strip-debug" or "--strip-unneeded"
 local stripped = toolchain.build .. "/apk/" .. name .. "/lib" .. name .. ".so"
 target{out = stripped, ins = {so}, desc = "strip lib" .. name .. ".so", cmds = {
-  {t.llvm_bin .. "/llvm-objcopy", "--strip-unneeded", so, stripped},
+  {t.llvm_bin .. "/llvm-objcopy", strip, so, stripped},
 }}
 
 -- More native libraries in the APK (app.native): each built with the app's
@@ -340,7 +345,7 @@ for _, n in ipairs(a.native or {}) do
   }
   local out = toolchain.build .. "/apk/" .. n.name .. "/lib" .. n.name .. ".so"
   target{out = out, ins = {lib}, desc = "strip lib" .. n.name .. ".so", cmds = {
-    {t.llvm_bin .. "/llvm-objcopy", "--strip-unneeded", lib, out},
+    {t.llvm_bin .. "/llvm-objcopy", strip, lib, out},
   }}
   apk_files[#apk_files + 1] = {"lib/arm64-v8a/lib" .. n.name .. ".so", out}
 end
