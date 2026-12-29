@@ -914,9 +914,11 @@ class Recording final : public gui::Painter
             return { 8.0F * static_cast<float>( text.size() ), 16.0F };
         }
         std::vector<graphics::Color> fills;
-        void fill_rectangle( const gui::Rectangle &, graphics::Color colour ) override
+        std::vector<gui::Rectangle> fill_rects;
+        void fill_rectangle( const gui::Rectangle &at, graphics::Color colour ) override
         {
             fills.push_back( colour );
+            fill_rects.push_back( at );
         }
         void stroke_rectangle( const gui::Rectangle &, graphics::Color, float ) override {}
         std::vector<graphics::Color> colours;
@@ -1108,6 +1110,26 @@ void wrapped()
     ui.layout( painter );
     view.set_scroll( 0.0F, 1.0e9F );
     CHECK( !view.wrap() && view.scroll_y() == 2.0F * 8.0F );
+
+    // Unwrapped, a line going on past the view has a mark in the edge's
+    // cell (Vim's extends and precedes): the long line at the right; once
+    // scrolled across, every line with text off to the left at the left.
+    const auto marked = [&]( float x, float row_top ) {
+        return std::ranges::any_of( painter.fill_rects, [&]( const gui::Rectangle &r ) {
+            return r.x == x && r.y == row_top && r.width == 4.0F && r.height == 8.0F;
+        } );
+    };
+    view.set_scroll( 0.0F, 0.0F );
+    painter.fill_rects.clear();
+    ui.paint( painter );
+    CHECK( marked( 396.0F, 8.0F ) );  // the long line, past the right edge
+    CHECK( !marked( 396.0F, 0.0F ) ); // "short" fits
+    CHECK( !marked( 20.0F, 8.0F ) );  // nothing off to the left yet
+    view.set_scroll( 100.0F, 0.0F );
+    painter.fill_rects.clear();
+    ui.paint( painter );
+    CHECK( marked( 20.0F, 0.0F ) && marked( 20.0F, 8.0F ) );
+    CHECK( marked( 396.0F, 8.0F ) ); // and still more to the right
 }
 
 void depths()

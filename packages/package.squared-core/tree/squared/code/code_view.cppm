@@ -206,7 +206,8 @@ class CodeView final : public gui::Widget
         [[nodiscard]] bool indent_tabs() const noexcept { return indent_tabs_; }
         [[nodiscard]] std::uint8_t tab_width() const noexcept { return tab_width_; }
         /** @brief Long lines wrapped at the view's edge, a character at a time (off
-         *  by default: they go on, and the view scrolls across). A file of more
+         *  by default: they go on, and the view scrolls across, with a mark,
+         *  `›` or `‹`, in the edge's cell of each line that goes on past it). A file of more
          *  than `most_wrapped_lines` lines is not wrapped: its rows would be
          *  counted again at every edit. */
         void set_wrap( bool on ) noexcept;

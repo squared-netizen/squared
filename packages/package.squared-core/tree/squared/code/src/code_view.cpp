@@ -15,6 +15,10 @@ namespace
 
 /// Drawn past a line a folded run follows: a midline ellipsis.
 constexpr char32_t fold_mark = U'\u22EF';
+// A line going on past the view's edge, unwrapped: these at that edge (Vim's
+// `listchars` extends and precedes).
+constexpr char32_t more_right_mark = U'\u203A';
+constexpr char32_t more_left_mark = U'\u2039';
 /// Further than this a finger moves, and it scrolls instead of tapping.
 constexpr float slop = 12.0F;
 /// A fling slows by e each this many seconds (as Android's scrollers do, about).
@@ -1627,6 +1631,10 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
             static_cast<void>( glyphs_->glyph( code, {} ) );
             at += length;
         }
+        if( !wrapped ) {
+            static_cast<void>( glyphs_->glyph( more_right_mark, {} ) );
+            static_cast<void>( glyphs_->glyph( more_left_mark, {} ) );
+        }
         if( glyphs_->generation() == generation ) {
             break;
         }
@@ -1787,6 +1795,38 @@ void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, flo
             painter.fill_rectangle( { at, top, std::max( rule, cell_w_ * 0.15F ), line_h_ },
                                     style.caret );
         }
+    }
+    // Unwrapped, a line with more past either edge: a mark in the edge's cell,
+    // over what is under it, so a long line never just runs off unseen.
+    if( !wrapped ) {
+        const float text_width = width() - gutter_;
+        const auto edge = static_cast<std::size_t>( ( scroll_x_ + text_width ) / cell_w_ );
+        const auto hidden_left = static_cast<std::size_t>( scroll_x_ / cell_w_ );
+        // How far past the edge to look for a character (spaces draw nothing).
+        constexpr std::size_t look_past = 64;
+        each_row( [&]( std::size_t row, std::size_t i, std::size_t, std::size_t ) {
+            const std::string_view line = model_->line( i );
+            const float top = top_of_row( row );
+            bool right = false;
+            static_cast<void>(
+                each_glyph( line, edge, edge + look_past, tab,
+                            [&]( char32_t, std::size_t, std::size_t ) { right = true; } ) );
+            bool left_more = false;
+            if( hidden_left > 0 ) {
+                static_cast<void>(
+                    each_glyph( line, 0, hidden_left, tab,
+                                [&]( char32_t, std::size_t, std::size_t ) { left_more = true; } ) );
+            }
+            if( right ) {
+                const float at = text_left + text_width - cell_w_;
+                painter.fill_rectangle( { at, top, cell_w_, line_h_ }, style.background );
+                paint_glyph( painter, more_right_mark, at, top, style.line_number );
+            }
+            if( left_more ) {
+                painter.fill_rectangle( { text_left, top, cell_w_, line_h_ }, style.background );
+                paint_glyph( painter, more_left_mark, text_left, top, style.line_number );
+            }
+        } );
     }
     // The selection's handles: a square under each end, for a finger to drag.
     // With a key sink, only over a touch selection (Vim's own visual mode,
