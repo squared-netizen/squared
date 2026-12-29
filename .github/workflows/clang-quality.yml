@@ -72,6 +72,23 @@ jobs:
           SQUARED_SANITIZE: ${{ matrix.sanitize }}
         run: sqmake --debug -j4 test
 
+      # The backend a phone draws with, off screen on Mesa's llvmpipe, and
+      # its pixels read back.
+      - name: The gles backend's sprites
+        if: matrix.sanitize == ''
+        working-directory: ${{ env.SQUARED }}
+        shell: bash
+        env:
+          CXX: clang++
+          CC: clang
+          SQUARED_GRAPHICS: gles
+          SQUARED_GLES_DEVICE: required
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends libegl-dev libgles-dev \
+            libegl-mesa0 libgl1-mesa-dri
+          sqmake --debug -j4 test
+
   clang-quality:
     runs-on: ubuntu-24.04
     timeout-minutes: 45

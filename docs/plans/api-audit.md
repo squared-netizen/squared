@@ -209,11 +209,15 @@ settled here, each with its reason, and he can overturn any of them.
 
 Sprint A (hard): lifetimes
 - [x] Registries for the process (squared PR 300)
-- [ ] `App::on_stop`, squared's statics on it, the guide's lifetimes section
-- [ ] Debug builds count and show missing names; tests read the count
-- [ ] Screen walk in squared's test kit; squared's own panes walked
-- [ ] sqIDE's and the player's walk tests; their launch-tied statics on
-      `on_stop` (native_ctrl, the live_* view pointers)
+- [x] `App::on_stop`, squared's statics on it, the guide's lifetimes section
+      (built as `App::at_end`, told which ended, a launch or an activity;
+      the lifetimes are said there and in `docs/developer/stage.md`)
+- [x] Debug builds count and show missing names; tests read the count
+- [x] Screen walk in squared's test kit (`sq.walk`); squared's own panes
+      walked (Settings and the file dialog, by the apps' walks)
+- [x] sqIDE's and the player's walk tests (the player's 2026-12-29); their
+      launch-tied statics (native_ctrl, the live_* view pointers) are each
+      cleared by the widget they name, as it goes
 
 Sprint B (hard): the platform layer in squared
 - [ ] squared android package: the loop, surface, files, keyboard, insets,
@@ -224,5 +228,8 @@ Sprint B (hard): the platform layer in squared
 - [ ] sqIDE's CI builds the player's walk against the squared change
 
 Tasks
-- [ ] The file dialog: `the_dialog` after a launch ends with it open
-- [ ] Vendored copies: the check in sqterm's and sqIDE's CI
+- [x] The file dialog: `the_dialog` after a launch ends with it open (the
+      next `show` forgets one whose pane is gone)
+- [x] Vendored copies: the check in sqterm's and sqIDE's CI
+      (`tools/vendor_framework.sh --check`, 2026-12-29: a copy that is not
+      its SQUARED_REV's fails; one behind squared's main is a warning)

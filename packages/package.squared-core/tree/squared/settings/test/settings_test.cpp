@@ -931,6 +931,67 @@ int main()
                                                                "zoom", "input", "preferences" } ) );
         CHECK( cards.open_card() == sq::Settings::no_card );
 
+        // Each card's icon from the app's icons: the one it names, squared's
+        // own for its cards, and a plain square for a card that names none
+        // or one the icons have not. An app with no icons draws none.
+        {
+            static std::vector<std::string> asked;
+            static const sq::gui::DrawablePtr drawn =
+                std::make_shared<sq::gui::ColorDrawable>( sq::graphics::Color::white() );
+            asked.clear();
+            const auto pictures = []( sq::gui::Widget &screen ) {
+                std::size_t count = 0;
+                const auto visit = [&count]( const auto &self, sq::gui::Actor &actor ) -> void {
+                    if( const auto *card = sq::gui::actor_cast<sq::gui::Card>( &actor ) ) {
+                        count += card->picture() != nullptr ? 1U : 0U;
+                    }
+                    if( auto *group = dynamic_cast<sq::gui::Group *>( &actor ) ) {
+                        for( std::size_t i = 0; i < group->child_count(); ++i ) {
+                            self( self, *group->child_at( i ) );
+                        }
+                    }
+                };
+                visit( visit, screen );
+                return count;
+            };
+            CHECK( pictures( *cards.make_view() ) == 0 );
+            stage.set_icons(
+                []( void * /*context*/, std::string_view name ) {
+                    asked.emplace_back( name );
+                    return name == "md-odd" ? nullptr : drawn;
+                },
+                nullptr );
+            static constexpr std::array one{ sq::SettingEntry::toggle( "odd.x", "Odd one" ) };
+            sq::Settings iconed( stage, preferences );
+            CHECK(
+                iconed.add( { .title = "Odd", .entries = one, .id = "odd", .icon = "md-odd" } ) );
+            CHECK( pictures( *iconed.make_view() ) == 5 );
+            CHECK( asked.size() == 6 && asked[0] == "md-odd" &&
+                   asked[1] == "md-square_rounded_outline" && asked[2] == "md-palette_outline" );
+            stage.set_icons( nullptr, nullptr );
+        }
+
+        // A card that shows too much says so.
+        {
+            static constexpr auto many = [] {
+                std::array<sq::SettingEntry, 17> all{};
+                constexpr std::array<std::string_view, 17> keys{ "m.a", "m.b", "m.c", "m.d", "m.e",
+                                                                 "m.f", "m.g", "m.h", "m.i", "m.j",
+                                                                 "m.k", "m.l", "m.m", "m.n", "m.o",
+                                                                 "m.p", "m.q" };
+                for( std::size_t i = 0; i < all.size(); ++i ) {
+                    all[i] = sq::SettingEntry::toggle( keys[i], keys[i] );
+                }
+                all[0] = all[0].in_advanced();
+                return all;
+            }();
+            CHECK( cards.audit().empty() );
+            sq::Settings full( stage, preferences );
+            CHECK( full.add( { .title = "Many", .entries = many } ) );
+            CHECK( ( full.audit() == std::vector<std::string>{
+                                         "Many: 16 settings outside Advanced; 15 is the most" } ) );
+        }
+
         const std::unique_ptr<sq::gui::Widget> view = cards.make_view();
         std::vector<std::string> words;
         words_of( *view, words );

@@ -20,7 +20,8 @@ struct Projection
 [[vk::binding( 0, 0 )]] Texture2D<float4> sprite_texture;
 [[vk::binding( 1, 0 )]] SamplerState sprite_sampler;
 
-// One vertex: what sprite_batch_common.cpp writes, eight floats.
+// One vertex: a SpriteVertex (sprite_batch.cppm); its colour is a byte a
+// channel in the buffer, 0 to 1 here.
 struct VertexIn
 {
     [[vk::location( 0 )]] float2 position : POSITION;

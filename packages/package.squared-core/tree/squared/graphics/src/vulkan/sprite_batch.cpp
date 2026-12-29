@@ -17,6 +17,7 @@
 
 module;
 
+#include <stddef.h>
 #include <vulkan/vulkan.h>
 
 module sq.graphics;
@@ -31,7 +32,6 @@ namespace sq::graphics
 namespace
 {
 
-constexpr std::size_t k_floats_per_vertex = 8;
 constexpr std::size_t k_vertices_per_sprite = 4;
 constexpr std::size_t k_indices_per_sprite = 6;
 
@@ -189,14 +189,15 @@ void destroy_pipeline() noexcept
     stages[1].pName = "pixel_main";
 
     VkVertexInputBindingDescription binding{};
-    binding.stride = sizeof( float ) * k_floats_per_vertex;
+    binding.stride = sizeof( SpriteVertex );
     binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
-    // x, y; u, v; r, g, b, a (sprite_batch_common.cpp).
+    // x, y; u, v; the colour, a byte a channel read as 0 to 1.
     const std::array<VkVertexInputAttributeDescription, 3> attributes = {
         VkVertexInputAttributeDescription{ 0, 0, VK_FORMAT_R32G32_SFLOAT, 0 },
-        VkVertexInputAttributeDescription{ 1, 0, VK_FORMAT_R32G32_SFLOAT, sizeof( float ) * 2 },
-        VkVertexInputAttributeDescription{ 2, 0, VK_FORMAT_R32G32B32A32_SFLOAT,
-                                           sizeof( float ) * 4 }
+        VkVertexInputAttributeDescription{ 1, 0, VK_FORMAT_R32G32_SFLOAT,
+                                           offsetof( SpriteVertex, u ) },
+        VkVertexInputAttributeDescription{ 2, 0, VK_FORMAT_R8G8B8A8_UNORM,
+                                           offsetof( SpriteVertex, color ) }
     };
     VkPipelineVertexInputStateCreateInfo input{};
     input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
@@ -410,7 +411,7 @@ void SpriteBatch::flush() noexcept
     VkDescriptorSet set = active_texture_->context_serial_ == Context::latest_serial()
                               ? vulkan::texture_set( active_texture_->handle_ )
                               : VK_NULL_HANDLE;
-    const std::size_t bytes = vertices_.size() * sizeof( float );
+    const std::size_t bytes = vertices_.size() * sizeof( SpriteVertex );
     const vulkan::StagedBytes staged = target.commands != VK_NULL_HANDLE && set != VK_NULL_HANDLE
                                            ? vulkan::stage( bytes )
                                            : vulkan::StagedBytes{};

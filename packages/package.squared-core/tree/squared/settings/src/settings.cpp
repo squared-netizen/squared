@@ -985,6 +985,7 @@ CardsView::CardsView( Settings &settings )
         slot->set_spacing( spacing );
         auto card = std::make_unique<gui::Card>( settings.card_title( cards_[at] ),
                                                  [this, at] { toggle( at ); } );
+        card->set_picture( settings.card_icon( cards_[at] ) );
         shown_.push_back( card.get() );
         static_cast<void>( slot->add( std::move( card ) ) );
         slots_.push_back( slot.get() );
@@ -1087,6 +1088,7 @@ void CardsView::show_found()
             settings_.open_card_ = at;
             static_cast<void>( clear_search() );
         } );
+        card->set_picture( settings_.card_icon( cards_[at] ) );
         static_cast<void>( found->add( std::move( card ) ) );
         static_cast<void>( found->add( std::move( table ) ) );
     }
@@ -1360,6 +1362,48 @@ std::string Settings::card_title( CardRef card ) const
             break;
     }
     return std::string( sections_[card.section].title );
+}
+
+gui::DrawablePtr Settings::card_icon( CardRef card ) const
+{
+    constexpr std::string_view plain = "md-square_rounded_outline";
+    std::string_view name;
+    switch( card.kind ) {
+        case CardRef::Kind::look:
+            name = "md-palette_outline";
+            break;
+        case CardRef::Kind::zoom:
+            name = "md-magnify_plus_outline";
+            break;
+        case CardRef::Kind::input:
+            name = "md-keyboard_outline";
+            break;
+        case CardRef::Kind::plugins:
+            name = "md-puzzle_outline";
+            break;
+        case CardRef::Kind::preferences:
+            name = "md-tune";
+            break;
+        case CardRef::Kind::app:
+            name = sections_[card.section].icon;
+            break;
+    }
+    gui::DrawablePtr icon = name.empty() ? nullptr : stage_.icon_named( name );
+    return icon != nullptr ? icon : stage_.icon_named( plain );
+}
+
+std::vector<std::string> Settings::audit() const
+{
+    std::vector<std::string> out;
+    for( const SettingSection &section : sections_ ) {
+        const auto shown = static_cast<std::size_t>(
+            std::ranges::count( section.entries, false, &SettingEntry::advanced ) );
+        if( shown > most_card_settings ) {
+            out.push_back( std::format( "{}: {} settings outside Advanced; {} is the most",
+                                        section.title, shown, most_card_settings ) );
+        }
+    }
+    return out;
 }
 
 std::string Settings::card_line( CardRef card ) const

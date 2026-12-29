@@ -272,6 +272,8 @@ bridge: its manifest had no INTERNET permission. squared 293
 squared 269 gives non-gles builds a Console `gl` command, so the Vulkan
 debug build links.
 
+Sprints 4 to 7 are not started (2026-12-29): no app needs them yet.
+
 ### Sprint 4: the way down for Vulkan
 
 Delivers: `import sq.vulkan;` for a renderer of one's own (kit-vulkan.md's
@@ -303,9 +305,13 @@ layout writer.
 
 ### Tasks
 
-- [ ] The smaller vertex (colour in four bytes), both backends.
-- [ ] squared-pg's kit-vulkan.md points here for its two open items.
-- [ ] sqterm's and sqIDE's copies of squared follow each release.
+- [x] The smaller vertex (colour in four bytes), both backends (1.74.0: 20
+      bytes, from 32; `vulkan_sprite_test`, and the new `gles_sprite_test`,
+      read its pixels back).
+- [x] squared-pg's kit-vulkan.md points here for its two open items.
+- [x] sqterm's and sqIDE's copies of squared follow each release (they
+      follow each merge that matters to them, and CI warns when one is
+      behind: api-audit.md).
 
 ## Questions for Jesse
 

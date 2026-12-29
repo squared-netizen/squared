@@ -18,6 +18,11 @@
 --   SQUARED_GRAPHICS=vulkan sqmake
 --                   the libraries with the vulkan backend, a compile check
 --                   (build/sqmake-vulkan; Vulkan's headers installed)
+--   SQUARED_GRAPHICS=gles sqmake --debug test
+--                   the gles backend's sprites, off screen, their pixels
+--                   read back (build/sqmake-gles; EGL's and GLES's headers
+--                   and Mesa's drivers installed: CI's libegl-dev,
+--                   libgles-dev)
 --   SQUARED_TARGET=android sqmake
 --                   the libraries for Android (the gles backend and the
 --                   Android-only sources), by the SDK's toolchain
@@ -71,6 +76,22 @@ if os.getenv("SQUARED_GRAPHICS") == "vulkan" then
       print("  test " .. program)
       if exec{program} ~= 0 then print("FAILED: " .. program) return 1 end
     end
+    print("all tests passed")
+    return 0
+  end})
+  return
+end
+-- SQUARED_GRAPHICS=gles: the backend a phone draws with, on this machine.
+-- The Context's window half is not run (it is Android's surface).
+if os.getenv("SQUARED_GRAPHICS") == "gles" then
+  toolchain.build = "build/sqmake-gles"
+  squared_settings = {root = "../squared", platform = "host", graphics = "gles", debug = mode.debug}
+  local libs = include("build/squared.lua")
+  local program = exe{name = "graphics/gles_sprite_test", deps = {libs.graphics},
+    srcs = {"../squared/graphics/test/gles_sprite_test.cpp"},
+    flags = {"-Wall", "-Wextra", "-Wpedantic"}, link = {"-lEGL", "-lGLESv2"}}
+  verb("test", {needs = {program}, call = function()
+    if exec{program} ~= 0 then print("FAILED: " .. program) return 1 end
     print("all tests passed")
     return 0
   end})

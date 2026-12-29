@@ -8,6 +8,8 @@ module;
 
 #include <GLES3/gl3.h>
 
+#include <stddef.h>
+
 module sq.graphics;
 
 import sq.math;
@@ -19,7 +21,6 @@ namespace sq::graphics
 namespace
 {
 
-constexpr std::size_t k_floats_per_vertex = 8;
 constexpr std::size_t k_vertices_per_sprite = 4;
 constexpr std::size_t k_indices_per_sprite = 6;
 
@@ -131,7 +132,7 @@ bool SpriteBatch::allocate_gpu_objects() noexcept
     // GL_STREAM_DRAW says so: the driver hands back fresh memory rather than
     // stalling until the GPU has finished reading the previous contents.
     const GLsizeiptr vertex_bytes = static_cast<GLsizeiptr>(
-        maximum_sprites_ * k_vertices_per_sprite * k_floats_per_vertex * sizeof( float ) );
+        maximum_sprites_ * k_vertices_per_sprite * sizeof( SpriteVertex ) );
     glBindBuffer( GL_ARRAY_BUFFER, vertex_buffer_ );
     glBufferData( GL_ARRAY_BUFFER, vertex_bytes, nullptr, GL_STREAM_DRAW );
 
@@ -199,20 +200,20 @@ void SpriteBatch::flush() noexcept
 
     glBindBuffer( GL_ARRAY_BUFFER, vertex_buffer_ );
     glBufferSubData( GL_ARRAY_BUFFER, 0,
-                     static_cast<GLsizeiptr>( vertices_.size() * sizeof( float ) ),
+                     static_cast<GLsizeiptr>( vertices_.size() * sizeof( SpriteVertex ) ),
                      vertices_.data() );
 
-    constexpr GLsizei stride = static_cast<GLsizei>( k_floats_per_vertex * sizeof( float ) );
+    constexpr GLsizei stride = static_cast<GLsizei>( sizeof( SpriteVertex ) );
     glEnableVertexAttribArray( 0 );
     glVertexAttribPointer( 0, 2, GL_FLOAT, GL_FALSE, stride, nullptr );
     // GL takes a buffer offset in a pointer parameter; there is no other spelling.
     // NOLINTBEGIN(performance-no-int-to-ptr)
     glEnableVertexAttribArray( 1 );
     glVertexAttribPointer( 1, 2, GL_FLOAT, GL_FALSE, stride,
-                           reinterpret_cast<const void *>( 2 * sizeof( float ) ) );
+                           reinterpret_cast<const void *>( offsetof( SpriteVertex, u ) ) );
     glEnableVertexAttribArray( 2 );
-    glVertexAttribPointer( 2, 4, GL_FLOAT, GL_FALSE, stride,
-                           reinterpret_cast<const void *>( 4 * sizeof( float ) ) );
+    glVertexAttribPointer( 2, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride,
+                           reinterpret_cast<const void *>( offsetof( SpriteVertex, color ) ) );
     // NOLINTEND(performance-no-int-to-ptr)
 
     glBindBuffer( GL_ELEMENT_ARRAY_BUFFER, index_buffer_ );

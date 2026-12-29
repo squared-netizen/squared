@@ -26,8 +26,12 @@ browse the same way.
 Dec 28: done ahead of A, as [search-and-files.md](search-and-files.md)'s
 Sprint 2 (`sq::FilesView`); Sprint A's create mode goes into FilesView.
 
-- [ ] The tree of cards, icons, the ls line, the i card and the hold menu
-      (New file, New folder, Import, Copy path, Rename, Delete) move from
-      sqIDE's Files pane into sq.dialogs.
-- [ ] FileDialog and sqIDE's Files tab both use it. RAM: cards are made
+- [x] The tree of cards, icons and the ls line move from sqIDE's Files pane
+      into sq.dialogs; the i card went (a chosen card shows its path and
+      type), and the hold menu is squared's `gui::ContextMenu`, with the
+      buttons an app gives (`FilesViewOptions::folder_actions`).
+- [ ] What the menu does (New file, New folder, Import, Rename, Delete) is
+      still sqIDE's (`file_tree.cpp`), so another app's dialog has none of
+      it. It goes with Sprint A, which makes files too.
+- [x] FileDialog and sqIDE's Files tab both use it. RAM: cards are made
       only for the folder in view.

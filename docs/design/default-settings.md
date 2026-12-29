@@ -1,5 +1,9 @@
 # squared's default settings: a plan
 
+The screen is cards since 2026-12-28
+([../plans/settings-cards.md](../plans/settings-cards.md)); "section" below is
+the word of the time only where it tells what was found or built then.
+
 Status: plan (2026-12-12); steps 1, 2, 4, 5 and 6 built (1.68.0, 1.69.0, 2026-12-16). Follows [preferences.md](preferences.md), which
 designed the preferences cartridge and the Settings screen and is mostly
 built. This plan settles what every squared app gets in Settings out of the
@@ -37,7 +41,7 @@ own settings first; Jesse, 2026-12-24). `Settings::set_actions( entries )`
 puts the place the screen is opened from's buttons first, under Back: a
 game's Quit to title while it is opened from play, cleared when play ends.
 
-| Section | Entries | Key | Default | Applied by |
+| Card | Entries | Key | Default | Applied by |
 |---|---|---|---|---|
 | Look | Look: the looks squared has, then the ones installed | `ui.look` | `look.dark` | `Settings::apply` → `Stage::set_look` |
 | Text | Size | `ui.font.size` | the look's | later: the Stage bakes the font again |
@@ -53,7 +57,7 @@ Rules for the keys:
 - **A look is kept by its cartridge's id** (`look.motif-light`), not its
   title, so a title can be translated or renamed. sqIDE's old values
   ("Motif", "Dark") are read as `look.motif-light` and `look.dark`, so
-  nobody's choice is lost when sqIDE moves to squared's section.
+  nobody's choice is lost when sqIDE moves to squared's card.
 - **Nothing is read that nothing applies.** A key goes in this table only
   with the code that applies it. `ui.skin` and `ui.theme.N` in
   preferences.md are dropped: a look is what a skin was meant to be, and a
@@ -67,7 +71,7 @@ Rules for the keys:
   which a test keeps equal, so a cartridge is the pattern for a look of
   someone's own.
 - **From cartridges** (built 2026-12-16): Import a look... (the Look
-  section) opens the file dialog in shared storage, and
+  card) opens the file dialog in shared storage, and
   `Settings::import_look(path)` keeps the cartridge through
   `Preferences::keep_cartridge(path, "look", "looks")`: exploded beside the
   preferences, checked (kind `look`, an id that names a folder), and moved
@@ -96,7 +100,7 @@ controls and one component, one behaviour
 
 ## 4. Applying settings
 
-`Settings::apply()` applies every standard key it owns, whichever sections
+`Settings::apply()` applies every standard key it owns, whichever cards
 are on (today it returns early when Zoom is off, so nothing after Zoom
 would apply). It is called at the start, after each change made on the
 screen, and after an import. It does nothing when the preferences'

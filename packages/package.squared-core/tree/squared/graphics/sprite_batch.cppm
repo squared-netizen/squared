@@ -17,6 +17,21 @@ class Texture;
 class TextureRegion;
 
 /**
+ * @brief One corner of a quad, as every backend's vertex buffer holds it. The
+ * colour is a byte a channel, which the GPU reads as 0 to 1: 20 bytes, where
+ * four floats of colour made 32.
+ */
+struct SpriteVertex final
+{
+        float x;
+        float y;
+        float u;
+        float v;
+        std::array<std::uint8_t, 4> color;
+};
+static_assert( sizeof( SpriteVertex ) == 20 );
+
+/**
  * @brief Efficiently draw ordered textured quads with the selected backend.
  */
 class SpriteBatch final
@@ -180,7 +195,7 @@ class SpriteBatch final
         void append_quad( const TextureRegion &region, const float *positions,
                           sq::graphics::Color color ) noexcept;
 
-        std::vector<float> vertices_;
+        std::vector<SpriteVertex> vertices_;
         std::size_t maximum_sprites_{ 0 };
         std::size_t sprite_count_{ 0 };
         std::size_t skipped_draws_{ 0 };

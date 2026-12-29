@@ -99,7 +99,7 @@ Done when: a tap in the dialog keeps its scroll and the tapped card's place (a t
 ### Sprint 5: custom widgets the GUI editor can show (squared, sqgame)
 
 - [x] squared: an unknown custom type is a placeholder box that keeps its place and names it.
-- [ ] sqgame player: `play.json` holds the HUD's widgets around a `map` custom; the HUD code finds them by name. Not started: player's `PlayView` draws the HUD itself (its pad, keys, log and cards, with two-thumb touch), so this is a rewrite of the play screen, for sqgame's plan.
+- [x] sqgame player: `play.json` holds the HUD's widgets around a `map` custom; the HUD code finds them by name (built in sqgame 282 to 285, on squared 332 and 334).
 
 ### Sprint 6: later
 
