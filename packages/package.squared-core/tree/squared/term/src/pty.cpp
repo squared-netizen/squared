@@ -148,6 +148,25 @@ void say( std::string_view text ) noexcept
     say( text.data(), text.size() );
 }
 
+// execve, again while the program is still being written (ETXTBSY: a
+// package update or an app's own repair writing it as a terminal starts;
+// Jesse's sqIDE after an update, 2026-12-29), for up to 3 s. In the child,
+// so async-signal-safe only: execve and nanosleep. Returns why it failed.
+int exec_waiting( const Exec &exec, char *const *environment ) noexcept
+{
+    constexpr int tries = 30;
+    for( int i = 0;; ++i ) {
+        ::execve( exec.path, exec.argv.data(), environment );
+        const int error = errno;
+        if( error != ETXTBSY || i + 1 >= tries ) {
+            return error;
+        }
+        timespec pause{ .tv_sec = 0, .tv_nsec = 100'000'000 };
+        while( ::nanosleep( &pause, &pause ) != 0 && errno == EINTR ) {
+        }
+    }
+}
+
 // Why execve failed, in words, chosen without allocating.
 std::string_view reason( int error ) noexcept
 {
@@ -242,8 +261,7 @@ void say_reason( int error ) noexcept
     char *const *environment = exec.envp.empty() ? environ : exec.envp.data();
     int error = ENOENT; // not on PATH
     if( exec.path != nullptr ) {
-        ::execve( exec.path, exec.argv.data(), environment );
-        error = errno;
+        error = exec_waiting( exec, environment );
     }
     say( exec.failure, exec.failure_size );
     say_reason( error );
@@ -516,8 +534,7 @@ namespace
     char *const *environment = exec.envp.empty() ? environ : exec.envp.data();
     int error = ENOENT;
     if( exec.path != nullptr ) {
-        ::execve( exec.path, exec.argv.data(), environment );
-        error = errno;
+        error = exec_waiting( exec, environment );
     }
     say( exec.failure, exec.failure_size );
     say_reason( error );
