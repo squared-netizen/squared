@@ -19,6 +19,9 @@ struct PointerEvent;
 class Button : public Widget
 {
     public:
+        /** @brief Identifier published for actor_cast<Button>(): it, and what derives from it. */
+        static constexpr ActorInterfaceId actor_interface_id = 0x42'54'54'4EU; // "BTTN"
+
         /** @brief Click action invoked when the button is activated. */
         using Callback = std::function<void()>;
 
@@ -28,6 +31,16 @@ class Button : public Widget
      * @param callback Click action; copied into the button.
      */
         explicit Button( std::string text = {}, Callback callback = {} );
+
+        [[nodiscard]] void *actor_interface( ActorInterfaceId id ) noexcept override
+        {
+            return id == actor_interface_id ? this : Widget::actor_interface( id );
+        }
+
+        [[nodiscard]] const void *actor_interface( ActorInterfaceId id ) const noexcept override
+        {
+            return id == actor_interface_id ? this : Widget::actor_interface( id );
+        }
 
         /**
      * @brief Replace the label text.

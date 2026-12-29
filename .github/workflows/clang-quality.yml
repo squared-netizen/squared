@@ -9,6 +9,10 @@ name: Clang Quality Audit
 # builds sqedit.
 #
 #   build and test   must pass, and print no compiler warning
+#   asserts          the debug build's tests: squared's asserts are on (the
+#                    release build is -DNDEBUG), so one that fails stops here
+#   sanitizers       the tests again under AddressSanitizer and
+#                    UndefinedBehaviorSanitizer (build/sanitize.lua)
 #   templates        tools/test_templates.lua: every template reads build.lua
 #                    alike (one sq/build/app.lua), and the terminal ones build
 #   lint             tools/lint.sh (format, source rules, clang-tidy) must
@@ -33,6 +37,41 @@ env:
   SQMAKE_VERSION: v0.13.2
 
 jobs:
+  # Beside the job below, not in it: a failed assert or a sanitizer's report
+  # ends its test, and the job's name says which of them found it.
+  checked:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Asserts
+            sanitize: ""
+          - name: Sanitizers
+            sanitize: "1"
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v6
+
+      - name: clang ${{ env.LLVM }}, sqmake, sqedit, third-party sources
+        uses: ./.github/actions/toolchain
+        with:
+          llvm: ${{ env.LLVM }}
+          sqmake: ${{ env.SQMAKE_VERSION }}
+          sqedit: ${{ env.SQEDIT_VERSION }}
+          squared: ${{ env.SQUARED }}
+
+      - name: The debug build's tests
+        working-directory: ${{ env.SQUARED }}
+        shell: bash
+        env:
+          CXX: clang++
+          CC: clang
+          SQUARED_SANITIZE: ${{ matrix.sanitize }}
+        run: sqmake --debug -j4 test
+
   clang-quality:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -41,42 +80,13 @@ jobs:
       - name: Check out project
         uses: actions/checkout@v6
 
-      - name: clang, libc++, clang-format and clang-tidy ${{ env.LLVM }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
-          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-$LLVM main" | sudo tee /etc/apt/sources.list.d/llvm.list
-          sudo apt-get update -q
-          sudo apt-get install --yes --no-install-recommends \
-            clang-$LLVM clang-format-$LLVM clang-tidy-$LLVM lld-$LLVM \
-            libc++-$LLVM-dev libc++abi-$LLVM-dev lldb-$LLVM lua5.4 neovim
-          # Unversioned names (clang++, clang-format, clang-tidy) are what the
-          # build and tools/lint.sh call.
-          echo "/usr/lib/llvm-$LLVM/bin" >> "$GITHUB_PATH"
-
-      - name: sqmake ${{ env.SQMAKE_VERSION }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          git clone --quiet --depth 1 --branch "$SQMAKE_VERSION" https://github.com/squared-netizen/sqmake "$RUNNER_TEMP/sqmake"
-          (cd "$RUNNER_TEMP/sqmake" && CXX=clang++ CC=clang AR=ar sh tools/bootstrap.sh)
-          echo "$RUNNER_TEMP/sqmake/build" >> "$GITHUB_PATH"
-
-      - name: sqedit ${{ env.SQEDIT_VERSION }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          git clone --quiet --depth 1 --branch "$SQEDIT_VERSION" https://github.com/squared-netizen/sqedit "$RUNNER_TEMP/sqedit"
-          CXX=clang++ CC=clang "$RUNNER_TEMP/sqmake/build/sqmake" -C "$RUNNER_TEMP/sqedit" -j4 build/sqedit
-          echo "$RUNNER_TEMP/sqedit/build" >> "$GITHUB_PATH"
-
-      - name: Third-party sources
-        working-directory: ${{ env.SQUARED }}
-        shell: bash
-        run: |
-          clang++ --version | head -n 1
-          ./tools/vendor_third_party.sh
+      - name: clang ${{ env.LLVM }}, sqmake, sqedit, third-party sources
+        uses: ./.github/actions/toolchain
+        with:
+          llvm: ${{ env.LLVM }}
+          sqmake: ${{ env.SQMAKE_VERSION }}
+          sqedit: ${{ env.SQEDIT_VERSION }}
+          squared: ${{ env.SQUARED }}
 
       - name: Build and test (sqmake, build.lua)
         working-directory: ${{ env.SQUARED }}

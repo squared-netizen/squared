@@ -1,0 +1,72 @@
+name: squared's toolchain
+description: >-
+  clang and libc++ from apt.llvm.org, sqmake and sqedit built from their tags,
+  and squared's third-party sources unpacked. What each of clang-quality.yml's
+  jobs starts with.
+
+inputs:
+  llvm:
+    description: clang's and libc++'s major version
+    required: true
+  sqmake:
+    description: sqmake's tag
+    required: true
+  sqedit:
+    description: sqedit's tag
+    required: true
+  squared:
+    description: the framework's folder
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: clang, libc++, clang-format and clang-tidy ${{ inputs.llvm }}
+      shell: bash
+      env:
+        LLVM: ${{ inputs.llvm }}
+        SQMAKE_VERSION: ${{ inputs.sqmake }}
+        SQEDIT_VERSION: ${{ inputs.sqedit }}
+      run: |
+        set -euo pipefail
+        curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+        echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-$LLVM main" | sudo tee /etc/apt/sources.list.d/llvm.list
+        sudo apt-get update -q
+        sudo apt-get install --yes --no-install-recommends \
+          clang-$LLVM clang-format-$LLVM clang-tidy-$LLVM lld-$LLVM \
+          libc++-$LLVM-dev libc++abi-$LLVM-dev lldb-$LLVM llvm-$LLVM \
+          libclang-rt-$LLVM-dev lua5.4 neovim
+        # Unversioned names (clang++, clang-format, clang-tidy) are what the
+        # build and tools/lint.sh call.
+        echo "/usr/lib/llvm-$LLVM/bin" >> "$GITHUB_PATH"
+
+    - name: sqmake ${{ inputs.sqmake }}
+      shell: bash
+      env:
+        LLVM: ${{ inputs.llvm }}
+        SQMAKE_VERSION: ${{ inputs.sqmake }}
+        SQEDIT_VERSION: ${{ inputs.sqedit }}
+      run: |
+        set -euo pipefail
+        git clone --quiet --depth 1 --branch "$SQMAKE_VERSION" https://github.com/squared-netizen/sqmake "$RUNNER_TEMP/sqmake"
+        (cd "$RUNNER_TEMP/sqmake" && CXX=clang++ CC=clang AR=ar sh tools/bootstrap.sh)
+        echo "$RUNNER_TEMP/sqmake/build" >> "$GITHUB_PATH"
+
+    - name: sqedit ${{ inputs.sqedit }}
+      shell: bash
+      env:
+        LLVM: ${{ inputs.llvm }}
+        SQMAKE_VERSION: ${{ inputs.sqmake }}
+        SQEDIT_VERSION: ${{ inputs.sqedit }}
+      run: |
+        set -euo pipefail
+        git clone --quiet --depth 1 --branch "$SQEDIT_VERSION" https://github.com/squared-netizen/sqedit "$RUNNER_TEMP/sqedit"
+        CXX=clang++ CC=clang "$RUNNER_TEMP/sqmake/build/sqmake" -C "$RUNNER_TEMP/sqedit" -j4 build/sqedit
+        echo "$RUNNER_TEMP/sqedit/build" >> "$GITHUB_PATH"
+
+    - name: Third-party sources
+      working-directory: ${{ inputs.squared }}
+      shell: bash
+      run: |
+        clang++ --version | head -n 1
+        ./tools/vendor_third_party.sh

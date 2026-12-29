@@ -17,6 +17,8 @@ In `squared/`, which `build.lua` describes:
 sqmake               # every library, sqconsole, dexgen and every test's program
 sqmake --debug       # the same at -O0 -g
 sqmake test          # every module's tests, each run from its module's folder
+sqmake --debug test  # the same with squared's asserts on
+SQUARED_SANITIZE=1 sqmake --debug test   # and under the sanitizers (below)
 sqmake headers       # the pinned FreeType sources, the modules' imports and names
 sqmake lint          # format, source rules, clang-tidy (../developer/lint.md)
 sqmake sizes         # the core types' sizes
@@ -38,6 +40,17 @@ run, and why.
 **Only what changed is built.** A target is made again when its inputs (the
 headers a compile read, the BMIs it imports) or its command change. With
 nothing changed, `sqmake` says `up to date`.
+
+**Asserts and sanitizers.** The release build defines `NDEBUG`, so its tests
+run no `assert`; the debug build's do. `SQUARED_SANITIZE=1` adds
+AddressSanitizer and UndefinedBehaviorSanitizer (`build/sanitize.lua`, in
+`build/sqmake-sanitize/`): a use after free, a read past an end or undefined
+behaviour ends the test that did it, with where the memory was made. It needs
+clang's compiler-rt (`libclang-rt-23-dev` from apt.llvm.org) and is for a
+desktop or CI, not the phone. Three tests are left out, and `build.lua` says
+why beside each. CI runs all three ways on every change. Another build of
+tests takes the same switch by including that file, as sqgame's `build.lua`
+and sqIDE's `test/host.lua` do.
 
 ## Third-party sources
 

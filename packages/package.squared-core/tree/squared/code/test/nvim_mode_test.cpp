@@ -663,22 +663,28 @@ void screen( const std::filesystem::path &dir, files::PosixFileSystem &fs )
             typed.emplace_back( more );
         }
     }
+    // Typed keys wait in nvim's queue, where a question overtakes them: a
+    // second line typed after each says that the first was run.
     const char *after = "return { vim.v.errmsg, vim.api.nvim_get_mode().blocking and 1 or 0, "
-                        "vim.fn.winheight(0), vim.o.lines, vim.fn.winnr('$') }";
+                        "vim.fn.winheight(0), vim.o.lines, vim.fn.winnr('$'), vim.g.sq_typed or 0 }";
+    std::int64_t count = 0;
     for( const std::string &line : typed ) {
         mode.command( "silent! tabonly!" );
         mode.command( "silent! only!" );
         mode.command( "buffer " + f );
         mode.command( "let v:errmsg = ''" );
         mode.run( line );
+        mode.run( "let g:sq_typed = " + std::to_string( ++count ) );
         std::string error;
         const bool done = asked( mode, view, ui, painter, after, [&]( const data::JsonValue &v ) {
             const data::JsonValue::Array *a = v.array_if();
-            if( a == nullptr || a->empty() || number( v, 1 ) != 0 ) {
+            if( a == nullptr || a->empty() || number( v, 1 ) != 0 || number( v, 5 ) != count ) {
                 return false;
             }
             if( const std::string *e = ( *a )[0].string_if() ) {
-                error = *e;
+                // netrw unmaps keys it may not have mapped, silenced (:sil!
+                // nunmap): nobody is shown it, and v:errmsg keeps it.
+                error = e->starts_with( "E31:" ) ? std::string() : *e;
             }
             return number( v, 4 ) == 1 && number( v, 2 ) >= number( v, 3 ) - 1;
         } );
