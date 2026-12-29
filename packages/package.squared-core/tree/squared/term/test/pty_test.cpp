@@ -8,6 +8,7 @@
 // Runs on the host: /bin/sh on Linux, /system/bin/sh on Android (Termux).
 
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -274,6 +275,28 @@ void cannot_run()
     CHECK( contains( screen_text( loop_said ), "loop of symbolic links (ELOOP)" ) );
     CHECK( wait_exit( looped ) == ( ProcessExit{ 127, 0 } ) );
     std::filesystem::remove( loop, ignored );
+
+    // A program still being written as it starts (ETXTBSY: an update
+    // writing it): it starts once the writer is done, within a few seconds,
+    // where it once failed at once (sqIDE's terminal after an update).
+    const std::filesystem::path busy_file = std::filesystem::temp_directory_path() / "sq-pty-busy";
+    std::filesystem::remove( busy_file, ignored );
+    {
+        std::ofstream( busy_file ) << "#!/bin/sh\necho started-after-write\n";
+    }
+    std::filesystem::permissions( busy_file, std::filesystem::perms::owner_all, ignored );
+    const int writer = ::open( busy_file.c_str(), O_WRONLY | O_APPEND | O_CLOEXEC );
+    CHECK( writer >= 0 );
+    Pty written;
+    CHECK( written.spawn( { .program = busy_file.string() } ).has_value() );
+    std::this_thread::sleep_for( std::chrono::milliseconds( 400 ) );
+    ::close( writer );
+    Terminal written_said = terminal_of( 80, 5 );
+    CHECK( pump( written, written_said, []( const std::string &text ) {
+        return contains( text, "started-after-write" );
+    } ) );
+    CHECK( wait_exit( written ) == ( ProcessExit{ 0, 0 } ) );
+    std::filesystem::remove( busy_file, ignored );
 
     // Refused before anything is made.
     Pty none;
