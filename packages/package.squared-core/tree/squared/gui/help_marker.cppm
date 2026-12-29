@@ -78,4 +78,11 @@ class HelpMarker final : public Widget
 [[nodiscard]] std::vector<std::string> wrap_text( Painter &painter, std::string_view text,
                                                   float width, const FontResource *font );
 
+/**
+ * @brief How many lines wrap_text makes of `text`: the same walk, and no
+ * strings made, so measuring a widget again allocates nothing.
+ */
+[[nodiscard]] std::size_t wrapped_line_count( Painter &painter, std::string_view text, float width,
+                                              const FontResource *font );
+
 } // namespace sq::gui
