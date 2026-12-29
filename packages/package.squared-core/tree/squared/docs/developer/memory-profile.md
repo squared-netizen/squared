@@ -38,7 +38,7 @@ Regenerate with ``sqmake sizes``.
 | `gui::Panel` | 168 | 8 |
 | `gui::Cell` | 72 | 8 |
 | `gui::Table` | 240 | 8 |
-| `gui::LinearLayout` | 176 | 8 |
+| `gui::LinearLayout` | 128 | 8 |
 | `gui::ScrollPane` | 168 | 8 |
 | `gui::List` | 384 | 8 |
 | `gui::PaneFrame` (internal) | 168 | 8 |
@@ -163,11 +163,17 @@ to 80 bytes when its four-byte modifiers became the one-byte `app::KeyModifiers`
 | `std::function` assignment | per callback with captures past SBO | global `new` |
 | `std::string` assignment | per name past SSO (15 bytes) | global `new` |
 
-**Everything allocates from the global allocator.** There is no arena, no
-pool, and no frame allocator anywhere in this tree. The project rules require
-that every subsystem allocate from an arena it owns, sized at init, and that
-the steady-state footprint be knowable before `main` runs. Neither holds
-today.
+**Most things allocate from the global allocator.** Since 2026-12-28 there
+is one frame allocator: `sq.memory`'s scratch, which every frame (and every
+model turn) gets and squared takes back as the next starts
+([../programmer/memory.md](../programmer/memory.md)). `Table`'s working sizes,
+`LinearLayout`'s hints and sizes, `SwipeKey`'s cut label and text wrapping's
+lines are made there; none of them keeps a buffer of its own any more
+(`LinearLayout` is 48 bytes smaller, `SwipeKey` 24). The scratch reserves
+64 MiB of address space, holds one 64 KiB step of memory once used, grows a
+step at a time, and gives its pages back on low memory and in the
+background. Subsystems that own an arena sized at init, as the old project
+rules asked, are still research ([zii.md](../../../../../../docs/design/research/zii.md)).
 
 Nothing allocates inside `Ui::paint` once text storage has grown. Until Sprint
 3 it did: every text a widget measured or drew made a fresh `GlyphLayout`, two

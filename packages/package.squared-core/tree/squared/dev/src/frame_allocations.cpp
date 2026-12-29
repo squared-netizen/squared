@@ -11,11 +11,13 @@ module;
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <time.h> // NOLINT(modernize-deprecated-headers): clock_gettime is POSIX
 #include <unistd.h>
 #include <unwind.h>
 
 module sq.dev;
 
+import sq.memory;
 import std;
 
 namespace sq::dev
@@ -52,6 +54,30 @@ std::atomic<std::uint64_t> g_peak_bytes{ 0 };
 std::uint64_t g_allocating_frames = 0;
 FrameAllocations g_total{};
 std::uint64_t g_worst = 0;
+
+// The budget, and frames over it: in this window, and since the start.
+// Touched only by the counted thread, as the tallies above.
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization): constinit, so made at compile time
+constinit FrameBudget g_budget{};
+std::int64_t g_frame_started_ns = 0;
+struct Over
+{
+        std::uint64_t time = 0;    ///< Frames over the time budget.
+        std::uint64_t scratch = 0; ///< Frames over the scratch budget.
+        std::chrono::nanoseconds worst_time{};
+        std::uint64_t worst_scratch = 0;
+};
+Over g_window_over{};
+Over g_over{};
+bool g_reported_first_over = false;
+std::uint64_t g_scratch_most = 0; ///< The most scratch any frame held.
+
+std::int64_t monotonic_ns() noexcept
+{
+    timespec now{};
+    static_cast<void>( ::clock_gettime( CLOCK_MONOTONIC, &now ) );
+    return ( static_cast<std::int64_t>( now.tv_sec ) * 1'000'000'000 ) + now.tv_nsec;
+}
 
 // Call sites. An allocation's site is the four innermost frames of the stack
 // that called operator new, starting at its direct caller: enough to name
@@ -663,6 +689,77 @@ void report( const FrameAllocations &frame ) noexcept
     g_window_worst = 0;
 }
 
+/// A duration in whole milliseconds, and tenths under ten.
+void add_milliseconds( Report &line, std::chrono::nanoseconds time ) noexcept
+{
+    const auto tenths = static_cast<std::uint64_t>( time.count() / 100'000 );
+    line.add( tenths / 10 );
+    if( tenths < 100 ) {
+        line.add( "." );
+        line.add( tenths % 10 );
+    }
+    line.add( " ms" );
+}
+
+void add_over( Report &line, const Over &over ) noexcept
+{
+    line.add( over.time );
+    line.add( " on time (most " );
+    add_milliseconds( line, over.worst_time );
+    line.add( "), " );
+    line.add( over.scratch );
+    line.add( " on scratch (most " );
+    line.add( over.worst_scratch / 1024 );
+    line.add( " KB)" );
+}
+
+/** @brief Frames over the budget: the first at once, then a summary a window. */
+void report_budget( const FrameAllocations &frame ) noexcept
+{
+    g_scratch_most = std::max( g_scratch_most, frame.scratch );
+    const bool slow = frame.time > g_budget.time;
+    const bool big = frame.scratch > g_budget.scratch;
+    for( Over *over : { &g_window_over, &g_over } ) {
+        if( slow ) {
+            ++over->time;
+            over->worst_time = std::max( over->worst_time, frame.time );
+        }
+        if( big ) {
+            ++over->scratch;
+            over->worst_scratch = std::max( over->worst_scratch, frame.scratch );
+        }
+    }
+    if( ( slow || big ) && !g_reported_first_over ) {
+        g_reported_first_over = true;
+        Report line;
+        line.add( "budget: frame " );
+        line.add( g_frames );
+        line.add( ": " );
+        add_milliseconds( line, frame.time );
+        line.add( ", " );
+        line.add( frame.scratch / 1024 );
+        line.add( " KB scratch (the first frame over its budget of " );
+        add_milliseconds( line, g_budget.time );
+        line.add( ", " );
+        line.add( g_budget.scratch / 1024 );
+        line.add( " KB)" );
+        line.send();
+    }
+    // report() has just closed a window: this one closes with it.
+    if( g_window_frames != 0 ) {
+        return;
+    }
+    if( g_window_over.time != 0 || g_window_over.scratch != 0 ) {
+        Report line;
+        line.add( "budget: over in the last " );
+        line.add( kSummaryFrames );
+        line.add( " frames: " );
+        add_over( line, g_window_over );
+        line.send();
+    }
+    g_window_over = {};
+}
+
 /** @brief What operator new does when malloc fails: the new handler, then bad_alloc. */
 [[noreturn]] void out_of_memory()
 {
@@ -756,9 +853,20 @@ void release( void *memory ) noexcept
 
 } // namespace
 
+void set_frame_budget( const FrameBudget &budget ) noexcept
+{
+    g_budget = budget;
+}
+
+FrameBudget frame_budget() noexcept
+{
+    return g_budget;
+}
+
 void frame_begin() noexcept
 {
     g_frame = {};
+    g_frame_started_ns = monotonic_ns();
     g_thread.store( pthread_self(), std::memory_order_relaxed );
     g_armed.store( true, std::memory_order_release );
 }
@@ -770,10 +878,15 @@ FrameAllocations frame_end() noexcept
         return {};
     }
     g_armed.store( false, std::memory_order_release );
-    const FrameAllocations frame = g_frame;
+    FrameAllocations frame = g_frame;
+    frame.time = std::chrono::nanoseconds( monotonic_ns() - g_frame_started_ns );
+    // The frame's scratch: taken back when it started (App::update), so its
+    // peak is this frame's.
+    frame.scratch = scratch().peak();
     ++g_frames;
     report_new_sites();
     report( frame );
+    report_budget( frame );
     return frame;
 }
 
@@ -800,6 +913,21 @@ void report_allocations() noexcept
     held.add( g_peak_bytes.load( std::memory_order_relaxed ) / 1024 );
     held.add( " KB), every thread" );
     held.send();
+    Report scratch_line;
+    scratch_line.add( "scratch: a frame held " );
+    scratch_line.add( g_scratch_most / 1024 );
+    scratch_line.add( " KB at most; this thread's holds " );
+    scratch_line.add( scratch().committed() / 1024 );
+    scratch_line.add( " KB of memory now" );
+    scratch_line.send();
+    Report budget;
+    budget.add( "budget: " );
+    add_milliseconds( budget, g_budget.time );
+    budget.add( " and " );
+    budget.add( g_budget.scratch / 1024 );
+    budget.add( " KB of scratch a frame; frames over since the start: " );
+    add_over( budget, g_over );
+    budget.send();
     for( std::size_t index = 0; index < kSites; ++index ) {
         if( g_sites[index].used ) {
             report_site( index );

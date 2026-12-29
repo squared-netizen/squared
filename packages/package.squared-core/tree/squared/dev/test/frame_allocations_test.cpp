@@ -6,6 +6,7 @@
 #include <unistd.h>
 
 import sq.dev;
+import sq.memory;
 
 import std;
 
@@ -99,6 +100,10 @@ int main()
     using sq::dev::frame_begin;
     using sq::dev::frame_end;
     using sq::dev::FrameAllocations;
+
+    // A budget no frame here reaches, until the budget's own part below.
+    sq::dev::set_frame_budget(
+        { .scratch = std::uint64_t{ 1 } << 30U, .time = std::chrono::seconds( 10 ) } );
 
     // Not counting: frame_end() without frame_begin() reports nothing.
     assert( frame_end().count == 0 );
@@ -272,6 +277,47 @@ int main()
 
     // A clean window sends nothing.
     for( int i = 0; i < 120; ++i ) {
+        frame_begin();
+        frame_end();
+    }
+    assert( listener.receive().empty() );
+
+    // The budget: a frame over its time, or over its scratch, is told at
+    // once (the first), then in its window's summary; the rest are not. Each
+    // frame starts with the scratch taken back, as App::update does.
+    sq::dev::set_frame_budget( { .scratch = 64 * 1024, .time = std::chrono::milliseconds( 5 ) } );
+    assert( sq::dev::frame_budget().scratch == 64 * 1024 );
+    for( int i = 0; i < 120; ++i ) {
+        sq::reset_scratch();
+        frame_begin();
+        if( i == 10 ) {
+            std::this_thread::sleep_for( std::chrono::milliseconds( 8 ) );
+        }
+        if( i == 20 ) {
+            static_cast<void>( sq::scratch().push<std::byte>( 128 * 1024 ) );
+        }
+        frame = frame_end();
+        if( i == 10 ) {
+            assert( frame.time >= std::chrono::milliseconds( 8 ) && frame.scratch == 0 );
+        }
+        if( i == 20 ) {
+            assert( frame.scratch == 128 * 1024 && frame.count == 0 );
+        }
+    }
+    lines.clear();
+    for( std::string next = listener.receive(); !next.empty(); next = listener.receive() ) {
+        std::printf( "  %s\n", next.c_str() );
+        lines.push_back( next );
+    }
+    assert( lines.size() == 2 );
+    assert( starts_with( lines[0], "budget: frame " ) );
+    assert( lines[0].find( "(the first frame over its budget of 5.0 ms, 64 KB)" ) !=
+            std::string::npos );
+    assert( starts_with( lines[1], "budget: over in the last 120 frames: 1 on time (most " ) );
+    assert( lines[1].find( "), 1 on scratch (most 128 KB)" ) != std::string::npos );
+    // A window within the budget sends nothing.
+    for( int i = 0; i < 120; ++i ) {
+        sq::reset_scratch();
         frame_begin();
         frame_end();
     }

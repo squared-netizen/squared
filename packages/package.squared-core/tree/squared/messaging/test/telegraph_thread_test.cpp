@@ -3,7 +3,8 @@
 // a model that sleeps rather than spins, ticks, the bounded wait (ended by
 // its timeout, by a drain, by quit), the order an event keeps behind held
 // states, the lifecycle waking the model, quit, the inline runner, and
-// timers (6.6b) on both. Run
+// timers (6.6b) on both; and the model's scratch, its own and taken back
+// each turn. Run
 // under ThreadSanitizer on desktop Linux before each package (Android's
 // clang ships no ThreadSanitizer runtime).
 //
@@ -16,6 +17,7 @@
 #include <sys/prctl.h>
 #include <time.h>
 
+import sq.memory;
 import sq.messaging;
 import sq.time;
 
@@ -633,6 +635,56 @@ void inline_runner()
 
 } // namespace
 
+// The model's sq::scratch(): its own thread's, not the UI's, and taken back
+// at each turn: what one turn pushes is gone by the next.
+struct ScratchShared
+{
+        std::atomic<const sq::Arena *> arena{ nullptr };
+};
+
+class ScratchModel final
+{
+    public:
+        explicit ScratchModel( ScratchShared &shared ) noexcept
+            : shared_( shared )
+        {}
+
+        void receive( Telegraph &telegraph, const Received &received ) noexcept
+        {
+            sq::Arena &scratch = sq::scratch();
+            shared_.arena.store( &scratch );
+            const std::size_t at_start = scratch.used();
+            static_cast<void>( scratch.push<std::byte>( 1000 ) );
+            const std::string_view line =
+                scratch.format( "turn {}", received.telegram.as_integer() );
+            CHECK( line.starts_with( "turn " ) );
+            // The value back when the turn found it empty; -1 when not.
+            static_cast<void>( telegraph.state( names::echo, at_start == 0
+                                                                 ? received.telegram.as_integer()
+                                                                 : std::int64_t{ -1 } ) );
+        }
+
+    private:
+        ScratchShared &shared_;
+};
+
+void model_scratch()
+{
+    sq::reset_scratch(); // this thread is the UI's
+    const auto owned = std::make_unique<TelegraphLine>();
+    TelegraphLine &line = *owned;
+    ScratchShared shared;
+    TelegraphUi &ui = line.ui();
+    Handler handler{ .ui = &ui };
+    ModelRunner<ScratchModel> runner( line, std::ref( shared ) );
+    // Each turn finds its scratch empty, after the one before pushed.
+    for( std::int64_t i = 1; i <= 100; ++i ) {
+        CHECK( ui.set( names::echo, i ) == SendResult::sent );
+        CHECK( wait_for( ui, handler, [&] { return ui.value( names::echo ) == i; } ) );
+    }
+    CHECK( shared.arena.load() != nullptr && shared.arena.load() != &sq::scratch() );
+}
+
 int main()
 {
     tick_clock();
@@ -648,6 +700,7 @@ int main()
     inline_runner();
     timers();
     inline_timers();
+    model_scratch();
     std::printf( "telegraph_thread_test: ok\n" );
     return 0;
 }

@@ -457,6 +457,11 @@ ModelRunner<Shop> runner( *line, on_ui_thread );           // or the UI's: runne
 | `threaded()` | whether the model has its own thread |
 | `~ModelRunner()` | asks the model to quit (it saves: `background` if the app was visible), wakes it, and waits for it to end; `M` is destroyed on the thread it lived on |
 
+Each turn starts with the model's scratch (`sq::scratch()`, [memory.md](memory.md))
+taken back: on its own thread the runner gives the thread scratch of its own
+(`sq::ScratchThread`), freed when the thread ends; inline, the model shares the
+frame's. What one turn formats to send goes there, and the send copies it.
+
 Preconditions: one runner to a line, and the line outlives the runner. A
 line serves one model: after its runner is gone it keeps that model's quit and
 values, so a second model needs a new line (the App makes one after a quit).

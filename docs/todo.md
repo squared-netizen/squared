@@ -49,3 +49,12 @@ rather than a tree of branches.
   Native editor card). Still open: card icons (gui::Card draws none),
   Reset on a long press, the typed words marked in a search, plugins'
   cards.
+
+## A debug build's stage_test fails at shutdown (found 2026-12-28)
+
+`sqmake --debug test` stops in `stage/stage_test`: `ValueCache::unbind`
+asserts `found` when `App::shut_down` empties the Stage (`Stage::clear`,
+`show_top`, `unbind_all`). The release build CI runs has no asserts, so it
+passes there. Seen on main at 7074455 and after; not caused by the frame
+arena. A binding is unbound twice, or one the cache never bound is
+unbound: find which before making asserts part of CI.

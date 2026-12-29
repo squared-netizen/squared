@@ -1,7 +1,7 @@
 // The dev log's listener: what the in-app Console reads the dev log through.
 // Lines reach it with their level, with or without a sink open, only on the
 // thread that set it, never once cleared; report_allocations() arrives through
-// it too. No socket is needed.
+// it too, with the frames' scratch and the budget. No socket is needed.
 
 #include <assert.h>
 
@@ -70,11 +70,15 @@ int main()
     assert( before >= 5 && starts_with( heard.lines[3], "alloc: frame 2: 1 allocations" ) );
     assert( starts_with( heard.lines[4], "alloc: site 1 (frame 2):" ) );
     sq::dev::report_allocations();
-    assert( heard.lines.size() == before + 3 );
+    assert( heard.lines.size() == before + 5 );
     assert( heard.lines[before] ==
             "alloc: 3 frames counted, 2 allocated: 2 allocations, 16 bytes; most in one frame: 1" );
     assert( starts_with( heard.lines[before + 1], "alloc: operator new holds " ) );
-    assert( heard.lines[before + 2] == heard.lines[4] );
+    assert( starts_with( heard.lines[before + 2], "scratch: a frame held 0 KB at most; " ) );
+    assert( heard.lines[before + 3] == "budget: 16 ms and 1024 KB of scratch a frame; frames over "
+                                       "since the start: 0 on time (most 0.0 ms), 0 on scratch "
+                                       "(most 0 KB)" );
+    assert( heard.lines[before + 4] == heard.lines[4] );
 
     // What operator new holds rises by a megabyte with a megabyte held, and
     // falls back when it is freed.
@@ -86,10 +90,10 @@ int main()
         auto megabyte = std::make_unique<char[]>( std::size_t{ 1024 } * 1024 );
         g_sink = megabyte.get();
         sq::dev::report_allocations();
-        assert( held_kb( heard.lines[heard.lines.size() - 2] ) >= base + 1024 );
+        assert( held_kb( heard.lines[heard.lines.size() - 4] ) >= base + 1024 );
     }
     sq::dev::report_allocations();
-    assert( held_kb( heard.lines[heard.lines.size() - 2] ) < base + 1024 );
+    assert( held_kb( heard.lines[heard.lines.size() - 4] ) < base + 1024 );
     const std::size_t reports = heard.lines.size();
 
     // Cleared: nothing more arrives.

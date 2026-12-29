@@ -102,7 +102,6 @@ class SwipeKey final : public Widget
         float at_y_ = 0.0F;
         double held_for_ = 0.0;
         bool showing_all_ = false;
-        mutable std::string cut_; ///< the centre's label as last cut to fit, reused each frame
         mutable graphics::GlyphLayout glyphs_; ///< the scaled labels' layout, kept between frames
 };
 

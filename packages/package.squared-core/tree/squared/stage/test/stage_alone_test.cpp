@@ -1,6 +1,7 @@
 // An App with no layout files (7.1): nothing defines layouts::all(), so the
 // framework's own, empty one links in its place. A C++ layout still shows, and
-// a tap naming another layout says there is none.
+// a tap naming another layout says there is none. And each frame starts with
+// the scratch taken back: sq::scratch() lasts one frame.
 
 #include <stdio.h>
 
@@ -9,6 +10,7 @@ import sq.assets;
 import sq.files;
 import sq.graphics;
 import sq.gui;
+import sq.memory;
 import sq.stage;
 
 import std;
@@ -94,6 +96,19 @@ int main()
     CHECK( app.stage.depth() == 1 );
 
     app.update( std::chrono::milliseconds( 16 ) );
+    app.render( graphics );
+
+    // What a frame (or the input before it) made in the scratch is gone
+    // when the next frame starts; and low memory gives its pages back.
+    sq::Arena &scratch = sq::scratch();
+    static_cast<void>( scratch.push<std::byte>( 4 * sq::Arena::step ) );
+    CHECK( scratch.used() >= 4 * sq::Arena::step );
+    app.update( std::chrono::milliseconds( 16 ) );
+    CHECK( scratch.used() < sq::Arena::step );
+    CHECK( scratch.committed() >= 4 * sq::Arena::step );
+    app.low_memory();
+    app.update( std::chrono::milliseconds( 16 ) );
+    CHECK( scratch.committed() <= 2 * sq::Arena::step );
     app.render( graphics );
     app.quit();
     app.dispose();

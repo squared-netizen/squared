@@ -21,7 +21,9 @@ exceptions gui/src/toggle_button.cpp 2
 exceptions gui/src/ui.cpp 10
 exceptions plugin/src/library.cpp 3  # the plugin boundary: an author's exception from make() is caught and kept as text, so none crosses into the app
 raw-delete dev/src/frame_allocations.cpp 12  # the replacement operator delete definitions (dev builds only)
+raw-delete tools/bench/arena_bench.cpp 1  # measures it: delete against sq::Arena (sqmake arena-bench)
 raw-new dev/src/frame_allocations.cpp 4  # the replacement operator new definitions (dev builds only)
+raw-new tools/bench/arena_bench.cpp 1  # measures it: new against sq::Arena (sqmake arena-bench)
 std-function assets/asset_manager.cppm 1
 std-function assets/src/asset_loader.cppm 1
 std-function gui/button.cppm 1

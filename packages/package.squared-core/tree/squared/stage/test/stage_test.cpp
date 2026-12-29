@@ -23,6 +23,7 @@ import sq.dev;
 import sq.files;
 import sq.graphics;
 import sq.gui;
+import sq.memory;
 import sq.messaging;
 
 import std;
@@ -2257,16 +2258,19 @@ void kept_beneath_the_top()
     CHECK( reported( "  2 notes  scroll 120  edit in text field 1, 127 bytes" ) );
     CHECK( reported( "bound: " ) );
 
-    // Low memory: the tables' working sizes go, and come back when needed.
-    CHECK( sq::gui::Table::kept_count() > 0 );
+    // Low memory: the frame's scratch (the tables' working sizes among it)
+    // gives its pages back at the next frame, and the frame still lays out.
+    static_cast<void>( sq::scratch().push<std::byte>( 4 * sq::Arena::step ) );
+    CHECK( sq::scratch().committed() >= 4 * sq::Arena::step );
     const int heard = counts.low_memory;
     app.low_memory();
-    CHECK( sq::gui::Table::kept_count() == 0 );
     platform.frame( app );
     CHECK( counts.low_memory == heard + 1 );
+    CHECK( sq::scratch().committed() <= 2 * sq::Arena::step );
     list->set_scroll_y( 400.0F );
     platform.frame( app );
-    CHECK( sq::gui::Table::kept_count() > 0 );
+    CHECK( sq::scratch().peak() > 0 ); // the tables laid out in it, then gave it back
+    CHECK( sq::scratch().used() == 0 );
     app.quit();
     app.dispose();
 }

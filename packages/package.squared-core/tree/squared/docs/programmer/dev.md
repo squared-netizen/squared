@@ -194,9 +194,34 @@ const sq::dev::FrameAllocations used = sq::dev::frame_end();
 
 ```cpp
 struct FrameAllocations {
-    std::uint64_t count = 0;  // calls to operator new, every form
-    std::uint64_t bytes = 0;  // bytes those calls asked for
+    std::uint64_t count = 0;    // calls to operator new, every form
+    std::uint64_t bytes = 0;    // bytes those calls asked for
+    std::uint64_t scratch = 0;  // the most of sq::scratch() the frame held
+    std::chrono::nanoseconds time{};  // from frame_begin() to frame_end()
 };
+```
+
+### FrameBudget, set_frame_budget, frame_budget
+
+```cpp
+struct FrameBudget {
+    std::uint64_t scratch = 1 << 20;                     // 1 MiB of sq::scratch()
+    std::chrono::nanoseconds time = std::chrono::milliseconds( 16 );  // update and render
+};
+void set_frame_budget( const FrameBudget &budget ) noexcept;
+FrameBudget frame_budget() noexcept;
+```
+
+What a frame may cost before it is reported. A frame over either is told
+over the log sink as an allocating frame is: the first at once, then a
+summary every 120 frames that had any. Heap allocations have no budget of
+their own: every one is reported. The time is the frame's own work, not the
+wait for the screen; the scratch is [memory.md](memory.md)'s, which
+`App::update` takes back as each frame starts.
+
+```text
+budget: frame 1: 41 ms, 3 KB scratch (the first frame over its budget of 16 ms, 1024 KB)
+budget: over in the last 120 frames: 2 on time (most 19 ms), 0 on scratch (most 0 KB)
 ```
 
 ### frame_begin
@@ -226,12 +251,15 @@ void report_allocations() noexcept;
 
 Reports every frame counted so far through `log_line()`: one summary line;
 what `operator new` holds now, on every thread (squared's and your own heap,
-apart from the GPU driver's and the C library's direct `malloc`); then a
-`site` line for every site found.
+apart from the GPU driver's and the C library's direct `malloc`); the
+frames' scratch; the budget and the frames over it; then a `site` line for
+every site found.
 
 ```text
 alloc: 1840 frames counted, 3 allocated: 6 allocations, 288 bytes; most in one frame: 2
 alloc: operator new holds 4120 KB in 1873 blocks now (peak 6212 KB), every thread
+scratch: a frame held 12 KB at most; this thread's holds 64 KB of memory now
+budget: 16 ms and 1024 KB of scratch a frame; frames over since the start: 1 on time (most 41 ms), 0 on scratch (most 0 KB)
 alloc: site 1 (frame 3): libdemo.so 0x4a5f0 < libdemo.so 0x51c2c < ...
 ```
 

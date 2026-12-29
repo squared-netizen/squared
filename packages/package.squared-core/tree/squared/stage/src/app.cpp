@@ -6,6 +6,7 @@ module sq.stage;
 
 import sq.app;
 import sq.files;
+import sq.memory;
 import sq.time;
 import std;
 
@@ -206,6 +207,9 @@ void App::handle_event( const app::Event &event )
 
 void App::update( std::chrono::nanoseconds delta )
 {
+    // A frame starts: what the last one made in sq::scratch() is taken
+    // back. A model on this thread shares it for its turn.
+    reset_scratch();
     if( model_ != nullptr ) {
         static_cast<void>( model_->turn() );
     }
@@ -264,6 +268,8 @@ void App::background()
     }
     visible_ = false;
     left_at_ = time::since_boot();
+    // Off the screen: the scratch's pages go back at the next reset.
+    trim_scratch();
     line_.ui().background();
     // A model on this thread takes its turn now, so it saves before the app
     // stops: it may not run again. On its own thread it wakes for it.
@@ -277,6 +283,7 @@ void App::low_memory()
     // Screens beneath the top keep no widgets already; the Stage lets go of
     // what it keeps warm, and the model hears of it.
     stage.low_memory();
+    trim_scratch(); // every thread's scratch, at its next reset
     line_.ui().low_memory();
 }
 
