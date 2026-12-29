@@ -233,6 +233,14 @@ Settings *start_settings( Stage &stage, std::string_view app_id, const SettingsS
     }
     kept.emplace( std::move( *opened ) );
     preferences::set_current( &*kept ); // what app code reads its settings through
+    // A later window with squared_main not run again (an app kept running,
+    // as sqIDE is): its files too, not the gone window's (sqIDE crashed
+    // reading through them, 2026-12-29, after leaving it and coming back).
+    static_cast<void>( stage.on_files_moved(
+        []( void *context, files::FileSystem &moved ) noexcept {
+            static_cast<preferences::Preferences *>( context )->use_files( moved );
+        },
+        &*kept ) );
     settings.emplace( stage, *kept, start.standard );
     if( !start.default_look.empty() ) {
         static_cast<void>( settings->set_default_look( start.default_look ) );

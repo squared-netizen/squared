@@ -306,8 +306,9 @@ class App final : public app::Application
 // pointer crossed a 64-byte step); 92,928 since 1.21.0 (the system gestures
 // and the drawer tags kept clear of them crossed the next); 1,536 more since
 // the Stage holds 64 added screens and 64 custom types, not 16 each; three
-// 64-byte steps more for at_end's eight hooks (Dec 2026, 129 bytes).
-static_assert( sizeof( App ) <= sizeof( messaging::TelegraphLine ) + 6080 );
+// 64-byte steps more for at_end's eight hooks (Dec 2026, 129 bytes); one more
+// for the Stage's four told a later window's files (Dec 2026, 64 bytes).
+static_assert( sizeof( App ) <= sizeof( messaging::TelegraphLine ) + 6144 );
 
 } // namespace sq
 

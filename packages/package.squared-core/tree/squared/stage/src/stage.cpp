@@ -731,9 +731,32 @@ void Stage::after_next_frame( FrameHook hook, void *context ) noexcept
     frame_context_ = hook != nullptr ? context : nullptr;
 }
 
+bool Stage::on_files_moved( FilesMoved moved, void *context ) noexcept
+{
+    for( auto &[told, with] : files_moved_ ) {
+        if( told == moved && with == context ) {
+            return true;
+        }
+        if( told == nullptr ) {
+            told = moved;
+            with = context;
+            return true;
+        }
+    }
+    return false;
+}
+
 void Stage::attach( app::Runtime &runtime )
 {
+    const files::FileSystem *before = files_;
     files_ = &runtime.files;
+    if( before != nullptr && before != files_ ) {
+        for( const auto &[told, with] : files_moved_ ) {
+            if( told != nullptr ) {
+                told( with, *files_ );
+            }
+        }
+    }
     if( zoom_steps_ == 0 ) {
         read_zoom(); // once a process: the last one's, or 100
     }

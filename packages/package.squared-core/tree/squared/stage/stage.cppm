@@ -345,6 +345,14 @@ class Stage final
          * `map`); nullptr before the first window.
          */
         [[nodiscard]] files::FileSystem *files() const noexcept { return files_; }
+        /// Told a later window's files (Android made the activity again, the
+        /// process and its App kept): what holds the last window's, which
+        /// went with it, takes these. squared_main does not run again then.
+        using FilesMoved = void ( * )( void *context, files::FileSystem &files ) noexcept;
+        /// At most `files_moved_most`; one already there (the same pair) is
+        /// not added again. False when there is no room.
+        bool on_files_moved( FilesMoved moved, void *context ) noexcept;
+        static constexpr std::size_t files_moved_most = 4;
 
         /**
          * @brief The platform's clipboard: what a paste reads, a copy writes;
@@ -832,6 +840,7 @@ class Stage final
         files::FileSystem *skin_files_ = nullptr;
         /// The platform's files, from the window's runtime (files()).
         files::FileSystem *files_ = nullptr;
+        std::array<std::pair<FilesMoved, void *>, files_moved_most> files_moved_{};
         SurfaceHook surface_hook_ = nullptr;
         void *surface_context_ = nullptr;
         FrameHook frame_hook_ = nullptr;
@@ -893,9 +902,10 @@ class Stage final
 // kept clear of them (1.21.0, 48: a pointer, four 8-byte rects, a count); the
 // two-finger tap's hook and its context (1.33.0, 16); the look set, kept for
 // the next window (1.59.0, 8: made only when one is set); reduce motion in
-// the flags' spare bit. The bindings, and
+// the flags' spare bit; who is told a later window's files (Dec 2026, 64: four
+// hooks and their contexts). The bindings, and
 // the fingers a pinch follows, are the window's, in its Drawing (with what
 // the screen shown takes Back for, plugin Sprint 6b).
-static_assert( sizeof( Stage ) == 5728 );
+static_assert( sizeof( Stage ) == 5792 );
 
 } // namespace sq

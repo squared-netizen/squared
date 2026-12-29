@@ -966,7 +966,8 @@ struct Platform {
     std::array<char, 512> data_path{};
     std::array<char, 512> push_path{};
 #ifdef SQUARED_BRIDGE_PORT
-    /// The Console from Termux: `sqmake console` (about 17 KB, no allocation).
+    /// The Console from a terminal: `sqmake console` (about
+    /// 17 KB, no allocation).
     sq::console::Bridge bridge;
     ALooper* looper{nullptr};
 #endif
@@ -1386,10 +1387,12 @@ struct Platform {
     }
 
 #ifdef SQUARED_BRIDGE_PORT
-    /// Listen for Termux's sqconsole on this project's port (mk/pkg_squared_core.mk
-    /// makes the port and the secret; build/dev/bridge.conf holds them), and
-    /// mirror every Console line to it. Its sockets are watched by this
-    /// thread's looper, so it costs nothing while nobody talks to it.
+    /// Listen for sqconsole on this project's port
+    /// (mk/pkg_squared_core.mk makes the port and the
+    /// secret; build/dev/bridge.conf holds them), and
+    /// mirror every Console line to it. Its sockets are
+    /// watched by this thread's looper, so it costs nothing
+    /// while nobody talks to it.
     void open_bridge() {
         std::array<char, 33> secret{};
         std::snprintf(secret.data(), secret.size(), "%016llx%016llx",
@@ -1460,7 +1463,7 @@ struct Platform {
         for (auto at = lines.last(200); at != lines.end(); ++at) {
             self.bridge.send((*at).level, (*at).text);
         }
-        SQ_LOGI("bridge: Termux connected");
+        SQ_LOGI("bridge: a console connected");
     }
 #endif
 
@@ -2383,8 +2386,9 @@ void android_main(android_app* app) {
             sleeping = timeout != 0;
         }
 #ifdef SQUARED_CONSOLE
-        // A `dump` still running (from Termux, the app idle or in the
-        // background): wake for its next line every 16 ms, then sleep again.
+        // A `dump` still running (from a terminal, the app
+        // idle or in the background): wake for its next
+        // line every 16 ms, then sleep again.
         if ((timeout < 0 || timeout > 16) && !platform->finishing && platform->console.dumping()) {
             timeout = 16;
             sleeping = platform->surface_ready;
