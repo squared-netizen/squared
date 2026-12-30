@@ -4,8 +4,11 @@
 //
 // Today, the tool API: the socket the sqterm-* commands (sqterm-install,
 // sqterm-open, sqterm-launch) ask Android through, in any app that has
-// sqterm's shell (sqterm, sqIDE).
+// sqterm's shell (sqterm, sqIDE). And create_in: an app's activity run with
+// its files elsewhere (a game in sqIDE's play window). The platform layer
+// itself is android/app/, compiled into each app.
 
 export module sq.android;
 
+export import :app;
 export import :tool_api;

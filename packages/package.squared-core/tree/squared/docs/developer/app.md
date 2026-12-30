@@ -207,9 +207,8 @@ with `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE` from API 30;
 | the three LAYOUT flags )` from 19 to 29. Asked again after each focus (a
 dialog or the keyboard can bring them back on the older releases).
 
-Known limitation: the JNI code lives in the seeded `sq_android/entry.cpp`, so
-each generated project carries a copy. When the `app` module gets a compiled
-library, it belongs there.
+The JNI code is squared's Android platform layer
+([platform-android.md](platform-android.md)): one copy, compiled into each app.
 
 ## Runtime
 

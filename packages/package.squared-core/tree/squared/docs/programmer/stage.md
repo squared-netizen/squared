@@ -5,7 +5,7 @@ Internals: [../developer/stage.md](../developer/stage.md).
 An app is a model and its screens. **`sq::App`** holds the Telegraph, runs
 the model at its far end, and holds the **`sq::Stage`** at its near one: the
 screens, the skin, drawing and input. You write two things, `squared_main`
-and your model; the platform layer (the Android template's `entry.cpp`) does
+and your model; the platform layer (`android/app/entry.cpp`) does
 the rest.
 
 | Header | Gives you |

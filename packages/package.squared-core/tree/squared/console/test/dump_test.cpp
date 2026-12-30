@@ -161,6 +161,14 @@ void dump_runs_one_a_frame()
     console->run( "dump stop" );
     CHECK( lines_since( *console, from ).back() == "dump: stopped; 2 not run" );
     CHECK( !console->dumping() );
+
+    // A command its model answers later: busy until the app says it came.
+    static bool answered = false;
+    CHECK( !console->busy() );
+    console->set_waiting( []() noexcept { return !answered; } );
+    CHECK( console->busy() && !console->dumping() );
+    answered = true;
+    CHECK( !console->busy() );
     console->update();
     CHECK( calls.b == 1 );
 
