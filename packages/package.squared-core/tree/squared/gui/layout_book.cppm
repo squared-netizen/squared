@@ -147,6 +147,15 @@ class LayoutBook final
         [[nodiscard]] const data::JsonValue &root( std::size_t i ) const { return files_[i].root; }
         [[nodiscard]] std::optional<std::size_t> index_of( std::string_view name ) const noexcept;
 
+        /**
+         * @brief File `i` as `text` from now on, in place of what was read:
+         * an editor's edit, before it is in the file (1.75.0). Only that file
+         * is read again; its kind too, so the others' taps know it.
+         * @return False when `text` is not a layout file as far as its kind:
+         * nothing changes, and `problems()` says why.
+         */
+        [[nodiscard]] bool replace( std::size_t i, std::string_view text );
+
         /** @brief names.json, read: what a bind and a tap may name. */
         [[nodiscard]] const NameSchema &schema() const noexcept { return schema_; }
         /** @brief Each address's C++ name, as `schema().names` orders them; empty where it has none. */

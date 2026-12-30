@@ -307,6 +307,7 @@ for( const sq::gui::FileProblem &p : book.problems() ) { ... }
 | `layouts_home(workspace)` | Where names.json and layouts/ are: `sq/`, or `sq_app/` in the older shape |
 | `book.read(place)` | names.json (each name's C++ identifier checked), every layout's name and kind, the landing; what was read before is gone |
 | `book.compile(i)` | Layout `i` into the book's storage, checked; nothing, with `problems()`, when it is wrong |
+| `book.replace(i, text)` | File `i` as an editor's text from now on, before it is saved: that file alone is read again; false, with `problems()`, when `text` is no layout (1.75.0) |
 | `book.compile_all()` | Every layout that compiles, each a `LayoutTable` with storage of its own (what the build writes out) |
 | `book.taps(i)`, `exits(i)` | Every tap in file `i` with its path (`rows[1][0].tap`); those that push, replace or open, each once |
 | `book.flow()` | The files in the flow's order: the landing, then what its taps reach, breadth first, then the rest |

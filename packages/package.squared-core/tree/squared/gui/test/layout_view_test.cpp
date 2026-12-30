@@ -724,9 +724,197 @@ void the_selected_node_is_grabbed()
     CHECK( seen.phases.empty() );
 }
 
+/// Held first (`set_hold_to_grab`): a drag that starts on the selected node
+/// pans; one that was held still moves it; a hold let go is a press; two
+/// taps open.
+void a_node_is_held_before_it_is_dragged()
+{
+    Ui ui( 400.0F, 600.0F );
+    Recording painter;
+    auto made = std::make_unique<LayoutView>();
+    LayoutView &view = *made;
+    ui.set_content( std::move( made ) );
+    Scratch scratch;
+    LayoutWriter writer( scratch.nodes, scratch.text, scratch.numbers );
+    writer.add<Label>( "Drag me" );
+    writer.row();
+    writer.add<Label>( "Not me" );
+    CHECK( writer.complete() );
+    CHECK( view.show( writer.layout(), ui.skin(), {} ).ok() );
+    ui.layout( painter );
+    view.set_hold_to_grab( true );
+
+    struct Seen
+    {
+            std::vector<LayoutView::GrabPhase> phases;
+            std::vector<std::size_t> presses;
+            std::vector<std::size_t> opens;
+    } seen;
+    view.set_on_grab(
+        []( void *context, LayoutView::GrabPhase phase, std::size_t, float, float ) noexcept {
+            static_cast<Seen *>( context )->phases.push_back( phase );
+        },
+        &seen );
+    view.set_on_press(
+        []( void *context, std::size_t node, float, float ) noexcept {
+            static_cast<Seen *>( context )->presses.push_back( node );
+        },
+        &seen );
+    view.set_on_open(
+        []( void *context, std::size_t node, float, float ) noexcept {
+            static_cast<Seen *>( context )->opens.push_back( node );
+        },
+        &seen );
+    const auto touch = [&]( PointerAction action, Point at ) {
+        static_cast<void>( ui.pointer( action, at.x, at.y ) );
+    };
+
+    // Selected, and dragged at once: the camera pans, nothing is moved.
+    view.select( 0 );
+    Point at = middle( view.bounds_of( 0 ) );
+    const float was = view.camera().x;
+    touch( PointerAction::down, at );
+    touch( PointerAction::move, { at.x + 60.0F, at.y } );
+    view.act( 1.0 ); // a pan held still is no hold
+    touch( PointerAction::move, { at.x + 70.0F, at.y } );
+    touch( PointerAction::up, { at.x + 70.0F, at.y } );
+    CHECK( seen.phases.empty() && seen.presses.empty() && view.camera().x != was );
+
+    // Held still, then dragged: grabbed, moved, dropped; the camera stays.
+    view.fit();
+    ui.layout( painter );
+    at = middle( view.bounds_of( 1 ) ); // not the one selected: the hold selects it
+    const LayoutView::Camera still = view.camera();
+    touch( PointerAction::down, at );
+    view.act( LayoutView::hold_seconds * 0.5 );
+    CHECK( !view.holding() );
+    view.act( LayoutView::hold_seconds );
+    CHECK( view.holding() && view.selected() == 1 );
+    touch( PointerAction::move, { at.x + 60.0F, at.y } );
+    touch( PointerAction::up, { at.x + 60.0F, at.y } );
+    CHECK( seen.phases.size() == 3 && seen.phases[0] == LayoutView::GrabPhase::begin &&
+           seen.phases[2] == LayoutView::GrabPhase::drop );
+    CHECK( seen.presses.empty() && view.camera().x == still.x );
+
+    // Held and let go: a press, not a tap.
+    seen.phases.clear();
+    touch( PointerAction::down, at );
+    view.act( LayoutView::hold_seconds + 0.01 );
+    touch( PointerAction::up, at );
+    CHECK( seen.presses == std::vector<std::size_t>{ 1 } && seen.phases.empty() &&
+           seen.opens.empty() );
+
+    // Two taps soon after each other open it; two far apart do not, nor on two nodes.
+    const auto tap = [&]( Point where ) {
+        touch( PointerAction::down, where );
+        touch( PointerAction::up, where );
+    };
+    tap( at );
+    view.act( 0.1 );
+    tap( at );
+    CHECK( seen.opens == std::vector<std::size_t>{ 1 } );
+    tap( at ); // a third is a first again
+    view.act( 1.0 );
+    tap( at );
+    view.act( 0.1 );
+    tap( middle( view.bounds_of( 0 ) ) );
+    CHECK( seen.opens.size() == 1 );
+}
+
+/// The cells themselves: wider than what sits in them, a span over two, one
+/// inside another table; a blueprint outlines each.
+void cells_are_told_and_outlined()
+{
+    Ui ui( 400.0F, 600.0F );
+    Recording painter;
+    auto made = std::make_unique<LayoutView>();
+    LayoutView &view = *made;
+    ui.set_content( std::move( made ) );
+    Scratch scratch;
+    LayoutWriter writer( scratch.nodes, scratch.text, scratch.numbers );
+    writer.add<Label>( "A" );                          // 0: narrower than its column
+    writer.add<Label>( "A much longer one" ).grow_x(); // 1
+    writer.row();
+    writer.add<Label>( "Wide" ).span( 2 ); // 2: under both
+    writer.row();
+    writer.add<Label>( "Longer than A" );   // 3: its column's width
+    writer.add<Table>().add<Label>( "In" ); // 4, 5
+    CHECK( writer.complete() );
+    CHECK( view.show( writer.layout(), ui.skin(), {} ).ok() );
+    ui.layout( painter );
+    std::array<Rectangle, 6> cells{};
+    int told_cells = 0;
+    view.each_cell( painter, ui.skin(), [&]( std::size_t node, const Rectangle &cell ) {
+        cells[node] = cell;
+        ++told_cells;
+    } );
+    CHECK( told_cells == 6 );
+    for( std::size_t n = 0; n < cells.size(); ++n ) { // each node inside its cell
+        const Rectangle at = view.bounds_of( n );
+        CHECK( at.x >= cells[n].x - 0.01F && at.y >= cells[n].y - 0.01F &&
+               at.x + at.width <= cells[n].x + cells[n].width + 0.01F &&
+               at.y + at.height <= cells[n].y + cells[n].height + 0.01F );
+    }
+    CHECK( cells[0].width > view.bounds_of( 0 ).width );
+    CHECK( near( cells[0].width, cells[3].width ) && near( cells[0].x, cells[3].x ) );
+    CHECK( near( cells[2].x, cells[0].x ) &&
+           near( cells[2].x + cells[2].width, cells[1].x + cells[1].width ) );
+
+    painter.strokes.clear();
+    ui.paint( painter );
+    CHECK( painter.strokes.empty() );
+    view.set_blueprint( true );
+    ui.paint( painter );
+    CHECK( painter.strokes.size() == 6 && same( painter.strokes[0], cells[0] ) );
+}
+
+/// An upright phone's screen in a view wider than tall: as wide as the view;
+/// and a node brought into it with no more than it needs.
+void a_tall_screen_fits_across()
+{
+    Ui ui( 400.0F, 300.0F );
+    Recording painter;
+    auto made = std::make_unique<LayoutView>();
+    LayoutView &view = *made;
+    ui.set_content( std::move( made ) );
+    view.set_design_size( { 360.0F, 760.0F } );
+    Scratch scratch;
+    LayoutWriter writer( scratch.nodes, scratch.text, scratch.numbers );
+    writer.add<Label>( "Top" );
+    writer.row();
+    writer.add<Space>().grow();
+    writer.row();
+    writer.add<Label>( "Foot" );
+    CHECK( writer.complete() );
+    CHECK( view.show( writer.layout(), ui.skin(), {} ).ok() );
+    ui.layout( painter );
+    const float whole = view.camera().zoom;
+    view.fit_width();
+    CHECK( view.camera().zoom > 2.0F * whole );
+    CHECK( view.bounds_of( 0 ).y > 0.0F && view.bounds_of( 0 ).y < 60.0F );
+    CHECK( view.bounds_of( 2 ).y > 300.0F ); // below the view
+    const LayoutView::Camera before = view.camera();
+    view.reveal( 0 );
+    CHECK( view.camera().y == before.y ); // in view: nothing moves
+    view.reveal( 2 );
+    CHECK( view.bounds_of( 2 ).y + view.bounds_of( 2 ).height <= 300.0F );
+    CHECK( view.camera().x == before.x && view.camera().zoom == before.zoom );
+
+    // A screen wider than tall is the whole of it either way.
+    view.set_design_size( { 760.0F, 360.0F } );
+    ui.layout( painter );
+    view.fit();
+    const float sideways = view.camera().zoom;
+    view.fit_width();
+    CHECK( near( view.camera().zoom, sideways ) );
+}
+
 int main()
 {
     cells_by_class();
+    a_node_is_held_before_it_is_dragged();
+    cells_are_told_and_outlined();
+    a_tall_screen_fits_across();
     Ui ui( 400.0F, 600.0F );
     Recording painter;
     auto made = std::make_unique<LayoutView>();

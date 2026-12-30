@@ -503,6 +503,15 @@ it quietly. `node_at`, `bounds_of` are in view units, `design_bounds_of` in
 the layout's; a list's rows are the list's (`list_rows` of them shown), not
 nodes of their own.
 
+For an editor worked by touch (1.75.0): `set_hold_to_grab( true )` makes a
+drag move a node only when it was held still first (`hold_seconds`), so a
+pan never moves one; `set_on_press` hears a node held and let go (where a
+menu opens), `set_on_open` one tapped twice. `fit_width` shows the screen as
+wide as the view, `reveal( node )` pans no more than it must. `set_blueprint`
+outlines every table's cells, and `each_cell` tells their rooms, for drawing
+where a widget will go; both measure when asked and keep nothing
+(`Table::each_cell` is what they ask).
+
 ```cpp
 pad.set_on_move( []( void *view, float dx, float dy ) noexcept {
     static_cast<sq::gui::LayoutView *>( view )->move_pointer( dx, dy );

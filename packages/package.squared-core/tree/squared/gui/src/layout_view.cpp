@@ -165,6 +165,79 @@ void LayoutView::fit() noexcept
                   ( screen.height / 2.0F ) - ( height() / ( 2.0F * zoom ) ), zoom } );
 }
 
+void LayoutView::fit_width() noexcept
+{
+    const Size screen = design_size();
+    if( screen.width <= 0.0F || screen.height <= 0.0F || width() <= 0.0F || height() <= 0.0F ) {
+        fit_pending_ = true;
+        return;
+    }
+    const float zoom = std::clamp( std::max( 1.0F, width() - ( 2.0F * fit_margin ) ) / screen.width,
+                                   minimum_zoom, maximum_zoom );
+    if( screen.height * zoom <= height() - ( 2.0F * fit_margin ) ) {
+        fit();
+        return;
+    }
+    set_camera(
+        { ( screen.width / 2.0F ) - ( width() / ( 2.0F * zoom ) ), -fit_margin / zoom, zoom } );
+}
+
+void LayoutView::reveal( std::size_t node ) noexcept
+{
+    const Rectangle at = bounds_of( node );
+    if( at.width <= 0.0F || at.height <= 0.0F ) {
+        return;
+    }
+    // How far to move what is shown, along one axis: nothing when it is in
+    // the view, else to the nearer edge, its start first.
+    const auto needed = []( float from, float size, float room ) {
+        if( from < fit_margin ) {
+            return fit_margin - from;
+        }
+        const float past = from + size + fit_margin - room;
+        return past > 0.0F ? -std::min( past, from - fit_margin ) : 0.0F;
+    };
+    const float dx = needed( at.x, at.width, width() );
+    const float dy = needed( at.y, at.height, height() );
+    if( dx != 0.0F || dy != 0.0F ) {
+        pan( dx, dy );
+    }
+}
+
+void LayoutView::each_cell( Painter &painter, const Skin &skin, CellVisit visit ) const
+{
+    // Each table once: at the first of its cells' nodes met.
+    const Table *seen = nullptr;
+    const auto table = [&]( const Table &holder ) {
+        float left = 0.0F;
+        float top = 0.0F;
+        for( const Actor *actor = &holder; actor != nullptr; actor = actor->parent() ) {
+            left += actor->x();
+            top += actor->y();
+        }
+        holder.each_cell( painter, skin, [&]( const Widget &widget, const Rectangle &cell ) {
+            const auto found = std::ranges::find( widgets_, &widget );
+            if( found == widgets_.end() ) {
+                return;
+            }
+            visit( static_cast<std::size_t>( found - widgets_.begin() ),
+                   { ( left + cell.x - camera_.x ) * camera_.zoom,
+                     ( top + cell.y - camera_.y ) * camera_.zoom, cell.width * camera_.zoom,
+                     cell.height * camera_.zoom } );
+        } );
+    };
+    for( const Widget *widget : widgets_ ) {
+        const Actor *parent = widget != nullptr ? widget->parent() : nullptr;
+        const auto *holder = parent != nullptr ? actor_cast<Table>( parent ) : nullptr;
+        // A table's first child is the first cell: its others are passed by.
+        if( holder != nullptr && holder != seen && holder->child_count() > 0 &&
+            holder->child_at( 0 ) == widget ) {
+            seen = holder;
+            table( *holder );
+        }
+    }
+}
+
 // --- finding nodes -----------------------------------------------------------
 
 std::size_t LayoutView::node_at( float x, float y ) const noexcept
@@ -318,6 +391,12 @@ void LayoutView::paint( Painter &painter, const Skin &skin, float x, float y ) c
         }
         painter.pop_clip();
     }
+    if( blueprint_ ) {
+        each_cell( painter, skin, [&]( std::size_t, const Rectangle &cell ) {
+            painter.stroke_rectangle( { x + cell.x, y + cell.y, cell.width, cell.height },
+                                      colors_.cell, 1.0F );
+        } );
+    }
     if( selected_ != none ) {
         const Rectangle at = bounds_of( selected_ );
         painter.stroke_rectangle( { x + at.x, y + at.y, at.width, at.height }, colors_.outline,
@@ -338,6 +417,29 @@ void LayoutView::act( double delta_seconds )
 {
     Widget::act( delta_seconds );
     content_->act( delta_seconds );
+    since_tap_ = std::min( since_tap_ + delta_seconds, 1e9 );
+    if( !finger_ || !hold_to_grab_ || preview_ || held_ || panning_ || grabbing_ ) {
+        return;
+    }
+    held_for_ += delta_seconds;
+    if( held_for_ < hold_seconds ) {
+        request_frame_in( static_cast<float>( hold_seconds - held_for_ ) );
+        return;
+    }
+    // Held still long enough: the node under the finger is the selected one,
+    // and a drag from here on moves it.
+    if( const std::size_t node = node_at( finger_down_x_, finger_down_y_ ); node != none ) {
+        choose( node );
+        held_ = true;
+        request_frame();
+    }
+}
+
+void LayoutView::tell_grab( GrabPhase phase, float x, float y ) noexcept
+{
+    if( on_grab_ != nullptr ) {
+        on_grab_( on_grab_context_, phase, selected_, x, y );
+    }
 }
 
 Actor *LayoutView::hit( float local_x, float local_y, bool require_touchable ) noexcept
@@ -359,6 +461,13 @@ bool LayoutView::pointer_event( const PointerEvent &event )
         finger_down_y_ = finger_y_ = event.y;
         panning_ = false;
         grabbing_ = false;
+        held_ = false;
+        held_for_ = 0.0;
+        if( hold_to_grab_ && !preview_ ) {
+            on_selected_ = false;
+            request_frame_in( static_cast<float>( hold_seconds ) );
+            return true;
+        }
         // Down anywhere on the selected node, over what it holds too (an
         // editor's handles on a table's edge): a drag moves it, not the camera.
         if( !preview_ && on_grab_ != nullptr && selected_ != none ) {
@@ -376,14 +485,15 @@ bool LayoutView::pointer_event( const PointerEvent &event )
     if( event.action == PointerAction::move ) {
         const bool moved =
             std::hypot( event.x - finger_down_x_, event.y - finger_down_y_ ) > tap_slop;
-        if( moved && on_selected_ && !grabbing_ ) {
+        const bool takes = on_selected_ || ( held_ && on_grab_ != nullptr );
+        if( moved && takes && !grabbing_ ) {
             grabbing_ = true;
-            on_grab_( on_grab_context_, GrabPhase::begin, selected_, event.x, event.y );
-        } else if( moved && !on_selected_ ) {
+            tell_grab( GrabPhase::begin, event.x, event.y );
+        } else if( moved && !takes ) {
             panning_ = true;
         }
         if( grabbing_ ) {
-            on_grab_( on_grab_context_, GrabPhase::move, selected_, event.x, event.y );
+            tell_grab( GrabPhase::move, event.x, event.y );
         } else if( panning_ ) {
             pan( event.x - finger_x_, event.y - finger_y_ );
         }
@@ -392,15 +502,30 @@ bool LayoutView::pointer_event( const PointerEvent &event )
         return true;
     }
     finger_.reset();
+    const bool held = std::exchange( held_, false );
     if( grabbing_ ) {
         grabbing_ = false;
-        on_grab_( on_grab_context_,
-                  event.action == PointerAction::up ? GrabPhase::drop : GrabPhase::cancel,
-                  selected_, event.x, event.y );
+        tell_grab( event.action == PointerAction::up ? GrabPhase::drop : GrabPhase::cancel, event.x,
+                   event.y );
         return true;
     }
-    if( event.action == PointerAction::up && !panning_ && !preview_ ) {
-        choose( node_at( event.x, event.y ) );
+    if( event.action != PointerAction::up || panning_ || preview_ ) {
+        return true;
+    }
+    if( held ) {
+        last_tap_ = none; // a hold is no part of a double tap
+        if( on_press_ != nullptr ) {
+            on_press_( on_press_context_, selected_, event.x, event.y );
+        }
+        return true;
+    }
+    const std::size_t node = node_at( event.x, event.y );
+    choose( node );
+    const bool twice = node != none && node == last_tap_ && since_tap_ <= double_tap_seconds;
+    last_tap_ = twice ? none : node;
+    since_tap_ = 0.0;
+    if( twice && on_open_ != nullptr ) {
+        on_open_( on_open_context_, node, event.x, event.y );
     }
     return true;
 }
@@ -410,9 +535,10 @@ bool LayoutView::pinch( const PinchEvent &event )
     if( event.phase == PinchPhase::begin ) {
         pinch_scale_ = 1.0F;
         finger_.reset(); // the first finger's up selects nothing
+        held_ = false;
         if( grabbing_ ) {
             grabbing_ = false;
-            on_grab_( on_grab_context_, GrabPhase::cancel, selected_, finger_x_, finger_y_ );
+            tell_grab( GrabPhase::cancel, finger_x_, finger_y_ );
         }
         return true;
     }
