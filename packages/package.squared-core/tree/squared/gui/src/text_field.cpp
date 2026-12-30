@@ -266,8 +266,7 @@ void TextField::layout( Painter &painter, const Skin &skin )
                 painter.measure_text( "M", skin.text_field_style( style_ ).font.get() ).height ) *
                   0.5F );
     // A tap outside the selection is the caret, where it landed: placed there already.
-    if( selection_.layout( painter, skin ) && std::exchange( fresh_, false ) &&
-        !edited_ ) {
+    if( selection_.layout( painter, skin ) && std::exchange( fresh_, false ) && !edited_ ) {
         select_all(); // the tap that gave it the focus (set_select_on_focus)
     }
 }
