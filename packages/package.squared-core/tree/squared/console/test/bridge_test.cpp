@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/socket.h>
@@ -1029,9 +1030,35 @@ void expect_tests()
     ::unlink( conf_path.c_str() );
 }
 
+// A child process made while the bridge listens has its sockets until it runs
+// its program. One that never gets that far must not keep the port: the app
+// made again (its activity's, by Android) opens its bridge on the same one.
+void held_by_a_child_tests()
+{
+    Bridge bridge;
+    Loop loop;
+    loop.bridge = &bridge;
+    const std::uint16_t port = free_port();
+    assert( bridge.open( { .port = port, .secret = secret }, loop.handlers() ) ==
+            BridgeStatus::listening );
+    const pid_t child = ::fork();
+    assert( child >= 0 );
+    if( child == 0 ) {
+        ::pause();
+        ::_exit( 0 );
+    }
+    bridge.close();
+    assert( bridge.open( { .port = port, .secret = secret }, loop.handlers() ) ==
+            BridgeStatus::listening );
+    bridge.close();
+    ::kill( child, SIGKILL );
+    ::waitpid( child, nullptr, 0 );
+}
+
 int main()
 {
     protocol_tests();
+    held_by_a_child_tests();
     console_tests();
     log_file_tests();
     {

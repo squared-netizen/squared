@@ -50,9 +50,9 @@ section), and every new feature.
 
 ### Sprint 2: CI for sqgame
 
-- [ ] A workflow that builds it against squared's main and runs every test:
+- [x] A workflow that builds it against squared's main and runs every test:
       release (no warnings), asserts, sanitizers.
-- [ ] What the first run found, fixed.
+- [x] What the first run found, fixed.
 
 ### Sprint 3: leave and return, on Android (sqIDE)
 

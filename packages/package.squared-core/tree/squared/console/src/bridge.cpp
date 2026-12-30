@@ -146,6 +146,10 @@ void Bridge::close_socket( int &fd ) noexcept
     if( handlers_.watch != nullptr ) {
         handlers_.watch( handlers_.context, fd, false, false );
     }
+    // Shut down first: a child process forked meanwhile may hold it too, and
+    // the port would stay taken, the next bridge refused (sqIDE's activity
+    // made again on an emulator, 2026-12-30).
+    ::shutdown( fd, SHUT_RDWR );
     ::close( fd );
     fd = -1;
 }
