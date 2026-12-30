@@ -1680,6 +1680,47 @@ void bound_choices()
     app.dispose();
 }
 
+/// Back closes the popup on top and nothing else, however it comes: the request
+/// alone, or as Android sends it, a cancel as it goes down and the request as
+/// it comes up.
+void back_closes_a_popup_first()
+{
+    start = Start::inline_model;
+    Platform platform( assets_directory() );
+    sq::App &app = the_app;
+    platform.open( app );
+    CHECK( app.stage.push<Chosen>() );
+    platform.frame( app );
+    sq::gui::Ui &ui = *widgets_of( app );
+    const auto opened = [&] {
+        tap_on( app, *static_cast<sq::gui::Widget *>( ui.content()->child_at( 0 ) ) );
+        platform.frame( app );
+        return ui.count() == 1;
+    };
+    const auto cancel = [&] {
+        sq::app::Event event;
+        event.type = sq::app::Event::Type::KeyDown;
+        app.handle_event( event );
+        event.type = sq::app::Event::Type::NavigationInput;
+        event.navigation = sq::app::Navigation::cancel;
+        app.handle_event( event );
+    };
+    CHECK( opened() );
+    press_back( app );
+    CHECK( ui.count() == 0 && app.stage.depth() == 2 );
+    CHECK( opened() );
+    cancel();
+    CHECK( ui.count() == 0 );
+    press_back( app );
+    CHECK( app.stage.depth() == 2 );
+    // The next press, with nothing open, goes back.
+    cancel();
+    press_back( app );
+    CHECK( app.stage.depth() == 1 );
+    app.quit();
+    app.dispose();
+}
+
 void bound_numbers()
 {
     start = Start::inline_model;
@@ -3273,6 +3314,7 @@ int main()
     panes();
     bound_values();
     bound_choices();
+    back_closes_a_popup_first();
     bound_numbers();
     bound_lists();
     rotation_lays_out_once();

@@ -268,6 +268,10 @@ void apply_tokens( Skin &skin, const Tokens &t, const TokenRegions &regions )
     PanelStyle raised_panel = panel;
     raised_panel.background = control( t.raised );
     skin.add_panel_style( "raised", raised_panel );
+    // A tooltip's words are a label's, in the look's text: its ground is the look's too.
+    PanelStyle tooltip = skin.panel_style( "tooltip" );
+    tooltip.background = framed( t.surface, t.border );
+    skin.add_panel_style( "tooltip", tooltip );
 
     LabelStyle label = skin.label_style( "default" );
     label.text = t.text;

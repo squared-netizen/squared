@@ -140,6 +140,13 @@ void skin_from_tokens()
     CHECK( skin.check_box_style( "default" ).checked != nullptr );
     CHECK( skin.slider_style( "default" ).knob != nullptr );
     CHECK( skin.window_style( "default" ).title_height == 50.0F );
+    // A tooltip's words are in the look's text, so its ground is the look's
+    // surface: Motif's black words were on the default skin's near black.
+    {
+        Recording tooltip;
+        skin.panel_style( "tooltip" ).background->draw( tooltip, { 0.0F, 0.0F, 100.0F, 50.0F } );
+        CHECK( !tooltip.colours.empty() && same( tooltip.colours.front(), t.surface ) );
+    }
 
     // The accent button's face is drawn in the accent: a white shape, tinted.
     Recording painter;
