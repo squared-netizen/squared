@@ -98,11 +98,7 @@ int main()
 
     // A tap: which byte, through the owner's callback; nothing selected.
     std::size_t tapped = 1000;
-    text.set_on_tap(
-        []( void *context, SelectableText &, std::size_t offset ) noexcept {
-            *static_cast<std::size_t *>( context ) = offset;
-        },
-        &tapped );
+    text.set_on_tap( [&tapped]( SelectableText &, std::size_t offset ) { tapped = offset; } );
     static_cast<void>( text.pointer_event( at( PointerAction::down, 21.0F, 4.0F ) ) );
     static_cast<void>( text.pointer_event( at( PointerAction::up, 22.0F, 5.0F ) ) );
     text.layout( painter, skin );
@@ -112,11 +108,7 @@ int main()
     Board board;
     std::string said;
     text.set_clipboard( &board );
-    text.set_on_copy(
-        []( void *context, SelectableText &, std::string_view copied ) noexcept {
-            *static_cast<std::string *>( context ) = copied;
-        },
-        &said );
+    text.set_on_copy( [&said]( SelectableText &, std::string_view copied ) { said = copied; } );
     static_cast<void>( text.pointer_event( at( PointerAction::down, 30.0F, 20.0F ) ) );
     text.act( 0.2 );
     CHECK( !text.has_selection() ); // not held long enough yet

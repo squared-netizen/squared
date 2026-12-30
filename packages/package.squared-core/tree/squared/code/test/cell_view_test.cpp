@@ -210,8 +210,7 @@ int main()
     {
             float size = 0.0F;
     } told;
-    view.set_on_zoom( []( void *t, float size ) noexcept { static_cast<Told *>( t )->size = size; },
-                      &told );
+    view.set_on_zoom( [&told]( float size ) { told.size = size; } );
     gui::PinchEvent pinch;
     pinch.phase = gui::PinchPhase::begin;
     CHECK( view.pinch( pinch ) );
@@ -249,12 +248,10 @@ int main()
             int rows = 0;
             int calls = 0;
     } scrolled;
-    view.set_on_scroll(
-        []( void *s, int rows ) noexcept {
-            static_cast<Scrolled *>( s )->rows += rows;
-            ++static_cast<Scrolled *>( s )->calls;
-        },
-        &scrolled );
+    view.set_on_scroll( [&scrolled]( int rows ) {
+        scrolled.rows += rows;
+        ++scrolled.calls;
+    } );
     CHECK( view.keeps_drag( 2.0F, 30.0F ) && !view.keeps_drag( 30.0F, 2.0F ) );
     CHECK( view.pointer_event( drag ) );
     drag.action = gui::PointerAction::move;

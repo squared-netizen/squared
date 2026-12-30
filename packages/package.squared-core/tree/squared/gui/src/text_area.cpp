@@ -211,8 +211,8 @@ void TextArea::changed()
 {
     reveal_ = true;
     invalidate_layout();
-    if( changed_ != nullptr ) {
-        changed_( changed_context_, *this );
+    if( changed_ ) {
+        changed_( *this );
     }
 }
 

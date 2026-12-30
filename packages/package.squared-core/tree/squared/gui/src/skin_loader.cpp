@@ -5,6 +5,7 @@ module;
 module sq.gui;
 
 import sq.data;
+import sq.function;
 import std;
 
 namespace sq::gui
@@ -597,8 +598,8 @@ class Importer final
 
             std::unordered_map<std::string, Style> resolved;
             std::unordered_map<std::string, StyleVisit> visits;
-            std::function<const Style *( const std::string & )> resolve;
-            resolve = [&]( const std::string &name ) -> const Style * {
+            const auto resolve = [&]( this const auto &self,
+                                      const std::string &name ) -> const Style * {
                 if( !accepted.contains( name ) ) {
                     return nullptr;
                 }
@@ -638,7 +639,7 @@ class Importer final
                         error( path, "parent style name is empty or too long" );
                         return nullptr;
                     }
-                    const Style *inherited = resolve( *base );
+                    const Style *inherited = self( *base );
                     if( !inherited ) {
                         return nullptr;
                     }

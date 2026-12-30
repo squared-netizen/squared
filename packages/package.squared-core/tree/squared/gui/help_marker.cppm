@@ -63,7 +63,7 @@ class HelpMarker final : public Widget
         bool pointer_event( const PointerEvent &event ) override;
 
     private:
-        static void card_closed( void *marker ) noexcept;
+        void card_closed() noexcept;
 
         std::string text_;
         std::string style_{ "default" };

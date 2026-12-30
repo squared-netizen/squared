@@ -11,6 +11,7 @@ export import :src.size;
 export import :table;
 export import :text_field;
 export import :widget;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -45,9 +46,8 @@ struct SheetFlags
  *   for it; Escape or Back, or a tap outside it, closes it, telling nothing.
  *
  * A sheet is a popup: it exists only while it is open. Make one, fill it,
- * and open it; the Ui frees it when it closes. Its actions are told to a
- * function with a context and the action's id (no `std::function`), as a
- * ContextMenu's items are.
+ * and open it; the Ui frees it when it closes. Its actions are told to one
+ * callback with the action's id, as a ContextMenu's items are.
  *
  * ```cpp
  * auto sheet = std::make_unique<sq::gui::Sheet>();
@@ -55,13 +55,10 @@ struct SheetFlags
  * sheet->body().add( std::make_unique<sq::gui::TextField>( name ) ).fill_x().grow_x();
  * sheet->add_action( rename, "Rename" );           // the main one: Enter
  * sheet->add_close( "Cancel" );
- * sheet->set_on_run( &Files::ran, this );           // ran( this, sheet, id )
- * sheet_ = sq::gui::Sheet::open( std::move( sheet ), *this, &Files::forget, this );
+ * sheet->set_on_run( sq::bind_front<&Files::ran>( this ) );
+ * sheet_ = sq::gui::Sheet::open( std::move( sheet ), *this, [this] { sheet_ = nullptr; } );
  *
- * static void ran( void *self, sq::gui::Sheet &sheet, std::uint32_t id )
- * {
- *     static_cast<Files *>( self )->rename( sheet.field()->text() );
- * }
+ * void Files::ran( sq::gui::Sheet &sheet, std::uint32_t id ) { rename( sheet.field()->text() ); }
  * ```
  *
  * Drawn on the skin's "default" panel, `margin` inside it all round.
@@ -80,13 +77,13 @@ class Sheet final : public Widget
         static constexpr std::uint32_t closes = UINT32_MAX;
 
         /**
-         * @brief Told `context`, the sheet, and the id of the action pressed
+         * @brief Told the sheet, and the id of the action pressed
          * (or run by Enter). The sheet is there still: read its fields. It
          * has been asked to close already (unless the action stays) and goes
          * once this returns; a popup opened here (the next step's sheet)
          * stays open.
          */
-        using Ran = void ( * )( void *context, Sheet &sheet, std::uint32_t id );
+        using Ran = sq::Callback<void( Sheet &sheet, std::uint32_t id )>;
 
         Sheet();
         ~Sheet() override;
@@ -108,13 +105,13 @@ class Sheet final : public Widget
         /**
          * @brief Open `sheet` for `owner` at the screen's foot, its whole
          * width, its first one-line field focused.
-         * @param closed Told `context` when it closes, by an action or not
+         * @param closed Called when it closes, by an action or not
          * (after it is gone): where an owner forgets it.
          * @return The sheet, now open; null (and `sheet` freed) when `owner`
          * is in no Ui.
          */
         static Sheet *open( std::unique_ptr<Sheet> sheet, Widget &owner,
-                            Popups::Closed closed = nullptr, void *context = nullptr );
+                            Popups::Closed closed = {} );
 
         /** @brief The words over its body; empty: none. */
         void set_title( std::string_view title );
@@ -135,8 +132,8 @@ class Sheet final : public Widget
         /** @brief Add an action that only closes the sheet (Close, Cancel), id `closes`. */
         Button &add_close( std::string_view label = "Close" );
 
-        /** @brief Tell `acted` with `context` the action pressed; null tells nothing. */
-        void set_on_run( Ran acted, void *context ) noexcept;
+        /** @brief Tell `acted` the action pressed; empty tells nothing. */
+        void set_on_run( Ran acted ) noexcept;
 
         /**
          * @brief Run action `id`, as a press does: told, then gone unless it
@@ -185,8 +182,7 @@ class Sheet final : public Widget
         Table *body_ = nullptr;
         Table *actions_row_ = nullptr;
         std::vector<Action> actions_;
-        Ran ran_ = nullptr;
-        void *context_ = nullptr;
+        Ran ran_;
         SheetSlot *slot_ = nullptr; ///< the slot that holds it, told when it is freed
 
         friend class SheetSlot;

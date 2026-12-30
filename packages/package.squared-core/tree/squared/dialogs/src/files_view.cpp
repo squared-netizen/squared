@@ -2,6 +2,7 @@
 
 module sq.dialogs;
 
+import sq.function;
 import std;
 import sq.files;
 import sq.gui;
@@ -164,7 +165,7 @@ constexpr std::string_view search_hint = "search here and below: words, or match
     return out;
 }
 
-void action_tapped( void *context, std::size_t index ) noexcept;
+void action_tapped( FilesView *view, std::size_t index ) noexcept;
 
 } // namespace
 
@@ -230,9 +231,8 @@ namespace
 {
 
 /// A chosen card's button: the view's (one card at a time has them).
-void action_tapped( void *context, std::size_t index ) noexcept
+void action_tapped( FilesView *view, std::size_t index ) noexcept
 {
-    auto *view = static_cast<FilesView *>( context );
     view->tap_action( index );
 }
 
@@ -432,10 +432,10 @@ void FilesView::show_card( const std::string &path )
     node.card->set_lines( std::move( lines ) );
     node.card->set_style( is_chosen ? "chosen" : "default" );
     node.card->set_actions( is_chosen ? card_buttons( node.folder ) : std::vector<std::string>{} );
-    node.card->set_on_action( &action_tapped, this );
+    node.card->set_on_action( sq::bind_front<&action_tapped>( this ) );
     const std::string_view icon = file_icon_name( entry.path(), node.folder, open );
-    if( options_.icons != nullptr ) {
-        node.card->set_picture( options_.icons( options_.icons_context, icon ) );
+    if( options_.icons ) {
+        node.card->set_picture( options_.icons( icon ) );
     } else if( options_.stage != nullptr ) {
         node.card->set_picture( options_.stage->icon_named( icon ) );
     }
@@ -532,8 +532,8 @@ bool FilesView::set_root( std::string_view path )
     if( searching_ ) {
         run_search();
     }
-    if( on_root_ != nullptr ) {
-        on_root_( root_context_, *this, root_ );
+    if( on_root_ ) {
+        on_root_( *this, root_ );
     }
     return true;
 }
@@ -599,8 +599,8 @@ void FilesView::choose( const std::string &path, bool folder )
     chosen_folder_ = folder;
     show_card( before );
     show_card( path );
-    if( on_choose_ != nullptr ) {
-        on_choose_( choose_context_, *this, chosen_, chosen_folder_ );
+    if( on_choose_ ) {
+        on_choose_( *this, chosen_, chosen_folder_ );
     }
 }
 
@@ -618,8 +618,8 @@ void FilesView::tap( std::string_view path )
         return;
     }
     if( chosen_ == at ) {
-        if( on_open_ != nullptr ) {
-            on_open_( open_context_, *this, at );
+        if( on_open_ ) {
+            on_open_( *this, at );
         }
         return;
     }
@@ -931,8 +931,8 @@ void FilesView::act( double delta_seconds )
                     static_cast<void>( set_root( path ) ); // a path typed
                 }
             } else if( chosen_ == path ) {
-                if( on_open_ != nullptr ) {
-                    on_open_( open_context_, *this, path );
+                if( on_open_ ) {
+                    on_open_( *this, path );
                 }
             } else {
                 anchor( path );

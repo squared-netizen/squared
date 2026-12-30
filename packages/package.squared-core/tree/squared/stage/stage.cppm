@@ -2,6 +2,7 @@ export module sq.stage:stage;
 
 import sq.app;
 import sq.files;
+import sq.function;
 import sq.graphics;
 import sq.gui;
 import sq.messaging;
@@ -53,28 +54,28 @@ using CustomMaker = std::unique_ptr<gui::Widget> ( * )( Stage &stage );
  * with the graphics context: textures the app made itself are restored here
  * (`texture.restore( graphics )`), before the screen is built again.
  */
-using SurfaceHook = void ( * )( void *context, graphics::Context &graphics ) noexcept;
+using SurfaceHook = sq::Callback<void( graphics::Context &graphics )>;
 
 /**
  * @brief Called once, after a frame was drawn (`Stage::after_next_frame`):
  * what waits for the app to be on the screen, such as clearing a
  * safe-start marker (sq.plugin's `SafeStart::started`).
  */
-using FrameHook = void ( * )( void *context ) noexcept;
+using FrameHook = sq::Callback<void()>;
 
 /**
  * @brief Asked first when Back comes and no pane is open
  * (`Stage::take_back`): true when the screen took it (a tab of its own
  * closed), false to let the stage go back.
  */
-using BackHook = bool ( * )( void *context ) noexcept;
+using BackHook = sq::Callback<bool()>;
 
 /**
  * @brief Where a layout's icons come from (a button's `"icon": "md-pencil"`):
  * the drawable for a name, or nullptr for one it has none of. An app with
  * sq.icons gives its IconFont's (`sq::icons::IconFont::icon`).
  */
-using IconSource = gui::DrawablePtr ( * )( void *context, std::string_view name );
+using IconSource = sq::Callback<gui::DrawablePtr( std::string_view name )>;
 
 namespace detail
 {
@@ -234,13 +235,13 @@ class Stage final
 
         /**
          * @brief The screen shown takes Back before the stage goes back:
-         * `hook( context )` is asked first (once no pane is open), and true
+         * `hook()` is asked first (once no pane is open), and true
          * means it took it, such as a tab closed in the screen. Set by the
          * screen's own widget as it is built; the stage forgets it whenever
          * the screen is built again or another is shown, and with the window
-         * (kept in its Drawing). Null for none.
+         * (kept in its Drawing). Empty for none.
          */
-        void take_back( BackHook hook, void *context ) noexcept;
+        void take_back( BackHook hook ) noexcept;
 
         /**
          * @brief Open the pane `layout` over the screen shown: its file's
@@ -375,17 +376,16 @@ class Stage final
         void toggle_keyboard();
 
         /** @brief Told where two fingers tapped (in logical units). */
-        using TwoFingerTap = void ( * )( void *context, float x, float y ) noexcept;
+        using TwoFingerTap = sq::Callback<void( float x, float y )>;
         /**
          * @brief Be told when two fingers tap where no widget takes the
          * pinch (down and up within 400 ms, neither pinched nor spread): an
          * app's own gesture, sqterm's and sqIDE's the soft keyboard up or
-         * away. A pinch there still zooms the UI. Null: none (1.33.0).
+         * away. A pinch there still zooms the UI. Empty: none (1.33.0).
          */
-        void set_on_two_finger_tap( TwoFingerTap tapped, void *context ) noexcept
+        void set_on_two_finger_tap( TwoFingerTap tapped ) noexcept
         {
-            two_finger_tap_ = tapped;
-            two_finger_tap_context_ = context;
+            two_finger_tap_ = std::move( tapped );
         }
 
         /**
@@ -436,30 +436,30 @@ class Stage final
         }
 
         /**
-         * @brief Call `hook( context, graphics )` each time the drawing
+         * @brief Call `hook( graphics )` each time the drawing
          * surface is made (the first, and each one after Android took it
          * away), before the screen is built again: what an app's own
          * textures need to come back. One; a later call replaces it, and
-         * null removes it. `context` must outlive the Stage or be removed.
+         * an empty one removes it. What it refers to must outlive the Stage.
          */
-        void on_surface( SurfaceHook hook, void *context ) noexcept;
+        void on_surface( SurfaceHook hook ) noexcept;
 
         /**
-         * @brief Call `hook( context )` once, after the next frame is drawn
+         * @brief Call `hook()` once, after the next frame is drawn
          * (a frame that changed nothing on the screen does not count), then
-         * forget it. One; a later call replaces it, and null removes it.
-         * Called from squared_main, it runs after the app's first frame.
-         * `context` must outlive the Stage or be removed.
+         * forget it. One; a later call replaces it, and an empty one
+         * removes it. Called from squared_main, it runs after the app's
+         * first frame. What it refers to must outlive the Stage.
          */
-        void after_next_frame( FrameHook hook, void *context ) noexcept;
+        void after_next_frame( FrameHook hook ) noexcept;
 
         /**
          * @brief Where icons come from, for every layout built after this
-         * (screens, panes, list rows): `source( context, name )`. None (the
+         * (screens, panes, list rows): `source( name )`. None (the
          * default): a layout's icons are not drawn, and that is no problem.
-         * `context` must outlive the Stage or be removed.
+         * What it refers to must outlive the Stage.
          */
-        void set_icons( IconSource source, void *context ) noexcept;
+        void set_icons( IconSource source ) noexcept;
 
         /** @brief The icon named `name` (`"md-folder"`), from `set_icons`' source; null when none. */
         [[nodiscard]] gui::DrawablePtr icon_named( std::string_view name ) const;
@@ -776,7 +776,7 @@ class Stage final
                                    const gui::LayoutNode &node, gui::Widget &widget ) noexcept;
         static void bound_in_row( void *context, const gui::Layout &layout,
                                   const gui::LayoutNode &node, gui::Widget &widget ) noexcept;
-        static void committed( void *context, gui::TextField &field ) noexcept;
+        void committed( gui::TextField &field ) noexcept;
         [[nodiscard]] Binding *bind( std::uint8_t owner, const gui::Layout &layout,
                                      const gui::LayoutNode &node, gui::Widget &widget,
                                      messaging::Address address ) noexcept;
@@ -794,9 +794,9 @@ class Stage final
         void edited( gui::Widget &widget, float value ) noexcept;
         void edited( gui::TextField &field ) noexcept;
         /// A Choice's item chosen: its index, or its text, as bound.
-        static void chosen( void *context, gui::Choice &choice, std::size_t index ) noexcept;
+        void chosen( gui::Choice &choice, std::size_t index ) noexcept;
         /// A NumberField's value changed: sent as a slider's is.
-        static void numbered( void *context, gui::NumberField &field, double value ) noexcept;
+        void numbered( gui::NumberField &field, double value ) noexcept;
         /// `set` the binding's address to `text`.
         void send_text( Binding &binding, std::string_view text ) noexcept;
         void send_edits() noexcept;
@@ -806,7 +806,7 @@ class Stage final
                             gui::List &list ) noexcept;
         static void listed_in_pane( void *context, const gui::Layout &layout,
                                     const gui::LayoutNode &node, gui::List &list ) noexcept;
-        static void row_shown( void *context, gui::List &list, std::size_t slot,
+        static void row_shown( ListBinding *binding, gui::List &list, std::size_t slot,
                                std::uint32_t index ) noexcept;
         [[nodiscard]] static ListBinding &list_of_row( void *context ) noexcept;
         void add_list( std::uint8_t owner, const gui::Layout &layout, const gui::LayoutNode &node,
@@ -826,7 +826,7 @@ class Stage final
         static void tapped( void *context, std::string_view line ) noexcept;
         static void tapped_in_pane( void *context, std::string_view line ) noexcept;
         /// A pane's title bar's "×": that pane closed, as a `close` tap does.
-        static void closed_by_button( void *context ) noexcept;
+        static void closed_by_button( Pane *closed ) noexcept;
         static void tapped_in_row( void *context, std::string_view line ) noexcept;
         static void tapped_row_uid( void *context, std::string_view line ) noexcept;
         static std::unique_ptr<gui::Widget> made( void *context, std::string_view name );
@@ -850,19 +850,15 @@ class Stage final
         /// The drawer tags last kept clear of the system gestures, in pixels.
         std::array<app::PixelRect, 4> excluded_{};
         std::uint8_t excluded_count_ = 0;
-        TwoFingerTap two_finger_tap_ = nullptr;
-        void *two_finger_tap_context_ = nullptr;
+        TwoFingerTap two_finger_tap_;
         /// Where the skin is read from; nullptr: the compiled-in default. A test's.
         files::FileSystem *skin_files_ = nullptr;
         /// The platform's files, from the window's runtime (files()).
         files::FileSystem *files_ = nullptr;
         std::array<std::pair<FilesMoved, void *>, files_moved_most> files_moved_{};
-        SurfaceHook surface_hook_ = nullptr;
-        void *surface_context_ = nullptr;
-        FrameHook frame_hook_ = nullptr;
-        void *frame_context_ = nullptr;
-        IconSource icon_source_ = nullptr;
-        void *icon_context_ = nullptr;
+        SurfaceHook surface_hook_;
+        FrameHook frame_hook_;
+        IconSource icon_source_;
         std::unique_ptr<Drawing> drawing_;
         std::unique_ptr<gui::Tokens> look_;
         std::array<Shown, max_depth> screens_{};

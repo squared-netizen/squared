@@ -7,6 +7,7 @@
 #include <stdio.h>
 
 import sq.dialogs;
+import sq.function;
 import sq.gui;
 
 import std;
@@ -108,8 +109,8 @@ int main()
     options.root = app.string() + "/";
     Told told;
     sq::FilesView view( std::move( options ) );
-    view.set_on_choose( &chose, &told );
-    view.set_on_open( &opened, &told );
+    view.set_on_choose( sq::bind_front<&chose>( &told ) );
+    view.set_on_open( sq::bind_front<&opened>( &told ) );
     Recording painter;
     Skin skin;
     view.set_bounds( 0.0F, 0.0F, 480.0F, 400.0F );

@@ -193,6 +193,7 @@ local version_stamp = include("build/version.lua")
 local tests = {
   {"errors", "errors_test", {"errors"}},
   {"function", "function_ref_test", {"function"}},
+  {"function", "callback_test", {"function"}},
   {"memory", "arena_test", {"memory"}},
   {"memory", "scratch_test", {"memory"}},
   {"version", "version_test", {"version"}, link = version_stamp.link},

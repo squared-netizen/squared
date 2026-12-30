@@ -383,8 +383,8 @@ void CodeView::changed( gui::TextPosition caret )
 {
     set_caret( caret );
     goal_.reset();
-    if( changed_ != nullptr ) {
-        changed_( changed_context_, *this );
+    if( changed_ ) {
+        changed_( *this );
     }
 }
 
@@ -1316,8 +1316,8 @@ bool CodeView::pinch( const gui::PinchEvent &event )
             reanchor_ = true;
             if( size != font_size_ ) {
                 set_font_size( size );
-                if( zoomed_ != nullptr ) {
-                    zoomed_( zoomed_context_, size );
+                if( zoomed_ ) {
+                    zoomed_( size );
                 }
             }
             invalidate_layout();
@@ -1989,15 +1989,15 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
                     return true;
                 }
                 const gui::TextPosition at = position_at( event.x, event.y );
-                if( event.x < gutter_ && diagnostic_tapped_ != nullptr &&
+                if( event.x < gutter_ && diagnostic_tapped_ &&
                     std::ranges::any_of(
                         diagnostics_,
                         [&]( const LspDiagnostic &d ) { return d.from.line == at.line; } ) ) {
-                    diagnostic_tapped_( diagnostic_context_, *this, at.line );
+                    diagnostic_tapped_( *this, at.line );
                     return true;
                 }
-                if( event.x < gutter_ && gutter_tapped_ != nullptr ) {
-                    gutter_tapped_( gutter_context_, *this, at.line );
+                if( event.x < gutter_ && gutter_tapped_ ) {
+                    gutter_tapped_( *this, at.line );
                     return true;
                 }
                 // The keyboard comes with a tap on text that is typed into,
@@ -2353,10 +2353,9 @@ bool CodeView::key_text( std::string_view text, app::KeyModifiers modifiers )
             return true;
         }
     }
-    if( !ghost_.empty() && ghost_taken_ != nullptr && enabled() && modifiers.alt &&
-        !modifiers.control && !modifiers.meta && text.size() == 1 &&
-        ( text[0] | 0x20 ) == ( ghost_key_ | 0x20 ) ) {
-        ghost_taken_( ghost_context_, *this );
+    if( !ghost_.empty() && ghost_taken_ && enabled() && modifiers.alt && !modifiers.control &&
+        !modifiers.meta && text.size() == 1 && ( text[0] | 0x20 ) == ( ghost_key_ | 0x20 ) ) {
+        ghost_taken_( *this );
         return true;
     }
     if( sink_ != nullptr && enabled() ) {
@@ -2386,8 +2385,8 @@ bool CodeView::key_text( std::string_view text, app::KeyModifiers modifiers )
         return paste();
     }
     if( text == "s" || text == "S" ) {
-        if( save_ != nullptr ) {
-            save_( save_context_, *this );
+        if( save_ ) {
+            save_( *this );
         }
         return true;
     }

@@ -57,8 +57,8 @@ bool TrackPad::pointer_event( const PointerEvent &event )
             dy = event.y - down_y_;
         }
         // Inside the slop it may yet be a tap, and a tap moves nothing.
-        if( moved_far_ && moved_ != nullptr && ( dx != 0.0F || dy != 0.0F ) ) {
-            moved_( moved_context_, dx * speed_, dy * speed_ );
+        if( moved_far_ && moved_ && ( dx != 0.0F || dy != 0.0F ) ) {
+            moved_( dx * speed_, dy * speed_ );
         }
     }
     if( event.action == PointerAction::move ) {
@@ -68,8 +68,8 @@ bool TrackPad::pointer_event( const PointerEvent &event )
     if( event.action == PointerAction::up && !moved_far_ ) {
         taps_ = ( last_tap_ >= 0.0 && clock_ - last_tap_ <= multi_tap_seconds ) ? taps_ + 1 : 1;
         last_tap_ = clock_;
-        if( tapped_ != nullptr ) {
-            tapped_( tapped_context_, taps_ );
+        if( tapped_ ) {
+            tapped_( taps_ );
         }
     }
     return true;

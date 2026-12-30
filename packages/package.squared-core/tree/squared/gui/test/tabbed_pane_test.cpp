@@ -77,9 +77,7 @@ int main()
         pane.add_tab( std::string( names[i] ),
                       std::make_unique<Button>( "Page", [&pressed, i] { ++pressed[i]; } ) );
     }
-    pane.set_on_change(
-        []( void *, TabbedPane &, std::size_t index ) noexcept { changes.push_back( index ); },
-        nullptr );
+    pane.set_on_change( []( TabbedPane &, std::size_t index ) { changes.push_back( index ); } );
     ui.set_content( std::move( made ) );
     ui.layout( painter );
 
@@ -136,13 +134,10 @@ int main()
 
     // Closable: an "x" at each tab's end tells the owner, who removes it.
     pane.set_closable( true );
-    pane.set_on_close(
-        []( void *context, TabbedPane &owner, std::size_t index ) noexcept {
-            closes.push_back( index );
-            static_cast<void>( owner.remove_tab( index ) );
-            static_cast<void>( context );
-        },
-        nullptr );
+    pane.set_on_close( []( TabbedPane &owner, std::size_t index ) {
+        closes.push_back( index );
+        static_cast<void>( owner.remove_tab( index ) );
+    } );
     ui.layout( painter );
     const Rectangle x0 = pane.close_bounds( 0 );
     CHECK( x0.width > 0.0F && std::fabs( x0.x + x0.width - pane.tab_bounds( 0 ).width ) < 0.01F );

@@ -2,6 +2,7 @@ export module sq.gui:popups;
 
 export import :src.rectangle;
 export import :widget;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -31,7 +32,7 @@ class Popups
 {
     public:
         /** @brief Told once, with its context, when the popup is closed (and gone). */
-        using Closed = void ( * )( void *context ) noexcept;
+        using Closed = sq::Callback<void()>;
 
         Popups() = default;
         Popups( const Popups & ) = delete;
@@ -46,12 +47,11 @@ class Popups
          * pane or content its owner is in.
          * @param popup What is shown, sized to its preferred size (at most
          * the screen); ownership transfers.
-         * @param closed Told `context` when it is closed, by whatever closes it.
+         * @param closed Called when it is closed, by whatever closes it.
          * @return The popup, now shown; null when `popup` is (nothing opens).
          */
         virtual Widget *open( Widget &owner, std::unique_ptr<Widget> popup, Rectangle anchor,
-                              PopupPlace place = PopupPlace::below, Closed closed = nullptr,
-                              void *context = nullptr ) = 0;
+                              PopupPlace place = PopupPlace::below, Closed closed = {} ) = 0;
 
         /**
          * @brief Close `popup` (and those opened above it), freeing them;

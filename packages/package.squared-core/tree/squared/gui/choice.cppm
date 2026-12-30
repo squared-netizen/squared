@@ -6,6 +6,7 @@ export import :popups;
 export import :src.size;
 export import :widget;
 import sq.app;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -33,8 +34,8 @@ class Choice final : public Widget
         /** @brief No item: nothing is chosen. */
         static constexpr std::size_t none = SIZE_MAX;
 
-        /** @brief What `set_on_change` takes: `context`, the choice, and the item chosen (or `none`). */
-        using ChangeCallback = void ( * )( void *context, Choice &choice, std::size_t index );
+        /** @brief What `set_on_change` takes: the choice, and the item chosen (or `none`). */
+        using ChangeCallback = sq::Callback<void( Choice &choice, std::size_t index )>;
 
         /**
          * @brief A choice of `items`, `selected` chosen (`none`, or one past
@@ -82,10 +83,10 @@ class Choice final : public Widget
         void set_placeholder( std::string placeholder );
 
         /**
-         * @brief Tell `callback` with `context` each item chosen, by a tap, a
-         * key or `set_selected`; null tells nothing.
+         * @brief Tell `callback` each item chosen, by a tap, a
+         * key or `set_selected`; empty tells nothing.
          */
-        void set_on_change( ChangeCallback callback, void *context ) noexcept;
+        void set_on_change( ChangeCallback callback ) noexcept;
 
         /** @brief The skin's choice style it is drawn with. */
         void set_style( std::string style );
@@ -123,10 +124,9 @@ class Choice final : public Widget
         std::size_t highlighted_ = none;
         std::string placeholder_;
         std::string style_{ "default" };
-        ChangeCallback callback_ = nullptr;
-        void *context_ = nullptr;
+        ChangeCallback callback_;
         /// The open list's closed callback: it is gone.
-        static void list_closed( void *choice ) noexcept;
+        void list_closed() noexcept;
         Popups *popups_ = nullptr;
         Widget *list_ = nullptr;
         std::optional<std::int64_t> press_;

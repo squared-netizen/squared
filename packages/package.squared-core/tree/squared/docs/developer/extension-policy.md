@@ -7,7 +7,7 @@ callback hook until a second concrete use exists.
 
 That is priority 4 from the project's priority order, and priority 4 is last
 for a reason: every speculative extension point spends priority 1's budget. A
-vtable pointer is 8 bytes on every instance. A `std::function` hook is 32 bytes
+vtable pointer is 8 bytes on every instance. An `sq::Callback` hook is 16 bytes
 plus a possible allocation plus an indirect call. A registry is a container
 that has to live somewhere and be accounted for. All three are paid by every
 user of the type, including the ones who never extend it.

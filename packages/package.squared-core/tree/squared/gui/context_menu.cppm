@@ -9,6 +9,7 @@ export import :src.rectangle;
 export import :src.size;
 export import :widget;
 import sq.app;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -44,7 +45,7 @@ struct MenuFlags
  * menu->add( copy_path, "Copy path" );
  * menu->add_separator();
  * menu->add( remove, "Delete", {}, { .danger = true }, 'd' );
- * menu->set_on_choose( &Files::chosen, this ); // chosen( this, id )
+ * menu->set_on_choose( sq::bind_front<&Files::chosen>( this ) ); // this->chosen( id )
  * sq::gui::ContextMenu::open( std::move( menu ), tree, x, y );
  * ```
  *
@@ -70,11 +71,11 @@ class ContextMenu final : public Widget
         static constexpr std::size_t max_text = 255;
 
         /**
-         * @brief Told `context` and the id of the item chosen. The menu has
+         * @brief Told the id of the item chosen. The menu has
          * been asked to close already: during a tap it is still on the screen
          * until the tap is done, but it is the Ui's, so do not touch it.
          */
-        using Chosen = void ( * )( void *context, std::uint32_t id );
+        using Chosen = sq::Callback<void( std::uint32_t id )>;
 
         ContextMenu() = default;
         ~ContextMenu() override = default;
@@ -98,14 +99,13 @@ class ContextMenu final : public Widget
          * the owner's units (where the finger is): under that point, over it
          * when there is no room beneath, a sheet at the screen's foot when
          * there is room neither side.
-         * @param closed Told `context` when it closes, chosen or not (after
+         * @param closed Called when it closes, chosen or not (after
          * the menu is gone): where an owner forgets it.
          * @return The menu, now open; null (and `menu` freed) when `owner` is
          * in no Ui or the menu has no items.
          */
         static ContextMenu *open( std::unique_ptr<ContextMenu> menu, Widget &owner, float x,
-                                  float y, Popups::Closed closed = nullptr,
-                                  void *context = nullptr );
+                                  float y, Popups::Closed closed = {} );
 
         /**
          * @brief Open `menu` for `owner`, placed by `anchor` in the owner's
@@ -113,8 +113,7 @@ class ContextMenu final : public Widget
          * a sheet), `PopupPlace::sheet` at the screen's foot, a thumb's reach.
          */
         static ContextMenu *open( std::unique_ptr<ContextMenu> menu, Widget &owner,
-                                  Rectangle anchor, PopupPlace place,
-                                  Popups::Closed closed = nullptr, void *context = nullptr );
+                                  Rectangle anchor, PopupPlace place, Popups::Closed closed = {} );
 
         /**
          * @brief Add an item: `id` is the caller's, told when it is chosen;
@@ -134,8 +133,8 @@ class ContextMenu final : public Widget
         /** @brief Enable or disable item `id` (Paste with nothing to paste); false if there is none. */
         bool set_enabled( std::uint32_t id, bool enabled );
 
-        /** @brief Tell `chosen` with `context` the item chosen; null tells nothing. */
-        void set_on_choose( Chosen chosen, void *context ) noexcept;
+        /** @brief Tell `chosen` the item chosen; empty tells nothing. */
+        void set_on_choose( Chosen chosen ) noexcept;
 
         /** @brief The skin's menu style it is drawn with ("default"). */
         void set_style( std::string style );
@@ -237,8 +236,7 @@ class ContextMenu final : public Widget
         std::string text_;                ///< the title, then each item's label and hint
         std::uint16_t title_ = 0;
         std::string style_{ "default" };
-        Chosen chosen_ = nullptr;
-        void *context_ = nullptr;
+        Chosen chosen_;
         std::uint32_t version_ = 0; ///< bumped by every change to the items
 
         // What refresh measured, and for what.

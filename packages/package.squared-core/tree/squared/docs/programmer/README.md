@@ -20,6 +20,7 @@ internal: for that, see [../developer/README.md](../developer/README.md).
 - [errors](errors.md) &mdash; one error shape for every module (`Error<Code>`, `Result`), and the guard that keeps a mapped file cut short from crashing the app
 - [files](files.md) &mdash; virtual filesystem and libGDX-style file handles; files compiled into the program (`EmbeddedFileSystem`, `tools/embed_files.sh`)
 - [font](font.md) &mdash; font faces read and rendered at run time (FreeType): cell metrics, glyphs as 8-bit coverage, bold and italic made; fallback faces; a glyph atlas for one texture
+- [function](function.md) &mdash; something to call: `FunctionRef` during a call, `Callback` when it is kept, 16 bytes each
 - [gles](gles.md) &mdash; the GL object layer: buffers, shaders, programs, textures
 - [graphics](graphics.md) &mdash; the rendering context and colour, then textures, atlases, sprites, the sprite batch, the 2D camera and bitmap fonts
 - [gui](gui.md) &mdash; the libGDX-flavoured widget set and skinning, on the Actor/Group/Widget tree and its input routing (the host is internal since 7.7)

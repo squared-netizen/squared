@@ -104,7 +104,10 @@ Shape of the fix: intern names to a 32-bit handle at load time and index a
 dense `std::vector` per style kind. Lookup becomes an array index; the string
 table exists once instead of once per map.
 
-## 5. `std::function` on interaction paths
+## 5. `std::function` on interaction paths (done 2026-12-30)
+
+**Done.** squared has none: what a widget keeps is an `sq::Callback`, 16
+bytes ([function.md](function.md)). What was found, as it was:
 
 Seven `std::function` members across the public API: `Button::Callback`,
 `ToggleButton::ChangeCallback`, `Slider::ChangeCallback`,

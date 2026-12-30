@@ -65,8 +65,7 @@ class Ui final : public Popups, public TextInputHost
 
         // Popups: what a widget opens over everything (popups_of).
         Widget *open( Widget &owner, std::unique_ptr<Widget> popup, Rectangle anchor,
-                      PopupPlace place = PopupPlace::below, Closed closed = nullptr,
-                      void *context = nullptr ) override;
+                      PopupPlace place = PopupPlace::below, Closed closed = {} ) override;
         void close( Widget &popup ) override;
         [[nodiscard]] bool is_open( const Widget &popup ) const noexcept override;
         [[nodiscard]] std::size_t count() const noexcept override { return popups_.size(); }
@@ -447,7 +446,6 @@ class Ui final : public Popups, public TextInputHost
                 Widget *widget;
                 Widget *owner;
                 Closed closed;
-                void *context;
                 Rectangle anchor;
                 PopupPlace place;
                 /// Asked to close while input was delivered: closed after it.

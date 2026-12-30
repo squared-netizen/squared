@@ -90,8 +90,8 @@ void Joystick::point() noexcept
     repeating_ = false;
     if( now >= 0 ) {
         left_centre_ = true;
-        if( step_ != nullptr ) {
-            step_( step_context_, now, false );
+        if( step_ ) {
+            step_( now, false );
         }
     }
     request_frame();
@@ -218,8 +218,8 @@ bool Joystick::pointer_event( const PointerEvent &event )
     knob_x_ = 0.0F;
     knob_y_ = 0.0F;
     direction_ = -1;
-    if( tapped && tap_ != nullptr ) {
-        tap_( tap_context_ );
+    if( tapped && tap_ ) {
+        tap_();
     }
     request_frame();
     return true;
@@ -240,34 +240,34 @@ void Joystick::act( double delta_seconds )
         if( direction_ < 0 ) {
             if( !left_centre_ && !long_pressed_ && held_for_ >= long_press ) {
                 long_pressed_ = true;
-                if( long_press_ != nullptr ) {
-                    long_press_( long_press_context_ );
+                if( long_press_ ) {
+                    long_press_();
                 }
             }
-        } else if( step_ != nullptr ) {
+        } else if( step_ ) {
             const double wait = repeating_ ? repeat_interval_ : repeat_delay_;
             if( held_for_ >= wait ) {
                 held_for_ = 0.0;
                 repeating_ = true;
-                step_( step_context_, direction_, true );
+                step_( direction_, true );
             }
         }
     }
-    if( !pointer_ || held_ == nullptr || !outside_dead_zone() ) {
+    if( !pointer_ || !held_ || !outside_dead_zone() ) {
         stepped_ = false;
         since_step_ = 0.0;
         return;
     }
     request_frame(); // held over: told each frame, or counted toward a step
     if( !steps_ ) {
-        held_( held_context_, knob_x_, knob_y_, delta_seconds );
+        held_( knob_x_, knob_y_, delta_seconds );
         return;
     }
     since_step_ += delta_seconds;
     if( !stepped_ ) {
-        held_( held_context_, knob_x_, knob_y_, reduced_step ); // at once, a step's worth
+        held_( knob_x_, knob_y_, reduced_step ); // at once, a step's worth
     } else if( since_step_ >= reduced_step ) {
-        held_( held_context_, knob_x_, knob_y_, since_step_ );
+        held_( knob_x_, knob_y_, since_step_ );
     } else {
         return;
     }

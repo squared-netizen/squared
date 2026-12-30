@@ -156,7 +156,7 @@ class TextSelection final
     private:
         /// What a tap inside the selection grows it to next.
         enum class Step : std::uint8_t { word, line, all };
-        static void chosen( void *context, std::uint32_t id );
+        void chosen( std::uint32_t id );
         /// Which handle (1 the start, 2 the end) is within reach of (`x`, `y`); 0 none.
         [[nodiscard]] int handle_at( float x, float y ) const noexcept;
         void hold_at( TextPosition at ) noexcept;

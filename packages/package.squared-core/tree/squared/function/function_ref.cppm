@@ -25,8 +25,7 @@ export namespace sq
  * It refers to what it was made from, so it must not outlive it. A lambda
  * written in the call lives until the call returns, which is long enough; a
  * FunctionRef kept in a member, past the call, is a dangling reference.
- * Keep a callback with `std::function`, or a function pointer and its
- * context, instead.
+ * What is kept is a `Callback`.
  */
 template<typename Signature>
 class FunctionRef;

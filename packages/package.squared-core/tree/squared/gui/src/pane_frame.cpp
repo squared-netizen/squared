@@ -28,7 +28,7 @@ float PaneFrame::bar_height( const Skin &skin ) const noexcept
 
 Rectangle PaneFrame::close_button( const Skin &skin ) const noexcept
 {
-    if( closed_ == nullptr ) {
+    if( !closed_ ) {
         return {};
     }
     const WindowStyle &style = skin.window_style( style_ );
@@ -50,7 +50,7 @@ Size PaneFrame::minimum_size( Painter &painter, const Skin &skin ) const
         // The title and the button beside it.
         const float words = painter.measure_text( title_, style.title_font.get() ).width;
         across = std::max( across, words + style.content_insets.left +
-                                       ( closed_ != nullptr ? style.title_height : 0.0F ) );
+                                       ( closed_ ? style.title_height : 0.0F ) );
     }
     return { std::max( across, background.width ), std::max( down, background.height ) };
 }
@@ -66,7 +66,7 @@ Size PaneFrame::preferred_size( Painter &painter, const Skin &skin ) const
     if( has_title_bar() ) {
         const float words = painter.measure_text( title_, style.title_font.get() ).width;
         across = std::max( across, words + ( style.content_insets.left * 2.0F ) +
-                                       ( closed_ != nullptr ? style.title_height : 0.0F ) );
+                                       ( closed_ ? style.title_height : 0.0F ) );
     }
     return { std::max( across, background.width ), std::max( down, background.height ) };
 }
@@ -106,7 +106,7 @@ void PaneFrame::paint( Painter &painter, const Skin &skin, float x, float y ) co
                        bar_y + ( ( bar - words.height ) * 0.5F ), style.title_font.get(),
                        style.title_text );
     painter.pop_clip();
-    if( closed_ != nullptr ) {
+    if( closed_ ) {
         const float side = std::min( style.close_size, bar );
         const Rectangle button{ x + close.x + ( ( close.width - side ) * 0.5F ),
                                 bar_y + ( ( bar - side ) * 0.5F ), side, side };
@@ -128,7 +128,7 @@ bool PaneFrame::pointer_event( const PointerEvent &event )
         return false;
     }
     // Its close button: down and up on it, told.
-    if( closed_ != nullptr ) {
+    if( closed_ ) {
         const Rectangle &close = close_at_;
         const bool on = event.x >= close.x && event.x < close.x + close.width &&
                         event.y >= close.y && event.y < close.y + close.height;
@@ -140,7 +140,7 @@ bool PaneFrame::pointer_event( const PointerEvent &event )
             if( event.action == PointerAction::up || event.action == PointerAction::cancel ) {
                 close_press_.reset();
                 if( event.action == PointerAction::up && on ) {
-                    closed_( closed_context_ ); // after the tap: whoever closes waits for it
+                    closed_(); // after the tap: whoever closes waits for it
                 }
             }
             return true;

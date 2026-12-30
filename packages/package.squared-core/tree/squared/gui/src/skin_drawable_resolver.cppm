@@ -1,6 +1,7 @@
 export module sq.gui:src.skin_drawable_resolver;
 
 export import :src.drawable_ptr;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -14,6 +15,6 @@ export namespace sq::gui
  * @return Drawable for the requested name, or an empty pointer when
  * resolution failed.
  */
-using SkinDrawableResolver = std::function<DrawablePtr( std::string_view resource_name )>;
+using SkinDrawableResolver = sq::FunctionRef<DrawablePtr( std::string_view resource_name )>;
 
 } // namespace sq::gui

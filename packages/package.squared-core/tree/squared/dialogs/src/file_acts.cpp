@@ -4,6 +4,7 @@
 
 module sq.dialogs;
 
+import sq.function;
 import std;
 import sq.app;
 import sq.gui;
@@ -54,7 +55,7 @@ void answered( std::string said, std::string path, bool made )
 }
 
 /// Made by the dialog (FileDialogMode::create), or cancelled.
-void file_made( void * /*context*/, std::string_view path ) noexcept
+void file_made( std::string_view path ) noexcept
 {
     if( !path.empty() ) {
         std::error_code error;
@@ -62,7 +63,7 @@ void file_made( void * /*context*/, std::string_view path ) noexcept
     }
 }
 
-void file_imported( void * /*context*/, std::string_view path ) noexcept
+void file_imported( std::string_view path ) noexcept
 {
     if( path.empty() || import_into.empty() ) {
         return; // cancelled
@@ -150,8 +151,8 @@ void FilesView::tap_action( std::size_t index )
     const std::size_t own =
         ( chosen_folder_ ? options_.folder_actions : options_.file_actions ).size();
     if( index < own || acts_ == nullptr ) {
-        if( on_action_ != nullptr ) {
-            on_action_( action_context_, *this, path, index );
+        if( on_action_ ) {
+            on_action_( *this, path, index );
         }
         return;
     }
@@ -164,8 +165,8 @@ void FilesView::tap_action( std::size_t index )
         return;
     }
     if( !chosen_folder_ && index == 0 ) {
-        if( on_open_ != nullptr ) {
-            on_open_( open_context_, *this, path );
+        if( on_open_ ) {
+            on_open_( *this, path );
         }
         return;
     }
@@ -222,18 +223,15 @@ void FilesView::show_menu( std::unique_ptr<gui::ContextMenu> menu )
     if( acts_->menu != nullptr ) {
         acts_->menu->close();
     }
-    menu->set_on_choose( &FilesView::menu_chosen, this );
-    acts_->menu = gui::ContextMenu::open(
-        std::move( menu ), *this, acts_->x, acts_->y,
-        []( void *context ) noexcept { static_cast<Acts *>( context )->menu = nullptr; },
-        acts_.get() );
+    menu->set_on_choose( sq::bind_front<&FilesView::menu_chosen>( this ) );
+    acts_->menu = gui::ContextMenu::open( std::move( menu ), *this, acts_->x, acts_->y,
+                                          [acts = acts_.get()] { acts->menu = nullptr; } );
 }
 
-void FilesView::menu_chosen( void *context, std::uint32_t id )
+void FilesView::menu_chosen( std::uint32_t id )
 {
-    auto &self = *static_cast<FilesView *>( context );
-    self.acts_->chosen = id;
-    self.request_frame();
+    acts_->chosen = id;
+    request_frame();
 }
 
 bool FilesView::intercept_pointer( const gui::PointerEvent &event )
@@ -311,8 +309,8 @@ void FilesView::act_acts( double delta_seconds )
                                             .starts_with( ".." ) == false ) {
             const std::string path = std::exchange( answer.path, {} );
             reveal( path );
-            if( answer.made && on_made_ != nullptr ) {
-                on_made_( made_context_, *this, path );
+            if( answer.made && on_made_ ) {
+                on_made_( *this, path );
             }
         }
     }
@@ -337,8 +335,8 @@ void FilesView::tell_moved( const std::string &from, const std::string &to )
     if( chosen_ == from || chosen_.starts_with( inside ) ) {
         chosen_.clear();
     }
-    if( on_moved_ != nullptr ) {
-        on_moved_( moved_context_, *this, from, to );
+    if( on_moved_ ) {
+        on_moved_( *this, from, to );
     }
     refresh();
 }
@@ -355,7 +353,7 @@ void FilesView::ask_new( std::string_view folder )
     options.kinds = options_.kinds;
     options.places = options_.places;
     options.hidden = options_.hidden;
-    options.chosen = &file_made;
+    options.chosen = file_made;
     if( !FileDialog::show( *options_.stage, std::move( options ) ) ) {
         say( "A dialog is open already" );
     }
@@ -380,7 +378,7 @@ void FilesView::do_act( std::uint32_t id )
             options.mode = FileDialogMode::open;
             options.title = "Import into " + place_path( where );
             options.folder = FileDialog::shared_folder( *options_.stage );
-            options.chosen = &file_imported;
+            options.chosen = file_imported;
             if( !FileDialog::show( *options_.stage, std::move( options ) ) ) {
                 say( "A dialog is open already" );
             }
@@ -433,21 +431,20 @@ void FilesView::ask_name( std::uint32_t id, std::string_view title, std::string 
         .pad( 4.0F );
     sheet->add_action( 0, "OK" );
     sheet->add_close( "Cancel" );
-    sheet->set_on_run( &FilesView::name_given, this );
+    sheet->set_on_run( sq::bind_front<&FilesView::name_given>( this ) );
     acts_->named_for = id;
     static_cast<void>( acts_->sheets.open( std::move( sheet ), *this ) ); // the last one closes
 }
 
-void FilesView::name_given( void *context, gui::Sheet &sheet, std::uint32_t /*id*/ )
+void FilesView::name_given( gui::Sheet &sheet, std::uint32_t /*id*/ )
 {
-    auto &self = *static_cast<FilesView *>( context );
     const std::string name = sheet.field() != nullptr ? sheet.field()->text() : std::string();
     if( !is_file_name( name ) ) {
-        self.say( name.empty() ? "" : "\"" + name + "\" is no name for a file" );
-    } else if( self.acts_->named_for == rename_it ) {
-        self.rename( name );
+        say( name.empty() ? "" : "\"" + name + "\" is no name for a file" );
+    } else if( acts_->named_for == rename_it ) {
+        rename( name );
     } else {
-        self.make_folder( name );
+        make_folder( name );
     }
 }
 

@@ -2,6 +2,7 @@ export module sq.gui:swipe_key;
 
 export import :src.size;
 export import :widget;
+import sq.function;
 import sq.graphics;
 import std;
 
@@ -38,7 +39,7 @@ class SwipeKey final : public Widget
         static constexpr ActorInterfaceId actor_interface_id = 0x53'57'4B'59U; // "SWKY"
 
         /// Told what was chosen: -1 the tap, else the direction (0 north, clockwise).
-        using Chosen = void ( * )( void *context, int direction ) noexcept;
+        using Chosen = sq::Callback<void( int direction )>;
 
         /// Seconds held still that show every label full size.
         static constexpr double hold = 0.4;
@@ -62,11 +63,7 @@ class SwipeKey final : public Widget
         void set_label( int direction, std::string text );
         [[nodiscard]] const std::string &label( int direction ) const noexcept;
 
-        void set_on_chosen( Chosen chosen, void *context ) noexcept
-        {
-            chosen_ = chosen;
-            chosen_context_ = context;
-        }
+        void set_on_chosen( Chosen chosen ) noexcept { chosen_ = std::move( chosen ); }
 
         void set_style( std::string style );
 
@@ -93,8 +90,7 @@ class SwipeKey final : public Widget
 
         std::array<std::string, 9> labels_; ///< the centre's, then each direction's
         std::string style_{ "default" };
-        Chosen chosen_ = nullptr;
-        void *chosen_context_ = nullptr;
+        Chosen chosen_;
         std::optional<std::int64_t> pointer_;
         float down_x_ = 0.0F;
         float down_y_ = 0.0F;

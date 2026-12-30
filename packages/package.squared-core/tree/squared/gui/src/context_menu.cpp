@@ -56,14 +56,14 @@ class Hash final
 // ---- opening ----------------------------------------------------------------------------------
 
 ContextMenu *ContextMenu::open( std::unique_ptr<ContextMenu> menu, Widget &owner, float x, float y,
-                                Popups::Closed closed, void *context )
+                                Popups::Closed closed )
 {
-    return open( std::move( menu ), owner, Rectangle{ x, y, 0.0F, 0.0F }, PopupPlace::below, closed,
-                 context );
+    return open( std::move( menu ), owner, Rectangle{ x, y, 0.0F, 0.0F }, PopupPlace::below,
+                 std::move( closed ) );
 }
 
 ContextMenu *ContextMenu::open( std::unique_ptr<ContextMenu> menu, Widget &owner, Rectangle anchor,
-                                PopupPlace place, Popups::Closed closed, void *context )
+                                PopupPlace place, Popups::Closed closed )
 {
     if( !menu || menu->items_.empty() ) {
         return nullptr;
@@ -79,7 +79,7 @@ ContextMenu *ContextMenu::open( std::unique_ptr<ContextMenu> menu, Widget &owner
         // Opened from the keyboard: the first item lit, so Enter chooses it.
         static_cast<void>( menu_shown->move_highlight( 1 ) );
     }
-    if( popups->open( owner, std::move( menu ), in_root, place, closed, context ) == nullptr ) {
+    if( popups->open( owner, std::move( menu ), in_root, place, std::move( closed ) ) == nullptr ) {
         return nullptr;
     }
     return menu_shown;
@@ -164,10 +164,9 @@ bool ContextMenu::set_enabled( std::uint32_t id, bool enabled )
     return true;
 }
 
-void ContextMenu::set_on_choose( Chosen chosen, void *context ) noexcept
+void ContextMenu::set_on_choose( Chosen chosen ) noexcept
 {
-    chosen_ = chosen;
-    context_ = context;
+    chosen_ = std::move( chosen );
 }
 
 void ContextMenu::set_style( std::string style )
@@ -292,10 +291,9 @@ bool ContextMenu::choose( std::uint32_t id )
     }
     // Closing may free the menu: nothing of it is touched after.
     const Chosen chosen = chosen_;
-    void *const context = context_;
     close();
-    if( chosen != nullptr ) {
-        chosen( context, id );
+    if( chosen ) {
+        chosen( id );
     }
     return true;
 }

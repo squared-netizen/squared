@@ -245,7 +245,7 @@ Settings *start_settings( Stage &stage, std::string_view app_id, const SettingsS
     if( !start.default_look.empty() ) {
         static_cast<void>( settings->set_default_look( start.default_look ) );
     }
-    settings->set_version( start.version, start.migrate, start.migrate_context );
+    settings->set_version( start.version, start.migrate );
     for( const SettingSection &section : start.sections ) {
         if( !settings->add( section ) ) {
             if( file_error != nullptr ) {

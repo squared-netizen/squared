@@ -114,8 +114,8 @@ bool TextField::paste()
     }
     std::string pasted( board->text( {} ), '\0' );
     pasted.resize( board->text( pasted ) );
-    if( pasted_ != nullptr ) {
-        pasted_( pasted_context_, *this, pasted ); // another's text: the owner puts it in
+    if( pasted_ ) {
+        pasted_( *this, pasted ); // another's text: the owner puts it in
         return !pasted.empty();
     }
     if( read_only_ ) {
@@ -301,7 +301,7 @@ bool TextField::selection_offers( SelectionCommand command ) const noexcept
         case SelectionCommand::cut:
             return !read_only_;
         case SelectionCommand::paste:
-            return !read_only_ || pasted_ != nullptr;
+            return !read_only_ || pasted_;
         default:
             return true;
     }
@@ -328,17 +328,16 @@ void TextField::selection_command( SelectionCommand command )
     }
 }
 
-void TextField::set_on_commit( CommitCallback callback, void *context ) noexcept
+void TextField::set_on_commit( CommitCallback callback ) noexcept
 {
-    commit_ = callback;
-    commit_context_ = context;
+    commit_ = std::move( callback );
 }
 
 void TextField::commit()
 {
     edited_ = false;
-    if( commit_ != nullptr ) {
-        commit_( commit_context_, *this );
+    if( commit_ ) {
+        commit_( *this );
     }
 }
 

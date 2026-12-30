@@ -5,6 +5,7 @@ export import :src.drawable_ptr;
 export import :widget;
 export import :wrapped_text;
 import sq.app;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -42,9 +43,9 @@ class Card final : public Widget
         static constexpr ActorInterfaceId actor_interface_id = 0x43'41'52'44U; // "CARD"
 
         /** @brief What a tap (or Enter, or Space, while focused) does. */
-        using Callback = std::function<void()>;
+        using Callback = sq::Callback<void()>;
         /** @brief An action's button tapped: its place in `set_actions`' list. */
-        using Action = void ( * )( void *context, std::size_t index ) noexcept;
+        using Action = sq::Callback<void( std::size_t index )>;
 
         explicit Card( std::string title = {}, Callback callback = {} );
 
@@ -69,11 +70,7 @@ class Card final : public Widget
         /** @brief Its action buttons' labels, in order; empty: none. */
         void set_actions( std::vector<std::string> actions );
         [[nodiscard]] const std::vector<std::string> &actions() const noexcept { return actions_; }
-        void set_on_action( Action action, void *context ) noexcept
-        {
-            action_ = action;
-            action_context_ = context;
-        }
+        void set_on_action( Action action ) noexcept { action_ = std::move( action ); }
         /**
          * @brief Each action's button style, by the skin's names ("danger",
          * "warning", "accent"), in the order of `set_actions`; an
@@ -133,8 +130,7 @@ class Card final : public Widget
         mutable const FontResource *wrapped_font_ = nullptr;
         std::vector<std::string> actions_;
         std::vector<std::string> action_styles_;
-        Action action_ = nullptr;
-        void *action_context_ = nullptr;
+        Action action_;
         /// Each action's button, in the card's units, from the last layout of them.
         mutable std::vector<Rectangle> action_rects_;
         mutable float actions_width_ = -1.0F;

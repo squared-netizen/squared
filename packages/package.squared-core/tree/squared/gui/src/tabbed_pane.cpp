@@ -35,8 +35,8 @@ std::unique_ptr<Widget> TabbedPane::remove_tab( std::size_t index )
     pressed_tab_ = none;
     if( tabs_.empty() ) {
         selected_ = none;
-        if( changed_ != nullptr ) {
-            changed_( changed_context_, *this, none );
+        if( changed_ ) {
+            changed_( *this, none );
         }
     } else if( index < selected_ ) {
         --selected_; // the same page, one place along
@@ -81,8 +81,8 @@ void TabbedPane::show( std::size_t index, bool tell ) noexcept
     selected_ = index;
     tabs_[index].page->set_visible( true );
     invalidate_layout();
-    if( tell && changed_ != nullptr ) {
-        changed_( changed_context_, *this, index );
+    if( tell && changed_ ) {
+        changed_( *this, index );
     }
 }
 
@@ -267,8 +267,8 @@ bool TabbedPane::pointer_event( const PointerEvent &event )
     }
     const Rectangle mark = close_bounds( tab );
     if( close && mark.width > 0.0F && event.x >= mark.x ) {
-        if( closing_ != nullptr ) {
-            closing_( closing_context_, *this, tab ); // may remove it: nothing after this
+        if( closing_ ) {
+            closing_( *this, tab ); // may remove it: nothing after this
         }
         return true;
     }

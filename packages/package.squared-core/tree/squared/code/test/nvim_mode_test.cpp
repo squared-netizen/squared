@@ -843,12 +843,10 @@ int main()
             code::EditText *text;
     };
     Open first{ file.string(), &text };
-    mode.set_text_for(
-        []( void *context, std::string_view path ) noexcept -> code::EditText * {
-            const Open *open = static_cast<const Open *>( context );
-            return path == open->path ? open->text : nullptr;
-        },
-        &first );
+    mode.set_text_for( [&first]( std::string_view path ) -> code::EditText * {
+        const Open *open = &first;
+        return path == open->path ? open->text : nullptr;
+    } );
     mode.command( "edit " + other.string() );
     std::optional<code::NvimMode::Shown> shown;
     CHECK( until( mode, view, [&] {

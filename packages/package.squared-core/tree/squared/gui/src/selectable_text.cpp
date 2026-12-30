@@ -150,8 +150,8 @@ void SelectableText::layout( Painter &painter, const Skin &skin )
     }
     line_h_ = line_height( painter, skin );
     if( const std::optional<TextPosition> tapped = selection_.layout( painter, skin ) ) {
-        if( tapped_ != nullptr ) {
-            tapped_( tapped_context_, *this, tapped->column ); // last: it may change this text
+        if( tapped_ ) {
+            tapped_( *this, tapped->column ); // last: it may change this text
         }
     }
 }
@@ -275,8 +275,8 @@ bool SelectableText::copy()
     if( clipboard_ != nullptr && !clipboard_->set_text( copied ) ) {
         return false; // the platform refused: nothing was copied
     }
-    if( copied_ != nullptr ) {
-        copied_( copied_context_, *this, copied );
+    if( copied_ ) {
+        copied_( *this, copied );
     }
     return true;
 }
