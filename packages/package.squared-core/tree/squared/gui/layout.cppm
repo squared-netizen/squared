@@ -33,10 +33,20 @@ enum class NodeType : std::uint8_t {
     flow,         ///< its nodes in a row that wraps (a column, vertical): a Flow
     tabs,         ///< its nodes as pages, their titles its items: a TabbedPane
     drawer,       ///< its node in a panel behind a tag at an edge: a Drawer
+    toggle,       ///< a button that stays down: a ToggleButton
+    radio,        ///< one of its items, each in sight: a RadioGroup
+    text_area,    ///< lines of text to type in: a TextArea
+    selectable_text, ///< text a finger can select and copy: a SelectableText
+    search_bar,   ///< a line that narrows what is under it: a SearchBar
+    card,         ///< a title, lines under it, a tap on all of it: a Card
+    swipe_key,    ///< a tap and eight swipes: a SwipeKey
+    joystick,     ///< a stick a thumb holds: a Joystick
+    track_pad,    ///< a pad a finger moves on: a TrackPad
+    tree,         ///< rows that open and shut, the app's own model's: a Tree
 };
 
 /** @brief How many node types there are. */
-inline constexpr std::size_t node_type_count = 20;
+inline constexpr std::size_t node_type_count = 30;
 
 /** @brief A type's name in a layout file: `check_box`. */
 [[nodiscard]] std::string_view node_type_name( NodeType type ) noexcept;
@@ -175,6 +185,13 @@ static_assert( sizeof( LayoutNode ) == 32, "LayoutNode: see docs/developer/layou
         case NodeType::progress_bar:
         case NodeType::choice:
         case NodeType::number_field:
+        case NodeType::toggle:
+        case NodeType::radio:
+        case NodeType::text_area:
+        case NodeType::selectable_text:
+        case NodeType::search_bar:
+        case NodeType::joystick:
+        case NodeType::track_pad:
             return true;
         default:
             return false;
@@ -184,9 +201,15 @@ static_assert( sizeof( LayoutNode ) == 32, "LayoutNode: see docs/developer/layou
 /** @brief Whether a node of this type edits the value it shows: a check box, slider or text field. */
 [[nodiscard]] constexpr bool edits_value( NodeType type ) noexcept
 {
-    return type == NodeType::check_box || type == NodeType::slider ||
-           type == NodeType::text_field || type == NodeType::choice ||
-           type == NodeType::number_field;
+    return shows_value( type ) && type != NodeType::label && type != NodeType::progress_bar &&
+           type != NodeType::selectable_text;
+}
+
+/** @brief Whether a tap on a node of this type may send a line (`tap`). */
+[[nodiscard]] constexpr bool takes_tap( NodeType type ) noexcept
+{
+    return type == NodeType::button || type == NodeType::card || type == NodeType::swipe_key ||
+           type == NodeType::joystick || type == NodeType::track_pad;
 }
 
 /**
@@ -201,14 +224,22 @@ static_assert( sizeof( LayoutNode ) == 32, "LayoutNode: see docs/developer/layou
         case NodeType::label:
             return value != ValueType::none && value != ValueType::uids;
         case NodeType::check_box:
+        case NodeType::toggle:
             return value == ValueType::boolean;
         case NodeType::text_field:
+        case NodeType::text_area:
+        case NodeType::selectable_text:
+        case NodeType::search_bar:
             return value == ValueType::text;
+        case NodeType::joystick: // where it is held: -1 to 1 across, then down
+        case NodeType::track_pad: // how far a finger has moved it, in all
+            return value == ValueType::vec2;
         case NodeType::slider:
         case NodeType::progress_bar:
         case NodeType::number_field:
             return value == ValueType::integer || value == ValueType::number;
         case NodeType::choice: // the item's index, or the item
+        case NodeType::radio:
             return value == ValueType::integer || value == ValueType::text;
         default:
             return false;
@@ -235,7 +266,37 @@ static_assert( sizeof( LayoutNode ) == 32, "LayoutNode: see docs/developer/layou
 /** @brief A node's key kept beside the nodes (`NodeExtra`): what a full LayoutNode has no room for. */
 enum class NodeKey : std::uint8_t {
     tooltip, ///< the words shown over the widget while a finger or the pointer rests on it
+    /// A swipe key's words for each way (`"n": "Attack"`), north first and on
+    /// clockwise, then the line each swipe sends (`"tap_n": "do act.attack"`).
+    label_n,
+    label_ne,
+    label_e,
+    label_se,
+    label_s,
+    label_sw,
+    label_w,
+    label_nw,
+    tap_n,
+    tap_ne,
+    tap_e,
+    tap_se,
+    tap_s,
+    tap_sw,
+    tap_w,
+    tap_nw,
 };
+/** @brief The words a swipe key shows for direction `d` (0 north, clockwise), or its line. */
+[[nodiscard]] constexpr NodeKey swipe_label( int d ) noexcept
+{
+    return static_cast<NodeKey>( static_cast<int>( NodeKey::label_n ) + ( d & 7 ) );
+}
+[[nodiscard]] constexpr NodeKey swipe_tap( int d ) noexcept
+{
+    return static_cast<NodeKey>( static_cast<int>( NodeKey::tap_n ) + ( d & 7 ) );
+}
+/** @brief The directions' names in a layout file, north first and on clockwise. */
+inline constexpr std::array<std::string_view, 8> swipe_names{ "n", "ne", "e", "se",
+                                                              "s", "sw", "w", "nw" };
 
 /**
  * @brief One of a layout's extras: a node's key and its words, an offset into
@@ -455,6 +516,8 @@ enum class LayoutProblem : std::uint8_t {
     unknown_drawable,
     /// A button's icon is not one the app's icons have: the button has none.
     unknown_icon,
+    /// A tree whose model no hook has: it is empty.
+    unknown_tree,
 };
 
 /** @brief What `check` or `instantiate` found: the first problem, and its node. */

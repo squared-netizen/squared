@@ -90,6 +90,11 @@ constexpr Key<double, sq::messaging::state | sq::messaging::set> volume{ "settin
 constexpr Key<std::string_view, sq::messaging::state | sq::messaging::set> player{ "player.name" };
 constexpr Key<std::int64_t, sq::messaging::state> ticks{ "counter.ticks" };
 constexpr Key<std::int64_t, sq::messaging::state | sq::messaging::set> level{ "settings.level" };
+// Where a stick is held and how far a pad was moved: two floats each.
+constexpr Key<std::array<float, 2>, sq::messaging::state | sq::messaging::set> stick_at{
+    "stick.at"
+};
+constexpr Key<std::array<float, 2>, sq::messaging::state | sq::messaging::set> pad_at{ "pad.at" };
 // The same address as a double: a model whose key and the layout disagree.
 constexpr Key<double, sq::messaging::state> level_as_number{ "settings.level" };
 
@@ -231,6 +236,32 @@ struct Chosen final
             root.add<sq::gui::Choice>( "zero\none\ntwo\nthree\nfour" ).bind( level );
             root.row();
             root.add<sq::gui::Choice>( "ann\nbob\nzed" ).bind( player );
+        }
+};
+
+/// What 1.79.0 let into a layout, each bound to a value, or with a tap.
+struct Elements final
+{
+        static constexpr std::string_view name = "elements";
+        static void build( sq::gui::LayoutWriter &root )
+        {
+            root.add<sq::gui::ToggleButton>( "Sound" ).bind( sound );
+            root.add<sq::gui::RadioGroup>( "zero\none\ntwo\nthree" ).bind( level );
+            root.add<sq::gui::RadioGroup>( "ann\nbob\nzed" ).bind( player );
+            root.row();
+            root.add<sq::gui::TextArea>( "" ).bind( player ).fill();
+            root.add<sq::gui::SelectableText>( "" ).bind( player );
+            root.add<sq::gui::SearchBar>( "a name" ).bind( player );
+            root.row();
+            root.add<sq::gui::Joystick>().bind( stick_at ).tap( "do books.cut" );
+            root.add<sq::gui::TrackPad>().bind( pad_at ).fill();
+            root.row();
+            root.add<sq::gui::Card>( "Ann\nand a line" ).tap( "set settings.level 2" );
+            root.add<sq::gui::SwipeKey>( "Act" )
+                .tap( "set settings.level 1" )
+                .extra( sq::gui::swipe_label( 0 ), "Up" )
+                .extra( sq::gui::swipe_tap( 0 ), "push about" );
+            root.add<sq::gui::Tree>( "files" );
         }
 };
 
@@ -727,6 +758,12 @@ struct Prefs final
                 const auto *text = reinterpret_cast<const char *>( received.data.data() );
                 name_.assign( text, received.data.size() );
                 static_cast<void>( telegraph.state( player, std::string_view( name_ ) ) );
+            } else if( to == stick_at.name() ) {
+                const std::array<float, 4> at = received.telegram.as_floats();
+                static_cast<void>( telegraph.state( stick_at, std::array{ at[0], at[1] } ) );
+            } else if( to == pad_at.name() ) {
+                const std::array<float, 4> at = received.telegram.as_floats();
+                static_cast<void>( telegraph.state( pad_at, std::array{ at[0], at[1] } ) );
             } else if( to == book_tap.name() ) {
                 const std::uint32_t uid = received.telegram.address().uid;
                 static_cast<void>( telegraph.state( book_taps, uid, ++books_.taps[uid] ) );
@@ -1676,6 +1713,118 @@ void bound_choices()
 
     CHECK( app.stage.back() );
     CHECK( app.stage.bindings() == 0 );
+    app.quit();
+    app.dispose();
+}
+
+/// The files a tree shows: two, and what was tapped last.
+class TwoFiles final : public sq::gui::TreeModel
+{
+    public:
+        void children( sq::gui::Tree & /*tree*/, std::uint64_t parent,
+                       sq::gui::TreeChildren &out ) override
+        {
+            if( parent == root ) {
+                out.add( 1, "one.txt" );
+                out.add( 2, "two.txt" );
+            }
+        }
+};
+
+/// Every element a layout took in 1.79.0 shows the model's value and sends its own.
+void bound_elements()
+{
+    start = Start::inline_model;
+    Platform platform( assets_directory() );
+    sq::App &app = the_app;
+    platform.open( app );
+    TwoFiles files;
+    CHECK( app.stage.tree( "files", files ) && app.stage.tree( "files", files ) );
+    CHECK( !app.stage.tree( "", files ) );
+    CHECK( app.stage.push<Elements>() );
+    CHECK( !reported( "elements:" ) );
+    sq::gui::Widget &root = *widgets_of( app )->content();
+    auto &toggle = *static_cast<sq::gui::ToggleButton *>( root.child_at( 0 ) );
+    auto &index = *static_cast<sq::gui::RadioGroup *>( root.child_at( 1 ) );
+    auto &named = *static_cast<sq::gui::RadioGroup *>( root.child_at( 2 ) );
+    auto &area = *static_cast<sq::gui::TextArea *>( root.child_at( 3 ) );
+    auto &words = *static_cast<sq::gui::SelectableText *>( root.child_at( 4 ) );
+    auto &search = *static_cast<sq::gui::SearchBar *>( root.child_at( 5 ) );
+    auto &stick = *sq::gui::actor_cast<sq::gui::Joystick>( root.child_at( 6 ) );
+    auto &pad = *sq::gui::actor_cast<sq::gui::TrackPad>( root.child_at( 7 ) );
+    const auto settle = [&] {
+        platform.frame( app );
+        platform.frame( app );
+    };
+    settle();
+    CHECK( app.stage.bindings() == 8 );
+    CHECK( toggle.checked() && index.selected() == 3 && named.selected() == 0 );
+    CHECK( area.text() == "ann" && words.text() == "ann" && search.text() == "ann" );
+    CHECK( sq::gui::actor_cast<sq::gui::Tree>( root.child_at( 10 ) )->row_count() == 2 );
+
+    // Each sends what it is set to by a finger.
+    tap_on( app, toggle );
+    index.set_selected( 1 );
+    named.set_selected( 2 );
+    settle();
+    CHECK( app.telegraph().value( sound ) == false && !toggle.checked() );
+    CHECK( app.telegraph().value( level ).value_or( -1 ) == 1 );
+    CHECK( app.telegraph().value( player ) == "zed" );
+    CHECK( area.text() == "zed" && words.text() == "zed" && search.text() == "zed" );
+
+    // The stick: held to the right, then let go. No tap of it.
+    using Type = sq::app::Event::Type;
+    touch( app, stick, 0.5F, Type::PointerDown );
+    touch( app, stick, 1.0F, Type::PointerMove );
+    settle();
+    const auto held = app.telegraph().value( stick_at );
+    CHECK( held && ( *held )[0] > 0.9F && ( *held )[1] < 0.1F );
+    touch( app, stick, 1.0F, Type::PointerUp );
+    settle();
+    const auto let_go = app.telegraph().value( stick_at );
+    CHECK( let_go && ( *let_go )[0] == 0.0F && ( *let_go )[1] == 0.0F );
+    CHECK( app.telegraph().value( books_count ).value_or( 0 ) == book_count );
+    tap_on( app, stick );
+    settle();
+    CHECK( app.telegraph().value( books_count ).value_or( 0 ) == 3 );
+
+    // The pad adds up how far a finger moved it, from where the model has it.
+    CHECK( app.telegraph().set( pad_at, std::array{ 100.0F, 0.0F } ) == sq::messaging::SendResult::sent );
+    settle();
+    CHECK( pad.moved_x() == 100.0F );
+    touch( app, pad, 0.25F, Type::PointerDown );
+    touch( app, pad, 0.5F, Type::PointerMove );
+    touch( app, pad, 0.75F, Type::PointerMove );
+    touch( app, pad, 0.75F, Type::PointerUp );
+    settle();
+    const auto moved = app.telegraph().value( pad_at );
+    CHECK( moved && std::abs( ( *moved )[0] - ( 100.0F + ( pad.width() * 0.5F * pad.speed() ) ) ) <
+                        1.0F );
+
+    // Taps: the card's, the key's centre, and the key's swipe up.
+    tap_on( app, *root.child_at( 8 ) );
+    settle();
+    CHECK( app.telegraph().value( level ).value_or( -1 ) == 2 );
+    const sq::gui::Actor &key = *root.child_at( 9 );
+    tap_on( app, key );
+    settle();
+    CHECK( app.telegraph().value( level ).value_or( -1 ) == 1 && index.selected() == 1 );
+    const std::size_t depth = app.stage.depth();
+    float x = 0.0F;
+    float y = 0.0F;
+    stage_position( key, x, y );
+    sq::app::Event event;
+    event.x = ( x + ( key.width() * 0.5F ) ) * static_cast<float>( pixel_width ) / logical_width;
+    event.y = ( y + ( key.height() * 0.5F ) ) * static_cast<float>( pixel_height ) / logical_height;
+    event.type = Type::PointerDown;
+    app.handle_event( event );
+    event.y -= key.height() * static_cast<float>( pixel_height ) / logical_height;
+    event.type = Type::PointerMove;
+    app.handle_event( event );
+    event.type = Type::PointerUp;
+    app.handle_event( event );
+    settle();
+    CHECK( app.stage.depth() == depth + 1 );
     app.quit();
     app.dispose();
 }
@@ -3314,6 +3463,7 @@ int main()
     panes();
     bound_values();
     bound_choices();
+    bound_elements();
     back_closes_a_popup_first();
     bound_numbers();
     bound_lists();

@@ -340,6 +340,26 @@ void Context::clear_area( Color color, int x, int y, int width, int height ) noe
     glDisable( GL_SCISSOR_TEST );
 }
 
+bool Context::read_pixels( int x, int y, int width, int height,
+                           std::span<std::uint8_t> rgba ) const noexcept
+{
+    if( !valid() || x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > pixel_width_ ||
+        y + height > pixel_height_ ||
+        rgba.size() != static_cast<std::size_t>( width ) * static_cast<std::size_t>( height ) * 4 ) {
+        return false;
+    }
+    glPixelStorei( GL_PACK_ALIGNMENT, 1 );
+    glReadPixels( x, pixel_height_ - y - height, width, height, GL_RGBA, GL_UNSIGNED_BYTE,
+                  rgba.data() );
+    // GL's first row is the bottom one.
+    const auto row = static_cast<std::ptrdiff_t>( width ) * 4;
+    for( std::ptrdiff_t top = 0, bottom = height - 1; top < bottom; ++top, --bottom ) {
+        std::swap_ranges( rgba.begin() + ( top * row ), rgba.begin() + ( ( top + 1 ) * row ),
+                          rgba.begin() + ( bottom * row ) );
+    }
+    return glGetError() == GL_NO_ERROR;
+}
+
 int Context::buffer_age() const noexcept
 {
     if( !g_has_buffer_age || g_display == EGL_NO_DISPLAY || g_surface == EGL_NO_SURFACE ) {

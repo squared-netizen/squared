@@ -356,6 +356,17 @@ void Ui::set_layout_class( LayoutClass classes )
     }
 }
 
+void Ui::set_units_per_dp( float units )
+{
+    if( units == root_.units_per_dp() ) {
+        return;
+    }
+    root_.set_units_per_dp( units );
+    if( content_ ) {
+        content_->invalidate_tree(); // a finger's size is another: its controls' too
+    }
+}
+
 void Ui::resize( float width, float height )
 {
     root_.resize( width, height );

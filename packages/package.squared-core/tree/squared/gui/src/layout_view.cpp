@@ -35,6 +35,40 @@ void LayoutView::clear_layout()
     invalidate_layout();
 }
 
+namespace
+{
+
+/// What a `tree` node shows where the app's model is not: a folder and two files.
+class SampleTree final : public TreeModel
+{
+    public:
+        void children( Tree & /*tree*/, std::uint64_t parent, TreeChildren &out ) override
+        {
+            if( parent == root ) {
+                out.add( 1, "A branch", TreeItem{ .branch = true, .open = true } );
+                out.add( 2, "Another", TreeItem{ .branch = true } );
+            } else if( parent == 1 ) {
+                out.add( 3, "a leaf" );
+                out.add( 4, "a leaf beside it" );
+            }
+        }
+};
+
+} // namespace
+
+void LayoutView::set_skin( const Skin *skin ) noexcept
+{
+    skin_ = skin;
+    content_->invalidate_tree();
+    invalidate_layout();
+}
+
+void LayoutView::set_units_per_dp( float units ) noexcept
+{
+    units_per_dp_ = units;
+    invalidate_layout();
+}
+
 LayoutCheck LayoutView::show( const Layout &layout, const Skin &skin, const LayoutHooks &hooks )
 {
     clear_layout();
@@ -54,8 +88,14 @@ LayoutCheck LayoutView::show( const Layout &layout, const Skin &skin, const Layo
     if( hooks.icon != nullptr ) {
         mine.icon = icon;
     }
+    mine.tree = []( void *self, std::string_view name ) -> TreeModel * {
+        static SampleTree sample;
+        const LayoutHooks &given = static_cast<LayoutView *>( self )->given_;
+        return given.tree != nullptr ? given.tree( given.context, name ) : &sample;
+    };
     building_ = &layout;
-    const LayoutCheck built = instantiate( layout, *content_, skin, mine );
+    const LayoutCheck built =
+        instantiate( layout, *content_, skin_ != nullptr ? *skin_ : skin, mine );
     building_ = nullptr;
     return built;
 }
@@ -334,7 +374,7 @@ Size LayoutView::preferred_size( Painter &painter, const Skin &skin ) const
     if( design_size_.width > 0.0F && design_size_.height > 0.0F ) {
         return design_size_;
     }
-    return content_->preferred_size( painter, skin );
+    return content_->preferred_size( painter, skin_ != nullptr ? *skin_ : skin );
 }
 
 void LayoutView::layout( Painter &painter, const Skin &skin )
@@ -342,12 +382,14 @@ void LayoutView::layout( Painter &painter, const Skin &skin )
     const Size screen = design_size();
     // Laid out for its own classes (an editor's preview), else the window's.
     const LayoutClass classes = classes_ ? *classes_ : layout_class_of( *this );
-    if( classes != scope_->layout_class ) {
+    const float dp = units_per_dp_ > 0.0F ? units_per_dp_ : units_per_dp( *this );
+    if( classes != scope_->layout_class || dp != scope_->units_per_dp ) {
         scope_->layout_class = classes;
+        scope_->units_per_dp = dp;
         content_->invalidate_tree();
     }
     content_->set_bounds( 0.0F, 0.0F, screen.width, screen.height );
-    content_->validate_layout( painter, skin );
+    content_->validate_layout( painter, skin_ != nullptr ? *skin_ : skin );
     if( fit_pending_ ) {
         fit();
     }
@@ -367,7 +409,7 @@ void LayoutView::paint( Painter &painter, const Skin &skin, float x, float y ) c
     const Size screen = design_size();
     through.fill_rectangle( { 0.0F, 0.0F, screen.width, screen.height },
                             preview_ ? colors_.preview_screen : colors_.screen );
-    paint_tree( *content_, through, skin, 0.0F, 0.0F );
+    paint_tree( *content_, through, skin_ != nullptr ? *skin_ : skin, 0.0F, 0.0F );
     if( preview_ ) {
         return; // as the app shows it: nothing of the editor's
     }

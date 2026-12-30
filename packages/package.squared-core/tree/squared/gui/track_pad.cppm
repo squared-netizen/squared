@@ -30,6 +30,9 @@ class TrackPad final : public Widget
         /// The finger moved: by how much, times `speed`, right and down positive.
         using Moved = void ( * )( void *context, float dx, float dy ) noexcept;
 
+        /// It moved: where it is now (`moved_x`, `moved_y`) (1.79.0).
+        using Changed = void ( * )( void *context, TrackPad &pad ) noexcept;
+
         /// A tap, as it ends: 1, or 2 for the second of a double tap, and so on.
         using Tapped = void ( * )( void *context, int taps ) noexcept;
 
@@ -47,6 +50,23 @@ class TrackPad final : public Widget
         {
             moved_ = moved;
             moved_context_ = context;
+        }
+
+        void set_on_change( Changed changed, void *context ) noexcept
+        {
+            changed_ = changed;
+            changed_context_ = context;
+        }
+
+        /// How far fingers have moved it in all, times `speed`: a value it
+        /// edits, as a slider's is.
+        [[nodiscard]] float moved_x() const noexcept { return moved_x_; }
+        [[nodiscard]] float moved_y() const noexcept { return moved_y_; }
+        /// Go on from there; nothing is told.
+        void set_moved( float x, float y ) noexcept
+        {
+            moved_x_ = x;
+            moved_y_ = y;
         }
 
         void set_on_tap( Tapped tapped, void *context ) noexcept
@@ -81,6 +101,10 @@ class TrackPad final : public Widget
         std::string style_{ "default" };
         Moved moved_ = nullptr;
         void *moved_context_ = nullptr;
+        Changed changed_ = nullptr;
+        void *changed_context_ = nullptr;
+        float moved_x_ = 0.0F; ///< in all
+        float moved_y_ = 0.0F;
         Tapped tapped_ = nullptr;
         void *tapped_context_ = nullptr;
         float speed_ = 1.5F;

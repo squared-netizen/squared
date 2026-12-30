@@ -76,6 +76,127 @@ struct TapCall
         void operator()() const { tapped( context, line ); }
 };
 
+/// A SwipeKey that keeps the lines its tap and its swipes send.
+class LineKey final : public Widget
+{
+    public:
+        LineKey( std::string centre, void ( *tapped )( void *, std::string_view ) noexcept,
+                 void *context )
+            : tapped_( tapped )
+            , context_( context )
+        {
+            key_ = &static_cast<SwipeKey &>(
+                add_actor( std::make_unique<SwipeKey>( std::move( centre ) ) ) );
+            key_->set_on_chosen( &LineKey::chosen, this );
+        }
+
+        /// Found as the key it is (`actor_cast<SwipeKey>`).
+        [[nodiscard]] void *actor_interface( ActorInterfaceId id ) noexcept override
+        {
+            return id == SwipeKey::actor_interface_id ? static_cast<void *>( key_ )
+                                                      : Widget::actor_interface( id );
+        }
+        [[nodiscard]] const void *actor_interface( ActorInterfaceId id ) const noexcept override
+        {
+            return id == SwipeKey::actor_interface_id ? static_cast<const void *>( key_ )
+                                                      : Widget::actor_interface( id );
+        }
+        [[nodiscard]] SwipeKey &key() noexcept { return *key_; }
+        /// The line of the tap (-1) or of direction `d`.
+        void set_line( int d, std::string line )
+        {
+            lines_[static_cast<std::size_t>( d + 1 )] = std::move( line );
+        }
+
+        [[nodiscard]] Size minimum_size( Painter &painter, const Skin &skin ) const override
+        {
+            return key_->minimum_size( painter, skin );
+        }
+        [[nodiscard]] Size preferred_size( Painter &painter, const Skin &skin ) const override
+        {
+            return key_->preferred_size( painter, skin );
+        }
+        void layout( Painter &painter, const Skin &skin ) override
+        {
+            key_->set_bounds( 0.0F, 0.0F, width(), height() );
+            key_->validate_layout( painter, skin );
+        }
+
+    private:
+        static void chosen( void *context, int direction ) noexcept
+        {
+            const auto &self = *static_cast<const LineKey *>( context );
+            const std::string &line = self.lines_[static_cast<std::size_t>( direction + 1 )];
+            if( self.tapped_ != nullptr && !line.empty() ) {
+                self.tapped_( self.context_, line );
+            }
+        }
+
+        SwipeKey *key_ = nullptr;
+        std::array<std::string, 9> lines_;
+        void ( *tapped_ )( void *context, std::string_view line ) noexcept;
+        void *context_;
+};
+
+/// A widget whose own tap sends a line, the line kept beside it (a Joystick's
+/// and a TrackPad's callbacks are a function and a context).
+template<typename W>
+class LineTap final : public Widget
+{
+    public:
+        LineTap( void ( *tapped )( void *, std::string_view ) noexcept, void *context,
+                 std::string line )
+            : line_( std::move( line ) )
+            , tapped_( tapped )
+            , context_( context )
+        {
+            inner_ = &static_cast<W &>( add_actor( std::make_unique<W>() ) );
+            if constexpr( std::same_as<W, Joystick> ) {
+                inner_->set_on_tap( []( void *self ) noexcept { tell( self ); }, this );
+            } else {
+                inner_->set_on_tap( []( void *self, int ) noexcept { tell( self ); }, this );
+            }
+        }
+        [[nodiscard]] void *actor_interface( ActorInterfaceId id ) noexcept override
+        {
+            // Bound as the widget it holds (`Stage` binds by the node's type).
+            return id == W::actor_interface_id ? static_cast<void *>( inner_ )
+                                               : Widget::actor_interface( id );
+        }
+        [[nodiscard]] const void *actor_interface( ActorInterfaceId id ) const noexcept override
+        {
+            return id == W::actor_interface_id ? static_cast<const void *>( inner_ )
+                                               : Widget::actor_interface( id );
+        }
+        [[nodiscard]] W &inner() noexcept { return *inner_; }
+        [[nodiscard]] Size minimum_size( Painter &painter, const Skin &skin ) const override
+        {
+            return inner_->minimum_size( painter, skin );
+        }
+        [[nodiscard]] Size preferred_size( Painter &painter, const Skin &skin ) const override
+        {
+            return inner_->preferred_size( painter, skin );
+        }
+        void layout( Painter &painter, const Skin &skin ) override
+        {
+            inner_->set_bounds( 0.0F, 0.0F, width(), height() );
+            inner_->validate_layout( painter, skin );
+        }
+
+    private:
+        static void tell( void *context ) noexcept
+        {
+            const auto &self = *static_cast<const LineTap *>( context );
+            if( self.tapped_ != nullptr && !self.line_.empty() ) {
+                self.tapped_( self.context_, self.line_ );
+            }
+        }
+        W *inner_ = nullptr;
+        std::string line_;
+        void ( *tapped_ )( void *context, std::string_view line ) noexcept;
+        void *context_;
+};
+
 /// One instantiation: the layout, where widgets come from, and the first
 /// thing that built short.
 class Builder final
@@ -226,13 +347,8 @@ class Builder final
                     if( node.tap != 0 ) {
                         button->set_on_click( tap_of( layout_.text( node.tap ), node.row_uid ) );
                     }
-                    if( node.icon != 0 && hooks_.icon != nullptr ) {
-                        if( DrawablePtr icon =
-                                hooks_.icon( hooks_.context, layout_.text( node.icon ) ) ) {
-                            button->set_icon( std::move( icon ) );
-                        } else {
-                            built_short( LayoutProblem::unknown_icon, at );
-                        }
+                    if( DrawablePtr icon = icon_of( node, at ) ) {
+                        button->set_icon( std::move( icon ) );
                     }
                     return button;
                 }
@@ -373,17 +489,91 @@ class Builder final
                     return field;
                 }
                 case NodeType::choice: {
-                    std::vector<std::string> items;
-                    for( std::string_view rest = text; !rest.empty(); ) {
-                        const std::size_t line = std::min( rest.find( '\n' ), rest.size() );
-                        items.emplace_back( rest.substr( 0, line ) );
-                        rest.remove_prefix( std::min( line + 1, rest.size() ) );
-                    }
-                    auto choice = std::make_unique<Choice>( std::move( items ) );
+                    auto choice = std::make_unique<Choice>( lines_of( text ) );
                     if( !style.empty() ) {
                         choice->set_style( style );
                     }
                     return choice;
+                }
+                case NodeType::toggle: {
+                    auto toggle = std::make_unique<ToggleButton>( text );
+                    if( !style.empty() ) {
+                        toggle->set_style( style );
+                    }
+                    if( DrawablePtr icon = icon_of( node, at ) ) {
+                        toggle->set_icon( std::move( icon ) );
+                    }
+                    return toggle;
+                }
+                case NodeType::radio: {
+                    auto radio = std::make_unique<RadioGroup>( lines_of( text ) );
+                    radio->set_across( !node.vertical );
+                    return radio;
+                }
+                case NodeType::text_area: {
+                    auto area = std::make_unique<TextArea>( text );
+                    if( !style.empty() ) {
+                        area->set_style( style );
+                    }
+                    return area;
+                }
+                case NodeType::selectable_text:
+                    return std::make_unique<SelectableText>( text );
+                case NodeType::search_bar: {
+                    auto bar = std::make_unique<SearchBar>();
+                    if( !text.empty() ) {
+                        bar->set_hint( text );
+                    }
+                    if( !style.empty() ) {
+                        bar->field().set_style( style );
+                    }
+                    return bar;
+                }
+                case NodeType::card: {
+                    std::vector<std::string> words = lines_of( text );
+                    auto card =
+                        std::make_unique<Card>( words.empty() ? std::string{} : words.front() );
+                    if( words.size() > 1 ) {
+                        card->set_lines( { words.begin() + 1, words.end() } );
+                    }
+                    if( !style.empty() ) {
+                        card->set_style( style );
+                    }
+                    if( DrawablePtr icon = icon_of( node, at ) ) {
+                        card->set_picture( std::move( icon ) );
+                    }
+                    if( node.tap != 0 ) {
+                        card->set_on_click( tap_of( layout_.text( node.tap ), node.row_uid ) );
+                    }
+                    return card;
+                }
+                case NodeType::swipe_key: {
+                    auto key = std::make_unique<LineKey>( text, hooks_.tapped, hooks_.context );
+                    key->set_line( -1, std::string( layout_.text( node.tap ) ) );
+                    if( !style.empty() ) {
+                        key->key().set_style( style );
+                    }
+                    for( int d = 0; d < 8; ++d ) {
+                        key->key().set_label( d, std::string( layout_.extra( at, swipe_label( d ) ) ) );
+                        key->set_line( d, std::string( layout_.extra( at, swipe_tap( d ) ) ) );
+                    }
+                    return key;
+                }
+                case NodeType::joystick:
+                    return with_tap<Joystick>( node, style );
+                case NodeType::track_pad:
+                    return with_tap<TrackPad>( node, style );
+                case NodeType::tree: {
+                    TreeModel *model =
+                        hooks_.tree != nullptr ? hooks_.tree( hooks_.context, text ) : nullptr;
+                    if( model == nullptr ) {
+                        built_short( LayoutProblem::unknown_tree, at );
+                    }
+                    auto tree = std::make_unique<Tree>( model );
+                    if( !style.empty() ) {
+                        tree->set_style( style );
+                    }
+                    return tree;
                 }
                 case NodeType::custom:
                     break;
@@ -405,6 +595,51 @@ class Builder final
                 }
             }
             return custom;
+        }
+
+        /// A node's words as lines: a choice's items, a card's title and lines.
+        [[nodiscard]] static std::vector<std::string> lines_of( std::string_view text )
+        {
+            std::vector<std::string> lines;
+            while( !text.empty() ) {
+                const std::size_t line = std::min( text.find( '\n' ), text.size() );
+                lines.emplace_back( text.substr( 0, line ) );
+                text.remove_prefix( std::min( line + 1, text.size() ) );
+            }
+            return lines;
+        }
+
+        /// The node's icon, when it names one and the app has icons.
+        [[nodiscard]] DrawablePtr icon_of( const LayoutNode &node, std::size_t at )
+        {
+            if( node.icon == 0 || hooks_.icon == nullptr ) {
+                return nullptr;
+            }
+            DrawablePtr icon = hooks_.icon( hooks_.context, layout_.text( node.icon ) );
+            if( !icon ) {
+                built_short( LayoutProblem::unknown_icon, at );
+            }
+            return icon;
+        }
+
+        /// A joystick or a track pad: alone, or with the line its tap sends.
+        template<typename W>
+        [[nodiscard]] std::unique_ptr<Widget> with_tap( const LayoutNode &node,
+                                                        const std::string &style ) const
+        {
+            if( node.tap == 0 ) {
+                auto made = std::make_unique<W>();
+                if( !style.empty() ) {
+                    made->set_style( style );
+                }
+                return made;
+            }
+            auto made = std::make_unique<LineTap<W>>( hooks_.tapped, hooks_.context,
+                                                      std::string( layout_.text( node.tap ) ) );
+            if( !style.empty() ) {
+                made->inner().set_style( style );
+            }
+            return made;
         }
 
         /// What a button does when tapped: its line, kept in the button. A

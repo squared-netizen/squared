@@ -131,6 +131,8 @@ class Ui final : public Popups, public TextInputHost
      * A change lays the content out again; the widgets and their state stay.
      */
         void set_layout_class( LayoutClass classes );
+        /** @brief How many logical units a dp is (`units_per_dp`), as the window is zoomed. */
+        void set_units_per_dp( float units );
         [[nodiscard]] LayoutClass layout_class() const noexcept { return root_.layout_class(); }
 
         /**

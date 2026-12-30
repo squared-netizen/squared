@@ -389,6 +389,9 @@ struct Stage::Drawing final
         /// What the screen shown takes Back for (Stage::take_back), and its context.
         BackHook back_hook = nullptr;
         void *back_context = nullptr;
+        /// Who asked for the widgets' pictures (Stage::picture_widgets), and its context.
+        PicturesHook pictures = nullptr;
+        void *pictures_context = nullptr;
         /// The pixels to a unit the font was baked at (0: the atlas's font,
         /// never baked again). Before `loaded`, whose making sets it.
         float baked_at = 0.0F;
@@ -804,7 +807,9 @@ void Stage::attach( app::Runtime &runtime )
     // Copy, Cut and Paste find it.
     // 2026-12-23: 2456, what the screen shown takes Back for, and its
     // context (16; plugin Sprint 6b).
-    static_assert( sizeof( Drawing ) == 2456 + tables );
+    // 1.79.0: 2480, who asked for the widgets' pictures (16), and the units
+    // a dp is in the Ui's root (4, padded to 8).
+    static_assert( sizeof( Drawing ) == 2480 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
@@ -1031,6 +1036,9 @@ void Stage::classify() noexcept
     const auto down = static_cast<float>( pixel_height_ - safe_area_.top - safe_area_.bottom );
     widgets->set_layout_class(
         gui::layout_class_for( std::max( 0.0F, across ) * dp, std::max( 0.0F, down ) * dp ) );
+    if( const float pixels = pixels_per_unit(); pixels > 0.0F ) {
+        widgets->set_units_per_dp( 1.0F / ( dp * pixels ) );
+    }
 }
 
 void Stage::surface_created( graphics::Context &graphics ) noexcept
@@ -1400,6 +1408,10 @@ void Stage::render( graphics::Context &graphics ) noexcept
         return;
     }
     Drawing::Redraw &redraw = drawing_->redraw;
+    if( drawing_->pictures != nullptr ) {
+        take_pictures( graphics );
+        redraw.whole = true; // over what they left in the buffer
+    }
     if( !redraw.prepared ) {
         static_cast<void>( prepare_frame() );
     }
@@ -1481,6 +1493,158 @@ void Stage::render( graphics::Context &graphics ) noexcept
         const FrameHook hook = std::exchange( frame_hook_, nullptr );
         void *const context = std::exchange( frame_context_, nullptr );
         hook( context );
+    }
+}
+
+bool Stage::picture_widgets( PicturesHook hook, void *context ) noexcept
+{
+    if( drawing_ == nullptr ) {
+        return false;
+    }
+    drawing_->pictures = hook;
+    drawing_->pictures_context = context;
+    redraw_all(); // a frame comes, whatever has changed
+    return true;
+}
+
+namespace
+{
+
+/// A widget one of the app's own types made, and where its parent is.
+struct OwnWidget final
+{
+        const gui::Widget *widget = nullptr;
+        float parent_x = 0.0F;
+        float parent_y = 0.0F;
+};
+
+/// The first shown widget of each custom type under `actor`, by its type.
+void find_own( const gui::Actor &actor, float x, float y, std::map<std::uint8_t, OwnWidget> &out )
+{
+    if( !actor.visible() ) {
+        return;
+    }
+    if( const auto *widget = gui::actor_cast<gui::Widget>( &actor ) ) {
+        const std::uint8_t type = gui::detail::MadeAs::of( *widget );
+        if( type != 0 && widget->width() >= 1.0F && widget->height() >= 1.0F ) {
+            out.try_emplace( type, OwnWidget{ widget, x, y } );
+        }
+    }
+    if( const auto *group = gui::actor_cast<gui::Group>( &actor ) ) {
+        for( std::size_t i = 0; i < group->child_count(); ++i ) {
+            find_own( *group->child_at( i ), x + actor.x(), y + actor.y(), out );
+        }
+    }
+}
+
+/// What was drawn, from it on black and on white: the more a pixel differs
+/// between the two, the less of it there is. Shrunk by whole pixels to fit.
+void see_through( std::span<const std::uint8_t> on_black, std::span<const std::uint8_t> on_white,
+                  int width, int height, WidgetPicture &out )
+{
+    const int step = ( std::max( width, height ) + picture_side - 1 ) / picture_side;
+    out.width = std::max( 1, width / step );
+    out.height = std::max( 1, height / step );
+    out.rgba.assign( static_cast<std::size_t>( out.width ) * static_cast<std::size_t>( out.height ) *
+                         4,
+                     0 );
+    for( int y = 0; y < out.height; ++y ) {
+        for( int x = 0; x < out.width; ++x ) {
+            std::array<int, 3> lit{};
+            int apart = 0;
+            int count = 0;
+            for( int v = y * step; v < std::min( height, ( y + 1 ) * step ); ++v ) {
+                for( int u = x * step; u < std::min( width, ( x + 1 ) * step ); ++u ) {
+                    const auto at = ( static_cast<std::size_t>( v ) *
+                                          static_cast<std::size_t>( width ) +
+                                      static_cast<std::size_t>( u ) ) *
+                                    4;
+                    for( std::size_t c = 0; c < 3; ++c ) {
+                        lit[c] += on_black[at + c];
+                        apart += on_white[at + c] - on_black[at + c];
+                    }
+                    ++count;
+                }
+            }
+            const float alpha =
+                1.0F - std::clamp( static_cast<float>( apart ) /
+                                       ( 3.0F * 255.0F * static_cast<float>( count ) ),
+                                   0.0F, 1.0F );
+            const auto to = ( static_cast<std::size_t>( y ) * static_cast<std::size_t>( out.width ) +
+                              static_cast<std::size_t>( x ) ) *
+                            4;
+            if( alpha * 255.0F < 1.0F ) {
+                continue;
+            }
+            for( std::size_t c = 0; c < 3; ++c ) {
+                out.rgba[to + c] = static_cast<std::uint8_t>(
+                    std::clamp( static_cast<float>( lit[c] ) / static_cast<float>( count ) / alpha,
+                                0.0F, 255.0F ) );
+            }
+            out.rgba[to + 3] = static_cast<std::uint8_t>( ( alpha * 255.0F ) + 0.5F );
+        }
+    }
+}
+
+} // namespace
+
+void Stage::take_pictures( graphics::Context &graphics ) noexcept
+{
+    const PicturesHook hook = std::exchange( drawing_->pictures, nullptr );
+    void *const context = std::exchange( drawing_->pictures_context, nullptr );
+    std::map<std::uint8_t, OwnWidget> found;
+    gui::Ui &widgets = drawing_->ui;
+    if( const gui::Widget *content = widgets.content() ) {
+        find_own( *content, 0.0F, 0.0F, found );
+    }
+    for( const Pane &pane : panes_ ) {
+        if( pane.frame != nullptr ) {
+            find_own( *pane.frame, 0.0F, 0.0F, found );
+        }
+    }
+    const float scale = pixels_per_unit();
+    std::vector<WidgetPicture> pictures;
+    for( const auto &[type, own] : found ) {
+        const float x = own.parent_x + own.widget->x();
+        const float y = own.parent_y + own.widget->y();
+        const int left = std::max( 0, static_cast<int>( std::floor( x * scale ) ) );
+        const int top = std::max( 0, static_cast<int>( std::floor( y * scale ) ) );
+        const int right =
+            std::min( graphics.pixel_width(),
+                      static_cast<int>( std::ceil( ( x + own.widget->width() ) * scale ) ) );
+        const int bottom =
+            std::min( graphics.pixel_height(),
+                      static_cast<int>( std::ceil( ( y + own.widget->height() ) * scale ) ) );
+        if( right <= left || bottom <= top ) {
+            continue; // off the screen
+        }
+        const auto bytes = static_cast<std::size_t>( right - left ) *
+                           static_cast<std::size_t>( bottom - top ) * 4;
+        std::array<std::vector<std::uint8_t>, 2> drawn;
+        bool read = true;
+        for( std::size_t pass = 0; pass < drawn.size() && read; ++pass ) {
+            drawn[pass].resize( bytes );
+            graphics.clear( pass == 0 ? graphics::Color{ 0.0F, 0.0F, 0.0F, 1.0F } : graphics::Color::white() );
+            if( !drawing_->batch.begin( drawing_->camera ) ) {
+                read = false;
+                break;
+            }
+            gui::paint_tree( *own.widget, drawing_->painter, widgets.skin(), own.parent_x,
+                             own.parent_y );
+            drawing_->batch.end();
+            read = graphics.read_pixels( left, top, right - left, bottom - top, drawn[pass] );
+        }
+        if( !read ) {
+            break; // this backend cannot
+        }
+        WidgetPicture &one = pictures.emplace_back();
+        one.name = customs_[type - 1U].name;
+        one.across = own.widget->width();
+        one.down = own.widget->height();
+        see_through( drawn[0], drawn[1], right - left, bottom - top, one );
+    }
+    if( hook != nullptr ) {
+        hook( context, pictures );
     }
 }
 
@@ -1858,12 +2022,34 @@ bool Stage::custom( std::string_view name, CustomMaker make ) noexcept
             return false;
         }
     }
-    if( custom_count_ == max_added ) {
+    if( std::size_t{ custom_count_ } + tree_count_ == max_added ) {
         say( "stage: custom %.*s: %zu types are there already", static_cast<int>( name.size() ),
              name.data(), max_added );
         return false;
     }
-    customs_[custom_count_++] = { name, make };
+    customs_[custom_count_].name = name;
+    customs_[custom_count_].make = make;
+    ++custom_count_;
+    return true;
+}
+
+bool Stage::tree( std::string_view name, gui::TreeModel &model ) noexcept
+{
+    const std::size_t past = customs_.size() - tree_count_; // the first of them, from the back
+    const auto trees = std::span( customs_ ).subspan( past );
+    const auto found = std::ranges::find( trees, name, &Custom::name );
+    if( found != trees.end() ) {
+        found->model = &model;
+        return true;
+    }
+    if( name.empty() || past == custom_count_ ) {
+        say( "stage: tree %.*s: %s", static_cast<int>( name.size() ), name.data(),
+             name.empty() ? "a name and a model" : "no room for another" );
+        return false;
+    }
+    customs_[past - 1].name = name;
+    customs_[past - 1].model = &model;
+    ++tree_count_;
     return true;
 }
 
@@ -1986,6 +2172,7 @@ void Stage::show_top() noexcept
     hooks.tapped = &Stage::tapped;
     hooks.bound = &Stage::bound;
     hooks.custom = &Stage::made;
+    hooks.tree = &Stage::model_of;
     hooks.listed = &Stage::listed;
     // Icons only when the app gave a source: without one they are not drawn.
     hooks.icon = icon_source_ != nullptr ? &Stage::icon : nullptr;
@@ -2520,6 +2707,7 @@ void Stage::build_pane( Pane &pane ) noexcept
     hooks.tapped = &Stage::tapped_in_pane;
     hooks.bound = &Stage::bound_in_pane;
     hooks.custom = &Stage::made_in_pane;
+    hooks.tree = &Stage::model_of_pane;
     hooks.listed = &Stage::listed_in_pane;
     hooks.icon = icon_source_ != nullptr ? &Stage::icon_in_pane : nullptr;
     hooks.context = &pane;
@@ -2677,6 +2865,24 @@ void Stage::bound_in_row( void *context, const gui::Layout &layout, const gui::L
     }
 }
 
+namespace
+{
+
+/// The widget that has the value: a joystick or a track pad whose tap sends a
+/// line is inside the widget that keeps the line.
+[[nodiscard]] gui::Widget *bound_widget( gui::NodeType type, gui::Widget &widget ) noexcept
+{
+    gui::Widget *inner = nullptr;
+    if( type == gui::NodeType::joystick ) {
+        inner = gui::actor_cast<gui::Joystick>( &widget );
+    } else if( type == gui::NodeType::track_pad ) {
+        inner = gui::actor_cast<gui::TrackPad>( &widget );
+    }
+    return inner != nullptr ? inner : &widget;
+}
+
+} // namespace
+
 Stage::Binding *Stage::bind( std::uint8_t owner, const gui::Layout &layout,
                              const gui::LayoutNode &node, gui::Widget &widget,
                              messaging::Address address ) noexcept
@@ -2699,7 +2905,7 @@ Stage::Binding *Stage::bind( std::uint8_t owner, const gui::Layout &layout,
     }
     *slot = {};
     slot->address = address;
-    slot->widget = &widget;
+    slot->widget = bound_widget( node.type, widget );
     slot->type = node.type;
     slot->value = node.value;
     slot->owner = owner;
@@ -2726,6 +2932,24 @@ Stage::Binding *Stage::bind( std::uint8_t owner, const gui::Layout &layout,
                 break;
             case gui::NodeType::number_field:
                 static_cast<gui::NumberField &>( widget ).set_on_change( &Stage::numbered, this );
+                break;
+            case gui::NodeType::toggle:
+                static_cast<gui::ToggleButton &>( widget ).set_on_change( toggled );
+                break;
+            case gui::NodeType::radio:
+                static_cast<gui::RadioGroup &>( widget ).set_on_change( &Stage::picked, this );
+                break;
+            case gui::NodeType::text_area:
+                static_cast<gui::TextArea &>( widget ).set_on_change( &Stage::written, this );
+                break;
+            case gui::NodeType::search_bar:
+                static_cast<gui::SearchBar &>( widget ).set_on_change( &Stage::searched, this );
+                break;
+            case gui::NodeType::joystick:
+                static_cast<gui::Joystick *>( slot->widget )->set_on_change( &Stage::leaned, this );
+                break;
+            case gui::NodeType::track_pad:
+                static_cast<gui::TrackPad *>( slot->widget )->set_on_change( &Stage::rubbed, this );
                 break;
             default:
                 break;
@@ -2801,6 +3025,12 @@ bool Stage::held( const Binding &binding ) noexcept
             const auto *field = static_cast<const gui::TextField *>( binding.widget );
             return field->focused() || field->edited();
         }
+        case gui::NodeType::search_bar:
+            return static_cast<gui::SearchBar *>( binding.widget )->field().focused();
+        case gui::NodeType::text_area:
+            return ui() != nullptr && ui()->focused() == binding.widget;
+        case gui::NodeType::track_pad:
+            return static_cast<const gui::TrackPad *>( binding.widget )->touched();
         default:
             return false;
     }
@@ -2816,9 +3046,18 @@ void Stage::show( Binding &binding, const messaging::Telegram &telegram,
     // A value's text, when it is not text already: the longest, four floats.
     std::array<char, 128> scratch{};
     std::string_view text;
-    if( binding.type == gui::NodeType::label || binding.type == gui::NodeType::text_field ||
-        binding.type == gui::NodeType::choice ) {
-        text = text_of( telegram, data, scratch );
+    switch( binding.type ) {
+        case gui::NodeType::label:
+        case gui::NodeType::text_field:
+        case gui::NodeType::choice:
+        case gui::NodeType::radio:
+        case gui::NodeType::text_area:
+        case gui::NodeType::selectable_text:
+        case gui::NodeType::search_bar:
+            text = text_of( telegram, data, scratch );
+            break;
+        default:
+            break;
     }
     // The widgets tell of changes made here as of the user's: not sent back.
     applying_ = true;
@@ -2841,20 +3080,48 @@ void Stage::show( Binding &binding, const messaging::Telegram &telegram,
         case gui::NodeType::text_field:
             static_cast<gui::TextField *>( binding.widget )->set_text( text );
             break;
-        case gui::NodeType::choice: {
+        case gui::NodeType::choice:
+        case gui::NodeType::radio: {
             // The item's index, or the item; one it does not have: none.
-            auto &choice = *static_cast<gui::Choice *>( binding.widget );
-            std::size_t index = gui::Choice::none;
-            if( binding.value == messaging::ValueType::integer ) {
-                const std::int64_t at = telegram.as_integer();
-                index = at >= 0 ? static_cast<std::size_t>( at ) : gui::Choice::none;
-            } else {
-                const auto found = std::ranges::find( choice.items(), text );
-                if( found != choice.items().end() ) {
-                    index = static_cast<std::size_t>( found - choice.items().begin() );
+            const auto pick = [&]( auto &one ) {
+                std::size_t index = one.none;
+                if( binding.value == messaging::ValueType::integer ) {
+                    const std::int64_t at = telegram.as_integer();
+                    index = at >= 0 ? static_cast<std::size_t>( at ) : one.none;
+                } else {
+                    const auto found = std::ranges::find( one.items(), text );
+                    if( found != one.items().end() ) {
+                        index = static_cast<std::size_t>( found - one.items().begin() );
+                    }
                 }
+                one.set_selected( index );
+            };
+            if( binding.type == gui::NodeType::choice ) {
+                pick( *static_cast<gui::Choice *>( binding.widget ) );
+            } else {
+                pick( *static_cast<gui::RadioGroup *>( binding.widget ) );
             }
-            choice.set_selected( index );
+            break;
+        }
+        case gui::NodeType::toggle:
+            static_cast<gui::ToggleButton *>( binding.widget )
+                ->set_checked( telegram.as_boolean() );
+            break;
+        case gui::NodeType::text_area:
+            if( auto &area = *static_cast<gui::TextArea *>( binding.widget );
+                area.text() != text ) {
+                area.set_text( text ); // its caret kept while the words are its own
+            }
+            break;
+        case gui::NodeType::selectable_text:
+            static_cast<gui::SelectableText *>( binding.widget )->set_text( text );
+            break;
+        case gui::NodeType::search_bar:
+            static_cast<gui::SearchBar *>( binding.widget )->set_text( text );
+            break;
+        case gui::NodeType::track_pad: {
+            const std::array<float, 4> at = telegram.as_floats();
+            static_cast<gui::TrackPad *>( binding.widget )->set_moved( at[0], at[1] );
             break;
         }
         default:
@@ -2889,6 +3156,21 @@ void Stage::blank( Binding &binding ) noexcept
             break;
         case gui::NodeType::choice:
             static_cast<gui::Choice *>( binding.widget )->set_selected( gui::Choice::none );
+            break;
+        case gui::NodeType::radio:
+            static_cast<gui::RadioGroup *>( binding.widget )->set_selected( gui::RadioGroup::none );
+            break;
+        case gui::NodeType::toggle:
+            static_cast<gui::ToggleButton *>( binding.widget )->set_checked( false );
+            break;
+        case gui::NodeType::text_area:
+            static_cast<gui::TextArea *>( binding.widget )->set_text( {} );
+            break;
+        case gui::NodeType::selectable_text:
+            static_cast<gui::SelectableText *>( binding.widget )->set_text( {} );
+            break;
+        case gui::NodeType::search_bar:
+            static_cast<gui::SearchBar *>( binding.widget )->set_text( {} );
             break;
         default:
             break;
@@ -2985,6 +3267,57 @@ void Stage::chosen( void *context, gui::Choice &choice, std::size_t index ) noex
     } else {
         stage.send_text( *binding, choice.items()[index] );
     }
+}
+
+void Stage::picked( void *context, gui::RadioGroup &group, std::size_t index ) noexcept
+{
+    auto &stage = *static_cast<Stage *>( context );
+    Binding *binding = stage.applying_ ? nullptr : stage.binding_of( group );
+    if( binding == nullptr || !binding->sends_set || index == gui::RadioGroup::none ) {
+        return;
+    }
+    if( binding->value == messaging::ValueType::integer ) {
+        stage.edited( group, static_cast<float>( index ) );
+    } else {
+        stage.send_text( *binding, group.items()[index] );
+    }
+}
+
+void Stage::written( void *context, gui::TextArea &area ) noexcept
+{
+    auto &stage = *static_cast<Stage *>( context );
+    Binding *binding = stage.applying_ ? nullptr : stage.binding_of( area );
+    if( binding != nullptr && binding->sends_set ) {
+        stage.send_text( *binding, area.text() );
+    }
+}
+
+void Stage::searched( void *context, gui::SearchBar &bar ) noexcept
+{
+    auto &stage = *static_cast<Stage *>( context );
+    Binding *binding = stage.applying_ ? nullptr : stage.binding_of( bar );
+    if( binding != nullptr && binding->sends_set ) {
+        stage.send_text( *binding, bar.text() );
+    }
+}
+
+void Stage::send_place( const gui::Widget &widget, float x, float y ) noexcept
+{
+    const Binding *binding = applying_ ? nullptr : binding_of( widget );
+    if( binding != nullptr && binding->sends_set ) {
+        const std::array<float, 2> at{ x, y };
+        set( messaging::Telegram::floats( messaging::Verb::set, binding->address, at ), {} );
+    }
+}
+
+void Stage::leaned( void *context, gui::Joystick &stick, float x, float y ) noexcept
+{
+    static_cast<Stage *>( context )->send_place( stick, x, y );
+}
+
+void Stage::rubbed( void *context, gui::TrackPad &pad ) noexcept
+{
+    static_cast<Stage *>( context )->send_place( pad, pad.moved_x(), pad.moved_y() );
 }
 
 void Stage::numbered( void *context, gui::NumberField &field, double value ) noexcept
@@ -3486,7 +3819,11 @@ std::unique_ptr<gui::Widget> Stage::made( void *context, std::string_view name )
     auto &stage = *static_cast<Stage *>( context );
     for( std::size_t i = 0; i < stage.custom_count_; ++i ) {
         if( stage.customs_[i].name == name ) {
-            return stage.customs_[i].make( stage );
+            std::unique_ptr<gui::Widget> widget = stage.customs_[i].make( stage );
+            if( widget != nullptr ) {
+                gui::detail::MadeAs::set( *widget, static_cast<std::uint8_t>( i + 1 ) );
+            }
+            return widget;
         }
     }
     stage.missed();
@@ -3494,6 +3831,26 @@ std::unique_ptr<gui::Widget> Stage::made( void *context, std::string_view name )
                "squared_main or the start of the module that owns it)",
                static_cast<int>( name.size() ), name.data() );
     return nullptr;
+}
+
+gui::TreeModel *Stage::model_of( void *context, std::string_view name )
+{
+    auto &stage = *static_cast<Stage *>( context );
+    const auto trees =
+        std::span( stage.customs_ ).last( stage.tree_count_ );
+    if( const auto found = std::ranges::find( trees, name, &Custom::name ); found != trees.end() ) {
+        return found->model;
+    }
+    stage.missed();
+    stage.say( "stage: no tree %.*s: nothing gave its model (Stage::tree, in squared_main or the "
+               "start of the module that owns it)",
+               static_cast<int>( name.size() ), name.data() );
+    return nullptr;
+}
+
+gui::TreeModel *Stage::model_of_pane( void *context, std::string_view name )
+{
+    return model_of( static_cast<Pane *>( context )->stage, name );
 }
 
 void Stage::missed() noexcept

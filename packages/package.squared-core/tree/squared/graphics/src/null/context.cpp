@@ -87,6 +87,12 @@ void Context::clear_area( Color color, int x, int y, int width, int height ) noe
     static_cast<void>( height );
 }
 
+bool Context::read_pixels( int /*x*/, int /*y*/, int /*width*/, int /*height*/,
+                           std::span<std::uint8_t> /*rgba*/ ) const noexcept
+{
+    return false; // nothing is drawn
+}
+
 int Context::buffer_age() const noexcept
 {
     // Headless: as if the buffer kept the last frame, so the partial path runs in tests.

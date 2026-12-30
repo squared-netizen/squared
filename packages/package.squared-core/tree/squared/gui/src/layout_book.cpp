@@ -388,9 +388,12 @@ std::string layout_path( const Layout &layout, std::size_t node )
                 std::string step;
                 switch( holder ) {
                     case NodeType::scroll:
+                    case NodeType::drawer:
                         step = "node";
                         break;
                     case NodeType::stack:
+                    case NodeType::flow:
+                    case NodeType::tabs:
                         step = std::format( "nodes[{}]", index );
                         break;
                     case NodeType::list:
@@ -643,14 +646,22 @@ std::vector<LayoutTap> LayoutBook::taps( std::size_t i ) const
         return out;
     }
     for( const LayoutVisit &visit : layout_visits( files_[i].root ) ) {
-        const std::string tap = text_of( visit.node->find( "tap" ) );
-        if( tap.empty() ) {
-            continue;
+        const auto take = [&]( const std::string &key ) {
+            const std::string tap = text_of( visit.node->find( key ) );
+            if( tap.empty() ) {
+                return;
+            }
+            LayoutTap one = split_tap( tap );
+            one.from = files_[i].name;
+            one.path = visit.path + "." + key;
+            out.push_back( std::move( one ) );
+        };
+        take( "tap" );
+        if( text_of( visit.node->find( "type" ) ) == node_type_name( NodeType::swipe_key ) ) {
+            for( const std::string_view way : swipe_names ) {
+                take( "tap_" + std::string( way ) );
+            }
         }
-        LayoutTap one = split_tap( tap );
-        one.from = files_[i].name;
-        one.path = visit.path + ".tap";
-        out.push_back( std::move( one ) );
     }
     return out;
 }

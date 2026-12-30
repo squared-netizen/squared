@@ -146,6 +146,8 @@ edit not finished ([What is kept](#what-is-kept)).
 | `panes()` | how many panes are open, once anything waiting has happened |
 | `push<S>()`, `replace<S>()` | the same for the C++ screen `S` (below) |
 | `add<S>()` | let taps reach the C++ screen `S` by its name (`push about`). In `squared_main`. False, and reported, for a name that is not one, that a layout file or another screen has, or past `max_added` (16) |
+| `tree( name, model )` | what a layout's `tree` node `name` shows: a `gui::TreeModel` of the app's (1.79.0; [below](#custom-nodes)) |
+| `picture_widgets( hook, context )` | each custom widget on the screen drawn alone at the next frame, its picture given to `hook` (1.79.0; [below](#its-picture-for-the-gui-editor)) |
 | `custom( name, make )` | make a layout's custom node `name` (`"type": "custom", "name": "minimap"`) with `make`, a `std::unique_ptr<gui::Widget> (*)( Stage & )`. `name` must outlive the Stage: a literal does. False, and reported, for a name taken or past 16 |
 | `top()` | the table shown: a layout, or what a C++ screen wrote (valid while shown, until a C++ pane is opened over it: they share one scratch); nullptr for none |
 | `top_name()` | the name of the screen shown; empty for none |
@@ -471,6 +473,20 @@ navigation is what a tap inside the widget may push or open. A plain
 function pointer, so a lambda with no capture does too.
 
 A custom node with no maker shows a label saying so, and is reported.
+
+A layout's `tree` node (1.79.0) is squared's own `Tree`, and only what it
+shows is the app's: `app.stage.tree( "files", model )`, a `gui::TreeModel`
+that outlives the Stage.
+
+### Its picture, for the GUI editor
+
+A custom widget's C++ runs only in its app, so an editor of layouts cannot
+draw it. The app can: `picture_widgets( hook, context )` draws each custom
+widget on the screen alone at the next frame, see-through where it draws
+nothing, and `sq::save_widget_pictures( pictures, directory )` writes each as
+`NAME.png` with its size in `NAME.json` (1.79.0, the gles backend). Saved in a
+workspace's `widgets/`, they are what sqIDE's palette and its preview show.
+In a debug build the Console does both: `widgets DIRECTORY`.
 
 **Navigation asked for while an event is being delivered waits** until
 delivery has finished: a tap's `push settings` is applied after the tap,

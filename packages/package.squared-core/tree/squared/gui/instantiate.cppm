@@ -11,6 +11,7 @@ export namespace sq::gui
 class List;
 class Skin;
 class Table;
+class TreeModel;
 class Widget;
 
 /**
@@ -72,6 +73,13 @@ struct LayoutHooks final
          * icons are not shown, and not a problem (an app without sq.icons).
          */
         DrawablePtr ( *icon )( void *context, std::string_view name ) = nullptr;
+
+        /**
+         * @brief The model a `tree` node named `name` shows: the app's
+         * (`Stage::tree`), which outlives the widget; nullptr when there is
+         * none, and the tree is empty.
+         */
+        TreeModel *( *tree )( void *context, std::string_view name ) = nullptr;
 };
 
 /**

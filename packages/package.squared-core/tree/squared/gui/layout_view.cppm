@@ -129,10 +129,19 @@ class LayoutView final : public Widget
         /**
          * @brief Show `layout`, in place of what was shown; nothing selected,
          * and the camera fitting the screen into the view at the next layout.
-         * Only `custom` of `hooks` is used, to make custom types.
+         * Of `hooks`, `custom`, `icon` and `tree` are used; without `tree`, a
+         * `tree` node shows a few rows of its own.
          * @return What `instantiate` says: a layout that fails `check` shows nothing.
          */
         LayoutCheck show( const Layout &layout, const Skin &skin, const LayoutHooks &hooks = {} );
+
+        /**
+         * @brief Draw and lay out the layout in `skin`, not the one the view
+         * is itself drawn in: an editor in its own look shows an app in the
+         * app's (`LookSkin`). Theirs, and outlives its use here; nullptr, the
+         * default, is the view's own (1.79.0).
+         */
+        void set_skin( const Skin *skin ) noexcept;
 
         /// Show nothing; nothing selected.
         void clear_layout();
@@ -202,6 +211,8 @@ class LayoutView final : public Widget
         /// a layout's `"when"`): an editor's phone, small tablet and big one side by
         /// side. None: the window's (1.36.0).
         void set_layout_class( std::optional<LayoutClass> classes ) noexcept;
+        /// How many units a dp is on the screen shown (`units_per_dp`); 0: as in this window.
+        void set_units_per_dp( float units ) noexcept;
         [[nodiscard]] std::optional<LayoutClass> layout_class() const noexcept { return classes_; }
 
         /// The screen's size as laid out.
@@ -344,6 +355,8 @@ class LayoutView final : public Widget
         /// classes (`layout_class_of`), the view's own or the window's.
         std::unique_ptr<detail::ClassScope> scope_;
         Table *content_ = nullptr;         ///< the layout's widgets, in scope_
+        const Skin *skin_ = nullptr;       ///< the layout's own look; null: the view's
+        float units_per_dp_ = 0.0F;        ///< the shown screen's; 0: the window's
         const Layout *building_ = nullptr; ///< the layout `show` builds, while it does
         LayoutHooks given_{};              ///< the caller's, for `custom`
         std::vector<Widget *> widgets_;    ///< by node

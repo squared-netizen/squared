@@ -40,6 +40,8 @@ class RootGroup final : public Group
         app::ClipboardService *clipboard = nullptr;
         /** @brief The window's size classes (`layout_class_of`). */
         LayoutClass layout_class{};
+        /** @brief How many logical units a dp is (`units_per_dp`). */
+        float units_per_dp = 1.0F;
         /** @brief Keys moved the focus last, not a touch (`focus_visible`). */
         bool focus_visible = false;
 
@@ -174,6 +176,8 @@ class ActorRoot
         /** @brief The window's size classes, for the tree's actors (`layout_class_of`). */
         void set_layout_class( LayoutClass classes ) noexcept { root_.layout_class = classes; }
         [[nodiscard]] LayoutClass layout_class() const noexcept { return root_.layout_class; }
+        void set_units_per_dp( float units ) noexcept { root_.units_per_dp = units; }
+        [[nodiscard]] float units_per_dp() const noexcept { return root_.units_per_dp; }
 
         /** @brief A frame `seconds` from now (`Widget::request_frame_in`). */
         void ask_frame_in( double seconds ) noexcept { root_.ask_frame_in( seconds ); }
@@ -220,6 +224,8 @@ class ClassScope final : public Group
         }
 
         LayoutClass layout_class{};
+        /** @brief How many logical units a dp is (`units_per_dp`). */
+        float units_per_dp = 1.0F;
 };
 
 } // namespace detail

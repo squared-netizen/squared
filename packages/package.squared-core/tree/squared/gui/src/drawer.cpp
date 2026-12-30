@@ -92,9 +92,14 @@ void Drawer::set_style( std::string style )
     invalidate_layout();
 }
 
+void Drawer::set_tag_shown( bool shown ) noexcept
+{
+    tag_shown_ = shown;
+}
+
 Rectangle Drawer::tag_bounds() const noexcept
 {
-    if( open_ || pinned_ || progress_ > 0.0F ) {
+    if( open_ || pinned_ || !tag_shown_ || progress_ > 0.0F ) {
         return {}; // gone while the drawer is out
     }
     const float y = ( height() - tag_size_.height ) * tag_along_;
@@ -112,7 +117,7 @@ Rectangle Drawer::tag_touch_bounds() const noexcept
 
 Rectangle Drawer::tag_area() const noexcept
 {
-    if( pinned_ ) {
+    if( pinned_ || !tag_shown_ ) {
         return {};
     }
     const float y_tag = ( height() - tag_size_.height ) * tag_along_;
@@ -212,12 +217,14 @@ void Drawer::layout( Painter &painter, const Skin &skin )
         }
     }
     tag_size_ = { style.tag_width, style.tag_height };
-    touch_ = skin.minimum_touch_size;
+    // A thumb's, however far the window is zoomed out: the tag is the only
+    // way in, and at an edge a phone's case and its rounding cover.
+    touch_ = std::max( skin.minimum_touch_size, finger_dp * units_per_dp( *this ) );
     speed_ = skin.reduce_motion ? 0.0F : style.speed;
     if( content_ != nullptr ) {
         const Size wanted = content_->preferred_size( painter, skin );
         const float most = width() * std::clamp( style.share, 0.1F, 1.0F );
-        panel_width_ = std::min( std::max( wanted.width, touch_ * 4.0F ), most );
+        panel_width_ = std::min( std::max( wanted.width, skin.minimum_touch_size * 4.0F ), most );
         content_->set_size( panel_width_, height() );
         content_->validate_layout( painter, skin );
     } else {

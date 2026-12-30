@@ -376,6 +376,28 @@ void read_screens( Reader &reader, const JsonValue &value, std::vector<std::stri
             return key == "items" || key == "nodes" || key == "style";
         case NodeType::drawer:
             return key == "node" || key == "edge" || key == "style";
+        case NodeType::toggle:
+            return key == "text" || key == "bind" || key == "style" || key == "icon";
+        case NodeType::radio:
+            return key == "items" || key == "bind" || key == "vertical";
+        case NodeType::text_area:
+        case NodeType::search_bar:
+            return key == "text" || key == "bind" || key == "style";
+        case NodeType::selectable_text:
+            return key == "text" || key == "bind";
+        case NodeType::card:
+            return key == "text" || key == "items" || key == "tap" || key == "style" ||
+                   key == "icon";
+        case NodeType::swipe_key:
+            return key == "text" || key == "tap" || key == "style" ||
+                   std::ranges::contains( swipe_names, key ) ||
+                   ( key.starts_with( "tap_" ) &&
+                     std::ranges::contains( swipe_names, key.substr( 4 ) ) );
+        case NodeType::joystick:
+        case NodeType::track_pad:
+            return key == "bind" || key == "tap" || key == "style";
+        case NodeType::tree:
+            return key == "name" || key == "style";
     }
     return false;
 }
@@ -505,7 +527,44 @@ class LayoutReader final
             if( const JsonValue *tap = value.find( "tap" ) ) {
                 this->tap( field( path, "tap" ), *tap, written );
             }
+            if( *type == NodeType::swipe_key ) {
+                swipes( path, value, written );
+            }
             inside( path, value, *type, written );
+        }
+
+        /// A swipe key's eight ways: each one's words (`"n"`) and its line (`"tap_n"`).
+        void swipes( const std::string &path, const JsonValue &value, NodeWriter &node )
+        {
+            for( int d = 0; d < 8; ++d ) {
+                const std::string way( swipe_names[static_cast<std::size_t>( d )] );
+                const JsonValue *label = value.find( way );
+                const JsonValue *line = value.find( "tap_" + way );
+                if( label != nullptr ) {
+                    const std::string *words = label->string_if();
+                    if( words == nullptr || words->empty() ) {
+                        reader_.problem( field( path, way ), "words, in a string" );
+                    } else {
+                        node.extra( swipe_label( d ), *words );
+                    }
+                }
+                if( line != nullptr ) {
+                    if( label == nullptr ) {
+                        reader_.problem( field( path, "tap_" + way ),
+                                         "a swipe nobody sees: say it in \"" + way + "\"" );
+                        continue;
+                    }
+                    bool row_uid = false;
+                    if( const auto read = tap_line( field( path, "tap_" + way ), *line, row_uid ) ) {
+                        if( row_uid ) {
+                            reader_.problem( field( path, "tap_" + way ),
+                                             "a row's uid goes with a tap, not a swipe" );
+                        } else {
+                            node.extra( swipe_tap( d ), *read );
+                        }
+                    }
+                }
+            }
         }
 
         /// The node's words: `text`, or a custom node's `name`.
@@ -519,11 +578,21 @@ class LayoutReader final
                 return items( path, value,
                               "its pages' titles: \"items\": [\"Frames\", \"Layers\"]" );
             }
-            const std::string_view key = type == NodeType::custom ? "name" : "text";
+            if( type == NodeType::radio ) {
+                return items( path, value, "its items: \"items\": [\"Easy\", \"Hard\"]" );
+            }
+            if( type == NodeType::card ) {
+                return card_words( path, value );
+            }
+            const bool named = type == NodeType::custom || type == NodeType::tree;
+            const std::string_view key = named ? "name" : "text";
             const JsonValue *found = value.find( key );
             if( found == nullptr ) {
                 if( type == NodeType::custom ) {
                     reader_.problem( path, "a custom node names its type: \"name\": \"minimap\"" );
+                } else if( type == NodeType::tree ) {
+                    reader_.problem( path, "a tree names its model (Stage::tree): \"name\": "
+                                           "\"files\"" );
                 } else if( type == NodeType::image ) {
                     reader_.problem( path, "an image names its drawable in text" );
                 } else if( type == NodeType::help ) {
@@ -537,6 +606,22 @@ class LayoutReader final
                 return {};
             }
             return *text;
+        }
+
+        /// A card's words: its title, then each of its lines (`items`, none needed).
+        [[nodiscard]] std::string card_words( const std::string &path, const JsonValue &value )
+        {
+            const JsonValue *title = value.find( "text" );
+            const std::string *words = title != nullptr ? title->string_if() : nullptr;
+            if( words == nullptr || words->find( '\n' ) != std::string::npos ) {
+                reader_.problem( title != nullptr ? field( path, "text" ) : path,
+                                 "a card's title, on one line: \"text\": \"Rope\"" );
+                return {};
+            }
+            if( value.find( "items" ) == nullptr ) {
+                return *words;
+            }
+            return *words + "\n" + items( path, value, "a card's lines: \"items\": [\"30 m\"]" );
         }
 
         /// A choice's items, one a line: a list of one string or more.
@@ -944,26 +1029,42 @@ class LayoutReader final
 
         void tap( const std::string &path, const JsonValue &value, NodeWriter &node )
         {
+            bool row_uid = false;
+            const std::optional<std::string> line = tap_line( path, value, row_uid );
+            if( !line ) {
+                return;
+            }
+            if( row_uid ) {
+                detail::FileWriting::tap_in_row( node, *line );
+            } else {
+                node.tap( *line );
+            }
+        }
+
+        /// A tap's line, checked; nothing, and the problem said, when it is
+        /// not one. `row_uid`: its telegram takes the row's.
+        [[nodiscard]] std::optional<std::string>
+        tap_line( const std::string &path, const JsonValue &value, bool &row_uid )
+        {
             const std::string *line = value.string_if();
             const Tap read = line != nullptr ? read_tap( *line ) : Tap{ TapKind::invalid, {} };
-            bool row_uid = false;
             switch( read.kind ) {
                 case TapKind::telegram:
                     if( !telegram( path, *line, row_uid ) ) {
-                        return;
+                        return std::nullopt;
                     }
                     break;
                 case TapKind::push:
                 case TapKind::replace:
                 case TapKind::open:
                     if( !navigates( path, read ) ) {
-                        return;
+                        return std::nullopt;
                     }
                     break;
                 case TapKind::close:
                     if( kind_ != LayoutKind::pane ) {
                         reader_.problem( path, "close closes the pane it is in: this is a screen" );
-                        return;
+                        return std::nullopt;
                     }
                     break;
                 case TapKind::back:
@@ -974,13 +1075,9 @@ class LayoutReader final
                     reader_.problem( path, "not a tap: set or do (a telegram, as the dev log "
                                            "writes it), push, replace or open <name>, back, "
                                            "close, quit" );
-                    return;
+                    return std::nullopt;
             }
-            if( row_uid ) {
-                detail::FileWriting::tap_in_row( node, *line );
-            } else {
-                node.tap( *line );
-            }
+            return *line;
         }
 
         /// Whether a tap's telegram is one names.json allows; `row_uid` set

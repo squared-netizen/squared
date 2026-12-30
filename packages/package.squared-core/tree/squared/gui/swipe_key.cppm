@@ -26,7 +26,8 @@ struct PointerEvent;
  * is drawn in the skin's text colour and the rest muted. Held still for
  * `hold` seconds, it shows its edge labels full size in place of the centre's
  * (what each swipe does), and a let-go then chooses nothing; a swipe from
- * there still chooses. It is told what was chosen (`set_on_chosen`): -1 for
+ * there still chooses. A key with nothing in its corners has four ways, each a
+ * quarter of the turn, so no swipe falls between two (1.79.0). It is told what was chosen (`set_on_chosen`): -1 for
  * the tap, or the direction.
  *
  * Its background is a button style's (`set_style`, "default" at first):
@@ -69,6 +70,8 @@ class SwipeKey final : public Widget
         }
 
         void set_style( std::string style );
+        /// The edge labels' size beside the centre's, 0.3 to 1 (`edge_scale` at first).
+        void set_edge_labels( float scale ) noexcept;
 
         /// Whether a finger is on it.
         [[nodiscard]] bool pressed() const noexcept { return pointer_.has_value(); }
@@ -93,6 +96,7 @@ class SwipeKey final : public Widget
 
         std::array<std::string, 9> labels_; ///< the centre's, then each direction's
         std::string style_{ "default" };
+        float edge_labels_ = edge_scale;
         Chosen chosen_ = nullptr;
         void *chosen_context_ = nullptr;
         std::optional<std::int64_t> pointer_;

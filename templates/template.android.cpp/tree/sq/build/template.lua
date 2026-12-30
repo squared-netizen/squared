@@ -215,7 +215,7 @@ srcs[#srcs + 1] = version.stamp(numbers)
 local glue = sq .. "/third_party/native_app_glue"
 -- Google's code, with its own warnings: compiled without the app's (squared's
 -- build compiles it so too), and linked as an object, not from an archive.
-local glue_obj = rules.cc(glue .. "/android_native_app_glue.c", {optimise and {"-O2"} or {"-O0", "-g"}, "-fPIC", "-w", "-I" .. glue})
+local glue_obj = rules.cc(glue .. "/android_native_app_glue.c", {optimise and {"-O2"} or {"-Og", "-g"}, "-fPIC", "-w", "-I" .. glue})
 
 -- Kits and packages (read above): what each adds.
 local kit_flags, kit_link, kit_deps = {}, {}, {}
@@ -279,7 +279,7 @@ local deps = s.link(squared)
 if #platform_flags > 0 then deps[#deps + 1] = squared.android end
 deps[#deps + 1] = squared.all
 for _, d in ipairs(kit_deps) do deps[#deps + 1] = d end
-local app_flags = {"-std=" .. s.std, gen_flags, debug_flags, platform_flags, optimise and {"-O2"} or {"-O0", "-g"}, "-Wall", "-Wextra", "-Wpedantic", "-fPIC", "-fvisibility=hidden", "-DANDROID", "-I" .. glue, kit_flags, a.flags or {}}
+local app_flags = {"-std=" .. s.std, gen_flags, debug_flags, platform_flags, optimise and {"-O2"} or {"-Og", "-g"}, "-Wall", "-Wextra", "-Wpedantic", "-fPIC", "-fvisibility=hidden", "-DANDROID", "-I" .. glue, kit_flags, a.flags or {}}
 local runtime_link = {"-Wl,--exclude-libs,libsquared_font.a",
                       "-Wl,--exclude-libs,libsquared_freetype.a", "-Wl,--exclude-libs,libc++.a:libc++abi.a:libunwind.a", "-pthread", "-landroid", "-llog"}
 local so = shlib{

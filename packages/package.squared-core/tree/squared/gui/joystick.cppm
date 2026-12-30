@@ -50,7 +50,10 @@ class Joystick final : public Widget
         /// As a pad: told a step in `direction` (0 north, clockwise, of
         /// `directions()`), a repeat or not.
         using Step = void ( * )( void *context, int direction, bool repeat ) noexcept;
-        /// As a pad: a tap in the dead zone, or a long press there.
+        /// Where it is held, each time that changes: (0, 0) in the dead zone,
+        /// and as it is let go (1.79.0).
+        using Changed = void ( * )( void *context, Joystick &stick, float x, float y ) noexcept;
+        /// A tap in the dead zone; as a pad, a long press there.
         using Touched = void ( * )( void *context ) noexcept;
 
         /// As a pad: seconds held in a direction before the first repeat.
@@ -78,6 +81,12 @@ class Joystick final : public Widget
         {
             held_ = held;
             held_context_ = context;
+        }
+
+        void set_on_change( Changed changed, void *context ) noexcept
+        {
+            changed_ = changed;
+            changed_context_ = context;
         }
 
         /// The dead zone's radius, a fraction of the knob's travel (0.1 at first).
@@ -151,10 +160,16 @@ class Joystick final : public Widget
         [[nodiscard]] int pointed() const noexcept;
         /// As a pad: after the knob moved, a step if it points anew.
         void point() noexcept;
+        /// Tell `changed_` where it is, if that is news.
+        void tell() noexcept;
 
         std::string style_{ "default" };
         Held held_ = nullptr;
         void *held_context_ = nullptr;
+        Changed changed_ = nullptr;
+        void *changed_context_ = nullptr;
+        float told_x_ = 0.0F; ///< what `changed_` was last told
+        float told_y_ = 0.0F;
         std::optional<std::int64_t> pointer_;
         float dead_zone_ = 0.1F;
         float knob_x_ = 0.0F; ///< inside the unit circle, dead zone or not
@@ -164,7 +179,7 @@ class Joystick final : public Widget
         bool steps_ = false;       ///< motion reduced: told in steps
         int directions_ = 0;       ///< as a pad: how many; 0, a rate
         int direction_ = -1;       ///< as a pad: pointed now
-        bool left_centre_ = false; ///< as a pad: stepped since the finger came down
+        bool left_centre_ = false; ///< out of the dead zone since the finger came down
         bool long_pressed_ = false;
         double held_for_ = 0.0; ///< as a pad: since down, or since it pointed anew
         bool repeating_ = false;

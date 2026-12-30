@@ -184,7 +184,7 @@ SDK's looks are in `assets/`:
 |---|---|---|
 | Dark | `look.dark` | squared's default: sqterm's dark palette, rounded corners |
 | Motif light | `look.motif-light` | Motif's greys, square corners, raised controls and sunken fields |
-| Motif dark | `look.motif-dark` | the same shapes, in charcoal |
+| Motif dark | `look.motif-dark` | the same shapes, on a dark browser toolbar's gray (`#1d1b1f`) |
 | Bunker | `look.bunker` | flat and square: hard black, light grey text, a hard green accent, red for danger (CDDA's colours) |
 
 A new look keeps to the roles in section 1, passes `audit_skin`, and keeps

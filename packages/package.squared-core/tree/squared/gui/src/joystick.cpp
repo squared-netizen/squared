@@ -185,6 +185,20 @@ void Joystick::drag_to( float x, float y ) noexcept
     knob_y_ = down;
 }
 
+void Joystick::tell() noexcept
+{
+    const bool out = pointer_.has_value() && outside_dead_zone();
+    left_centre_ = left_centre_ || out;
+    const float x = out ? knob_x_ : 0.0F;
+    const float y = out ? knob_y_ : 0.0F;
+    if( changed_ == nullptr || ( x == told_x_ && y == told_y_ ) ) {
+        return;
+    }
+    told_x_ = x;
+    told_y_ = y;
+    changed_( changed_context_, *this, x, y );
+}
+
 bool Joystick::pointer_event( const PointerEvent &event )
 {
     if( event.action == PointerAction::down ) {
@@ -199,6 +213,7 @@ bool Joystick::pointer_event( const PointerEvent &event )
         direction_ = -1;
         drag_to( event.x, event.y );
         point();
+        tell();
         request_frame();
         return true;
     }
@@ -208,16 +223,18 @@ bool Joystick::pointer_event( const PointerEvent &event )
     if( event.action == PointerAction::move ) {
         drag_to( event.x, event.y );
         point();
+        tell();
         return true;
     }
-    // Let go (or taken away): back to the centre. As a pad, a let-go that
-    // never left the dead zone nor was a long press is a tap.
+    // Let go (or taken away): back to the centre. A let-go that never left
+    // the dead zone, nor was a pad's long press, is a tap.
     const bool tapped =
-        directions_ != 0 && event.action == PointerAction::up && !left_centre_ && !long_pressed_;
+        event.action == PointerAction::up && !left_centre_ && !long_pressed_;
     pointer_.reset();
     knob_x_ = 0.0F;
     knob_y_ = 0.0F;
     direction_ = -1;
+    tell();
     if( tapped && tap_ != nullptr ) {
         tap_( tap_context_ );
     }

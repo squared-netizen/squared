@@ -407,17 +407,32 @@ NodeWriter &NodeWriter::when( WidthClass width, ClassRule rule ) noexcept
 
 NodeWriter &NodeWriter::tooltip( std::string_view words ) noexcept
 {
-    if( node() != nullptr ) {
-        writer_->put_extra( index_, NodeKey::tooltip, words );
+    return extra( NodeKey::tooltip, words );
+}
+
+NodeWriter &NodeWriter::extra( NodeKey key, std::string_view words ) noexcept
+{
+    const LayoutNode *n = node();
+    if( n == nullptr ) {
+        return *this;
     }
+    const bool line = key >= NodeKey::tap_n;
+    const TapKind kind = line ? read_tap( words ).kind : TapKind::back;
+    if( ( key != NodeKey::tooltip && n->type != NodeType::swipe_key ) || kind == TapKind::none ||
+        kind == TapKind::invalid ) {
+        writer_->refuse(); // a swipe's words and lines are a swipe key's
+        return *this;
+    }
+    writer_->put_extra( index_, key, words );
     return *this;
 }
 
 NodeWriter &NodeWriter::vertical() noexcept
 {
     if( LayoutNode *n = node() ) {
-        if( n->type == NodeType::separator || n->type == NodeType::flow ) {
-            n->vertical = true; // a separator up and down; a flow in a column
+        if( n->type == NodeType::separator || n->type == NodeType::flow ||
+            n->type == NodeType::radio ) {
+            n->vertical = true; // a separator up and down; a flow, a radio's items in a column
         } else {
             writer_->refuse();
         }
@@ -517,7 +532,7 @@ NodeWriter &NodeWriter::tap( std::string_view line ) noexcept
         return *this;
     }
     const TapKind kind = read_tap( line ).kind;
-    if( n->type != NodeType::button || kind == TapKind::none || kind == TapKind::invalid ) {
+    if( !takes_tap( n->type ) || kind == TapKind::none || kind == TapKind::invalid ) {
         writer_->refuse();
         return *this;
     }

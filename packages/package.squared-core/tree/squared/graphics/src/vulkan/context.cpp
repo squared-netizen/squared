@@ -1076,6 +1076,12 @@ void Context::clear_area( Color color, int x, int y, int width, int height ) noe
                 to_image( left, top, right - left, bottom - top, pixel_width_, pixel_height_ ) );
 }
 
+bool Context::read_pixels( int /*x*/, int /*y*/, int /*width*/, int /*height*/,
+                           std::span<std::uint8_t> /*rgba*/ ) const noexcept
+{
+    return false; // not written: the presented image is not kept
+}
+
 int Context::buffer_age() const noexcept
 {
     return 0;

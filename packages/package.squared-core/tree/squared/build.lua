@@ -293,6 +293,7 @@ local tests = {
   {"gui", "label_test", {"gui"}},
   {"gui", "audit_test", {"gui"}},
   {"gui", "layout_book_test", {"gui"}},
+  {"gui", "elements_test", {"gui"}},
   {"gui", "scroll_claim_test", {"gui"}},
   {"icons", "icons_test", {"icons"},
    flags = {"-DICON_FONT=" .. quoted("../../../../assets/look.dark/tree/fonts/SymbolsNerdFontMono-Regular.ttf")}},

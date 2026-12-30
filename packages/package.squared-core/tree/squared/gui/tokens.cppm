@@ -98,7 +98,7 @@ struct Tokens final
 
 /**
  * @brief Motif dark's tokens (look.motif-dark): Motif's shapes and bevels in
- * charcoal, light text, a paler steel blue (1.68.0).
+ * dark gray (#1d1b1f since 1.79.0), light text, a paler steel blue (1.68.0).
  */
 [[nodiscard]] Tokens motif_dark_tokens() noexcept;
 

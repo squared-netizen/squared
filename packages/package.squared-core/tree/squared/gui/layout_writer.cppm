@@ -31,6 +31,16 @@ class Flow;
 class TabbedPane;
 class Drawer;
 class TextField;
+class ToggleButton;
+class RadioGroup;
+class TextArea;
+class SelectableText;
+class SearchBar;
+class Card;
+class SwipeKey;
+class Joystick;
+class TrackPad;
+class Tree;
 
 /** @brief The node type a widget is written as: `add<CheckBox>` writes a `check_box`. */
 template<typename W>
@@ -125,6 +135,56 @@ template<>
 struct NodeTypeOf<Drawer>
 {
         static constexpr NodeType type = NodeType::drawer;
+};
+template<>
+struct NodeTypeOf<ToggleButton>
+{
+        static constexpr NodeType type = NodeType::toggle;
+};
+template<>
+struct NodeTypeOf<RadioGroup>
+{
+        static constexpr NodeType type = NodeType::radio;
+};
+template<>
+struct NodeTypeOf<TextArea>
+{
+        static constexpr NodeType type = NodeType::text_area;
+};
+template<>
+struct NodeTypeOf<SelectableText>
+{
+        static constexpr NodeType type = NodeType::selectable_text;
+};
+template<>
+struct NodeTypeOf<SearchBar>
+{
+        static constexpr NodeType type = NodeType::search_bar;
+};
+template<>
+struct NodeTypeOf<Card>
+{
+        static constexpr NodeType type = NodeType::card;
+};
+template<>
+struct NodeTypeOf<SwipeKey>
+{
+        static constexpr NodeType type = NodeType::swipe_key;
+};
+template<>
+struct NodeTypeOf<Joystick>
+{
+        static constexpr NodeType type = NodeType::joystick;
+};
+template<>
+struct NodeTypeOf<TrackPad>
+{
+        static constexpr NodeType type = NodeType::track_pad;
+};
+template<>
+struct NodeTypeOf<Tree>
+{
+        static constexpr NodeType type = NodeType::tree;
 };
 
 namespace detail
@@ -237,6 +297,10 @@ class NodeWriter final
 
         /** @brief A button's tap: a line as a layout file writes it (`do file.open "a.txt"`, `push settings`). */
         NodeWriter &tap( std::string_view line ) noexcept;
+        /** @brief A key kept beside the nodes, its words: a tooltip, a swipe
+         *  key's ways (`extra( swipe_label( 0 ), "Attack" )`). The writer
+         *  needs room for them, as for `tooltip`. */
+        NodeWriter &extra( NodeKey key, std::string_view words ) noexcept;
 
         /** @brief A button's tap that navigates; `target` names the screen or pane. */
         NodeWriter &tap( Navigate how, std::string_view target = {} ) noexcept;

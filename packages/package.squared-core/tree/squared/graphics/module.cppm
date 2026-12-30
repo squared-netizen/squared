@@ -9,6 +9,7 @@ export import :color;
 export import :context;
 export import :glyph_layout;
 export import :orthographic_camera;
+export import :png;
 export import :sprite;
 export import :sprite_batch;
 export import :src.bitmap_font_error;

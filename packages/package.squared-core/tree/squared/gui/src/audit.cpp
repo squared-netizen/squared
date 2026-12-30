@@ -33,6 +33,13 @@ namespace
         case NodeType::text_field:
         case NodeType::slider:
         case NodeType::help:
+        case NodeType::toggle:
+        case NodeType::radio:
+        case NodeType::search_bar:
+        case NodeType::card:
+        case NodeType::swipe_key:
+        case NodeType::joystick:
+        case NodeType::track_pad:
             return true;
         default:
             return false;

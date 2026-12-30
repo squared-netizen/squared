@@ -131,7 +131,26 @@ name in the build is its file's: `settings.json` is the layout `settings`
 | `tabs` | `TabbedPane` | `items` (the titles, `["Tree", "Model"]`), `nodes` (a page for each title), `style` (`"quiet"`: thin, as neovim's). Tabs along the bottom. In C++: `add<TabbedPane>("Tree\nModel")` (1.23.0) |
 | `drawer` | `Drawer` | `node` (its panel), `edge` (`"left"`, the default, or `"right"`), `style`. Behind a small tag at the edge; put it over the content in a `stack`: `{"type": "stack", "nodes": [the work, {"type": "drawer", ...}]}` (1.23.0) |
 | `list` | `List` | `bind` (a list from `names.json`), `row` |
+| `toggle` | `ToggleButton` | `text`, `icon`, `bind` (a `bool`): a button that stays down |
+| `radio` | `RadioGroup` | `items`, `bind` (an `int`, the item's index, or a `text`, the item), `vertical`: each item in sight, one chosen; more than five are a `choice`'s |
+| `text_area` | `TextArea` | `text`, `bind` (a `text`): lines to type in, each change sent |
+| `selectable_text` | `SelectableText` | `text`, `bind` (a `text`): wrapped, and a finger can select and copy it, as a `label`'s cannot be |
+| `search_bar` | `SearchBar` | `text` (the hint), `bind` (a `text`: the query, sent as it is typed) |
+| `card` | `Card` | `text` (the title), `items` (its lines), `tap`, `icon` |
+| `swipe_key` | `SwipeKey` | `text` and `tap` (its centre's), and for each way (`n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`) its words and its line: `"n": "Attack", "tap_n": "do act.attack"`. Held, it shows them all |
+| `joystick` | `Joystick` | `bind` (a `vec2`: where it is held, -1 to 1 across and down, `(0, 0)` let go), `tap` |
+| `track_pad` | `TrackPad` | `bind` (a `vec2`: how far fingers have moved it, in all), `tap` |
+| `tree` | `Tree` | `name`: a model of the app's, given with `app.stage.tree( "files", model )` ([stage.md](stage.md#custom-nodes)) |
 | `custom` | your type | `name`: the name you register it by |
+
+The ten from `toggle` on are 1.79.0's: with them every widget of squared's
+that stands on a screen has a layout form. What opens over a screen for a
+moment is not a node: a pane or a dialog is a layout of its own
+(`"kind": "pane"`), the file dialog is `sq.dialogs`' and Settings
+`sq.settings`', each opened by a tap; a context menu, a sheet and a tooltip
+are made by the widget they belong to, as it is held or tapped. Only
+`gui/test/elements_test.cpp` knows every type: one added without a file form
+fails it.
 
 ## Taps
 
@@ -398,6 +417,7 @@ afterwards.
 | `tapped(context, line)` | When a built button is tapped, with its line |
 | `bound(context, layout, node, widget)` | Once per node with a `bind`, as it is built: `layout.text(node.bind_text)` is the address |
 | `custom(context, name)` | For each custom node: return the widget, or nullptr |
+| `tree(context, name)` | For each `tree` node: its `TreeModel`, or nullptr (the tree is empty) |
 | `context` | Passed to each |
 
 ## `check`

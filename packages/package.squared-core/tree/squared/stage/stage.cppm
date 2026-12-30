@@ -1,5 +1,6 @@
 export module sq.stage:stage;
 
+export import :widget_pictures;
 import sq.app;
 import sq.files;
 import sq.graphics;
@@ -277,6 +278,29 @@ class Stage final
          * `max_added` are already there or `name` is.
          */
         bool custom( std::string_view name, CustomMaker make ) noexcept;
+
+        /**
+         * @brief Show `model` in each layout's `tree` node of that name. Both
+         * outlive the Stage: a literal, and a model of the app's own or a
+         * static. Another model of the name takes the place of the first, for
+         * the trees made from then on. Custom types and trees share room for
+         * `max_added`; past it, false, and reported.
+         */
+        bool tree( std::string_view name, gui::TreeModel &model ) noexcept;
+
+        /** @brief Told the pictures `picture_widgets` asked for: theirs to keep only by a copy. */
+        using PicturesHook = void ( * )( void *context,
+                                         std::span<const WidgetPicture> pictures ) noexcept;
+
+        /**
+         * @brief Draw each of the app's own widgets (`custom`) on the screen
+         * alone, at the next frame, and give their pictures to `hook`: each
+         * type once, as it stands. For a tool, not a frame: it waits for the
+         * GPU. None where the backend cannot read a frame back (only gles
+         * can), and none before a window (false). The Console's `widgets`
+         * command saves them for the GUI editor.
+         */
+        bool picture_widgets( PicturesHook hook, void *context ) noexcept;
 
         /** @brief How many screens there are, once what waits has happened. */
         [[nodiscard]] std::size_t depth() const noexcept;
@@ -639,11 +663,15 @@ class Stage final
                 std::size_t panes = 0;
         };
 
-        /** @brief A custom node's type, and what makes it. */
+        /** @brief A custom node's type and what makes it, or a tree node's name and model. */
         struct Custom final
         {
                 std::string_view name;
-                CustomMaker make = nullptr;
+                union
+                {
+                        CustomMaker make = nullptr;
+                        gui::TreeModel *model;
+                };
         };
 
         /// A widget showing a value of the model's: where, what it is, and
@@ -787,7 +815,7 @@ class Stage final
         void show( Binding &binding, const messaging::Telegram &telegram,
                    std::span<const std::byte> data ) noexcept;
         void blank( Binding &binding ) noexcept;
-        [[nodiscard]] static bool held( const Binding &binding ) noexcept;
+        [[nodiscard]] bool held( const Binding &binding ) noexcept;
         [[nodiscard]] Binding *binding_of( const gui::Widget &widget ) noexcept;
         void set( const messaging::Telegram &telegram, std::span<const std::byte> data ) noexcept;
         void edited( gui::Widget &widget, bool on ) noexcept;
@@ -797,6 +825,14 @@ class Stage final
         static void chosen( void *context, gui::Choice &choice, std::size_t index ) noexcept;
         /// A NumberField's value changed: sent as a slider's is.
         static void numbered( void *context, gui::NumberField &field, double value ) noexcept;
+        /// A RadioGroup's item chosen, as a Choice's.
+        static void picked( void *context, gui::RadioGroup &group, std::size_t index ) noexcept;
+        static void written( void *context, gui::TextArea &area ) noexcept;
+        static void searched( void *context, gui::SearchBar &bar ) noexcept;
+        static void leaned( void *context, gui::Joystick &stick, float x, float y ) noexcept;
+        static void rubbed( void *context, gui::TrackPad &pad ) noexcept;
+        /// `set` the address `widget` is bound to, to (`x`, `y`).
+        void send_place( const gui::Widget &widget, float x, float y ) noexcept;
         /// `set` the binding's address to `text`.
         void send_text( Binding &binding, std::string_view text ) noexcept;
         void send_edits() noexcept;
@@ -832,7 +868,10 @@ class Stage final
         static std::unique_ptr<gui::Widget> made( void *context, std::string_view name );
         /** @brief A name asked for, never registered: counted (missing_names). */
         void missed() noexcept;
+        void take_pictures( graphics::Context &graphics ) noexcept;
         static std::unique_ptr<gui::Widget> made_in_pane( void *context, std::string_view name );
+        [[nodiscard]] static gui::TreeModel *model_of( void *context, std::string_view name );
+        [[nodiscard]] static gui::TreeModel *model_of_pane( void *context, std::string_view name );
         static std::unique_ptr<gui::Widget> made_in_row( void *context, std::string_view name );
         static gui::DrawablePtr icon( void *context, std::string_view name );
         static gui::DrawablePtr icon_in_pane( void *context, std::string_view name );
@@ -868,6 +907,7 @@ class Stage final
         std::array<Shown, max_depth> screens_{};
         std::array<Change, 4> pending_{};
         std::array<const detail::ScreenEntry *, max_added> added_{};
+        /// Custom types from the front, `custom_count_`; trees from the back, `tree_count_`.
         std::array<Custom, max_added> customs_{};
         std::array<Pane, max_panes> panes_{};
         /// What each screen on the stack keeps, at its depth.
@@ -878,10 +918,11 @@ class Stage final
         float logical_width_ = 0.0F;
         float logical_height_ = 0.0F;
         std::uint8_t depth_ = 0;
-        std::uint8_t pending_count_ = 0;
+        std::uint8_t pending_count_ : 4 = 0;
+        std::uint8_t pane_count_ : 4 = 0; ///< of `max_panes`
         std::uint8_t added_count_ = 0;
         std::uint8_t custom_count_ = 0;
-        std::uint8_t pane_count_ = 0;
+        std::uint8_t tree_count_ = 0;
         /// missing_names(): asked for, never registered.
         std::uint8_t missing_ = 0;
         /// The screen's density, dots an inch (`set_density`); 0: not told.
@@ -921,7 +962,8 @@ class Stage final
 // two-finger tap's hook and its context (1.33.0, 16); the look set, kept for
 // the next window (1.59.0, 8: made only when one is set); reduce motion in
 // the flags' spare bit; who is told a later window's files (Dec 2026, 64: four
-// hooks and their contexts). The bindings, and
+// hooks and their contexts). Trees (1.79.0) share the custom types' room, from
+// its end. The bindings, and
 // the fingers a pinch follows, are the window's, in its Drawing (with what
 // the screen shown takes Back for, plugin Sprint 6b).
 static_assert( sizeof( Stage ) == 5792 );

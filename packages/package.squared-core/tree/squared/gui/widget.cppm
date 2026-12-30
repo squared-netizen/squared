@@ -20,6 +20,11 @@ class Skin;
 struct PinchEvent;
 struct PointerEvent;
 
+namespace detail
+{
+struct MadeAs;
+}
+
 /**
  * @brief Base class for every GUI node. Widgets may own other widgets.
  *
@@ -385,6 +390,9 @@ class Widget : public Group
         bool painted_{ false };
         /// repaint() was called: drawn again at the next frame.
         bool repaint_{ false };
+        friend struct detail::MadeAs;
+        /// Which of the app's custom types made it, from 1 (`Stage::custom`); 0: none.
+        std::uint8_t made_as_{ 0 };
         TooltipFactory tooltip_factory_;
         /// What it drew at the last frame, as a hash of its painter calls.
         std::uint64_t signature_{ 0 };
@@ -409,6 +417,21 @@ class Widget : public Group
      */
         void input_capture( InputEvent &event ) override;
 };
+
+namespace detail
+{
+
+/** @brief Which custom type made a widget: the Stage's to write and read. */
+struct MadeAs final
+{
+        static void set( Widget &widget, std::uint8_t type ) noexcept { widget.made_as_ = type; }
+        [[nodiscard]] static std::uint8_t of( const Widget &widget ) noexcept
+        {
+            return widget.made_as_;
+        }
+};
+
+} // namespace detail
 
 /**
  * @brief Paint `actor` and what is inside it, as the Ui paints its tree:

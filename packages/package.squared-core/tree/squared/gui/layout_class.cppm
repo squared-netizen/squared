@@ -54,6 +54,20 @@ inline constexpr float expanded_height_dp = 900.0F;
 /** @brief The classes of the window `actor` is in: its Ui's; the default outside one. */
 [[nodiscard]] LayoutClass layout_class_of( const Actor &actor ) noexcept;
 
+/// What a finger reliably hits, in dp: 48, 9 mm on any screen (Android's and
+/// the web's guidance; Apple's 44 points).
+inline constexpr float finger_dp = 48.0F;
+
+/**
+ * @brief How many of the units `actor` is laid out in make one dp, a 160th
+ * of an inch, as the window is zoomed now (1.79.0). squared's units shrink
+ * with the zoom and with a wide screen's height, a finger does not: a
+ * control a thumb needs is `finger_dp * units_per_dp( *this )` across, asked
+ * in `layout` or `preferred_size`. 1 outside a window. Told a new one, the
+ * tree is laid out again.
+ */
+[[nodiscard]] float units_per_dp( const Actor &actor ) noexcept;
+
 /**
  * @brief Whether a focused widget beneath `actor`'s root draws its focus
  * ring: only when keys moved the focus (Tab, the arrows, a controller's

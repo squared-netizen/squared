@@ -79,6 +79,14 @@ class Drawer final : public Widget
         /** @brief Where the tag sits along the edge: 0 at the top, 1 at the bottom (0.5). */
         void set_tag_position( float along ) noexcept;
 
+        /**
+         * @brief Whether it has a tag at all (true). Without one a button of
+         * the screen's own opens it (`open`), and its edge is the screen's
+         * (1.79.0).
+         */
+        void set_tag_shown( bool shown ) noexcept;
+        [[nodiscard]] bool tag_shown() const noexcept { return tag_shown_; }
+
         void set_on_change( Changed changed, void *context ) noexcept
         {
             changed_ = changed;
@@ -116,6 +124,7 @@ class Drawer final : public Widget
         std::optional<WidthClass> pin_from_;
         bool open_ = false;
         bool pinned_ = false;
+        bool tag_shown_ = true;
         float progress_ = 0.0F;
         float tag_along_ = 0.5F;
         /// From the last layout: the panel's width, the speed, the tag's drawn

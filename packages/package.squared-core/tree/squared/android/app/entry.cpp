@@ -1233,6 +1233,7 @@ struct Platform
         std::array<char, 512> log_previous_path{};
         /// Where `ls` and `pull` start (the app's data directory), and where a push lands (files/).
         std::array<char, 512> data_path{};
+        std::string pictures_to; ///< where the last `widgets` command saves
         std::array<char, 512> push_path{};
 #ifdef SQUARED_BRIDGE_PORT
         /// The Console from a terminal: `sqmake console` (about 17 KB, no allocation).
@@ -1582,6 +1583,12 @@ struct Platform
                              display_command, this ) != Added::added
                     ? 1
                     : 0;
+            refused += console.add( "widgets",
+                                    "widgets [directory]: pictures of the app's own widgets on "
+                                    "the screen, for the GUI editor",
+                                    widgets_command, this ) != Added::added
+                           ? 1
+                           : 0;
 #ifdef SQUARED_DEV_LOG
             refused +=
                 console.add( "alloc", "alloc: heap allocations made in frames, and where",
@@ -1723,6 +1730,32 @@ struct Platform
                 return;
             }
             self.app.stage.describe( { .write = line, .context = &out } );
+        }
+
+        /// `widgets [DIRECTORY]`: a picture and the size of each of the app's own
+        /// widgets on the screen, for the GUI editor's palette and its preview
+        /// (sq::save_widget_pictures): in its own files' `widgets`, or where told.
+        static void widgets_command( sq::console::Console &out, const sq::console::Args &args,
+                                     void *context ) noexcept
+        {
+            auto &self = *static_cast<Platform *>( context );
+            self.pictures_to = args.text( 1 ).empty()
+                                   ? std::string( self.data_path.data() ) + "/widgets"
+                                   : std::string( args.text( 1 ) );
+            const auto taken = []( void *platform,
+                                   std::span<const sq::WidgetPicture> pictures ) noexcept {
+                auto &told = *static_cast<Platform *>( platform );
+                const std::vector<std::string> written =
+                    sq::save_widget_pictures( pictures, told.pictures_to );
+                for( const std::string &name : written ) {
+                    told.console.printf( sq::console::Level::info, "widgets: %s", name.c_str() );
+                }
+                told.console.printf( sq::console::Level::info, "widgets: %zu saved in %s",
+                                      written.size(), told.pictures_to.c_str() );
+            };
+            if( !self.created || !self.app.stage.picture_widgets( taken, &self ) ) {
+                out.print( "widgets: nothing is on the screen", sq::console::Level::error );
+            }
         }
 
         /// `logcat [lines]`: Android's log as this app may read it, which is its

@@ -15,7 +15,7 @@ In `squared/`, which `build.lua` describes:
 
 ```sh
 sqmake               # every library, sqconsole, dexgen and every test's program
-sqmake --debug       # the same at -O0 -g
+sqmake --debug       # the same at -Og -g
 sqmake test          # every module's tests, each run from its module's folder
 sqmake --debug test  # the same with squared's asserts on
 SQUARED_SANITIZE=1 sqmake --debug test   # and under the sanitizers (below)
@@ -98,7 +98,7 @@ nothing beside it to get out of step.
 | `dev_log = 5555` | the debug build's dev log, to that UDP port ([dev.md](dev.md)) |
 | `shared = {...}` | what the app and squared must agree on, given to both: `-DSQUARED_TELEGRAPH_RING=512` and the other Telegraph sizes ([messaging.md](messaging.md#the-telegraph)), the Console's |
 | `debuggable = true` | a release build that `run-as` reaches; a debug build always is |
-| `optimise = false` | `-O0 -g`, squared's too |
+| `optimise = false` | `-Og -g`, squared's too |
 
 ### The SDK's own toolchain
 
@@ -131,7 +131,7 @@ links that, or `squared.data`, and carries no copy (`data.md`, "zstd").
 
 ## Flags
 
-`build/squared.lua` gives every library `-O2 -DNDEBUG` (`-O0 -g` when
+`build/squared.lua` gives every library `-O2 -DNDEBUG` (`-Og -g` when
 `debug`), `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion`,
 and `-ffunction-sections -fdata-sections -fvisibility=hidden -fPIC`, so the
 linker can drop what an application does not use. The tree builds

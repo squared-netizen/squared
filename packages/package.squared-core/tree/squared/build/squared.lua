@@ -25,7 +25,7 @@
 --     hlsl_resource_dir = nil, -- vulkan: a clang resource folder holding
 --                             -- hlsl.h, for a clang whose own has none
 --                             -- (apt.llvm.org's; sqterm's has it)
---     debug = false,          -- -O0 -g instead of -O2 -DNDEBUG
+--     debug = false,          -- -Og -g instead of -O2 -DNDEBUG
 --     flags = {},             -- what the app and squared must agree on: the
 --                             -- Telegraph's and the Console's sizes
 --                             -- (-DSQUARED_TELEGRAPH_RING=..., -DSQUARED_CONSOLE=1)
@@ -45,7 +45,10 @@ local public_root = root:match("^(.*)/[^/]+$") or "."
 
 -- build/common.mk's flags (the toolchain gives the standard, the target and
 -- the rest that changes a compiled module).
-local optimise = s.debug and {"-O0", "-g"} or {"-O2", "-DNDEBUG"}
+-- A debug build keeps its asserts and debugs line by line, and is quick
+-- enough to use: -Og, not -O0, whose frames took 2 to 3 times as long on a
+-- phone (1.79.0).
+local optimise = s.debug and {"-Og", "-g"} or {"-O2", "-DNDEBUG"}
 local warnings = {"-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Wsign-conversion"}
 -- -fPIC: the libraries go into the app's shared library.
 local codegen = {"-fno-common", "-ffunction-sections", "-fdata-sections", "-fvisibility=hidden", "-fPIC"}

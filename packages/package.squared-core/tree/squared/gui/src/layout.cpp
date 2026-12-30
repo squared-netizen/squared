@@ -72,7 +72,7 @@ struct Open
     if( node.row_uid ) {
         // The row's uid goes to a bind, or to a button's telegram.
         const TapKind kind = read_tap( layout.text( node.tap ) ).kind;
-        const bool sends = node.type == NodeType::button && kind == TapKind::telegram;
+        const bool sends = takes_tap( node.type ) && kind == TapKind::telegram;
         if( !in_list || !( sends || node.bind.id != 0 ) ) {
             return { LayoutProblem::bad_list, at };
         }
@@ -94,7 +94,7 @@ struct Open
     }
     if( node.tap != 0 ) {
         const TapKind kind = read_tap( layout.text( node.tap ) ).kind;
-        if( node.type != NodeType::button || kind == TapKind::none || kind == TapKind::invalid ) {
+        if( !takes_tap( node.type ) || kind == TapKind::none || kind == TapKind::invalid ) {
             return { LayoutProblem::bad_tap, at };
         }
     }
@@ -103,7 +103,8 @@ struct Open
             return numbers;
         }
     }
-    if( node.type == NodeType::custom && layout.text( node.text ).empty() ) {
+    if( ( node.type == NodeType::custom || node.type == NodeType::tree ) &&
+        layout.text( node.text ).empty() ) {
         return { LayoutProblem::no_custom_name, at };
     }
     return {};
@@ -154,6 +155,26 @@ std::string_view node_type_name( NodeType type ) noexcept
             return "tabs";
         case NodeType::drawer:
             return "drawer";
+        case NodeType::toggle:
+            return "toggle";
+        case NodeType::radio:
+            return "radio";
+        case NodeType::text_area:
+            return "text_area";
+        case NodeType::selectable_text:
+            return "selectable_text";
+        case NodeType::search_bar:
+            return "search_bar";
+        case NodeType::card:
+            return "card";
+        case NodeType::swipe_key:
+            return "swipe_key";
+        case NodeType::joystick:
+            return "joystick";
+        case NodeType::track_pad:
+            return "track_pad";
+        case NodeType::tree:
+            return "tree";
     }
     return {};
 }
@@ -422,6 +443,8 @@ std::string_view problem_text( LayoutProblem problem ) noexcept
             return "the skin has no drawable of that name";
         case LayoutProblem::unknown_icon:
             return "no icon of that name (sq.icons' names: md-pencil)";
+        case LayoutProblem::unknown_tree:
+            return "no model of that name: the tree is empty (Stage::tree)";
     }
     return "unknown";
 }

@@ -278,6 +278,11 @@ void looks()
         // The bevel's lit edge lighter than a control, its shade darker.
         CHECK( contrast_ratio( motif.top_shadow, motif.bottom_shadow ) >= 3.0F );
     }
+    // Motif dark's ground is the gray Jesse chose; an edge is seen on it by
+    // its lit side alone, since the shade beside so dark a ground is not.
+    CHECK( same( dark.surface, sq::graphics::Color::from_rgba8( 0x1D, 0x1B, 0x1F ) ) );
+    CHECK( contrast_ratio( dark.top_shadow, dark.surface ) >= 3.0F );
+    CHECK( contrast_ratio( dark.muted_text, dark.raised ) >= minimum_contrast );
     CHECK( dark_tokens().bevel == 0.0F ); // the default look stays flat
     // Bunker (docs/design/looks/bunker): flat, square, hard black, its text
     // readable on every ground, white on its red.

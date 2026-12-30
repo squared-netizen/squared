@@ -400,6 +400,19 @@ void swipe_key_is_nine_keys()
     CHECK( ui.pointer( PointerAction::down, 150.0F, 150.0F ) );
     CHECK( ui.pointer( PointerAction::up, 220.0F, 80.0F ) );
     CHECK( seen.chosen.size() == 3 );
+    // With nothing in its corners, four ways: a swipe between two is one of them.
+    key.set_label( 5, "" );
+    CHECK( ui.pointer( PointerAction::down, 150.0F, 150.0F ) );
+    CHECK( ui.pointer( PointerAction::up, 230.0F, 80.0F ) );
+    CHECK( seen.chosen.size() == 4 && seen.chosen.back() == 2 );
+    seen.chosen.pop_back();
+    key.set_label( 5, "close" );
+    // Switched off it takes nothing.
+    key.set_enabled( false );
+    CHECK( !ui.pointer( PointerAction::down, 150.0F, 150.0F ) || key.pending() == -2 );
+    static_cast<void>( ui.pointer( PointerAction::up, 150.0F, 150.0F ) );
+    key.set_enabled( true );
+    CHECK( seen.chosen.size() == 3 );
     // Held still: every label shown, and a let-go chooses nothing.
     CHECK( ui.pointer( PointerAction::down, 150.0F, 150.0F ) );
     key.act( SwipeKey::hold + 0.01 );

@@ -52,6 +52,21 @@ LayoutClass layout_class_of( const Actor &actor ) noexcept
     return LayoutClass{};
 }
 
+float units_per_dp( const Actor &actor ) noexcept
+{
+    const Actor *top = &actor;
+    while( top->parent() != nullptr ) {
+        top = top->parent();
+    }
+    if( const auto *root = actor_cast<RootGroup>( top ) ) {
+        return root->units_per_dp;
+    }
+    if( const auto *scope = actor_cast<detail::ClassScope>( top ) ) {
+        return scope->units_per_dp;
+    }
+    return 1.0F;
+}
+
 bool focus_visible( const Actor &actor ) noexcept
 {
     const Actor *top = &actor;

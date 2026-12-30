@@ -81,6 +81,17 @@ class Context final
         void clear_area( Color color, int x, int y, int width, int height ) noexcept;
 
         /**
+     * @brief What was drawn this frame, read back: an area's pixels into
+     * `rgba`, four bytes each, its top row first (1.79.0). It waits for the
+     * GPU, so it is for a picture, never for each frame.
+     * @param x, y Its top left, in pixels from the window's top left.
+     * @return False when the area leaves the window, `rgba` is not its size,
+     * or the backend cannot (only gles can).
+     */
+        [[nodiscard]] bool read_pixels( int x, int y, int width, int height,
+                                        std::span<std::uint8_t> rgba ) const noexcept;
+
+        /**
      * @brief How many frames old the buffer about to be drawn is: 1 for the
      * last frame's, 2 for the one before, 0 when it is unknown (draw all of
      * it). Ask before drawing anything this frame.

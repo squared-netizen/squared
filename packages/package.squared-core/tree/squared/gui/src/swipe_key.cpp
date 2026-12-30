@@ -81,6 +81,11 @@ void SwipeKey::set_style( std::string style )
     invalidate_layout();
 }
 
+void SwipeKey::set_edge_labels( float scale ) noexcept
+{
+    edge_labels_ = std::clamp( scale, 0.3F, 1.0F );
+}
+
 int SwipeKey::swiped() const noexcept
 {
     const float dx = at_x_ - down_x_;
@@ -93,7 +98,11 @@ int SwipeKey::swiped() const noexcept
     if( angle < 0.0F ) {
         angle += tau;
     }
-    return static_cast<int>( std::floor( ( angle / ( tau / 8.0F ) ) + 0.5F ) ) % 8;
+    const bool corners =
+        !label( 1 ).empty() || !label( 3 ).empty() || !label( 5 ).empty() || !label( 7 ).empty();
+    const int ways = corners ? 8 : 4;
+    const float turn = angle / ( tau / static_cast<float>( ways ) );
+    return ( static_cast<int>( std::floor( turn + 0.5F ) ) % ways ) * ( 8 / ways );
 }
 
 int SwipeKey::pending() const noexcept
@@ -129,7 +138,9 @@ Size SwipeKey::preferred_size( Painter &painter, const Skin &skin ) const
 void SwipeKey::paint( Painter &painter, const Skin &skin, float x, float y ) const
 {
     const ButtonStyle &style = skin.button_style( style_ );
-    const DrawablePtr &background = pointer_ ? style.pressed : style.normal;
+    const DrawablePtr &background = !enabled() && style.disabled ? style.disabled
+                                    : pointer_                   ? style.pressed
+                                                                 : style.normal;
     if( background ) {
         background->draw( painter, { x, y, width(), height() } );
     }
@@ -145,7 +156,7 @@ void SwipeKey::paint( Painter &painter, const Skin &skin, float x, float y ) con
             continue;
         }
         const Size size = painter.measure_text( text, font );
-        float scale = showing_all_ ? 1.0F : edge_scale;
+        float scale = showing_all_ ? 1.0F : edge_labels_;
         if( size.width * scale > cell_w * 0.92F && size.width > 0.0F ) {
             scale = ( cell_w * 0.92F ) / size.width;
         }
@@ -188,7 +199,7 @@ void SwipeKey::paint( Painter &painter, const Skin &skin, float x, float y ) con
 bool SwipeKey::pointer_event( const PointerEvent &event )
 {
     if( event.action == PointerAction::down ) {
-        if( pointer_ || !contains( event.x, event.y ) ) {
+        if( !enabled() || pointer_ || !contains( event.x, event.y ) ) {
             return pointer_.has_value();
         }
         pointer_ = event.pointer_id;
