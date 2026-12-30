@@ -599,6 +599,33 @@ void LayoutBook::read_layouts()
     }
 }
 
+bool LayoutBook::replace( std::size_t i, std::string_view text )
+{
+    problems_ = read_problems_;
+    if( i >= files_.size() ) {
+        return false;
+    }
+    File &file = files_[i];
+    const std::string name = file.name + ".json";
+    const std::size_t before = problems_.size();
+    JsonValue root;
+    if( !read_json( name, text, root, problems_ ) ) {
+        return false;
+    }
+    const LayoutKind kind = read_layout_kind( name, root, problems_ );
+    if( problems_.size() != before ) {
+        return false;
+    }
+    file.root = std::move( root );
+    file.kind = kind;
+    for( LayoutTarget &target : targets_ ) {
+        if( target.name == file.name ) {
+            target.kind = kind;
+        }
+    }
+    return true;
+}
+
 std::optional<std::size_t> LayoutBook::index_of( std::string_view name ) const noexcept
 {
     for( std::size_t i = 0; i < files_.size(); ++i ) {
