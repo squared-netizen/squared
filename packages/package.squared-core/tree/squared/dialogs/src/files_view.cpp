@@ -5,6 +5,7 @@ module sq.dialogs;
 import std;
 import sq.files;
 import sq.gui;
+import sq.stage;
 import sq.text;
 
 namespace sq
@@ -16,6 +17,9 @@ namespace
 constexpr float spacing = 6.0F;
 /// How far a folder's cards sit in from its own, in logical units.
 constexpr float indent = 16.0F;
+
+/// The search bar's quiet line, until an act has something to say.
+constexpr std::string_view search_hint = "search here and below: words, or match 'PEG'";
 
 [[nodiscard]] std::string lower( std::string_view text )
 {
@@ -275,11 +279,22 @@ FilesView::FilesView( FilesViewOptions options )
     crumb_row->set_axes( gui::ScrollAxes::horizontal );
     crumb_row->set_content( std::move( crumbs ) );
     static_cast<void>( where->add( std::move( crumb_row ), 1.0F ) );
+    if( options_.acts && options_.stage != nullptr ) {
+        // The folder shown: what can be done in it, where a card's menu is.
+        auto more = std::make_unique<gui::Button>( "More\u2026" );
+        gui::Button *at = more.get();
+        more->set_on_click( [this, at] {
+            const gui::Rectangle b = gui::root_bounds( *at );
+            open_menu( header_folder_, b.x + ( b.width / 2.0F ), b.y + ( b.height / 2.0F ) );
+        } );
+        static_cast<void>( where->add( std::move( more ) ) );
+        make_acts();
+    }
     static_cast<void>( screen->add( std::move( where ) ) );
 
     auto search = std::make_unique<gui::SearchBar>();
     search_ = search.get();
-    search->set_hint( "search here and below: words, or match 'PEG'" );
+    search->set_hint( std::string( search_hint ) );
     static_cast<void>( screen->add( std::move( search ) ) );
 
     auto column = std::make_unique<gui::LinearLayout>( gui::Direction::vertical );
@@ -305,7 +320,10 @@ FilesView::FilesView( FilesViewOptions options )
     }
 }
 
-FilesView::~FilesView() = default;
+void FilesView::say( std::string said )
+{
+    search_->set_hint( said.empty() ? std::string( search_hint ) : std::move( said ) );
+}
 
 bool FilesView::shown( const std::filesystem::directory_entry &entry ) const
 {
@@ -408,13 +426,13 @@ void FilesView::show_card( const std::string &path )
     }
     node.card->set_lines( std::move( lines ) );
     node.card->set_style( is_chosen ? "chosen" : "default" );
-    const std::vector<std::string> &actions =
-        node.folder ? options_.folder_actions : options_.file_actions;
-    node.card->set_actions( is_chosen ? actions : std::vector<std::string>{} );
+    node.card->set_actions( is_chosen ? card_buttons( node.folder ) : std::vector<std::string>{} );
     node.card->set_on_action( &action_tapped, this );
+    const std::string_view icon = file_icon_name( entry.path(), node.folder, open );
     if( options_.icons != nullptr ) {
-        node.card->set_picture( options_.icons(
-            options_.icons_context, file_icon_name( entry.path(), node.folder, open ) ) );
+        node.card->set_picture( options_.icons( options_.icons_context, icon ) );
+    } else if( options_.stage != nullptr ) {
+        node.card->set_picture( options_.stage->icon_named( icon ) );
     }
 }
 
@@ -578,14 +596,6 @@ void FilesView::tap( std::string_view path )
     }
     choose( at, false );
     invalidate_layout();
-}
-
-void FilesView::tap_action( std::size_t index )
-{
-    if( on_action_ != nullptr && !chosen_.empty() ) {
-        const std::string path = chosen_; // the app may change what is chosen
-        on_action_( action_context_, *this, path, index );
-    }
 }
 
 void FilesView::refresh()
@@ -815,6 +825,7 @@ void FilesView::layout( gui::Painter &painter, const gui::Skin &skin )
 void FilesView::act( double delta_seconds )
 {
     gui::Widget::act( delta_seconds );
+    act_acts( delta_seconds );
     if( search_->query().line() != query_.line() ) {
         query_ = search_->query();
         run_search();

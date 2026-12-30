@@ -53,7 +53,7 @@ Jesse, Dec 28, 2026:
 - Properties in a query, AQS's way: `ext:`, `size:`, `changed:`, as named PEG rules (`-g`) rather than a second language.
 - A typed path (Dolphin's editable mode) behind a visible button in the header.
 - History: back and forward between folders.
-- The create mode of [file-dialog-create.md](file-dialog-create.md), Sprint A, in `FilesView`.
+- Built Dec 29: the create mode of [file-dialog-create.md](file-dialog-create.md), Sprint A, in `FilesView`.
 
 **Extension options**
 

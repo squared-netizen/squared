@@ -151,6 +151,68 @@ int main()
         CHECK( dialog.choice() == dir.string() );
     }
 
+    // Create: the app's kinds, then Any file and Folder; the name gets the
+    // kind's ending and fills its first lines; made as it is accepted, and
+    // never over what is there.
+    {
+        const std::filesystem::path games = base / "my-games";
+        std::filesystem::create_directories( games );
+        const auto read = []( const std::filesystem::path &file ) {
+            std::ifstream in( file, std::ios::binary );
+            return std::string( std::istreambuf_iterator<char>( in ), {} );
+        };
+        sq::FileDialogOptions options;
+        options.mode = sq::FileDialogMode::create;
+        options.folder = games.string();
+        options.kinds = { { .name = "Module partition",
+                            .extension = ".cppm",
+                            .text = "export module {folder}:{id}; // {name} {other}\n" } };
+        options.chosen = &chosen;
+        options.context = &one;
+        told.clear();
+        tells = 0;
+        sq::FileDialog dialog( options );
+        CHECK( dialog.kinds().size() == 3 && dialog.kind() == 0 );
+        CHECK( dialog.kinds()[1].name == "Any file" && dialog.kinds()[2].folder );
+        CHECK( !dialog.choice().has_value() && !dialog.finish( the_app.stage, true ) );
+        CHECK( dialog.preview() == "export module my_games:name; // name {other}\n" );
+        dialog.set_name( "2nd-map" );
+        CHECK( dialog.choice() == ( games / "2nd-map.cppm" ).string() && !dialog.replaces() );
+        const std::string lines = "export module my_games:_2nd_map; // 2nd-map {other}\n";
+        CHECK( dialog.preview() == lines );
+        CHECK( dialog.finish( the_app.stage, true ) && tells == 1 );
+        CHECK( told == ( games / "2nd-map.cppm" ).string() && read( told ) == lines );
+
+        // There already: not made, not told, its words kept, and why said.
+        std::ofstream( games / "2nd-map.cppm", std::ios::trunc ) << "mine";
+        dialog.set_name( "2nd-map.CPPM" );
+        CHECK( dialog.choice() == ( games / "2nd-map.CPPM" ).string() ); // its own ending, kept
+        dialog.set_name( "2nd-map.cppm" );
+        CHECK( !dialog.finish( the_app.stage, true ) && tells == 1 );
+        CHECK( dialog.problem() == "2nd-map.cppm is there already" );
+        CHECK( read( games / "2nd-map.cppm" ) == "mine" );
+
+        // Any file: any ending, and empty. A folder. One past the last: left out.
+        dialog.set_kind( 1 );
+        dialog.set_name( "notes.xyz" );
+        CHECK( dialog.preview().empty() && dialog.finish( the_app.stage, true ) );
+        CHECK( std::filesystem::is_regular_file( games / "notes.xyz" ) &&
+               read( games / "notes.xyz" ).empty() );
+        dialog.set_kind( 2 );
+        dialog.set_kind( 3 );
+        CHECK( dialog.kind() == 2 );
+        dialog.set_name( "maps" );
+        CHECK( dialog.finish( the_app.stage, true ) &&
+               std::filesystem::is_directory( games / "maps" ) );
+        CHECK( told == ( games / "maps" ).string() && tells == 3 );
+        // Cancelled: nothing made.
+        dialog.set_name( "none" );
+        CHECK( dialog.finish( the_app.stage, false ) && told.empty() );
+        CHECK( !std::filesystem::exists( games / "none" ) );
+        // A folder that cannot be written in: said, and nothing told.
+        CHECK( !sq::make_file( { .name = "Any file" }, base / "not-there" / "a" ).empty() );
+    }
+
     // No folder given and no places: the top. A folder that cannot be: the top.
     {
         sq::FileDialog top( sq::FileDialogOptions{} );
