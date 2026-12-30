@@ -541,17 +541,17 @@ bool Stage::Drawing::bake_font( files::FileSystem &files, float pixels_per_unit 
     }
     page->set_filter( graphics::TextureFilter::Linear, graphics::TextureFilter::Linear );
     std::vector<graphics::TextureRegion> pages{ graphics::TextureRegion( *page ) };
-    auto resource = std::make_shared<gui::FontResource>(
+    gui::ResourceResult<gui::FontResource> resource = gui::FontResource::resolved_from(
         "default.fnt", std::move( bitmap ), std::move( pages ),
         static_cast<float>( sized.info().size ) / static_cast<float>( pixels ) );
-    if( !resource->resolved() ) {
+    if( !resource.has_value() ) {
         return false;
     }
     glyphs = std::move( page );
     if( font != nullptr && baked_at > 0.0F ) {
         *font = std::move( *resource ); // the styles and the painter hold this one
     } else {
-        font = std::move( resource );
+        font = std::make_shared<gui::FontResource>( std::move( *resource ) );
     }
     baked_at = pixels_per_unit;
     return true;
@@ -590,12 +590,13 @@ bool Stage::Drawing::load_font( files::FileSystem &files, std::string &why )
         }
         pages.push_back( packed->region() );
     }
-    font = std::make_shared<gui::FontResource>( "default.fnt", std::move( bitmap ),
-                                                std::move( pages ) );
-    if( !font->resolved() ) {
-        why = path + ": the font did not resolve";
+    gui::ResourceResult<gui::FontResource> made =
+        gui::FontResource::resolved_from( "default.fnt", std::move( bitmap ), std::move( pages ) );
+    if( !made.has_value() ) {
+        why = path + ": " + made.error().what();
         return false;
     }
+    font = std::make_shared<gui::FontResource>( std::move( *made ) );
     return true;
 }
 

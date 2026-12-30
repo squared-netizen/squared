@@ -522,10 +522,9 @@ It is not the default because `sq::app` and `sq::data` live
 outside this archive and have not been checked with it. Turn it on once they
 are.
 
-`-fno-exceptions` does not build yet: **21 remaining errors**, catalogued by
-kind in [priority-audit.md](priority-audit.md) item 3. One of them is outside
-this archive &mdash; `skin_loader.cpp` calls into `sq::data`, so that
-module has to be exception-free first.
+`-fno-exceptions` builds too, since 1.80.0 (2026-12-30): `SQUARED_NO_EXCEPTIONS=1
+sqmake` compiles every library but `sq.lua` with both flags, and CI does
+([priority-audit.md](priority-audit.md) item 3).
 
 ## External modules
 

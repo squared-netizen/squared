@@ -142,8 +142,7 @@ class Ui final : public Popups, public TextInputHost
         /**
      * @brief Advance time-based state: actors' `act`, tooltips.
      * @param delta_seconds Elapsed time in seconds; non-negative.
-     * @throws Any exception raised by a tooltip factory, or
-     * std::invalid_argument when a factory returns a parented widget.
+     * A tooltip factory returns a widget no group holds yet, or null.
      */
         void update( double delta_seconds );
 
@@ -333,7 +332,7 @@ class Ui final : public Popups, public TextInputHost
         /**
      * @brief Replace tooltip timing and placement policy.
      * @param config Finite, non-negative delays and distances.
-     * @throws std::invalid_argument when any value is negative or non-finite.
+     * A value that is negative or not finite is asserted, and changes nothing.
      */
         void set_tooltip_config( TooltipConfig config );
 

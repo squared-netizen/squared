@@ -137,9 +137,7 @@ integer key becomes its decimal text (any other non-string key is
 `InvalidValue`); an `ext` whose payload is a msgpack integer (nvim's Buffer,
 Window and Tabpage handles) becomes that integer; any other `ext` an object
 `{"ext": type, "data": bytes}`; a float32 is read as a Real. `maximum_bytes`
-bounds one value and `maximum_depth` its nesting. Unlike the JSON functions
-these allocate without catching: `std::bad_alloc` is the one exception they
-let through.
+bounds one value and `maximum_depth` its nesting.
 
 ## yyjson
 

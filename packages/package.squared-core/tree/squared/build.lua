@@ -97,6 +97,20 @@ if os.getenv("SQUARED_GRAPHICS") == "gles" then
   end})
   return
 end
+-- SQUARED_NO_EXCEPTIONS=1: every library without exceptions and RTTI, in
+-- build/sqmake-no-exceptions: a compile check that no throw, try or catch
+-- comes back (docs/plans/exceptions.md). Not sq.lua: a Lua error is a C++
+-- throw, and unwinds through it.
+if os.getenv("SQUARED_NO_EXCEPTIONS") == "1" then
+  toolchain.build = "build/sqmake-no-exceptions"
+  toolchain.cxxflags = {toolchain.cxxflags, "-fno-exceptions", "-fno-rtti"}
+  squared_settings = {root = "../squared", platform = "host", graphics = "null", debug = mode.debug}
+  local libs = include("build/squared.lua")
+  for _, name in ipairs(libs.modules) do
+    if name ~= "lua" then default(libs[name].out) end
+  end
+  return
+end
 -- build/ holds this build's own Lua (squared.lua, toolchain.lua): the
 -- outputs go in a folder of their own there.
 toolchain.build = sanitize.on and "build/sqmake-sanitize" or mode.debug and "build/sqmake-debug" or "build/sqmake"
@@ -268,6 +282,7 @@ local tests = {
   {"gui", "text_reader_test", {"gui"}},
   {"gui", "ui_safe_area_test", {"gui"}},
   {"gui", "skin_loader_test", {"gui"}},
+  {"gui", "resource_test", {"gui"}},
   {"gui", "ui_keys_test", {"gui"}},
   {"gui", "pane_frame_test", {"gui"}},
   {"gui", "screen_layout_test", {"gui"}},

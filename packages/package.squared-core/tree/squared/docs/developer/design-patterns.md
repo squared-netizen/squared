@@ -71,9 +71,8 @@ per-frame data flow, which matches the project rule.
 Every style lookup falls back to the style named `default`, so widgets never
 branch on a missing style.
 
-- **Cost:** the fallback is `map::at("default")`, which throws when `default`
-  is itself absent. A genuine null object would return a static default-
-  constructed style instead and could not throw.
+- When `default` is itself absent, the lookup gives a static
+  default-constructed style (2026-12-30; it threw before).
 
 The policy behind these choices, and the test for when an extension point is
 warranted at all, is in [extension-policy.md](extension-policy.md).

@@ -65,10 +65,9 @@ values, named drawables, named fonts, and one style table per widget kind;
 every lookup falls back to the style named `default`. An app's own skin is
 in the backlog.
 
-## What throws
+## When something fails
 
-Several constructors and `Skin` style lookups currently signal failure by
-throwing (`std::invalid_argument`, `std::out_of_range`). This contradicts the
-framework's own no-exceptions rule and is tracked in
-[../developer/priority-audit.md](../developer/priority-audit.md). Until it is
-resolved, build with exceptions enabled.
+Nothing in squared throws. What a file, the network or the system can get
+wrong comes back as a `Result` ([errors.md](errors.md)); a call made wrongly
+(a null widget, a widget added twice) is an `assert`, which stops a debug
+build at the line that did it.

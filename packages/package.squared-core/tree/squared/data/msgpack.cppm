@@ -12,7 +12,7 @@
 // InvalidValue); ext whose payload is a msgpack integer (nvim's Buffer,
 // Window and Tabpage handles) becomes that integer (the call that returned
 // it says what it is); any other ext an Object {"ext": type, "data": bytes}. A float32
-// is read as a Real. Nothing here throws but std::bad_alloc.
+// is read as a Real. Nothing here throws.
 
 export module sq.data:msgpack;
 

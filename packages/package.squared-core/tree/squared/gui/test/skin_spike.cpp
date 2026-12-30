@@ -109,9 +109,13 @@ int main( int argc, char **argv )
     }
     check( !font_pages.empty(), "every font page resolved" );
 
-    auto font_resource = std::make_shared<gui::FontResource>( "default.fnt", std::move( font ),
-                                                              std::move( font_pages ) );
-    check( font_resource->resolved(), "font resource resolves" );
+    auto resolved = gui::FontResource::resolved_from( "default.fnt", std::move( font ),
+                                                      std::move( font_pages ) );
+    check( resolved.has_value(), "font resource resolves" );
+    if( !resolved.has_value() ) {
+        return 1;
+    }
+    auto font_resource = std::make_shared<gui::FontResource>( std::move( *resolved ) );
 
     // --- the skin ---------------------------------------------------------
     //

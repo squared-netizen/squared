@@ -77,7 +77,7 @@ SkinDrawableResolver drawables()
 SkinFontResolver fonts()
 {
     return []( std::string_view, std::string_view ) {
-        return std::make_shared<FontResource>( "default.fnt" );
+        return std::make_shared<FontResource>( FontResource::named( "default.fnt" ).value() );
     };
 }
 
