@@ -754,6 +754,25 @@ void language_server()
     server.open( "/x.cpp", "cpp", "int x;" ); // sent now it is ready
     server.stop();
 
+    // A server that stops by itself says why: how it ended and its last
+    // stderr lines (clangd stopping on Jesse's phone said nothing).
+    {
+        code::LspClient dying;
+        code::LspClient::Options dies;
+        dies.program = "sh";
+        dies.arguments = { "-c", "echo one >&2; echo two >&2; echo 'out of memory' >&2; exit 3" };
+        CHECK( dying.start( dies ).has_value() );
+        CHECK( dying.stopped_why().empty() );
+        for( int i = 0; i < 300 && dying.running(); ++i ) {
+            std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+        }
+        std::this_thread::sleep_for( std::chrono::milliseconds( 100 ) ); // its stderr read
+        const std::string why = dying.stopped_why();
+        CHECK( why.starts_with( "it exited with 3" ) );
+        CHECK( why.find( "out of memory" ) != std::string::npos );
+        dying.stop();
+    }
+
     // A server that will not go when asked: stop_later waits for it on a
     // thread of its own, not here (stop gives it 300 ms before SIGKILL).
     auto slow = std::make_unique<code::LspClient>();

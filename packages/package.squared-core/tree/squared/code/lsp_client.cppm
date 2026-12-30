@@ -221,6 +221,12 @@ class LspClient final
         [[nodiscard]] term::PtyResult start( const Options &options );
         /** @brief The server is running (it may not have answered yet). */
         [[nodiscard]] bool running() noexcept;
+        /**
+         * @brief Why the server stopped, once `running` has said it has: how
+         * it ended (an exit code, or the signal that ended it) and the last
+         * few lines it wrote to stderr. Empty while it runs.
+         */
+        [[nodiscard]] std::string stopped_why();
         /** @brief It answered `initialize`: what is sent goes straight on. */
         [[nodiscard]] bool ready() const noexcept { return ready_; }
         /**
