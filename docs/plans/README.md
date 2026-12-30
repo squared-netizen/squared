@@ -56,3 +56,4 @@ now we have enough to do".
 | Close the test gaps, then settle the backlog | [test-gaps.md](test-gaps.md) (research: [../design/research/test-gaps.md](../design/research/test-gaps.md)) | approved 2026-12-29; building |
 | Models on several threads, and work off the UI | no plan yet (findings: [../design/research/background-work.md](../design/research/background-work.md)) | research 2026-12-30; sqIDE's own threads move after it |
 | One kind of callback: `sq::Callback` | [callbacks.md](callbacks.md) | decided 2026-12-30 by Claude at Jesse's ask, logged; built |
+| No exceptions: a `Result` for what a file gets wrong, an assert for what we do | [exceptions.md](exceptions.md) | decided 2026-12-30 by Claude at Jesse's ask, logged; built |

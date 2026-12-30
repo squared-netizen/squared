@@ -1,3 +1,7 @@
+module;
+
+#include <assert.h>
+
 module sq.gui;
 
 import std;
@@ -36,20 +40,11 @@ Actor *Group::hit( float local_x, float local_y, bool require_touchable ) noexce
 
 Actor &Group::add_actor( std::unique_ptr<Actor> actor )
 {
-    if( !actor ) {
-        throw std::invalid_argument( "GUI actor must not be null" );
-    }
-    if( actor->parent() ) {
-        throw std::invalid_argument( "GUI actor already has a parent" );
-    }
+    assert( actor && "an actor, not null" );
+    assert( actor->parent() == nullptr && "an actor is in one group" );
     Actor &reference = *actor;
     actor->set_parent( this );
-    try {
-        children_.push_back( std::move( actor ) );
-    } catch( ... ) {
-        reference.set_parent( nullptr );
-        throw;
-    }
+    children_.push_back( std::move( actor ) );
     return reference;
 }
 

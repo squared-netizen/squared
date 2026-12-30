@@ -1,3 +1,7 @@
+module;
+
+#include <assert.h>
+
 module sq.gui;
 
 import std;
@@ -11,9 +15,7 @@ using namespace detail;
 
 Widget &Stack::add( std::unique_ptr<Widget> child )
 {
-    if( !child ) {
-        throw std::invalid_argument( "GUI widget must not be null" );
-    }
+    assert( child && "a widget, not null" );
     Widget &result = static_cast<Widget &>( add_actor( std::move( child ) ) );
     invalidate_layout();
     return result;

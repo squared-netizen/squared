@@ -1,5 +1,6 @@
 export module sq.gui:src.font_resource;
 
+export import :src.resource_error;
 import sq.graphics;
 import std;
 
@@ -19,25 +20,26 @@ class FontResource final
 {
     public:
         /**
-     * @brief Construct a descriptor-only resource.
+     * @brief A descriptor-only resource.
      * @param descriptor_path Contained relative BMFont descriptor path.
-     * @throws std::invalid_argument when the path is empty, absolute, contains
-     * a backslash, or contains an empty, `.` or `..` component.
+     * @return The resource, or `BadFontPath` when the path is empty, absolute,
+     * contains a backslash, or contains an empty, `.` or `..` component.
      */
-        explicit FontResource( std::string descriptor_path );
+        [[nodiscard]] static ResourceResult<FontResource> named( std::string descriptor_path );
 
         /**
-     * @brief Construct a resolved bitmap-font resource.
+     * @brief A resolved bitmap-font resource: metrics, and their pictures.
      * @param descriptor_path Contained relative descriptor identity.
      * @param font Valid parsed BMFont value transferred into the resource.
-     * @param pages Page regions in BMFont page-id order. Each region must be
-     * at least as large as the descriptor page dimensions and its texture
-     * must outlive this resource.
+     * @param pages Page regions in BMFont page-id order; their textures must
+     * outlive this resource. A region may be smaller than the page the
+     * descriptor gives (see glyph_region()).
      * @param scale Uniform logical-unit scale; finite and greater than zero.
-     * @throws std::invalid_argument when any invariant is not satisfied.
+     * @return The resource, or which of those does not hold.
      */
-        FontResource( std::string descriptor_path, graphics::BitmapFont font,
-                      std::vector<graphics::TextureRegion> pages, float scale = 1.0F );
+        [[nodiscard]] static ResourceResult<FontResource>
+        resolved_from( std::string descriptor_path, graphics::BitmapFont font,
+                       std::vector<graphics::TextureRegion> pages, float scale = 1.0F );
 
         /** @brief Return the descriptor asset path owned by this resource. */
         [[nodiscard]] const std::string &descriptor_path() const noexcept
@@ -73,6 +75,8 @@ class FontResource final
         [[nodiscard]] float scale() const noexcept { return scale_; }
 
     private:
+        FontResource() = default;
+
         std::string descriptor_path_;
         std::optional<graphics::BitmapFont> font_;
         std::vector<graphics::TextureRegion> pages_;

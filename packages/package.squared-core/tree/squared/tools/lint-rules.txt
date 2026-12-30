@@ -26,7 +26,7 @@ why   squared has one way to keep a callback, sq::Callback, and one to take one 
 match (!("std::function" ![%w_]) [%w_]* (![%w_] .))* ("std::function" ![%w_]) .*
 
 rule  exceptions
-why   squared is moving to -fno-exceptions (priority-audit.md items 1 and 3): no new throw, try or catch. Return a result, or assert for a programmer error.
+why   squared builds with -fno-exceptions (priority-audit.md items 1 and 3): no new throw, try or catch. Return a result, or assert for a programmer error.
 match (!(("throw" / "try" / "catch") ![%w_]) [%w_]* (![%w_] .))* (("throw" / "try" / "catch") ![%w_]) .*
 
 rule  rtti
