@@ -118,3 +118,4 @@ The squared system's own draft vision is in [../plans/README.md](../plans/README
 | Frame arenas, frame budgets, handles (Jesse, 2026-12-28: answer the questions, log them) | [frame-memory.md](../design/research/frame-memory.md) | [frame-memory.md](../plans/frame-memory.md), decisions in [frame-memory-decisions.md](../plans/frame-memory-decisions.md) |
 | One search bar, one file widget, widgets that stay put | [search-and-files.md](../design/research/search-and-files.md) | [search-and-files.md](../plans/search-and-files.md) |
 | Test gaps: asserts, sanitizers, the app on an emulator; pictures of screens and X11 | [test-gaps.md](../design/research/test-gaps.md) | [test-gaps.md](../plans/test-gaps.md) |
+| Models on several threads, one dispatcher, a workbench; the apps' own threads | [model-threads.md](../design/research/model-threads.md), [background-work.md](../design/research/background-work.md) | [model-threads.md](../plans/model-threads.md) |

@@ -54,7 +54,7 @@ now we have enough to do".
 | Frame arenas and frame budgets: `sq::Arena`, `sq::scratch()` | [frame-memory.md](frame-memory.md) (research: [../design/research/frame-memory.md](../design/research/frame-memory.md); decisions: [frame-memory-decisions.md](frame-memory-decisions.md)) | decided 2026-12-28 by Claude at Jesse's ask, logged; building |
 | Versions every app knows and shows | [versions.md](versions.md) (research: [versions.md](../design/research/versions.md)) | built 2026-12-28 |
 | Close the test gaps, then settle the backlog | [test-gaps.md](test-gaps.md) (research: [../design/research/test-gaps.md](../design/research/test-gaps.md)) | approved 2026-12-29; building |
-| Models on several threads, and work off the UI | no plan yet (findings: [../design/research/background-work.md](../design/research/background-work.md)) | research 2026-12-30; sqIDE's own threads move after it |
+| Models on several threads, one dispatcher, and work off the UI | [model-threads.md](model-threads.md) (research: [model-threads.md](../design/research/model-threads.md), [background-work.md](../design/research/background-work.md)) | draft 2026-12-30, for Jesse to decide; sqIDE's own threads move with it |
 | One kind of callback: `sq::Callback` | [callbacks.md](callbacks.md) | decided 2026-12-30 by Claude at Jesse's ask, logged; built |
 | No exceptions: a `Result` for what a file gets wrong, an assert for what we do | [exceptions.md](exceptions.md) | decided 2026-12-30 by Claude at Jesse's ask, logged; built |
 | A scroll and a letter typed allocate nothing | [scroll-and-typing.md](scroll-and-typing.md) | decided 2026-12-30 by Claude at Jesse's ask, logged; built |
