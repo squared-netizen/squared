@@ -136,11 +136,30 @@ the log says to use kit.opengl. Its plan is squared-pg's
 `docs/plans/kit-vulkan.md`; the audit that made `sq.graphics` ready for it is
 `docs/design/research/graphics-facade.md` at the repository's root.
 
-It is at its first checkpoint: the Context brings Vulkan up, clears, presents
-and survives pause, resume and rotation. `texture.cpp` and
-`sprite_batch.cpp` are still the null backend's, so nothing but clears is
-drawn yet. The checkpoint's numbers (code size, frame time against gles)
-decide whether the sprite pipeline follows.
+Everything `sq.graphics` draws, it draws: clears, textures (`Rgba8` and
+`Alpha8`, whole and in part), and sprite batches with their clip, so every
+widget looks as it does on gles. CI reads its pixels back on Mesa's
+software Vulkan (`graphics/test`, `vulkan_sprite_test`), and it passed on
+Jesse's phone on 2026-12-23. What is not built is in "Not yet" below.
+
+**Textures.** A texture is an image, its memory and view, and a descriptor
+set with its sampler, in a table that `Texture`'s handle indexes. `Alpha8` is
+an `R8` image seen as white with that alpha. Pixels go up through the
+frame's staging memory; an image replaced or destroyed waits for the frames
+that may still read it. Samplers are shared: one for each pair of filters
+and wraps in use.
+
+**Sprite batches.** One pipeline for the frame's format, shared by every
+batch, made the first time it is drawn with: straight alpha, nothing culled,
+the viewport and the clip dynamic. The camera's matrix is a push constant,
+with Vulkan's y and the frame's pre-rotation folded in, so the vertices are
+gles's own (20 bytes each). A flush copies its vertices into the frame's
+staging memory and draws; the index buffer is one, static, for the largest
+batch.
+
+**Shaders** are HLSL in `graphics/src/vulkan/shaders/`, compiled to SPIR-V by
+clang in the build (`build/squared.lua`) and taken in with `#embed`: no
+shader binary is checked in, and the phone's own clang makes them.
 
 **What lives how long.** The instance, the device, its queue and two frames
 in flight (a command pool, a fence and an acquire semaphore each) live as
@@ -162,7 +181,7 @@ pass of its own. `pixel_width()` and `pixel_height()` are the screen's, and
 (`to_image`): if a phone shows a partial clear in the wrong place, that table
 is where to look.
 
-**A frame starts on its first clear (or, later, draw).** It waits for its
+**A frame starts on its first clear or draw.** It waits for its
 slot's fence, acquires an image, begins its command buffer and starts
 rendering into the image with `loadOp` DONT_CARE (the image comes from
 UNDEFINED: `buffer_age()` is 0, so every frame is drawn whole). `present()`
@@ -179,15 +198,18 @@ before the next frame. `VK_ERROR_SURFACE_LOST_KHR` returns false from
 `present()`, as gles does for a lost surface; a lost device drops
 everything, and the next `resume()` makes a new one with resources lost.
 
-**Not yet.** `buffer_age()` is 0 and `set_damage()` is ignored (audit F1,
+**Not yet.** No way down (`sq.vulkan`), no drawing into a texture, and no
+texture view widget: Sprints 4 to 6 of `docs/plans/vulkan-drawing.md`, none
+started. `buffer_age()` is 0 and `set_damage()` is ignored (audit F1,
 F2: Vulkan can count the age itself, and `VK_KHR_incremental_present` takes
 the damage). FIFO present mode only. The smallest number of images the
 surface allows.
 
 **Checked.** `SQUARED_GRAPHICS=vulkan sqmake` builds every library with this
 backend for the host, against Khronos's headers (CI installs libvulkan-dev):
-a compile check, since a host has no window for it. Running it needs a phone
-with Vulkan 1.3 and kit.vulkan.
+a compile check. Its tests draw into an image and read it back, with no
+window, on any Vulkan 1.3 driver (CI: Mesa's lavapipe). A window needs a
+phone with Vulkan 1.3 and kit.vulkan.
 
 ## Texture
 
