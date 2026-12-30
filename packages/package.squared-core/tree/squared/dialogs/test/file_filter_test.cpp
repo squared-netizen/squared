@@ -48,7 +48,9 @@ void write( const fs::path &file, std::size_t bytes, Clock::time_point changed )
 
 } // namespace
 
-int main()
+// directory_entry's error_code form throws nothing; clang-tidy follows the
+// throw behind it that the other form has.
+int main() // NOLINT(bugprone-exception-escape)
 {
     const Clock::time_point now = at( 12, 29, 10 );
     const char *tmp = std::getenv( "TMPDIR" );
