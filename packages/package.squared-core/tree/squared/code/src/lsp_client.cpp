@@ -311,6 +311,45 @@ bool LspClient::running() noexcept
     return stream_.running();
 }
 
+std::string LspClient::stopped_why()
+{
+    const std::optional<term::ProcessExit> exit = stream_.ended();
+    if( !exit.has_value() ) {
+        return {};
+    }
+    std::string out = exit->signal != 0
+                          ? std::format( "it was ended by signal {}{}", exit->signal,
+                                         exit->signal == 9    ? " (SIGKILL: Android ends a program "
+                                                                "this way when memory is short)"
+                                         : exit->signal == 11 ? " (SIGSEGV: it crashed)"
+                                         : exit->signal == 6  ? " (SIGABRT: it stopped itself)"
+                                                              : "" )
+                          : std::format( "it exited with {}", exit->code );
+    // Its last three lines, each cut at 240 bytes.
+    const std::string errors = stream_.errors();
+    std::vector<std::string_view> lines;
+    std::string_view rest( errors );
+    while( !rest.empty() ) {
+        const std::size_t end = std::min( rest.find( '\n' ), rest.size() );
+        std::string_view line = rest.substr( 0, end );
+        while( !line.empty() && ( line.back() == '\r' || line.back() == ' ' ) ) {
+            line.remove_suffix( 1 );
+        }
+        if( !line.empty() ) {
+            lines.push_back( line.substr( 0, 240 ) );
+        }
+        rest.remove_prefix( std::min( end + 1, rest.size() ) );
+    }
+    if( !lines.empty() ) {
+        out += ". It said last:";
+        for( std::size_t i = lines.size() > 3 ? lines.size() - 3 : 0; i < lines.size(); ++i ) {
+            out += '\n';
+            out += lines[i];
+        }
+    }
+    return out;
+}
+
 void LspClient::stop() noexcept
 {
     stream_.stop();

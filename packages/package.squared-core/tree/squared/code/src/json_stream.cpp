@@ -90,7 +90,27 @@ term::PtyResult JsonStream::start( const Options &options )
 
 bool JsonStream::running() noexcept
 {
-    return reader_.joinable() && !process_.poll_exit();
+    if( !reader_.joinable() ) {
+        return false;
+    }
+    const std::optional<term::ProcessExit> exit = process_.poll_exit();
+    if( exit.has_value() ) {
+        const std::lock_guard lock( mutex_ );
+        ended_ = exit;
+    }
+    return !exit.has_value();
+}
+
+std::optional<term::ProcessExit> JsonStream::ended() noexcept
+{
+    const std::lock_guard lock( mutex_ );
+    return ended_;
+}
+
+std::string JsonStream::errors()
+{
+    const std::lock_guard lock( mutex_ );
+    return errors_;
 }
 
 void JsonStream::send( const JsonValue &message )
@@ -146,7 +166,7 @@ void JsonStream::read_loop()
         static_cast<void>( process_.wait_readable( 50 ) );
         const std::size_t got = process_.read( buffer );
         if( got == 0 ) {
-            static_cast<void>( process_.read_errors( buffer ) ); // its log: not kept
+            keep_errors( buffer );
         }
         if( got > 0 ) {
             pending.append( reinterpret_cast<const char *>( buffer.data() ), got );
@@ -160,8 +180,22 @@ void JsonStream::read_loop()
             }
         }
         if( process_.closed() ) {
+            keep_errors( buffer ); // what it said last, as it went
             return;
         }
+    }
+}
+
+void JsonStream::keep_errors( std::span<std::byte> buffer )
+{
+    const std::size_t got = process_.read_errors( buffer );
+    if( got == 0 ) {
+        return;
+    }
+    const std::lock_guard lock( mutex_ );
+    errors_.append( reinterpret_cast<const char *>( buffer.data() ), got );
+    if( errors_.size() > errors_kept ) {
+        errors_.erase( 0, errors_.size() - errors_kept );
     }
 }
 

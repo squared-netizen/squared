@@ -42,6 +42,15 @@ class JsonStream final
         [[nodiscard]] bool started() const noexcept { return reader_.joinable(); }
         /** @brief Started, and the program has not ended. */
         [[nodiscard]] bool running() noexcept;
+        /** @brief How the program ended, once `running` has seen it end; nothing before. */
+        [[nodiscard]] std::optional<term::ProcessExit> ended() noexcept;
+        /**
+         * @brief The end of what the program wrote to stderr: its last
+         * `errors_kept` bytes, so a program that stops can say why (clangd
+         * stopping on Jesse's phone, Dec 29, said nothing anyone could read).
+         */
+        [[nodiscard]] std::string errors();
+        static constexpr std::size_t errors_kept = 4096;
         /** @brief `message`, framed, queued for the writer. */
         void send( const data::JsonValue &message );
         /** @brief The messages parsed since the last take, in the order they came. */
@@ -64,6 +73,7 @@ class JsonStream final
     private:
         void read_loop();
         void write_loop();
+        void keep_errors( std::span<std::byte> buffer );
 
         term::PipedProcess process_;
         std::mutex mutex_;
@@ -71,6 +81,8 @@ class JsonStream final
         std::vector<data::JsonValue> inbox_; ///< parsed by the reader, not yet taken
         std::string outbox_;                 ///< framed, not yet written
         bool stopping_ = false;
+        std::string errors_;                       ///< stderr's end, under mutex_
+        std::optional<term::ProcessExit> ended_{}; ///< under mutex_
         std::thread reader_;
         std::thread writer_;
 };
