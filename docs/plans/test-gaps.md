@@ -74,6 +74,7 @@ What it found, each fixed with a test that fails without the fix:
 | Android ended sqIDE while a game was played: the next sqIDE knew nothing of the game | `home_run_test`, a second PlayWindow beside a running game |
 | A game Android had frozen, as it does to what nobody sees, read as "stopped" | `home_run_test`, a game whose link takes no one |
 | "running, safe area (px): left 0": a line of the game's own log read as its date | `home_run_test`, a log line between the asking and the answer |
+| "sqIDE isn't responding": leaving Code while sqedit was asked for its recipes waited out its ten seconds | `leave_code_test`, a sqedit that takes its time: 8 s before, 0.1 s after |
 | sqgame's `player_test` could wait 25 minutes on a covered map (sqgame's new CI found it) | itself, 72 runs of 72 |
 | After a restart the Console answered nothing for as long as a program sqIDE had started held its port | squared's `bridge_test` |
 

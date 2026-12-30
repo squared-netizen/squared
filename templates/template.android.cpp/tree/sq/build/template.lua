@@ -13,6 +13,8 @@
 -- uses, squared, exclude, flags, link), and Android's own (all optional):
 --   app = {
 --     name = "mygame",            -- libNAME.so, build/NAME.apk
+--     title = nil,                -- the name its version line in the log gives,
+--                                 -- where a person knows it by another ("sqIDE")
 --     uses = {},                  -- squared's modules outside squared.all
 --                                 -- (`import squared;`) the app imports:
 --                                 -- "sq.settings" (the Settings screen;
@@ -88,7 +90,7 @@ end
 local s = include("sq/build/app.lua").read{
   template = "template.android.cpp", squared = true, uses = libraries,
   extra = {"min_sdk", "target_sdk", "background", "debuggable", "console", "dev_log", "tool_api", "libraries", "shared",
-           "key", "package", "device", "sqgui_gen", "sqgen", "sqconsole", "assets", "native", "play", "turn_to_type",
+           "key", "package", "device", "sqgui_gen", "sqgen", "sqconsole", "assets", "native", "play", "turn_to_type", "title",
            "setting_keys"},
 }
 local a = s.app
@@ -214,7 +216,7 @@ add(glob("sq_app/third_party/**/*.c"))
 -- of the app's library written again only when a number changes
 -- (build/version.lua), and the build id every library here is linked with.
 local version = include(sq .. "/build/version.lua")
-local numbers = version.numbers{app = name, squared = sq}
+local numbers = version.numbers{app = a.title or name, squared = sq}
 srcs[#srcs + 1] = version.stamp(numbers)
 local glue = sq .. "/third_party/native_app_glue"
 -- Google's code, with its own warnings: compiled without the app's (squared's
