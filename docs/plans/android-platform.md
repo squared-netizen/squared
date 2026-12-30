@@ -60,8 +60,15 @@ Console's port) would have been fixed three times.
 - [x] The layer in `android/app/`; `sq.android`'s `create_in`; the Console's
       `squared_console` and `set_waiting`
 - [x] `template.android.cpp` 0.17.0 seeds no platform code
-- [ ] sqIDE on it, the device test green on Android 14 and 15
-- [ ] sqterm on it
-- [ ] The player on it, run in sqIDE's play window by the device test
+- [x] sqIDE on it (sqIDE 280), the device test green on Android 15 and 16
+      with it. Not 14: that image holds the programs sqIDE starts in its own
+      translator, which no phone has
+- [x] sqterm on it (sqterm 240). No emulator test of its own: sqIDE runs the
+      same layer, shell and packages
+- [x] The player on it (sqgame 291), run in sqIDE's play window by the device
+      test
+- [x] What the apps' copies had grown meanwhile, in the layer: turning
+      upright to type (`app.turn_to_type`), the version lines and an app's
+      own name on them (`app.title`)
 - [ ] Run on Jesse's phone: the three apps, typing, a paste, the keyboard put
       away and brought back, the Console
