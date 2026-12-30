@@ -37,6 +37,9 @@ struct FileDialogOptions final
         std::string title;
         /// Where it starts; empty: the first place's folder.
         std::string folder;
+        /// What it is for, in a word (`export`): the next dialog for the same
+        /// starts in the folder this one ended in, unless `folder` is given.
+        std::string purpose;
         /// A file name to start with (save): the person can change it.
         std::string name;
         /// The files shown (open) and the one written (save), by ending

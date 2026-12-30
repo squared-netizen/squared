@@ -268,6 +268,11 @@ FilesView::FilesView( FilesViewOptions options )
     auto where = std::make_unique<gui::LinearLayout>( gui::Direction::horizontal );
     where->set_padding( 0.0F );
     where->set_spacing( spacing );
+    auto back_button = std::make_unique<gui::Button>( "\u2039" ); // where it was before
+    back_button->set_enabled( false );
+    back_button->set_on_click( [this] { static_cast<void>( back() ); } );
+    back_ = back_button.get();
+    static_cast<void>( where->add( std::move( back_button ) ) );
     auto up_button = std::make_unique<gui::Button>( "Up" );
     up_button->set_on_click( [this] { static_cast<void>( up() ); } );
     static_cast<void>( where->add( std::move( up_button ) ) );
@@ -493,7 +498,7 @@ void FilesView::rebuild()
     tree->set_spacing( 0.0F );
     tree_ = tree.get();
     fill( root_, *tree );
-    if( query_.empty() ) {
+    if( !searching_ ) {
         static_cast<void>( column_->add( std::move( tree ) ) );
     } else {
         parked_ = std::move( tree );
@@ -510,19 +515,43 @@ bool FilesView::set_root( std::string_view path )
     if( folder.empty() || !std::filesystem::is_directory( folder, error ) ) {
         return false;
     }
+    if( !root_.empty() && root_ != folder ) {
+        constexpr std::size_t most_past = 32;
+        if( past_.size() == most_past ) {
+            past_.erase( past_.begin() );
+        }
+        past_.push_back( root_ );
+        back_->set_enabled( true );
+    }
     root_ = folder;
     std::erase_if( opened_, [this]( const std::string &open ) { return !under( open, root_ ); } );
     if( !under( chosen_, root_ ) ) {
         chosen_.clear();
     }
     rebuild();
-    if( !query_.empty() ) {
+    if( searching_ ) {
         run_search();
     }
     if( on_root_ != nullptr ) {
         on_root_( root_context_, *this, root_ );
     }
     return true;
+}
+
+bool FilesView::back()
+{
+    while( !past_.empty() ) {
+        const std::string to = std::move( past_.back() );
+        past_.pop_back();
+        const std::size_t kept = past_.size();
+        const bool went = set_root( to ); // a folder gone since is passed over
+        past_.resize( std::min( past_.size(), kept ) );
+        back_->set_enabled( !past_.empty() );
+        if( went ) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool FilesView::up()
@@ -661,7 +690,7 @@ void FilesView::show_header()
 {
     // The deepest open folder whose cards hold the top of the view.
     std::string_view folder = root_;
-    if( query_.empty() && pane_->height() > 0.0F ) {
+    if( !searching_ && pane_->height() > 0.0F ) {
         const float top = gui::root_bounds( *pane_ ).y + 1.0F;
         for( const auto &[path, node] : nodes_ ) {
             if( node.inside == nullptr || path.size() <= folder.size() ) {
@@ -726,28 +755,46 @@ void FilesView::show_header()
     }
 }
 
-void FilesView::run_search()
+std::optional<std::string> FilesView::typed_path() const
 {
-    found_paths_.clear();
-    if( found_ != nullptr ) {
-        static_cast<void>( column_->remove_actor( *found_ ) );
-        found_ = nullptr;
+    if( line_.starts_with( '/' ) ) {
+        return line_;
     }
-    if( query_.empty() ) {
-        if( parked_ != nullptr ) {
-            static_cast<void>( column_->add(
-                std::unique_ptr<gui::Widget>( static_cast<gui::Widget *>( parked_.release() ) ) ) );
+    for( const FilePlace &place : options_.places ) {
+        if( line_.starts_with( place.label ) && line_.size() > place.label.size() &&
+            line_[place.label.size()] == '/' ) {
+            return normal( place.path ) + line_.substr( place.label.size() );
         }
-        search_->set_scope( {} );
-        // The tree's cards again (a search's cards were made in their place).
-        rebuild();
+    }
+    return std::nullopt;
+}
+
+void FilesView::find_all()
+{
+    std::error_code error;
+    if( const std::optional<std::string> path = typed_path(); path.has_value() ) {
+        // What the last part begins, in the folder before it: the path as it is typed.
+        const std::size_t slash = path->rfind( '/' );
+        const std::string folder = slash == 0 ? "/" : path->substr( 0, slash );
+        const std::string part = lower( std::string_view( *path ).substr( slash + 1 ) );
+        if( !std::filesystem::is_directory( folder, error ) ) {
+            search_->set_scope( folder + " is no folder here" );
+            return;
+        }
+        for( const Entry &entry : read_folder( folder ) ) {
+            if( lower( entry.name ).starts_with( part ) ) {
+                found_paths_.push_back( joined( folder, entry.name ) );
+            }
+        }
+        search_->set_found( found_paths_.size() );
+        search_->set_scope( "in " + place_path( folder ) );
         return;
     }
-    if( parked_ == nullptr && tree_ != nullptr ) {
-        parked_ = column_->remove_actor( *tree_ );
+    if( !filter_.problem.empty() ) {
+        search_->set_scope( filter_.problem );
+        return;
     }
     // The root and every folder under it: names and paths from the root.
-    std::error_code error;
     std::size_t read = 0;
     const std::filesystem::directory_options how =
         std::filesystem::directory_options::skip_permission_denied;
@@ -768,10 +815,41 @@ void FilesView::run_search()
         const std::string name = it->path().filename().string();
         const std::string relative = path.substr( std::min( path.size(), root_.size() + 1 ) );
         const std::array<std::string_view, 2> texts{ name, relative };
-        if( query_.matches( texts ) ) {
+        if( query_.matches( texts ) && filter_.matches( *it ) ) {
             found_paths_.push_back( path );
         }
     }
+    search_->set_found( found_paths_.size() );
+    std::string scope = std::format(
+        "in {}{}", place_path( root_ ),
+        read > max_entries ? std::format( " (the first {} names)", max_entries ) : "" );
+    if( !query_.problem().empty() && query_.line() != line_ ) {
+        scope += "; " + query_.problem(); // the bar read the filters with it
+    }
+    search_->set_scope( std::move( scope ) );
+}
+
+void FilesView::run_search()
+{
+    found_paths_.clear();
+    if( found_ != nullptr ) {
+        static_cast<void>( column_->remove_actor( *found_ ) );
+        found_ = nullptr;
+    }
+    if( !searching_ ) {
+        if( parked_ != nullptr ) {
+            static_cast<void>( column_->add(
+                std::unique_ptr<gui::Widget>( static_cast<gui::Widget *>( parked_.release() ) ) ) );
+        }
+        search_->set_scope( {} );
+        // The tree's cards again (a search's cards were made in their place).
+        rebuild();
+        return;
+    }
+    if( parked_ == nullptr && tree_ != nullptr ) {
+        parked_ = column_->remove_actor( *tree_ );
+    }
+    find_all();
     // Their cards, each with its folder: made in place of the tree's.
     nodes_.clear();
     auto found = std::make_unique<gui::LinearLayout>( gui::Direction::vertical );
@@ -788,10 +866,6 @@ void FilesView::run_search()
     }
     found_ = found.get();
     static_cast<void>( column_->add( std::move( found ) ) );
-    search_->set_found( found_paths_.size() );
-    search_->set_scope( std::format(
-        "in {}{}", place_path( root_ ),
-        read > max_entries ? std::format( " (the first {} names)", max_entries ) : "" ) );
     pane_->set_scroll_y( 0.0F );
     invalidate_layout();
 }
@@ -826,14 +900,18 @@ void FilesView::act( double delta_seconds )
 {
     gui::Widget::act( delta_seconds );
     act_acts( delta_seconds );
-    if( search_->query().line() != query_.line() ) {
-        query_ = search_->query();
+    if( search_->query().line() != line_ ) {
+        line_ = search_->query().line();
+        std::string rest;
+        std::tie( filter_, rest ) = file_filter( line_ );
+        query_ = text::Query::parse( rest );
+        searching_ = !query_.empty() || !filter_.empty();
         run_search();
     }
     if( pending_refresh_ ) {
         pending_refresh_ = false;
         const float scroll = pane_->scroll_y();
-        if( query_.empty() ) {
+        if( !searching_ ) {
             rebuild();
             pane_->set_scroll_y( scroll );
         } else {
@@ -842,12 +920,16 @@ void FilesView::act( double delta_seconds )
     }
     if( !pending_tap_.empty() ) {
         const std::string path = std::exchange( pending_tap_, {} );
-        if( !query_.empty() ) {
+        if( searching_ ) {
             // A find tapped: a folder shown in the tree; a file chosen (tapped again, opened).
             std::error_code e;
             if( std::filesystem::is_directory( path, e ) ) {
-                pending_reveal_ = path;
                 static_cast<void>( search_->clear_search() );
+                if( under( path, root_ ) ) {
+                    pending_reveal_ = path;
+                } else {
+                    static_cast<void>( set_root( path ) ); // a path typed
+                }
             } else if( chosen_ == path ) {
                 if( on_open_ != nullptr ) {
                     on_open_( open_context_, *this, path );
@@ -861,7 +943,7 @@ void FilesView::act( double delta_seconds )
             tap( path );
         }
     }
-    if( !pending_reveal_.empty() && query_.empty() ) {
+    if( !pending_reveal_.empty() && !searching_ ) {
         const std::string path = std::exchange( pending_reveal_, {} );
         if( under( path, root_ ) ) {
             // Every folder down to it opened, then it chosen and brought to the top.

@@ -362,6 +362,43 @@ FileDialog::FileDialog( FileDialogOptions options )
     }
 }
 
+namespace
+{
+
+/// Where the last folder of each purpose is kept: a file a purpose, in the
+/// app's own files. Empty: the app has none, or a purpose is no file's name.
+std::string last_folder_file( Stage &stage, const std::string &purpose )
+{
+    files::FileSystem *fs = stage.files();
+    if( fs == nullptr || !is_file_name( purpose ) ) {
+        return {};
+    }
+    const std::string local = fs->resolve_platform_path( files::FileType::Local, "" );
+    return local.empty() ? std::string()
+                         : ( std::filesystem::path( local ) / ".file-dialog" / purpose ).string();
+}
+
+std::string last_folder( Stage &stage, const std::string &purpose )
+{
+    std::string folder;
+    if( const std::string file = last_folder_file( stage, purpose ); !file.empty() ) {
+        std::ifstream in( file );
+        std::getline( in, folder );
+    }
+    return folder;
+}
+
+void keep_last_folder( Stage &stage, const std::string &purpose, const std::string &folder )
+{
+    if( const std::string file = last_folder_file( stage, purpose ); !file.empty() ) {
+        std::error_code ec;
+        std::filesystem::create_directories( std::filesystem::path( file ).parent_path(), ec );
+        std::ofstream( file, std::ios::trunc ) << folder << '\n';
+    }
+}
+
+} // namespace
+
 bool FileDialog::show( Stage &stage, FileDialogOptions options )
 {
     // One at a time. A dialog whose pane went without an answer (Back, the
@@ -373,6 +410,12 @@ bool FileDialog::show( Stage &stage, FileDialogOptions options )
     the_dialog.reset();
     if( options.places.empty() ) {
         options.places = places_of( stage );
+    }
+    if( options.folder.empty() ) {
+        options.folder = last_folder( stage, options.purpose ); // gone since: the first place
+        if( std::error_code ec; !std::filesystem::is_directory( options.folder, ec ) ) {
+            options.folder.clear();
+        }
     }
     the_dialog.emplace( std::move( options ) );
     static_cast<void>( stage.custom( "file_dialog_view", &make_view ) );
@@ -622,6 +665,9 @@ bool FileDialog::finish( Stage &stage, bool accept )
         if( !problem_.empty() ) {
             return false;
         }
+    }
+    if( accept ) {
+        keep_last_folder( stage, options_.purpose, folder_ );
     }
     const FileChosen tell = options_.chosen;
     void *const context = options_.context;

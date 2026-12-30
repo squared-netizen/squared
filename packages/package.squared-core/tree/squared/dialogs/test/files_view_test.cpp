@@ -207,6 +207,48 @@ int main()
     CHECK( view.set_root( app.string() ) && view.root() == app.string() );
     CHECK( !view.set_root( ( app / "nothing" ).string() ) && view.root() == app.string() );
 
+    // Back: where it was before each of those, the last first; then none.
+    CHECK( view.back() && view.root() == base.string() );
+    CHECK( view.back() && view.root() == app.string() && !view.back() );
+
+    // What a file is, with words or alone; one that is none says how it reads.
+    view.search().field().set_text( "ext:sq,txt type:file" );
+    frame( view, painter, skin );
+    CHECK( view.card_count() == 15 ); // twelve saves, notes, a.txt and Zed.sq
+    CHECK( view.search().said() == "15 found in App/" );
+    view.search().field().set_text( "ext:sq zed" );
+    frame( view, painter, skin );
+    CHECK( view.card_count() == 1 && view.card_of( ( app / "Zed.sq" ).string() ) != nullptr );
+    view.search().field().set_text( "ext:sq match '\"save0\" [1-3] \".sq\"'" );
+    frame( view, painter, skin );
+    CHECK( view.card_count() == 3 );
+    view.search().field().set_text( "size:big" );
+    frame( view, painter, skin );
+    CHECK( view.card_count() == 0 && view.search().said().starts_with( "size: takes" ) );
+
+    // A path typed: what it leads to, from a place or the top; a folder
+    // there tapped is gone to.
+    view.search().field().set_text( "App/f1" );
+    frame( view, painter, skin );
+    CHECK( view.card_count() == 10 );
+    view.search().field().set_text( "App/f05/deep/" );
+    frame( view, painter, skin );
+    CHECK( view.card_count() == 1 && view.card_of( notes ) != nullptr );
+    view.search().field().set_text( base.string().substr( 0, base.string().size() - 1 ) );
+    frame( view, painter, skin );
+    CHECK( view.card_of( base.string() ) != nullptr );
+    view.card_of( base.string() )->key_down( sq::app::Key::enter );
+    frame( view, painter, skin );
+    frame( view, painter, skin );
+    CHECK( view.root() == base.string() && view.search().text().empty() );
+    CHECK( view.back() && view.root() == app.string() );
+    view.search().field().set_text( "/no/such/pl" );
+    frame( view, painter, skin );
+    CHECK( view.card_count() == 0 && view.search().said() == "/no/such is no folder here" );
+    view.search().field().set_text( "" );
+    frame( view, painter, skin );
+    CHECK( view.card_count() >= 22 && view.is_open( f05 ) ); // the tree, as it was
+
     // Folders only.
     sq::FilesViewOptions folders;
     folders.root = app.string();

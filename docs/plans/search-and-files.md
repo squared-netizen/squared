@@ -103,7 +103,15 @@ Done when: a tap in the dialog keeps its scroll and the tapped card's place (a t
 
 ### Sprint 6: later
 
-- [ ] Properties in a query (`ext:`, `size:`, `changed:`), remembered folders, typed paths, history, create mode.
+- [x] Properties in a query (`ext:`, `type:`, `size:`, `changed:`), remembered folders (`FileDialogOptions::purpose`), typed paths, history (`‹`), create mode.
+
+Choices made while building it (Dec 29):
+
+1. **The filters are the file widget's, not `text::Query`'s.** Settings and Commands have no size or date, and a filter there would find nothing and say nothing. The rest of the line reads the same everywhere.
+2. **`changed:7d` is "in the last 7 days"**, and `>30d` "longer ago than that": what people mean by a bare age. A day alone is that day.
+3. **A typed path is the search bar's**, not a second field in the header: one place to type, and what it leads to shows as it is typed. A `/` starts no word, so nothing that was a search changes.
+4. **Back is one small button before Up**, always there and dim with nothing behind it, so it never pushes the path sideways. No forward: nothing in the plan needed it.
+5. **The last folder of a purpose is a line in the app's own files** (`.file-dialog/`), so an app with no preferences has it too.
 
 ## What was decided while building (Dec 28)
 

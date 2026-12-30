@@ -45,7 +45,9 @@ and never closes and opens the pane again.
 - **Places**: a row of buttons, `options.places`, or the app's own
   (`FileDialog::places_of`): App (its files), Shared (shared storage),
   Given (the files it was given), each where the platform has one, and Top.
-- **Where it starts**: `options.folder`, else the first place.
+- **Where it starts**: `options.folder`; else, with a `purpose` (`export`),
+  the folder the last dialog for the same purpose ended in, kept across
+  starts; else the first place.
 - **The list**: folders first, then files, each by name in any case. Names
   that start with a dot are left out unless `options.hidden`. A folder that
   cannot be read says why; past 2,000 entries the rest are counted, not shown.
@@ -119,6 +121,14 @@ any app's file screen (docs/plans/search-and-files.md).
   too (at most 2,000 names), as squared's search bar reads a line: words,
   or sqedit's `match PATTERN` over each name and its path from the top. A
   folder found and tapped is shown in the tree, its folders opened down to it.
+  The line may also say what a file is, alone or before the words or the
+  pattern (`sq::FileFilter`): `ext:cpp,hpp`, `type:folder`, `size:>1M`
+  (`<`, or alone: at least), `changed:today`, `changed:7d` (in the last 7
+  days; h, d, w, m, y), `changed:>30d` (not since), `changed:2026-12-24`
+  (`>` after, `<` before). One that is none says how it is written.
+- **A path typed** in the search bar, from `/` or a place (`App/jour`), shows
+  what it leads to, a part at a time; a folder there, tapped, is gone to.
+  `‹` goes back to where the tree was before a place, Up or a path.
 - **Paths** read from their place: `place_path(path)` (`App/journal/`), and
   whole at the top.
 

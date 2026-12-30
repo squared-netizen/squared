@@ -5,6 +5,7 @@
 export module sq.dialogs:files_view;
 
 import std;
+export import :file_filter;
 export import :file_kind;
 import sq.gui;
 import sq.stage;
@@ -94,7 +95,10 @@ struct FilesViewOptions final
  *
  * A search looks in the folder at the top and every folder under it (at most
  * `max_entries` names read), and shows what it finds as a list of cards
- * with their folders; a folder found and tapped is shown in the tree.
+ * with their folders; a folder found and tapped is shown in the tree. A line
+ * may say what a file is besides its name (`ext:cpp size:>1M changed:7d`,
+ * FileFilter). A path typed (`/`, or a place: `App/jour`) shows what it
+ * leads to; a folder there, tapped, is gone to.
  *
  * RAM: cards exist only for open folders' entries (or a search's finds);
  * opening a folder reads that folder alone and makes its cards alone.
@@ -186,6 +190,8 @@ class FilesView final : public gui::Widget
         bool set_root( std::string_view path );
         /** @brief Up to the folder the root is in; false at the top. */
         bool up();
+        /** @brief The tree from where it was before the last place, Up or path; false with none. */
+        bool back();
 
         /** @brief A folder of the tree opened or shut, as a tap does (shown at the next act). */
         void toggle( std::string_view path );
@@ -266,6 +272,10 @@ class FilesView final : public gui::Widget
         /// The tree made again from the root (the open folders kept, if under it).
         void rebuild();
         void run_search();
+        /// What is typed names a place in the file system: the path it is, whole.
+        [[nodiscard]] std::optional<std::string> typed_path() const;
+        /// Everything the line asks for under the root, or at the path typed.
+        void find_all();
         void choose( const std::string &path, bool folder );
         /// Keep the card at `path` where it is on the screen across the next layout.
         void anchor( const std::string &path );
@@ -305,7 +315,12 @@ class FilesView final : public gui::Widget
         gui::LinearLayout *tree_ = nullptr;
         gui::LinearLayout *found_ = nullptr;
         std::unique_ptr<gui::Actor> parked_; ///< the tree, while a search shows instead
-        text::Query query_;
+        gui::Button *back_ = nullptr;
+        std::string line_;       ///< the search bar's, as last read
+        bool searching_ = false; ///< it asks for something: cards are finds, not the tree
+        FileFilter filter_;
+        text::Query query_;             ///< the line without its filters
+        std::vector<std::string> past_; ///< the roots before this one, the last last
         std::vector<std::string> found_paths_;
 
         /// What a tap asked, done at the next act (never inside the press).

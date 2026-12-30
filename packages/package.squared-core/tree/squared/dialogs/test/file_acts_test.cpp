@@ -378,6 +378,27 @@ int main()
     CHECK( the_view->chosen() == ( home / "sheets" / "far.txt" ).string() );
     CHECK( told.made == ( home / "my-mod.lua" ).string() ); // imported, not made
 
+    // A dialog for the same purpose starts where the last one ended.
+    {
+        sq::FileDialogOptions first;
+        first.purpose = "export";
+        CHECK( sq::FileDialog::show( the_app.stage, first ) );
+        CHECK( sq::FileDialog::current()->folder() == ( base / "local" ).string() ); // App
+        CHECK( sq::FileDialog::current()->go( home.string() ) );
+        sq::FileDialog::current()->set_name( "b.txt" );
+        CHECK( sq::FileDialog::current()->finish( the_app.stage, true ) );
+        frames();
+        CHECK( sq::FileDialog::show( the_app.stage, first ) );
+        CHECK( sq::FileDialog::current()->folder() == home.string() );
+        CHECK( sq::FileDialog::current()->finish( the_app.stage, false ) );
+        frames();
+        first.purpose = "import";
+        CHECK( sq::FileDialog::show( the_app.stage, first ) );
+        CHECK( sq::FileDialog::current()->folder() == ( base / "local" ).string() );
+        CHECK( sq::FileDialog::current()->finish( the_app.stage, false ) );
+        frames();
+    }
+
     the_app.dispose();
     fs::remove_all( base );
     std::puts( "file_acts_test: ok" );
