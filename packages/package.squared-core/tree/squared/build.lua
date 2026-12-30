@@ -255,6 +255,8 @@ local tests = {
 
   {"dialogs", "file_dialog_test", {"dialogs"}},
   {"dialogs", "files_view_test", {"dialogs"}},
+  {"dialogs", "file_filter_test", {"dialogs"}},
+  {"dialogs", "file_acts_test", {"dialogs", "walk"}},
   {"walk", "walk_test", {"walk"}},
 
   {"stage", "stage_test", {"stage"}, flags = {"-DSTAGE_SKIN_DIR=" .. quoted("stage/skin/default/skin")}},

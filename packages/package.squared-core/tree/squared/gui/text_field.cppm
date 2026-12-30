@@ -95,7 +95,7 @@ class TextField final : public Widget, private SelectionHost
          * @brief The first tap chooses all the field has, as a browser's
          * address bar does: typing replaces it. The next tap puts the caret
          * where it lands. For a field whose text is replaced more often than
-         * it is mended: a property of an editor, a name (1.76.0).
+         * it is mended: a property of an editor, a name (1.78.0).
          */
         void set_select_on_focus( bool on ) noexcept { select_on_focus_ = on; }
         [[nodiscard]] bool select_on_focus() const noexcept { return select_on_focus_; }

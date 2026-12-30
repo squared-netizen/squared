@@ -157,7 +157,7 @@ into a 256-byte stack buffer with `std::to_chars`, then `log_line()`:
    window's sites by count (`id:count`, at most eight distinct counts, found by
    repeated passes over the table: no sort, no copy).
 
-**Linking.** `entry.cpp` calls `frame_begin()`, which pulls
+**Linking.** `android/app/entry.cpp` calls `frame_begin()`, which pulls
 `frame_allocations.o` out of `libsquared_dev.a`, and the replacements come with
 it. A project that links the archive but never calls the counter does not get
 the replacements.

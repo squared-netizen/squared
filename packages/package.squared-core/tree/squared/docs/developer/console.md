@@ -263,7 +263,7 @@ Transient, in `create()` only: the atlas texels (8 KB), on the stack. The atlas 
 
 ### On screen: the template
 
-The Android template's `entry.cpp` holds the Console under `#ifdef SQUARED_CONSOLE`, so a `CONSOLE=0` build has none of this:
+`android/app/entry.cpp` holds the Console under `#ifdef SQUARED_CONSOLE`, so a `CONSOLE=0` build has none of this:
 
 - **Ownership.** `Console` and `Renderer` are members of the entry's `Platform`, which is allocated once: about 88 KB inside that one allocation, nothing more; the `Bridge` adds 17 KB in a CONSOLE build (about 105 KB in all). They come after `graphics` in it, so the renderer's GL objects go before the context.
 - **The log.** `SQ_LOGI` and `SQ_LOGW` format a line once into the stack. With `DEV_LOG`, it goes to the dev log with its level, and the dev log's listener, set to the Console while the platform exists, prints it: so every dev log line of the main thread reaches the Console, the application's own (`sq::dev::log_line`) and the allocation reports included. Without `DEV_LOG`, the template prints its lines into the Console directly; the application's lines then have nowhere to go but logcat. Warnings and errors keep their colour. Lines logged before the platform exists (the first, "starting") are not shown, nor are lines from other threads.

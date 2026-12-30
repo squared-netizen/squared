@@ -28,6 +28,9 @@
 --     debuggable = false,         -- a release build that run-as reaches
 --     console = true,             -- the debug build's Console (CONSOLE=app)
 --     dev_log = 5555,             -- and its log, to this UDP port (DEV_LOG=1)
+--     tool_api = nil,             -- "Name": it serves the API the sqterm-*
+--                                 -- commands ask Android through (an app with
+--                                 -- sqterm's shell), by this name to a person
 --     libraries = {},             -- uses' old name, without "sq.": "settings"
 --     shared = {},                -- what the app and squared must agree on:
 --                                 -- -DSQUARED_TELEGRAPH_...=, -DSQUARED_CONSOLE=1
@@ -59,8 +62,9 @@
 -- sq/build/package_*.lua (below).
 --
 -- The template's layout: sq_app/src/**/*.cpp and *.cppm (the app: its own
--- modules too, ordered by what they import), sq_android/*.cpp
--- (the platform side), sq_app/third_party/**/*.c, sq_android/AndroidManifest.xml,
+-- modules too, ordered by what they import), sq_android/ (the manifest, res/,
+-- and any *.cpp of its own; how the app meets Android is squared's, its
+-- android/app/), sq_app/third_party/**/*.c, sq_android/AndroidManifest.xml,
 -- res/ and assets/. classes.dex is squared's shims (tools/dexgen/shims.dex,
 -- committed): nothing is built to run during the build. An app with
 -- sq/names.json or sq/layouts/ needs sqgui-gen, the SDK's (pkg
@@ -80,7 +84,7 @@ for _, lib in ipairs(app and type(app) == "table" and app.libraries or {}) do
 end
 local s = include("sq/build/app.lua").read{
   template = "template.android.cpp", squared = true, uses = libraries,
-  extra = {"min_sdk", "target_sdk", "background", "debuggable", "console", "dev_log", "libraries", "shared",
+  extra = {"min_sdk", "target_sdk", "background", "debuggable", "console", "dev_log", "tool_api", "libraries", "shared",
            "key", "package", "device", "sqgui_gen", "sqgen", "sqconsole", "assets", "native", "play",
            "setting_keys"},
 }
@@ -187,6 +191,20 @@ add(glob("sq_app/modules/**/*.cppm"))
 add(glob("sq_app/src/**/*.cppm"))
 add(glob("sq_app/src/**/*.cpp"))
 add(glob("sq_android/*.cpp"))
+-- How the app meets Android: squared's platform layer, compiled with the
+-- app's flags (its Console's port is the app's). A project with an entry.cpp
+-- of its own in sq_android/ keeps it: the expert's way, and an older one's.
+local platform_flags = {}
+if #glob("sq_android/entry.cpp") == 0 then
+  local layer = glob(sq .. "/android/app/*.cpp")
+  if #layer == 0 then
+    error("this squared (" .. sq .. ") is older than 1.76.0 and has no Android platform layer: " ..
+          "pkg upgrade squared, or keep an entry.cpp in sq_android/", 0)
+  end
+  add(layer)
+  platform_flags = {"-DSQUARED_APP_NAME=\"" .. name .. "\"",
+                    a.tool_api and "-DSQUARED_TOOL_API=\"" .. a.tool_api .. "\"" or {}}
+end
 add(glob("sq_app/third_party/**/*.c"))
 -- Which build this is (docs/plans/versions.md): the version stamp, a source
 -- of the app's library written again only when a number changes
@@ -258,9 +276,10 @@ end
 -- squared's libraries the app uses (app.uses, sq/build/uses.lua), before
 -- squared.all: what they use is in it.
 local deps = s.link(squared)
+if #platform_flags > 0 then deps[#deps + 1] = squared.android end
 deps[#deps + 1] = squared.all
 for _, d in ipairs(kit_deps) do deps[#deps + 1] = d end
-local app_flags = {"-std=" .. s.std, gen_flags, debug_flags, optimise and {"-O2"} or {"-O0", "-g"}, "-Wall", "-Wextra", "-Wpedantic", "-fPIC", "-fvisibility=hidden", "-DANDROID", "-I" .. glue, kit_flags, a.flags or {}}
+local app_flags = {"-std=" .. s.std, gen_flags, debug_flags, platform_flags, optimise and {"-O2"} or {"-O0", "-g"}, "-Wall", "-Wextra", "-Wpedantic", "-fPIC", "-fvisibility=hidden", "-DANDROID", "-I" .. glue, kit_flags, a.flags or {}}
 local runtime_link = {"-Wl,--exclude-libs,libsquared_font.a",
                       "-Wl,--exclude-libs,libsquared_freetype.a", "-Wl,--exclude-libs,libc++.a:libc++abi.a:libunwind.a", "-pthread", "-landroid", "-llog"}
 local so = shlib{

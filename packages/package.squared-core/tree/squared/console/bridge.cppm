@@ -134,7 +134,7 @@ class Bridge final
          * command's end mark waits, so a client (`sqconsole --run`) reads
          * on until the work is done; set_busy(false) sends them, in order.
          * The owner sets it after running a command and after each
-         * `Console::update()`: `set_busy( console.dumping() )`.
+         * `Console::update()`: `set_busy( console.busy() )`.
          */
         void set_busy( bool busy ) noexcept;
 

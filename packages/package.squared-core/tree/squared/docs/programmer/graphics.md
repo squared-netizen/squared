@@ -232,7 +232,26 @@ Atlases and sprite batches each have an `invalidate()` and `restore()` pair for 
 ```lua
 squared_settings = {graphics = "null"}   -- headless; a host build's default
 squared_settings = {graphics = "gles"}   -- EGL and GLES 3.0; an Android build's default
+squared_settings = {graphics = "vulkan"} -- Vulkan 1.3; Android 13 and later, mostly
 ```
+
+An app made from template.android.cpp says neither: its kit does. kit.opengl
+and kit.vulkan each put one file in the app's `sq/build/` (`kit_opengl.lua`,
+`kit_vulkan.lua`), and the build reads whichever is there; no code changes
+between them (`sqpg new myapp --template template.android.cpp --kit
+kit.vulkan`). Every widget, sprite and
+clip draws the same on both. A build has one backend. On a phone with no
+Vulkan 1.3 the context is not made, and the log says to use kit.opengl.
+
+| | gles | vulkan |
+|---|---|---|
+| Clears, textures, sprite batches, every widget | yes | yes |
+| Only the changed part of the screen is drawn again (`buffer_age`) | yes | no, each frame whole |
+| Drawing of your own, through the API itself | `import sq.gles;` ([gles.md](gles.md)) | not yet |
+| Drawing into a texture; a texture view widget | not yet | not yet |
+
+On Jesse's phone (2026-12-26) the same small app used 46.1 MB on Vulkan and
+51.6 MB on OpenGL; part of that gap is likely the Java runtime's.
 
 The null backend draws nothing and succeeds at everything. A project builds and runs before a real backend exists, and `graphics` and `gui` can be tested without a GPU.
 

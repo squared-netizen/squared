@@ -420,7 +420,7 @@ from the platform's; a widget finds it with `clipboard_of( actor )`), unless
 `set_clipboard( board )` gives the widget another. A `TextField` whose text is replaced
 more often than mended (a property, a name) is `set_select_on_focus( true )`:
 its first tap chooses all it has, the next puts the caret where it lands
-(1.76.0). A field that shows
+(1.78.0). A field that shows
 another's text (sqIDE's `:` line shows nvim's) is `set_read_only( true )`:
 it takes no typing, and a touch on it leaves the focus and the keyboard
 where they were (as on a `SelectableText`), but it selects and copies,

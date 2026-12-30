@@ -588,7 +588,7 @@ the new screen placed.
 none is borrowed); the App then passes it to the model. Screens beneath the
 top hold nothing already.
 
-**The Console's `screens`** is the template's (`entry.cpp`): it calls the
+**The Console's `screens`** is the platform layer's (`android/app/entry.cpp`): it calls the
 public `Stage::describe( Report )` (it keeps the shown screen first, so the
 lines are what a background would write) and, for `screens low-memory`,
 `App::low_memory()`, as Android's `onLowMemory` reaches it.
@@ -1079,7 +1079,7 @@ a pause forgetting nothing. Two were missed at first (the finger left, the
 pause): the test now checks the widget hears nothing of the finger left, and
 pauses mid-pinch.
 
-Not covered here: the template's `entry.cpp` (compiled on the phone; its new
+Not covered here: `android/app/entry.cpp` (compiled on the phone; its new
 lines were compiled and run on the host against the real `App` and
 `Console`), a real GL context's surface loss, and how a screen looks (the
 gui `Table` places its grid at the top left: it has no table-wide alignment
