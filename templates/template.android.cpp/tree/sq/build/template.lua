@@ -31,6 +31,9 @@
 --     tool_api = nil,             -- "Name": it serves the API the sqterm-*
 --                                 -- commands ask Android through (an app with
 --                                 -- sqterm's shell), by this name to a person
+--     turn_to_type = false,       -- true: a window held one way (the manifest's
+--                                 -- screenOrientation) turns as the phone is
+--                                 -- held while the keyboard is up
 --     libraries = {},             -- uses' old name, without "sq.": "settings"
 --     shared = {},                -- what the app and squared must agree on:
 --                                 -- -DSQUARED_TELEGRAPH_...=, -DSQUARED_CONSOLE=1
@@ -85,7 +88,7 @@ end
 local s = include("sq/build/app.lua").read{
   template = "template.android.cpp", squared = true, uses = libraries,
   extra = {"min_sdk", "target_sdk", "background", "debuggable", "console", "dev_log", "tool_api", "libraries", "shared",
-           "key", "package", "device", "sqgui_gen", "sqgen", "sqconsole", "assets", "native", "play",
+           "key", "package", "device", "sqgui_gen", "sqgen", "sqconsole", "assets", "native", "play", "turn_to_type",
            "setting_keys"},
 }
 local a = s.app
@@ -203,7 +206,8 @@ if #glob("sq_android/entry.cpp") == 0 then
   end
   add(layer)
   platform_flags = {"-DSQUARED_APP_NAME=\"" .. name .. "\"",
-                    a.tool_api and "-DSQUARED_TOOL_API=\"" .. a.tool_api .. "\"" or {}}
+                    a.tool_api and "-DSQUARED_TOOL_API=\"" .. a.tool_api .. "\"" or {},
+                    a.turn_to_type and "-DSQUARED_TURN_TO_TYPE=1" or {}}
 end
 add(glob("sq_app/third_party/**/*.c"))
 -- Which build this is (docs/plans/versions.md): the version stamp, a source

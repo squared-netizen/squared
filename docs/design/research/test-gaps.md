@@ -76,7 +76,11 @@ needed: `adb` and the app's own Console bridge are enough.
   screen and installers differ from the emulator's plain image.
 - **The arm64 CPU itself.** The code is translated, so timing, memory
   ordering between threads and speed are not the phone's. Frame times from
-  the emulator mean nothing.
+  the emulator mean nothing. The translator has a fault of its own, too: a
+  program the app starts can stop for good in the translator's lock, before
+  its first instruction, since the lock is not made for `fork()`. The device
+  test knows it by its stack and starts over; it is said, never counted as
+  a pass.
 - **His keyboard** (CleverKeys), his files, his `~/squared` checkout and his
   packages.
 - **Whether it looks right.** A test reads the words and the state it was

@@ -220,9 +220,12 @@ Sprint A (hard): lifetimes
       cleared by the widget they name, as it goes
 
 Sprint B (hard): the platform layer in squared
-- [ ] squared android package: the loop, surface, files, keyboard, insets,
-      saved state, background, tool API, with AndroidHooks
-- [ ] squared-pg's Android templates seed the small entry
+- [x] squared's `android/app/` (1.76.0): the loop, surface, files, keyboard,
+      insets, saved state, background, tool API. Not hooks: a weak
+      `squared_console` and `create_in` were enough
+      ([android-platform.md](android-platform.md))
+- [x] squared-pg's Android templates: no entry at all, squared's own is
+      compiled in (squared-pg 49)
 - [ ] sqterm, sqIDE and the player move to it (the player's test play
       becomes hooks)
 - [ ] sqIDE's CI builds the player's walk against the squared change
