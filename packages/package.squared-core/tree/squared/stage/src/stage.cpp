@@ -1076,9 +1076,24 @@ bool Stage::event( const app::Event &event )
         end_pinch(); // the fingers' ups may never come
         drawing_->pinch = {};
     }
+    // Android's Back comes twice: a cancel as it goes down, which closes the
+    // popup on top, then the request as it comes up. One press, one step back.
+    const std::size_t popups = widgets->count();
+    if( event.type == Type::KeyDown ) {
+        back_closed_ = false; // another press
+    }
+    if( event.type == Type::BackRequested && back_closed_ ) {
+        back_closed_ = false;
+        return true;
+    }
     dispatching_ = true;
     // Two fingers are a pinch: the widget under them takes it, or the UI zooms.
-    const bool handled = pinched( event ) || widgets->event( translated );
+    const bool handled = pinched( event ) || widgets->event( translated ) ||
+                         ( event.type == Type::BackRequested && popups > 0 &&
+                           widgets->navigation( app::Navigation::cancel ) );
+    if( event.type == Type::NavigationInput && event.navigation == app::Navigation::cancel ) {
+        back_closed_ = widgets->count() < popups;
+    }
     dispatching_ = false;
     flush();
     if( handled ) {

@@ -893,6 +893,8 @@ class Stage final
         bool broken_ : 1 = false;
         bool leave_ : 1 = false;
         bool background_ : 1 = false;
+        /// Back, as it went down, closed a popup: as it comes up it does nothing.
+        bool back_closed_ : 1 = false;
         bool keep_screens_ : 1 = true;
         bool hide_bars_ : 1 = true;
         /// The size or the safe area changed: laid out once, at the next event or frame.
