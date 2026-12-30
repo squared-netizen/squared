@@ -74,7 +74,9 @@ reaches() {
 order_bad=0
 for m in $modules; do
     [ -d "$m" ] || continue
-    imported=$(find "$m" -type f \( -name '*.cppm' -o -name '*.cpp' -o -name '*.hpp' \) \
+    # Not its tests: each says what it links in build.lua, and may use what
+    # its library must not (sq.walk opens an app with no window).
+    imported=$(find "$m" -path '*/test/*' -prune -o -type f \( -name '*.cppm' -o -name '*.cpp' -o -name '*.hpp' \) \
         -exec "$SQEDIT" pick -x '("export ")? "import sq." {[a-z_]+} ";" .*' {} + | LC_ALL=C sort -u || true)
     for i in $imported; do
         [ "$i" = std ] || [ "$i" = "$m" ] && continue

@@ -13,6 +13,7 @@ enum class FileDialogMode : std::uint8_t {
     open,   ///< an existing file (Import...)
     save,   ///< a folder and a new file's name (Export...)
     folder, ///< a folder
+    create, ///< a new file or folder, which the dialog makes (New)
 };
 
 /** @brief What a folder shows: a name, and whether it is a folder. */
@@ -36,12 +37,18 @@ struct FileDialogOptions final
         std::string title;
         /// Where it starts; empty: the first place's folder.
         std::string folder;
+        /// What it is for, in a word (`export`): the next dialog for the same
+        /// starts in the folder this one ended in, unless `folder` is given.
+        std::string purpose;
         /// A file name to start with (save): the person can change it.
         std::string name;
         /// The files shown (open) and the one written (save), by ending
         /// (`.sq`), any case; empty: every file. A saved name with none of
         /// them gets the first.
         std::vector<std::string> extensions;
+        /// What it makes (create), besides Any file and Folder: a kind, its
+        /// ending and its first lines, which the dialog shows.
+        std::vector<FileKind> kinds;
         /// The places offered; empty: the app's own (`FileDialog::places_of`).
         std::vector<FilePlace> places;
         /// Folders and files whose names start with a dot.
@@ -108,7 +115,7 @@ class FileDialog final
         [[nodiscard]] std::span<const FileDialogEntry> entries() const noexcept { return entries_; }
         /** @brief Why the folder shows nothing, or what it left out; empty when nothing went wrong. */
         [[nodiscard]] const std::string &problem() const noexcept { return problem_; }
-        /** @brief The name chosen: a file selected (open), the name typed (save). */
+        /** @brief The name chosen: a file selected (open), the name typed (save, create). */
         [[nodiscard]] const std::string &name() const noexcept { return name_; }
 
         /** @brief Show `path`'s folder; false (the folder kept) when it is not one. */
@@ -124,17 +131,27 @@ class FileDialog final
 
         /**
          * @brief What would be chosen now: the file (open), the folder and the
-         * name with its ending (save), the folder (folder); nothing while
+         * name with its ending (save, create), the folder (folder); nothing while
          * there is none (no file selected, an empty name, a name with `/`).
          */
         [[nodiscard]] std::optional<std::string> choice() const;
         /** @brief Whether saving now would replace a file there. */
         [[nodiscard]] bool replaces() const;
 
+        /** @brief What New offers (create): the app's kinds, then Any file and Folder. */
+        [[nodiscard]] std::span<const FileKind> kinds() const noexcept { return kinds_; }
+        /** @brief The kind chosen (create), a place in `kinds()`; the first at the start. */
+        [[nodiscard]] std::size_t kind() const noexcept { return kind_; }
+        /** @brief Choose a kind; one past the last is left out. */
+        void set_kind( std::size_t index ) noexcept;
+        /** @brief The first lines the file made now would have (create); empty for a folder. */
+        [[nodiscard]] std::string preview() const;
+
         /**
          * @brief Done: the app told the choice (or that it was cancelled),
-         * the pane closed and the dialog gone. False, and nothing done, when
-         * `accept` and there is no choice.
+         * the pane closed and the dialog gone. A create dialog makes the file
+         * first. False, and the dialog kept, when `accept` and there is no
+         * choice, or it could not be made (`problem()` says why).
          */
         bool finish( Stage &stage, bool accept );
 
@@ -144,6 +161,8 @@ class FileDialog final
         std::vector<FileDialogEntry> entries_;
         std::string problem_;
         std::string name_;
+        std::vector<FileKind> kinds_;
+        std::size_t kind_ = 0;
 };
 
 /**

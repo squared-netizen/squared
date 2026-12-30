@@ -93,7 +93,9 @@ turned off and said in the status line ("Status line, left off");
 
 **Tasks**
 - [x] Tick Sprint 1's sqIDE box (PluginCatalog reads declarations)
-- [ ] Measure launch time and RAM with and without a test plugin
+- [x] Measure launch time and RAM with and without a plugin: the same,
+      within what a run can tell apart ([extensions.md](extensions.md),
+      Sprint 1, 2026-12-29, on the emulator)
 - [x] Test build for Jesse's phone (test-a1ca1b1)
 
 The boxes above were ticked 2026-12-29, each checked against the code: they

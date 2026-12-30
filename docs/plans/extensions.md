@@ -184,7 +184,25 @@ its `SQ-INF/manifest.json` (2026-12-21: "Top-level plugins/").
 - [x] sq.settings: declarations from kept plugin manifests (`PluginName::declares`), and `keep_described` for an app to keep what `describe` said once (`sq::tool::declared`).
 - [x] sq.settings: a plugin's declared settings drawn in its row (`declared_settings`).
 - [x] sqIDE: PluginCatalog from declarations, no `describe` at launch.
-- [ ] Launch time and RSS with and without a test plugin.
+- [x] Launch time and memory with and without a plugin: no difference that can be told apart (below).
+
+Measured 2026-12-29 on Android 15's emulator, by sqIDE's device test
+(`test/device/device.lua`, every run: the middle of 7 starts each, sqgame's
+plugin installed or not):
+
+| Run | Start without, ms | With | Memory without, KB | With |
+|---|---|---|---|---|
+| 1 | 892 | 909 | 87,165 | 88,050 |
+| 2 | 914 | 935 | | |
+| 3 | 885 | 984 | 86,257 | 86,774 |
+| 4 | 950 | 914 | 87,311 | 87,348 |
+
+The differences are 17, 21, 99 and -36 ms (about 25 on average) and 0.04 to
+0.9 MB; the starts without it alone range over 65 ms. So a launch with
+it is, within what this can tell apart, a launch without it. That is what
+declarations are for: the plugin's program is not run and its library not
+loaded until it is used. A phone's times will be other numbers; the device
+test says both on whatever it runs on.
 
 ### Sprint 2: Tool protocol, version 1 additions
 

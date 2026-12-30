@@ -298,10 +298,16 @@ layout writer.
 
 ### Sprint 7: docs and the starter
 
-- [ ] Programmer and developer pages for render targets, the texture
-      view and `sq.vulkan`; kit.vulkan's description no longer says
-      "sprites come next".
-- [ ] A template.android.cpp starter that shows a texture view.
+- [x] Programmer and developer pages for what draws on Vulkan today and
+      what does not (`graphics.md`, both); kit.vulkan's description no
+      longer says "sprites come next" (0.1.1).
+
+The rest of this sprint described things Sprints 4 to 6 build, so it goes
+with them (2026-12-29). Each of those is done when its pages are written
+too: `sq.vulkan` in Sprint 4, render targets in Sprint 5, and in Sprint 6
+the texture view's page and a template.android.cpp starter that shows one.
+They are new features, on hold with the others until sqIDE has been steady
+on Jesse's phone, and until an app needs one.
 
 ### Tasks
 

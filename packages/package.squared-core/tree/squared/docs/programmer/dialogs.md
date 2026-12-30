@@ -21,7 +21,7 @@ void exported( void *context, std::string_view path ) noexcept
 }
 
 sq::FileDialogOptions options;
-options.mode = sq::FileDialogMode::save;   // open, save or folder
+options.mode = sq::FileDialogMode::save;   // open, save, folder or create
 options.title = "Export";
 options.name = "notes.sq";                 // to start with; the person can change it
 options.extensions = { ".sq" };            // what is shown, and the ending a saved name gets
@@ -35,6 +35,7 @@ sq::FileDialog::show( app.stage, std::move( options ) );
 | `open` | folders, and the files with one of `extensions` (all, when none) | a file tapped, then Open (or the file tapped again) |
 | `save` | the same, and a Name field; says when the name would replace a file | the folder chosen (or the top) and the name, with the first ending when it has none of them |
 | `folder` | folders only | the folder chosen, or the top (Use this folder) |
+| `create` | a Kind choice, a Name field and the new file's first lines | a kind, a name and a folder; Create makes the file or folder, then tells the app its path |
 
 The pane is squared's file widget, `FilesView` (below), with a line that
 says what would be chosen now (`Chosen: App/journal/`), the Name field when
@@ -44,7 +45,9 @@ and never closes and opens the pane again.
 - **Places**: a row of buttons, `options.places`, or the app's own
   (`FileDialog::places_of`): App (its files), Shared (shared storage),
   Given (the files it was given), each where the platform has one, and Top.
-- **Where it starts**: `options.folder`, else the first place.
+- **Where it starts**: `options.folder`; else, with a `purpose` (`export`),
+  the folder the last dialog for the same purpose ended in, kept across
+  starts; else the first place.
 - **The list**: folders first, then files, each by name in any case. Names
   that start with a dot are left out unless `options.hidden`. A folder that
   cannot be read says why; past 2,000 entries the rest are counted, not shown.
@@ -60,6 +63,34 @@ watch one.
 Its state is a `FileDialog` (`go`, `enter`, `up`, `set_name`, `choice`,
 `replaces`, `finish`), which the pane shows and a test can drive without a
 window (`dialogs/test/file_dialog_test.cpp`).
+
+### New: what a file dialog makes
+
+`FileDialogMode::create` makes the file itself, so the app is told a path
+that is there. What it offers is a list of `sq::FileKind`, data an app or a
+plugin gives; Any file (any ending, empty) and Folder always come after them.
+
+```cpp
+sq::FileDialogOptions options;
+options.mode = sq::FileDialogMode::create;
+options.title = "New";
+options.folder = workspace;
+options.kinds = {
+    { .name = "Module interface", .extension = ".cppm",
+      .text = "export module {id};\n\nimport std;\n" },
+    { .name = "Markdown", .extension = ".md", .text = "# {name}\n" },
+};
+options.chosen = &open_file;                // the new file's path
+sq::FileDialog::show( app.stage, std::move( options ) );
+```
+
+In a kind's text, `{name}` is the name typed without its ending, `{id}` the
+same as an identifier (`my-game` is `my_game`), and `{folder}` the folder it
+goes in, as an identifier. The dialog shows the lines filled in as the name
+is typed. A name with no ending gets the kind's. Nothing is ever replaced: a
+name that is there already is said, and the dialog stays.
+
+`sq::make_file( kind, path )` does the same without a dialog.
 
 ## The file widget: `FilesView` (sqFiles)
 
@@ -90,6 +121,14 @@ any app's file screen (docs/plans/search-and-files.md).
   too (at most 2,000 names), as squared's search bar reads a line: words,
   or sqedit's `match PATTERN` over each name and its path from the top. A
   folder found and tapped is shown in the tree, its folders opened down to it.
+  The line may also say what a file is, alone or before the words or the
+  pattern (`sq::FileFilter`): `ext:cpp,hpp`, `type:folder`, `size:>1M`
+  (`<`, or alone: at least), `changed:today`, `changed:7d` (in the last 7
+  days; h, d, w, m, y), `changed:>30d` (not since), `changed:2026-12-24`
+  (`>` after, `<` before). One that is none says how it is written.
+- **A path typed** in the search bar, from `/` or a place (`App/jour`), shows
+  what it leads to, a part at a time; a folder there, tapped, is gone to.
+  `‹` goes back to where the tree was before a place, Up or a path.
 - **Paths** read from their place: `place_path(path)` (`App/journal/`), and
   whole at the top.
 
@@ -107,7 +146,38 @@ files->set_on_open( &open_file, this );        // ( context, view, path )
 files->set_on_action( &file_action, this );    // ( context, view, path, index )
 ```
 
-A test drives it without a window: `dialogs/test/files_view_test.cpp`.
+### What it does with files
+
+With `acts` (and the app's `stage`), the view does a file manager's work
+itself, the same in every app: New file, New folder, Import, Copy path,
+Rename and Delete.
+
+```cpp
+sq::FilesViewOptions options;
+options.root = workspace;
+options.stage = &app.stage;                 // its icons and clipboard too
+options.acts = true;
+options.kinds = my_kinds;                   // what New file offers
+auto files = std::make_unique<sq::FilesView>( std::move( options ) );
+files->set_on_open( &open_file, this );     // ( context, view, path )
+files->set_on_made( &open_file, this );     // a file New made
+files->set_on_moved( &file_moved, this );   // ( context, view, from, to ); to empty: deleted
+```
+
+- A card **held** half a second shows the menu under the finger, and is not
+  tapped. The chosen card's More… shows it too, and the header's More… for
+  the folder at the top, so nothing is reached only by holding.
+- The chosen card's buttons are the app's own (`file_actions`), then Open,
+  Copy path, Rename and More… (a folder: New file, New folder, Import…, More…).
+- New things go in the folder held, or beside the file held; what was made is
+  shown and chosen. A folder renamed stays open.
+- Delete asks once more. The top folder and the places have no Rename or
+  Delete. What went wrong is said on the search bar's quiet line.
+- In a dialog (`in_dialog`, which FileDialog sets) the menu has nothing that
+  opens another dialog: New folder, Copy path, Rename and Delete.
+
+Tests: `dialogs/test/files_view_test.cpp` (no window) and
+`dialogs/test/file_acts_test.cpp` (on a screen, by a finger).
 
 ## In Settings
 
