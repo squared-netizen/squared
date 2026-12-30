@@ -1,3 +1,7 @@
+module;
+
+#include <assert.h>
+
 module sq.gui;
 
 import sq.graphics;
@@ -10,15 +14,33 @@ namespace sq::gui
 // original single translation unit; they are shared now.
 using namespace detail;
 
+namespace
+{
+bool fit( const NinePatchSplits &splits, const graphics::TextureRegion &region ) noexcept
+{
+    // Each side against the room the other leaves: a sum of two large numbers
+    // from a file could overflow.
+    return splits.left >= 0 && splits.top >= 0 && splits.right >= 0 && splits.bottom >= 0 &&
+           splits.left <= region.width() && splits.right <= region.width() - splits.left &&
+           splits.top <= region.height() && splits.bottom <= region.height() - splits.top;
+}
+} // namespace
+
+ResourceResult<DrawablePtr> NinePatchDrawable::make( const graphics::TextureRegion &region,
+                                                     NinePatchSplits splits,
+                                                     std::optional<Insets> content_insets )
+{
+    if( !fit( splits, region ) ) {
+        return std::unexpected( ResourceError{ .code = ResourceErrorCode::SplitsPastRegion } );
+    }
+    return std::make_shared<NinePatchDrawable>( region, splits, content_insets );
+}
+
 NinePatchDrawable::NinePatchDrawable( const graphics::TextureRegion &region, NinePatchSplits splits,
                                       std::optional<Insets> content_insets )
     : splits_( splits )
 {
-    if( splits.left < 0 || splits.top < 0 || splits.right < 0 || splits.bottom < 0 ||
-        splits.left + splits.right > region.width() ||
-        splits.top + splits.bottom > region.height() ) {
-        throw std::invalid_argument( "Nine-patch splits exceed the source region" );
-    }
+    assert( fit( splits, region ) && "the splits are within the region" );
     const Insets requested_insets = content_insets.value_or(
         Insets{ static_cast<float>( splits.left ), static_cast<float>( splits.top ),
                 static_cast<float>( splits.right ), static_cast<float>( splits.bottom ) } );

@@ -1,3 +1,7 @@
+module;
+
+#include <assert.h>
+
 module sq.gui;
 
 import std;
@@ -42,9 +46,7 @@ void Actor::set_size( float width, float height ) noexcept
 
 InputListenerId Actor::add_input_listener( InputListener listener, bool capture )
 {
-    if( !listener ) {
-        throw std::invalid_argument( "GUI input listener must not be empty" );
-    }
+    assert( listener && "a listener, not empty" );
     const InputListenerId id = next_listener_id_++;
     listeners_.push_back( { id, capture, std::move( listener ) } );
     return id;

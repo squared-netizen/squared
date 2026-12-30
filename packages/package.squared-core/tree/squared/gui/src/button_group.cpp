@@ -1,5 +1,6 @@
 module;
 
+#include <assert.h>
 #include <stdio.h>
 
 module sq.gui;
@@ -15,11 +16,9 @@ using namespace detail;
 
 ButtonGroup::ButtonGroup( std::size_t minimum_checked, std::size_t maximum_checked )
     : minimum_checked_( minimum_checked )
-    , maximum_checked_( maximum_checked )
+    , maximum_checked_( std::max( minimum_checked, maximum_checked ) )
 {
-    if( minimum_checked_ > maximum_checked_ ) {
-        throw std::invalid_argument( "ButtonGroup minimum exceeds maximum" );
-    }
+    assert( minimum_checked <= maximum_checked && "the least checked is not more than the most" );
 }
 
 ButtonGroup::~ButtonGroup()
@@ -32,8 +31,9 @@ void ButtonGroup::add( ToggleButton &button )
     if( button.group_ == this ) {
         return;
     }
+    assert( button.group_ == nullptr && "a button is in one group" );
     if( button.group_ != nullptr ) {
-        throw std::invalid_argument( "ToggleButton already belongs to a group" );
+        static_cast<void>( button.group_->remove( button ) );
     }
     buttons_.push_back( &button );
     button.group_ = this;
@@ -62,11 +62,9 @@ void ButtonGroup::clear() noexcept
 
 void ButtonGroup::set_limits( std::size_t minimum_checked, std::size_t maximum_checked )
 {
-    if( minimum_checked > maximum_checked ) {
-        throw std::invalid_argument( "ButtonGroup minimum exceeds maximum" );
-    }
+    assert( minimum_checked <= maximum_checked && "the least checked is not more than the most" );
     minimum_checked_ = minimum_checked;
-    maximum_checked_ = maximum_checked;
+    maximum_checked_ = std::max( minimum_checked, maximum_checked );
     rebalance();
 }
 

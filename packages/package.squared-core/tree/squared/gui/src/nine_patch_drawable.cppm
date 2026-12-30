@@ -1,8 +1,10 @@
 export module sq.gui:src.nine_patch_drawable;
 
 export import :src.drawable;
+export import :src.drawable_ptr;
 export import :src.insets;
 export import :src.nine_patch_splits;
+export import :src.resource_error;
 export import :src.size;
 import sq.graphics;
 import std;
@@ -22,12 +24,21 @@ class NinePatchDrawable final : public Drawable
         /**
      * @brief Construct a nine-patch drawable.
      * @param region Region to sample; must outlive the drawable.
-     * @param splits Corner scissor amounts in source pixels.
+     * @param splits Corner scissor amounts in source pixels: 0 or more, and
+     * within the region (asserted). For splits read from a file, make().
      * @param content_insets Content insets; defaults to a nine-patch inset
      * derived from the splits.
      */
         NinePatchDrawable( const graphics::TextureRegion &region, NinePatchSplits splits,
                            std::optional<Insets> content_insets = std::nullopt );
+
+        /**
+     * @brief A nine-patch from splits a file gave.
+     * @return The drawable, or `SplitsPastRegion` when they do not fit `region`.
+     */
+        [[nodiscard]] static ResourceResult<DrawablePtr>
+        make( const graphics::TextureRegion &region, NinePatchSplits splits,
+              std::optional<Insets> content_insets = std::nullopt );
 
         /**
      * @brief Report the smallest acceptable size.

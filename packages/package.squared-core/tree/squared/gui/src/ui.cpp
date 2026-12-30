@@ -1,3 +1,7 @@
+module;
+
+#include <assert.h>
+
 module sq.gui;
 
 import sq.app;
@@ -45,9 +49,7 @@ void Ui::text_input_changed( Widget &widget )
 
 Widget &Ui::set_content( std::unique_ptr<Widget> content )
 {
-    if( !content ) {
-        throw std::invalid_argument( "GUI content must not be null" );
-    }
+    assert( content && "content, not null" );
     close_popups_from( 0 );
     hide_tooltip();
     reset_tooltip_candidates();
@@ -89,19 +91,12 @@ void Ui::set_safe_area( Insets insets ) noexcept
 
 PaneFrame &Ui::show_pane( std::unique_ptr<PaneFrame> pane )
 {
-    if( !pane ) {
-        throw std::invalid_argument( "GUI pane must not be null" );
-    }
+    assert( pane && "a pane, not null" );
     hide_tooltip();
     reset_tooltip_candidates();
     PaneFrame *reference = pane.get();
     overlays_.push_back( { reference, focused_ } );
-    try {
-        static_cast<void>( root_.add_actor( std::move( pane ) ) );
-    } catch( ... ) {
-        overlays_.pop_back();
-        throw;
-    }
+    static_cast<void>( root_.add_actor( std::move( pane ) ) );
     captures_.clear();
     if( reference->modal() ) {
         clear_focus();
@@ -1234,9 +1229,9 @@ void Ui::set_tooltip_config( TooltipConfig config )
                        std::isfinite( config.viewport_margin ) && config.viewport_margin >= 0.0F &&
                        std::isfinite( config.owner_gap ) && config.owner_gap >= 0.0F &&
                        std::isfinite( config.pointer_offset ) && config.pointer_offset >= 0.0F;
+    assert( valid && "a tooltip's times and distances: finite, 0 or more" );
     if( !valid ) {
-        throw std::invalid_argument(
-            "Tooltip configuration values must be finite and non-negative" );
+        return; // as it was
     }
     tooltip_config_ = config;
     hide_tooltip();
@@ -1500,21 +1495,12 @@ void Ui::show_tooltip( Widget &owner, bool pointer_anchor )
     if( !tooltip ) {
         return;
     }
-    if( tooltip->parent() ) {
-        throw std::invalid_argument( "Tooltip factory returned a parented widget" );
-    }
     make_subtree_untouchable( *tooltip );
     hide_tooltip();
     tooltip_widget_ = tooltip.get();
     tooltip_owner_ = &owner;
     tooltip_pointer_anchor_ = pointer_anchor;
-    try {
-        static_cast<void>( root_.add_actor( std::move( tooltip ) ) );
-    } catch( ... ) {
-        tooltip_widget_ = nullptr;
-        tooltip_owner_ = nullptr;
-        throw;
-    }
+    static_cast<void>( root_.add_actor( std::move( tooltip ) ) );
 }
 
 void Ui::hide_tooltip() noexcept

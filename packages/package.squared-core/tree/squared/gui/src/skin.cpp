@@ -1,3 +1,7 @@
+module;
+
+#include <assert.h>
+
 module sq.gui;
 
 import sq.graphics;
@@ -168,9 +172,7 @@ Skin::Skin()
 
 void Skin::add_drawable( std::string name, DrawablePtr drawable )
 {
-    if( name.empty() || !drawable ) {
-        throw std::invalid_argument( "Skin drawable requires a name and value" );
-    }
+    assert( !name.empty() && drawable && "a drawable, and its name" );
     drawables_[std::move( name )] = std::move( drawable );
 }
 
@@ -180,18 +182,25 @@ void Skin::add_region_drawable( std::string name, const graphics::TextureRegion 
     add_drawable( std::move( name ), std::make_shared<RegionDrawable>( region, insets ) );
 }
 
-void Skin::add_nine_patch_drawable( std::string name, const graphics::TextureRegion &region,
-                                    NinePatchSplits splits, std::optional<Insets> content_insets )
+ResourceResult<void> Skin::add_nine_patch_drawable( std::string name,
+                                                    const graphics::TextureRegion &region,
+                                                    NinePatchSplits splits,
+                                                    std::optional<Insets> content_insets )
 {
-    add_drawable( std::move( name ),
-                  std::make_shared<NinePatchDrawable>( region, splits, content_insets ) );
+    ResourceResult<DrawablePtr> made = NinePatchDrawable::make( region, splits, content_insets );
+    if( !made.has_value() ) {
+        return std::unexpected( made.error() );
+    }
+    add_drawable( std::move( name ), std::move( *made ) );
+    return {};
 }
 
-void Skin::add_nine_patch_drawable( std::string name, const graphics::AtlasRegion &region )
+ResourceResult<void> Skin::add_nine_patch_drawable( std::string name,
+                                                    const graphics::AtlasRegion &region )
 {
     const auto &splits = region.splits();
     if( !splits ) {
-        throw std::invalid_argument( "Atlas region has no nine-patch splits" );
+        return std::unexpected( ResourceError{ .code = ResourceErrorCode::NoSplits } );
     }
     const auto &split = *splits;
     std::optional<Insets> insets;
@@ -200,8 +209,9 @@ void Skin::add_nine_patch_drawable( std::string name, const graphics::AtlasRegio
         insets = Insets{ static_cast<float>( pad[0] ), static_cast<float>( pad[2] ),
                          static_cast<float>( pad[1] ), static_cast<float>( pad[3] ) };
     }
-    add_nine_patch_drawable( std::move( name ), region.region(),
-                             NinePatchSplits{ split[0], split[2], split[1], split[3] }, insets );
+    return add_nine_patch_drawable( std::move( name ), region.region(),
+                                    NinePatchSplits{ split[0], split[2], split[1], split[3] },
+                                    insets );
 }
 
 DrawablePtr Skin::drawable( std::string_view name ) const noexcept
@@ -212,9 +222,7 @@ DrawablePtr Skin::drawable( std::string_view name ) const noexcept
 
 void Skin::add_font( std::string name, FontPtr font )
 {
-    if( name.empty() || !font ) {
-        throw std::invalid_argument( "Skin font requires a name and value" );
-    }
+    assert( !name.empty() && font && "a font, and its name" );
     fonts_[std::move( name )] = std::move( font );
 }
 

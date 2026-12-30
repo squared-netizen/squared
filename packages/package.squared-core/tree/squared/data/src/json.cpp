@@ -490,19 +490,13 @@ JsonParseResult parse_json( std::string_view text, const JsonParseOptions &optio
     }
 
     JsonParseResult result;
-    try {
-        JsonError conversion_error;
-        JsonValue converted;
-        if( !convert_value( yyjson_doc_get_root( document ), 1, options, converted,
-                            conversion_error ) ) {
-            result = std::unexpected( conversion_error );
-        } else {
-            result = std::move( converted );
-        }
-    } catch( const std::bad_alloc & ) {
-        result = std::unexpected( make_error( JsonErrorCode::AllocationFailure ) );
-    } catch( ... ) {
-        result = std::unexpected( make_error( JsonErrorCode::InvalidValue ) );
+    JsonError conversion_error;
+    JsonValue converted;
+    if( !convert_value( yyjson_doc_get_root( document ), 1, options, converted,
+                        conversion_error ) ) {
+        result = std::unexpected( conversion_error );
+    } else {
+        result = std::move( converted );
     }
 
     yyjson_doc_free( document );
@@ -525,45 +519,39 @@ JsonWriteResult write_json( const JsonValue &value, const JsonWriteOptions &opti
     }
 
     JsonWriteResult result;
-    try {
-        JsonError conversion_error;
-        yyjson_mut_val *root = convert_for_writing( document, value, conversion_error );
-        if( !root ) {
-            // No code set: yyjson could not allocate.
-            result = std::unexpected( conversion_error.code != JsonErrorCode::None
-                                          ? conversion_error
-                                          : make_error( JsonErrorCode::AllocationFailure ) );
-            yyjson_mut_doc_free( document );
-            return result;
-        }
-        yyjson_mut_doc_set_root( document, root );
+    JsonError conversion_error;
+    yyjson_mut_val *root = convert_for_writing( document, value, conversion_error );
+    if( !root ) {
+        // No code set: yyjson could not allocate.
+        result = std::unexpected( conversion_error.code != JsonErrorCode::None
+                                      ? conversion_error
+                                      : make_error( JsonErrorCode::AllocationFailure ) );
+        yyjson_mut_doc_free( document );
+        return result;
+    }
+    yyjson_mut_doc_set_root( document, root );
 
-        yyjson_write_flag flags = YYJSON_WRITE_NOFLAG;
-        if( options.pretty ) {
-            flags |= YYJSON_WRITE_PRETTY_TWO_SPACES;
-        }
-        if( options.newline_at_end ) {
-            flags |= YYJSON_WRITE_NEWLINE_AT_END;
-        }
+    yyjson_write_flag flags = YYJSON_WRITE_NOFLAG;
+    if( options.pretty ) {
+        flags |= YYJSON_WRITE_PRETTY_TWO_SPACES;
+    }
+    if( options.newline_at_end ) {
+        flags |= YYJSON_WRITE_NEWLINE_AT_END;
+    }
 
-        std::size_t length = 0;
-        yyjson_write_err write_error{};
-        char *output = yyjson_mut_write_opts( document, flags, nullptr, &length, &write_error );
-        if( !output ) {
-            result = std::unexpected(
-                JsonError{ .code = write_error.code == YYJSON_WRITE_ERROR_NAN_OR_INF
-                                       ? JsonErrorCode::NonFiniteNumber
-                                       : JsonErrorCode::InvalidValue,
-                           .system = static_cast<std::int32_t>( write_error.code ) } );
-        } else {
-            // Owned before the copy, so a failed assign cannot leak it.
-            const std::unique_ptr<char, MallocFree> owned{ output };
-            result = std::string( owned.get(), length );
-        }
-    } catch( const std::bad_alloc & ) {
-        result = std::unexpected( make_error( JsonErrorCode::AllocationFailure ) );
-    } catch( ... ) {
-        result = std::unexpected( make_error( JsonErrorCode::InvalidValue ) );
+    std::size_t length = 0;
+    yyjson_write_err write_error{};
+    char *output = yyjson_mut_write_opts( document, flags, nullptr, &length, &write_error );
+    if( !output ) {
+        result =
+            std::unexpected( JsonError{ .code = write_error.code == YYJSON_WRITE_ERROR_NAN_OR_INF
+                                                    ? JsonErrorCode::NonFiniteNumber
+                                                    : JsonErrorCode::InvalidValue,
+                                        .system = static_cast<std::int32_t>( write_error.code ) } );
+    } else {
+        // Owned before the copy, so a failed assign cannot leak it.
+        const std::unique_ptr<char, MallocFree> owned{ output };
+        result = std::string( owned.get(), length );
     }
 
     yyjson_mut_doc_free( document );

@@ -1,3 +1,7 @@
+module;
+
+#include <assert.h>
+
 module sq.gui;
 
 import sq.memory;
@@ -111,9 +115,7 @@ void Table::subtree_leaving( const Actor &subtree ) noexcept
 
 Cell &Table::add( std::unique_ptr<Widget> child )
 {
-    if( !child ) {
-        throw std::invalid_argument( "GUI widget must not be null" );
-    }
+    assert( child && "a widget, not null" );
     for( const Cell &existing : cells_ ) {
         if( existing.row_ == current_row_ ) {
             current_column_ = std::max( current_column_, existing.column_ + existing.column_span_ );
@@ -121,13 +123,7 @@ Cell &Table::add( std::unique_ptr<Widget> child )
     }
     Widget *reference = child.get();
     static_cast<void>( add_actor( std::move( child ) ) );
-    try {
-        cells_.push_back( {} );
-    } catch( ... ) {
-        [[maybe_unused]] auto removed = remove_actor( *reference );
-        throw;
-    }
-    Cell &cell = cells_.back();
+    Cell &cell = cells_.emplace_back();
     cell.owner_ = this;
     cell.widget_ = reference;
     cell.row_ = current_row_;

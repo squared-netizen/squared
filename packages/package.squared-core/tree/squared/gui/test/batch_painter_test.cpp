@@ -237,8 +237,10 @@ int main()
                                             graphics::TextureRecoveryOptions::retain_pixels() );
         assert( made );
         static_cast<void>( made );
-        const gui::FontResource font( "t.fnt", std::move( bitmap ),
-                                      { graphics::TextureRegion{ page } } );
+        const gui::ResourceResult<gui::FontResource> resolved = gui::FontResource::resolved_from(
+            "t.fnt", std::move( bitmap ), { graphics::TextureRegion{ page } } );
+        assert( resolved.has_value() );
+        const gui::FontResource &font = *resolved;
 
         reset();
         gui::BatchPainter painter{ batch, &font };

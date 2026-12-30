@@ -84,7 +84,7 @@ answer them yourself and put a log of it in the docs").
 
 - [x] `sq::Callback` and `sq::bind_front`, with their test
 - [x] squared's widgets, dialogs, settings and stage
-- [ ] sqterm, sqIDE and sqgame's player
+- [x] sqterm, sqIDE and sqgame's player
 
 ## What it saves
 

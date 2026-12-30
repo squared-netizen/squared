@@ -93,18 +93,23 @@ class Skin
      * skin.
      * @param splits Corner scissor amounts in source pixels.
      * @param content_insets Content insets; derived from splits when empty.
+     * @return `SplitsPastRegion`, and nothing registered, when they do not fit.
      */
-        void add_nine_patch_drawable( std::string name, const graphics::TextureRegion &region,
-                                      NinePatchSplits splits,
-                                      std::optional<Insets> content_insets = std::nullopt );
+        [[nodiscard]] ResourceResult<void>
+        add_nine_patch_drawable( std::string name, const graphics::TextureRegion &region,
+                                 NinePatchSplits splits,
+                                 std::optional<Insets> content_insets = std::nullopt );
 
         /**
      * @brief Register a named nine-patch drawable from an atlas region.
      * @param name Lookup name.
      * @param region Atlas region supplying texture and splits; must outlive
      * the skin.
+     * @return Nothing, or why it was not registered: `NoSplits`,
+     * `SplitsPastRegion`.
      */
-        void add_nine_patch_drawable( std::string name, const graphics::AtlasRegion &region );
+        [[nodiscard]] ResourceResult<void>
+        add_nine_patch_drawable( std::string name, const graphics::AtlasRegion &region );
 
         /**
      * @brief Look up a named drawable.
@@ -117,7 +122,7 @@ class Skin
      * @brief Register or replace a named immutable font resource.
      * @param name Lookup name; must be non-empty.
      * @param font Shared font resource; must be non-empty.
-     * @throws std::invalid_argument when name or font is empty.
+     * Neither may be empty (asserted).
      */
         void add_font( std::string name, FontPtr font );
 
@@ -258,7 +263,7 @@ class Skin
      * @brief Look up a panel style.
      * @param name Style name to look up.
      * @return Named style, or `default` when the name is absent.
-     * @throws std::out_of_range only when `default` is also absent.
+     * When `default` is also absent: the style as it is made, with nothing set.
      */
         [[nodiscard]] const PanelStyle &panel_style( std::string_view name ) const;
 
@@ -266,7 +271,7 @@ class Skin
      * @brief Look up a label style.
      * @param name Style name to look up.
      * @return Named style, or `default` when the name is absent.
-     * @throws std::out_of_range only when `default` is also absent.
+     * When `default` is also absent: the style as it is made, with nothing set.
      */
         [[nodiscard]] const LabelStyle &label_style( std::string_view name ) const;
 
@@ -274,7 +279,7 @@ class Skin
      * @brief Look up a button style.
      * @param name Style name to look up.
      * @return Named style, or `default` when the name is absent.
-     * @throws std::out_of_range only when `default` is also absent.
+     * When `default` is also absent: the style as it is made, with nothing set.
      */
         [[nodiscard]] const ButtonStyle &button_style( std::string_view name ) const;
 
@@ -282,7 +287,7 @@ class Skin
      * @brief Look up a text-field style.
      * @param name Style name to look up.
      * @return Named style, or `default` when the name is absent.
-     * @throws std::out_of_range only when `default` is also absent.
+     * When `default` is also absent: the style as it is made, with nothing set.
      */
         [[nodiscard]] const TextFieldStyle &text_field_style( std::string_view name ) const;
 
@@ -290,7 +295,7 @@ class Skin
      * @brief Look up a check-box style.
      * @param name Style name to look up.
      * @return Named style, or `default` when the name is absent.
-     * @throws std::out_of_range only when `default` is also absent.
+     * When `default` is also absent: the style as it is made, with nothing set.
      */
         [[nodiscard]] const CheckBoxStyle &check_box_style( std::string_view name ) const;
 
@@ -298,7 +303,7 @@ class Skin
      * @brief Look up a slider style.
      * @param name Style name to look up.
      * @return Named style, or `default` when the name is absent.
-     * @throws std::out_of_range only when `default` is also absent.
+     * When `default` is also absent: the style as it is made, with nothing set.
      */
         [[nodiscard]] const SliderStyle &slider_style( std::string_view name ) const;
 
@@ -306,7 +311,7 @@ class Skin
      * @brief Look up a touchpad style.
      * @param name Style name to look up.
      * @return Named style, or `default` when the name is absent.
-     * @throws std::out_of_range only when `default` is also absent.
+     * When `default` is also absent: the style as it is made, with nothing set.
      */
         [[nodiscard]] const TouchpadStyle &touchpad_style( std::string_view name ) const;
 
@@ -314,7 +319,7 @@ class Skin
      * @brief Look up a progress-bar style.
      * @param name Style name to look up.
      * @return Named style, or `default` when the name is absent.
-     * @throws std::out_of_range only when `default` is also absent.
+     * When `default` is also absent: the style as it is made, with nothing set.
      */
         [[nodiscard]] const ProgressBarStyle &progress_bar_style( std::string_view name ) const;
 
@@ -322,7 +327,7 @@ class Skin
      * @brief Look up a window style.
      * @param name Style name to look up.
      * @return Named style, or `default` when the name is absent.
-     * @throws std::out_of_range only when `default` is also absent.
+     * When `default` is also absent: the style as it is made, with nothing set.
      */
         [[nodiscard]] const WindowStyle &window_style( std::string_view name ) const;
 

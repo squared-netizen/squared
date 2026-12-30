@@ -149,8 +149,6 @@ memory), `malformed`, `unsupported`, `duplicate`, `missing_required`, and
 | `too_many_glyphs` | `limit_exceeded` | glyph count exceeds maximum_glyphs |
 | `glyph_count_out_of_range` | `limit_exceeded` | glyph count is zero or exceeds maximum_glyphs |
 | `too_many_kernings` | `limit_exceeded` | kerning count exceeds maximum_kernings |
-| `out_of_memory_parsing` | `limit_exceeded` | out of memory while parsing |
-| `out_of_memory_laying_out` | `limit_exceeded` | out of memory while laying out |
 | `text_too_long` | `limit_exceeded` | text expands too far |
 | `expected_key_value` | `malformed` | expected key=value field |
 | `unterminated_quote` | `malformed` | unterminated quoted value |
@@ -165,8 +163,6 @@ memory), `malformed`, `unsupported`, `duplicate`, `missing_required`, and
 | `bad_glyph` | `malformed` | invalid glyph scalar, page, or metrics |
 | `bad_kerning_count` | `malformed` | kerning count must be nonnegative or libGDX -1 |
 | `bad_kerning_pair` | `malformed` | kerning pair contains an invalid scalar |
-| `not_parsed` | `malformed` | descriptor could not be parsed |
-| `not_laid_out` | `malformed` | text could not be laid out |
 | `unsupported_record` | `unsupported` | unsupported BMFont record |
 | `duplicate_field` | `duplicate` | duplicate field in record |
 | `duplicate_info` | `duplicate` | duplicate info record |
