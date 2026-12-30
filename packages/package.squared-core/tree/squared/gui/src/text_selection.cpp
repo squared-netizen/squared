@@ -1,6 +1,7 @@
 module sq.gui;
 
 import sq.app;
+import sq.function;
 import std;
 
 namespace sq::gui
@@ -240,7 +241,7 @@ void TextSelection::show_menu()
         menu->add( id( SelectionCommand::paste ), "Paste" );
     }
     menu->add( id( SelectionCommand::select_all ), "Select all" );
-    menu->set_on_choose( &TextSelection::chosen, this );
+    menu->set_on_choose( sq::bind_front<&TextSelection::chosen>( this ) );
     // Under the selection's end, where the finger let go.
     const auto [x, y] = knobs_[1];
     const bool placed = handles_shown();
@@ -248,17 +249,16 @@ void TextSelection::show_menu()
                                           placed ? y + handle_radius : down_y_ ) );
 }
 
-void TextSelection::chosen( void *context, std::uint32_t id )
+void TextSelection::chosen( std::uint32_t id )
 {
-    auto &selection = *static_cast<TextSelection *>( context );
     const auto command = static_cast<SelectionCommand>( id );
     if( command == SelectionCommand::select_all ) {
-        selection.select_all();
-        selection.handles_ = true;
-        selection.menu_on_layout_ = true; // Copy, now all of it is selected
+        select_all();
+        handles_ = true;
+        menu_on_layout_ = true; // Copy, now all of it is selected
     }
-    selection.host_->selection_command( command );
-    selection.owner_->invalidate_layout();
+    host_->selection_command( command );
+    owner_->invalidate_layout();
 }
 
 void TextSelection::paint_handles( Painter &painter, const Skin &skin, float x, float y ) const

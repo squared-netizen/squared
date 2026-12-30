@@ -9,6 +9,7 @@
 #include <stdlib.h>
 
 import sq.app;
+import sq.function;
 import sq.gui;
 
 import std;
@@ -124,7 +125,7 @@ std::unique_ptr<ContextMenu> file_menu( Told &told )
     menu->add( copy_path_id, "Copy path" );
     menu->add_separator();
     menu->add( delete_id, "Delete", {}, MenuFlags{ .danger = true }, 'd' );
-    menu->set_on_choose( &chosen, &told );
+    menu->set_on_choose( sq::bind_front<&chosen>( &told ) );
     return menu;
 }
 
@@ -137,7 +138,7 @@ std::unique_ptr<ContextMenu> long_menu( Told &told )
         const int n = std::snprintf( name.data(), name.size(), "item %02u", i );
         menu->add( i, std::string_view( name.data(), std::size_t( n ) ) );
     }
-    menu->set_on_choose( &chosen, &told );
+    menu->set_on_choose( sq::bind_front<&chosen>( &told ) );
     return menu;
 }
 
@@ -214,8 +215,8 @@ void placement()
     Told told;
 
     // Under the finger: its top left where the finger is, as wide as its words.
-    ContextMenu *menu =
-        ContextMenu::open( file_menu( told ), owner, 100.0F, 50.0F, &closed, &told );
+    ContextMenu *menu = ContextMenu::open( file_menu( told ), owner, 100.0F, 50.0F,
+                                           sq::bind_front<&closed>( &told ) );
     CHECK( menu != nullptr && ui.count() == 1 && ui.top() == menu );
     ui.layout( painter );
     CHECK( menu->x() == 100.0F && menu->y() == 50.0F );
@@ -229,20 +230,23 @@ void placement()
     CHECK( ui.count() == 0 && told.closed == 1 && told.chosen.empty() );
 
     // No room under the finger: over it.
-    menu = ContextMenu::open( file_menu( told ), owner, 100.0F, 400.0F, &closed, &told );
+    menu = ContextMenu::open( file_menu( told ), owner, 100.0F, 400.0F,
+                              sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     CHECK( menu->y() == 211.0F );
     CHECK( ui.key_down( Key::escape ) && ui.count() == 0 && told.closed == 2 );
 
     // At the right edge: kept on the screen.
-    menu = ContextMenu::open( file_menu( told ), owner, 350.0F, 50.0F, &closed, &told );
+    menu = ContextMenu::open( file_menu( told ), owner, 350.0F, 50.0F,
+                              sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     CHECK( menu->x() == 240.0F );
     menu->close();
 
     // Room neither side: a sheet at the foot, the window's width, at most
     // 60% of its height; a drag scrolls it, and chooses nothing.
-    menu = ContextMenu::open( long_menu( told ), owner, 100.0F, 200.0F, &closed, &told );
+    menu = ContextMenu::open( long_menu( told ), owner, 100.0F, 200.0F,
+                              sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     CHECK( menu->x() == 0.0F && menu->width() == 400.0F );
     CHECK( menu->height() == 288.0F && menu->y() == 192.0F );
@@ -269,8 +273,8 @@ void touch()
     Told told;
 
     // A tap on Rename (the menu at 100, 50): held, then chosen and closed.
-    ContextMenu *menu =
-        ContextMenu::open( file_menu( told ), owner, 100.0F, 50.0F, &closed, &told );
+    ContextMenu *menu = ContextMenu::open( file_menu( told ), owner, 100.0F, 50.0F,
+                                           sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     CHECK( ui.pointer( PointerAction::down, 120.0F, 96.0F ) );
     CHECK( ui.count() == 1 && menu->highlighted() == 0 && told.chosen.empty() );
@@ -279,7 +283,8 @@ void touch()
     CHECK( ui.count() == 0 && told.closed == 1 );
 
     // A disabled item, the title, the line, a press slid off: nothing.
-    menu = ContextMenu::open( file_menu( told ), owner, 100.0F, 50.0F, &closed, &told );
+    menu = ContextMenu::open( file_menu( told ), owner, 100.0F, 50.0F,
+                              sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     CHECK( menu->set_enabled( copy_path_id, false ) );
     static_cast<void>( ui.pointer( PointerAction::down, 120.0F, 144.0F ) );
@@ -312,7 +317,7 @@ void open_next( void *context, std::uint32_t id )
     auto &step = *static_cast<NextStep *>( context );
     step.told.chosen.push_back( id );
     static_cast<void>( ContextMenu::open( file_menu( step.told ), *step.owner, 10.0F, 10.0F,
-                                          &closed, &step.told ) );
+                                          sq::bind_front<&closed>( &step.told ) ) );
 }
 
 void next_step()
@@ -327,9 +332,9 @@ void next_step()
     NextStep step;
     step.owner = &owner;
     auto first = file_menu( step.told );
-    first->set_on_choose( &open_next, &step );
-    static_cast<void>(
-        ContextMenu::open( std::move( first ), owner, 100.0F, 50.0F, &closed, &step.told ) );
+    first->set_on_choose( sq::bind_front<&open_next>( &step ) );
+    static_cast<void>( ContextMenu::open( std::move( first ), owner, 100.0F, 50.0F,
+                                          sq::bind_front<&closed>( &step.told ) ) );
     ui.layout( painter );
     static_cast<void>( ui.pointer( PointerAction::down, 120.0F, 96.0F ) );
     static_cast<void>( ui.pointer( PointerAction::up, 122.0F, 98.0F ) );
@@ -340,9 +345,9 @@ void next_step()
     // Opened for a widget in the menu that closes: it goes with it.
     NextStep inner;
     auto second = file_menu( inner.told );
-    second->set_on_choose( &open_next, &inner );
-    inner.owner =
-        ContextMenu::open( std::move( second ), owner, 100.0F, 50.0F, &closed, &inner.told );
+    second->set_on_choose( sq::bind_front<&open_next>( &inner ) );
+    inner.owner = ContextMenu::open( std::move( second ), owner, 100.0F, 50.0F,
+                                     sq::bind_front<&closed>( &inner.told ) );
     ui.layout( painter );
     static_cast<void>( ui.pointer( PointerAction::down, 120.0F, 96.0F ) );
     static_cast<void>( ui.pointer( PointerAction::up, 122.0F, 98.0F ) );
@@ -360,8 +365,8 @@ void keys()
     ui.layout( painter );
     Told told;
     const auto open = [&] {
-        ContextMenu *menu =
-            ContextMenu::open( file_menu( told ), field, 100.0F, 50.0F, &closed, &told );
+        ContextMenu *menu = ContextMenu::open( file_menu( told ), field, 100.0F, 50.0F,
+                                               sq::bind_front<&closed>( &told ) );
         ui.layout( painter );
         return menu;
     };
@@ -412,7 +417,8 @@ void keys()
     CHECK( ui.key_down( Key::escape ) && ui.count() == 0 );
 
     // A long menu: the highlight kept in view.
-    menu = ContextMenu::open( long_menu( told ), field, 0.0F, 0.0F, &closed, &told );
+    menu =
+        ContextMenu::open( long_menu( told ), field, 0.0F, 0.0F, sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     CHECK( ui.key_down( Key::end ) && menu->highlighted() == 19 );
     CHECK( menu->scroll_y() == 672.0F ); // 20 items of 48 in 288: its foot at the sheet's
@@ -433,8 +439,8 @@ void redraw()
 
     // Opened: where it is, nothing else; then nothing.
     Told told;
-    ContextMenu *menu =
-        ContextMenu::open( file_menu( told ), owner, 100.0F, 50.0F, &closed, &told );
+    ContextMenu *menu = ContextMenu::open( file_menu( told ), owner, 100.0F, 50.0F,
+                                           sq::bind_front<&closed>( &told ) );
     CHECK( same( frame( ui, painter, 1.0 / 60.0 ), Rectangle{ 100.0F, 50.0F, 160.0F, 189.0F } ) );
     CHECK( nothing( frame( ui, painter, 1.0 / 60.0 ) ) );
 

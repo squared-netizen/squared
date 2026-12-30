@@ -81,8 +81,7 @@ struct SettingsStart final
         /// The version of the app's settings (`Settings::set_version`), and
         /// its step from an older one, run before the first apply.
         std::uint32_t version = 0;
-        Settings::Migrate migrate = nullptr;
-        void *migrate_context = nullptr;
+        Settings::Migrate migrate{};
 };
 
 /**

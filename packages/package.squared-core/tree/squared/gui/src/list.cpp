@@ -40,10 +40,9 @@ void List::set_row_hooks( const LayoutHooks &hooks, void *owner ) noexcept
     row_context_ = true;
 }
 
-void List::set_on_row( RowShown shown, void *context ) noexcept
+void List::set_on_row( RowShown shown ) noexcept
 {
-    shown_ = shown;
-    shown_context_ = context;
+    shown_ = std::move( shown );
 }
 
 void List::set_count( std::uint32_t count ) noexcept
@@ -213,8 +212,8 @@ void List::layout( Painter &painter, const Skin &skin )
 void List::tell( std::size_t slot, std::uint32_t index ) noexcept
 {
     rows_[slot] = index;
-    if( shown_ != nullptr ) {
-        shown_( shown_context_, *this, slot, index );
+    if( shown_ ) {
+        shown_( *this, slot, index );
     }
 }
 

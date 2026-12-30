@@ -16,6 +16,7 @@ const Entry *entry_for( Library &( *make )() ) noexcept
                     .library = nullptr,
                     .failure = nullptr };
         static std::string failure;
+#if defined( __cpp_exceptions )
         try {
             made.library = &make();
         } catch( const std::exception &thrown ) {
@@ -25,6 +26,9 @@ const Entry *entry_for( Library &( *make )() ) noexcept
             failure = "an exception that is not a std::exception";
             made.failure = failure.c_str();
         }
+#else
+        made.library = &make(); // a library built without them throws none
+#endif
         return made;
     }();
     return &entry;

@@ -54,6 +54,7 @@ documentation is in [../programmer/README.md](../programmer/README.md).
   - [asset-index](asset-index.md) &mdash; how nested APK assets are listed
 - [code](code.md) &mdash; `sq.code`: `MappedText` (files of any size, lines found by a thread of its own), `CodeGlyphs`, `CodeView` (gutter, current line, indent guides, scroll and fling), the build steps of sqIDE's Code screen
 - [font](font.md) &mdash; FreeType pinned and configured from outside, what is compiled and what it costs, `Face`, `FontSet` and its fallbacks, `GlyphAtlas`'s table and shelves, tests (Sprint 12.3a and b)
+- [function](function.md) &mdash; `sq.function`: `Callback`'s two words, what it holds in place and what it shares, and why a call holds what it calls
 - [gles](gles.md)
 - [graphics](graphics.md) &mdash; includes the former `graphics2d`
 - [gui](gui.md) &mdash; includes the former `scene2d`

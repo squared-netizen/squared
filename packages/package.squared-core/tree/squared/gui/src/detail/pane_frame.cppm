@@ -3,6 +3,7 @@ export module sq.gui:src.detail.pane_frame;
 export import :src.size;
 export import :widget;
 export import :src.rectangle;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -53,24 +54,17 @@ class PaneFrame final : public Widget
         [[nodiscard]] std::string_view style() const noexcept { return style_; }
 
         /** @brief Told, with its context, when the close button is tapped. */
-        using Closed = void ( * )( void *context ) noexcept;
+        using Closed = sq::Callback<void()>;
 
         /** @brief The words in its title bar; empty and not closable: no bar. */
         void set_title( std::string title );
         [[nodiscard]] const std::string &title() const noexcept { return title_; }
 
         /** @brief An "×" in the title bar that tells `closed`; null: none. */
-        void set_on_close( Closed closed, void *context ) noexcept
-        {
-            closed_ = closed;
-            closed_context_ = context;
-        }
+        void set_on_close( Closed closed ) noexcept { closed_ = std::move( closed ); }
 
         /** @brief Whether it has a title bar: a title, or a close button. */
-        [[nodiscard]] bool has_title_bar() const noexcept
-        {
-            return !title_.empty() || closed_ != nullptr;
-        }
+        [[nodiscard]] bool has_title_bar() const noexcept { return !title_.empty() || closed_; }
 
         /** @brief Its close button, in its own units; all zero without one. */
         [[nodiscard]] Rectangle close_button( const Skin &skin ) const noexcept;
@@ -96,8 +90,7 @@ class PaneFrame final : public Widget
         [[nodiscard]] float bar_height( const Skin &skin ) const noexcept;
         std::string_view style_;
         std::string title_;
-        Closed closed_ = nullptr;
-        void *closed_context_ = nullptr;
+        Closed closed_;
         std::optional<std::int64_t> close_press_;
         Rectangle close_at_{}; ///< the close button, as last laid out
         Table *content_ = nullptr;

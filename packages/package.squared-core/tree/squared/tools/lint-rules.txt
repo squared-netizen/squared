@@ -22,11 +22,11 @@
 # A reason written after '#' on a baseline entry survives re-recording.
 
 rule  std-function
-why   std::function heap-allocates captures and calls through type erasure: keep it off per-frame paths (priorities 1 and 3). Existing uses are input and callback paths (priority-audit.md item 5).
+why   squared has one way to keep a callback, sq::Callback, and one to take one for a call, sq::FunctionRef (docs/developer/function.md): 16 bytes each, not 32, and a kept [this] never allocates.
 match (!("std::function" ![%w_]) [%w_]* (![%w_] .))* ("std::function" ![%w_]) .*
 
 rule  exceptions
-why   squared is moving to -fno-exceptions (priority-audit.md items 1 and 3): no new throw, try or catch. Return a result, or assert for a programmer error.
+why   squared builds with -fno-exceptions (priority-audit.md items 1 and 3): no new throw, try or catch. Return a result, or assert for a programmer error.
 match (!(("throw" / "try" / "catch") ![%w_]) [%w_]* (![%w_] .))* (("throw" / "try" / "catch") ![%w_]) .*
 
 rule  rtti

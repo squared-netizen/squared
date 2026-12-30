@@ -108,14 +108,33 @@ for( ;; ) {
 }
 ```
 
+### A view, for what is read once
+
+`squared/data/msgpack_view.cppm` (1.81.0) reads a value where its bytes are:
+nothing copied, nothing allocated. `view_msgpack( bytes )` checks the first
+value to its end and gives a `MsgpackView` of it, and how many bytes it took.
+The view answers `integer()`, `boolean()`, `text()` (a `std::string_view` of
+the bytes), `array()` (loop over it) and `find( key )`, each empty for
+anything else, and `value()` copies it out as a `JsonValue`. Use it for a
+message read once and let go of; the bytes must stay while it is used.
+
+```cpp
+if( const auto seen = sq::data::view_msgpack( bytes ); seen.has_value() ) {
+    for( const sq::data::MsgpackView event : seen->value.array().value_or( {} ) ) {
+        handle( event );
+    }
+}
+```
+
 ### msgpack-RPC
 
 `squared/data/msgpack_rpc.cppm` (1.37.0): the protocol `nvim --embed`
 speaks, without the pipes. `MsgpackRpc` numbers requests and queues their
 bytes; whoever owns the pipes writes `take_outgoing()` and feeds what it
 reads; `take_messages()` gives each whole message read, as an `RpcMessage`
-(a response, a notification such as nvim's `redraw`, or a request from the
-peer, answered with `respond`). A message cut short is kept until the next
+(a response, a notification, or a request from the peer, answered with
+`respond`). `feed( bytes, seen )` first shows each notification to `seen` as
+a view; one it takes (nvim's `redraw`, several a key) makes no message. A message cut short is kept until the next
 feed completes it; bytes that are not msgpack-RPC break the stream
 (`broken()`), and nothing more is read from it. One thread; nothing blocks.
 
@@ -126,7 +145,7 @@ write( pipe_in, rpc.take_outgoing() );
 // ... as bytes come from nvim's stdout:
 rpc.feed( chunk );
 for( sq::data::RpcMessage &m : rpc.take_messages() ) {
-    if( m.kind == sq::data::RpcMessage::Kind::notification && m.method == "redraw" ) {
+    if( m.kind == sq::data::RpcMessage::Kind::notification && m.method == "ready" ) {
         apply( m.params );
     }
 }
@@ -137,9 +156,7 @@ integer key becomes its decimal text (any other non-string key is
 `InvalidValue`); an `ext` whose payload is a msgpack integer (nvim's Buffer,
 Window and Tabpage handles) becomes that integer; any other `ext` an object
 `{"ext": type, "data": bytes}`; a float32 is read as a Real. `maximum_bytes`
-bounds one value and `maximum_depth` its nesting. Unlike the JSON functions
-these allocate without catching: `std::bad_alloc` is the one exception they
-let through.
+bounds one value and `maximum_depth` its nesting.
 
 ## yyjson
 

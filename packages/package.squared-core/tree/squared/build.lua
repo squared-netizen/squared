@@ -97,6 +97,20 @@ if os.getenv("SQUARED_GRAPHICS") == "gles" then
   end})
   return
 end
+-- SQUARED_NO_EXCEPTIONS=1: every library without exceptions and RTTI, in
+-- build/sqmake-no-exceptions: a compile check that no throw, try or catch
+-- comes back (docs/plans/exceptions.md). Not sq.lua: a Lua error is a C++
+-- throw, and unwinds through it.
+if os.getenv("SQUARED_NO_EXCEPTIONS") == "1" then
+  toolchain.build = "build/sqmake-no-exceptions"
+  toolchain.cxxflags = {toolchain.cxxflags, "-fno-exceptions", "-fno-rtti"}
+  squared_settings = {root = "../squared", platform = "host", graphics = "null", debug = mode.debug}
+  local libs = include("build/squared.lua")
+  for _, name in ipairs(libs.modules) do
+    if name ~= "lua" then default(libs[name].out) end
+  end
+  return
+end
 -- build/ holds this build's own Lua (squared.lua, toolchain.lua): the
 -- outputs go in a folder of their own there.
 toolchain.build = sanitize.on and "build/sqmake-sanitize" or mode.debug and "build/sqmake-debug" or "build/sqmake"
@@ -193,8 +207,10 @@ local version_stamp = include("build/version.lua")
 local tests = {
   {"errors", "errors_test", {"errors"}},
   {"function", "function_ref_test", {"function"}},
+  {"function", "callback_test", {"function"}},
   {"memory", "arena_test", {"memory"}},
   {"memory", "scratch_test", {"memory"}},
+  {"memory", "scratch_exit_test", {"memory"}},
   {"version", "version_test", {"version"}, link = version_stamp.link},
   {"version", "version_stamped_test", {"version"}, link = version_stamp.link,
    srcs = {version_stamp.source(toolchain.build .. "/version/test_stamp.cpp", {
@@ -269,6 +285,7 @@ local tests = {
   {"gui", "text_reader_test", {"gui"}},
   {"gui", "ui_safe_area_test", {"gui"}},
   {"gui", "skin_loader_test", {"gui"}},
+  {"gui", "resource_test", {"gui"}},
   {"gui", "ui_keys_test", {"gui"}},
   {"gui", "pane_frame_test", {"gui"}},
   {"gui", "screen_layout_test", {"gui"}},
@@ -331,7 +348,7 @@ local tests = {
   {"nvim", "nvim_client_test", {"nvim", "term", "data"}},
   {"nvim", "nvim_keys_test", {"nvim", "keys"}},
   {"nvim", "nvim_help_test", {"nvim"}},
-  {"code", "code_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys"}},
+  {"code", "code_test", {"code", "dev", "gui", "font", "files", "term", "data", "nvim", "keys"}},
   {"code", "cell_view_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys", "dev"}},
   {"code", "nvim_mode_test", {"code", "gui", "font", "graphics", "files", "term", "data", "nvim", "keys"}},
   {"code", "dap_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys"}, needs = {dap_debuggee},

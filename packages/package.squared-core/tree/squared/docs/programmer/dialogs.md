@@ -12,21 +12,16 @@ the same in every app.
 ```cpp
 import sq.dialogs;
 
-void exported( void *context, std::string_view path ) noexcept
-{
-    if( path.empty() ) {
-        return; // Cancel
-    }
-    // write the file at `path`
-}
-
 sq::FileDialogOptions options;
 options.mode = sq::FileDialogMode::save;   // open, save, folder or create
 options.title = "Export";
 options.name = "notes.sq";                 // to start with; the person can change it
 options.extensions = { ".sq" };            // what is shown, and the ending a saved name gets
-options.chosen = &exported;
-options.context = this;
+options.chosen = [this]( std::string_view path ) {
+    if( !path.empty() ) {                  // empty: Cancel
+        write( path );
+    }
+};
 sq::FileDialog::show( app.stage, std::move( options ) );
 ```
 
@@ -51,7 +46,7 @@ and never closes and opens the pane again.
 - **The list**: folders first, then files, each by name in any case. Names
   that start with a dot are left out unless `options.hidden`. A folder that
   cannot be read says why; past 2,000 entries the rest are counted, not shown.
-- **What the app is told**: `chosen( context, path )` once, as the dialog
+- **What the app is told**: `chosen( path )` once, as the dialog
   closes, on the UI thread: the whole path, or empty for Cancel. A callback
   may show another dialog.
 - **One at a time**: `show` is false when one is showing.
@@ -137,13 +132,10 @@ sq::FilesViewOptions options;
 options.root = workspace;
 options.skipped = { "build" };
 options.file_actions = { "Open", "Copy path", "Rename" };
-options.icons = []( void *stage, std::string_view name ) {
-    return static_cast<sq::Stage *>( stage )->icon_named( name );
-};
-options.icons_context = &app.stage;
+options.icons = [&app]( std::string_view name ) { return app.stage.icon_named( name ); };
 auto files = std::make_unique<sq::FilesView>( std::move( options ) );
-files->set_on_open( &open_file, this );        // ( context, view, path )
-files->set_on_action( &file_action, this );    // ( context, view, path, index )
+files->set_on_open( sq::bind_front<&Files::open_file>( this ) );     // ( view, path )
+files->set_on_action( sq::bind_front<&Files::file_action>( this ) ); // ( view, path, index )
 ```
 
 ### What it does with files
@@ -159,9 +151,9 @@ options.stage = &app.stage;                 // its icons and clipboard too
 options.acts = true;
 options.kinds = my_kinds;                   // what New file offers
 auto files = std::make_unique<sq::FilesView>( std::move( options ) );
-files->set_on_open( &open_file, this );     // ( context, view, path )
-files->set_on_made( &open_file, this );     // a file New made
-files->set_on_moved( &file_moved, this );   // ( context, view, from, to ); to empty: deleted
+files->set_on_open( sq::bind_front<&Files::open_file>( this ) );   // ( view, path )
+files->set_on_made( sq::bind_front<&Files::open_file>( this ) );   // a file New made
+files->set_on_moved( sq::bind_front<&Files::file_moved>( this ) ); // ( view, from, to ); to empty: deleted
 ```
 
 - A card **held** half a second shows the menu under the finger, and is not

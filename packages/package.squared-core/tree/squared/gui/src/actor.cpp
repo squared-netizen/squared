@@ -1,3 +1,7 @@
+module;
+
+#include <assert.h>
+
 module sq.gui;
 
 import std;
@@ -42,9 +46,7 @@ void Actor::set_size( float width, float height ) noexcept
 
 InputListenerId Actor::add_input_listener( InputListener listener, bool capture )
 {
-    if( !listener ) {
-        throw std::invalid_argument( "GUI input listener must not be empty" );
-    }
+    assert( listener && "a listener, not empty" );
     const InputListenerId id = next_listener_id_++;
     listeners_.push_back( { id, capture, std::move( listener ) } );
     return id;
@@ -82,17 +84,20 @@ void Actor::notify_input( InputEvent &event, bool capture_only )
         }
     }
 
-    // Copy matching callbacks so listeners may add or remove listeners during
-    // notification without invalidating this iteration.
-    std::vector<InputListener> callbacks;
-    callbacks.reserve( listeners_.size() );
-    for( const ListenerEntry &entry : listeners_ ) {
-        if( entry.capture == capture_only ) {
-            callbacks.push_back( entry.listener );
+    // By id, which only grows: a listener may add or remove listeners as it
+    // is told. One added now is not told this event; one removed is not told
+    // again; and nothing is copied or allocated for an event.
+    const InputListenerId end = next_listener_id_;
+    InputListenerId last = 0;
+    for( ;; ) {
+        const auto next = std::ranges::find_if( listeners_, [=]( const ListenerEntry &entry ) {
+            return entry.id > last && entry.id < end && entry.capture == capture_only;
+        } );
+        if( next == listeners_.end() ) {
+            return;
         }
-    }
-    for( InputListener &callback : callbacks ) {
-        callback( event );
+        last = next->id;
+        next->listener( event );
         if( event.stopped() ) {
             return;
         }

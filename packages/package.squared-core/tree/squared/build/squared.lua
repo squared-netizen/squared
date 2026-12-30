@@ -180,7 +180,10 @@ module("math", {})
 -- What went wrong, said one way, and the guard on mapped files: every module's
 -- errors (sq.data's and sq.files' first), and the crash handlers (sq.dev's) ask it first.
 module("errors", {})
-module("data", {"errors", yyjson, zstd})
+-- Something to call, 16 bytes both: sq::FunctionRef during a call, sq::Callback
+-- when it is kept (docs/plans/callbacks.md).
+module("function", {})
+module("data", {"errors", "function", yyjson, zstd})
 -- Which build this is: the stamp a template writes (build/version.lua) and
 -- the library's build id (docs/plans/versions.md): libc's dl_iterate_phdr
 -- alone.
@@ -211,9 +214,6 @@ local monocypher = library{name = "squared_monocypher",
                            flags = {c, "-I" .. mono, "-I" .. mono .. "/optional"},
                            public = {flags = {"-I" .. mono, "-I" .. mono .. "/optional"}}}
 module("crypto", {"errors", monocypher})
--- Passing something to call, the one way: sq::FunctionRef (16 bytes, never owns
--- or allocates; docs/plans/zii-and-warnings.md).
-module("function", {})
 -- Keys, signatures and messages as gpg has them (docs/developer/openpgp.md):
 -- what sqgpg is made of. `import sq.openpgp;` (not in the umbrella).
 module("openpgp", {"errors", "crypto", "function"})
@@ -230,24 +230,24 @@ libs.files = library{name = "squared_files",
                      deps = {libs.errors},
                      flags = {cxx, "-I" .. root .. "/files/src"}, public = {flags = shared}}
 listed[#listed + 1] = "files"
-module("assets", {"errors", "files"})
+module("assets", {"errors", "files", "function"})
 module("graphics", {"dev", "errors", "math", "files", stb}, glob(root .. "/graphics/src/" .. graphics .. "/*.cpp"),
        {flags = only(graphics == "vulkan", {"--embed-dir=" .. shader_dir}), after = shaders})
 if graphics == "gles" then module("gles", {"graphics"}) end
 module("keys", {})
 module("app", {"keys", "graphics", "files", "assets"})
 module("messaging", {"time", "memory"})
-module("gui", {"app", "graphics", "math", "data", "dev", "files", "messaging", "text", "memory", "function"})
+module("gui", {"errors", "app", "graphics", "math", "data", "dev", "files", "messaging", "text", "memory", "function"})
 module("console", {"app", "dev", "graphics", "messaging", "time", "version"},
        glob(root .. "/console/src/" .. (graphics == "gles" and "gles" or "null") .. "/*.cpp"))
 module("term", {"errors", "keys"})
 module("font", {"errors", freetype}, {}, {flags = freetype_includes})
 -- The stage bakes its skin's font (default.ttf) with sq.font.
 module("stage", {"app", "gui", "graphics", "assets", "dev", "files", "messaging", "data", "time", "math",
-                 "font", "memory"})
+                 "font", "memory", "function"})
 -- Icons by name (Nerd Fonts' symbols), drawn as gui drawables: `import
 -- sq.icons;` (not in the umbrella: it brings FreeType).
-module("icons", {"gui", "font", "graphics", "text"}, {}, {flags = freetype_includes})
+module("icons", {"gui", "font", "graphics", "text", "function"}, {}, {flags = freetype_includes})
 -- sq.drive and sq.cart (third_party/sqdrive, third_party/sqcart:
 -- tools/vendor_sqdrive.sh), for the preferences' export and import: sq.cart
 -- with squared's own sq.data and zstd, so there is one of each.
@@ -264,12 +264,12 @@ local drive = library{name = "squared_sqdrive", srcs = {tp .. "/sqdrive/src/driv
 module("preferences", {"files", "data", drive})
 -- Dialogs any app shows over its screen (the file dialog): `import
 -- sq.dialogs;` (not in the umbrella's import, nor linked with it).
-module("dialogs", {"stage", "gui", "files", "text"})
+module("dialogs", {"stage", "gui", "files", "text", "function"})
 -- Every app's Settings screen, bound to its preferences: `import sq.settings;`
 -- (not in the umbrella's import, nor linked with it: an app that has the
 -- screen links squared.settings, which brings squared.dialogs).
 module("settings", {"stage", "gui", "preferences", "data", "files", "dialogs", "tool", "text",
-                    "memory"})
+                    "memory", "function"})
 -- A screen walk, for an app's tests (docs/plans/api-audit.md): every screen
 -- and pane, in a first launch, an activity made again and a second launch.
 -- `import sq.walk;` (not in the umbrella: a test links squared.walk).

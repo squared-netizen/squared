@@ -38,10 +38,6 @@ enum class BitmapFontErrorCode : std::uint8_t {
     glyph_count_out_of_range,
     /** kerning count exceeds maximum_kernings. */
     too_many_kernings,
-    /** out of memory while parsing. */
-    out_of_memory_parsing,
-    /** out of memory while laying out. */
-    out_of_memory_laying_out,
     /** text expands too far. */
     text_too_long,
     /** expected key=value field. */
@@ -70,10 +66,6 @@ enum class BitmapFontErrorCode : std::uint8_t {
     bad_kerning_count,
     /** kerning pair contains an invalid scalar. */
     bad_kerning_pair,
-    /** descriptor could not be parsed. */
-    not_parsed,
-    /** text could not be laid out. */
-    not_laid_out,
     /** unsupported BMFont record. */
     unsupported_record,
     /** duplicate field in record. */
@@ -126,10 +118,6 @@ enum class BitmapFontErrorCode : std::uint8_t {
             return "glyph count is zero or exceeds maximum_glyphs";
         case BitmapFontErrorCode::too_many_kernings:
             return "kerning count exceeds maximum_kernings";
-        case BitmapFontErrorCode::out_of_memory_parsing:
-            return "out of memory while parsing";
-        case BitmapFontErrorCode::out_of_memory_laying_out:
-            return "out of memory while laying out";
         case BitmapFontErrorCode::text_too_long:
             return "text expands too far";
         case BitmapFontErrorCode::expected_key_value:
@@ -158,10 +146,6 @@ enum class BitmapFontErrorCode : std::uint8_t {
             return "kerning count must be nonnegative or libGDX -1";
         case BitmapFontErrorCode::bad_kerning_pair:
             return "kerning pair contains an invalid scalar";
-        case BitmapFontErrorCode::not_parsed:
-            return "descriptor could not be parsed";
-        case BitmapFontErrorCode::not_laid_out:
-            return "text could not be laid out";
         case BitmapFontErrorCode::unsupported_record:
             return "unsupported BMFont record";
         case BitmapFontErrorCode::duplicate_field:
@@ -208,8 +192,6 @@ enum class BitmapFontErrorCode : std::uint8_t {
         case BitmapFontErrorCode::too_many_glyphs:
         case BitmapFontErrorCode::glyph_count_out_of_range:
         case BitmapFontErrorCode::too_many_kernings:
-        case BitmapFontErrorCode::out_of_memory_parsing:
-        case BitmapFontErrorCode::out_of_memory_laying_out:
         case BitmapFontErrorCode::text_too_long:
             return BitmapFontErrorKind::limit_exceeded;
         case BitmapFontErrorCode::expected_key_value:
@@ -225,8 +207,6 @@ enum class BitmapFontErrorCode : std::uint8_t {
         case BitmapFontErrorCode::bad_glyph:
         case BitmapFontErrorCode::bad_kerning_count:
         case BitmapFontErrorCode::bad_kerning_pair:
-        case BitmapFontErrorCode::not_parsed:
-        case BitmapFontErrorCode::not_laid_out:
             return BitmapFontErrorKind::malformed;
         case BitmapFontErrorCode::unsupported_record:
             return BitmapFontErrorKind::unsupported;

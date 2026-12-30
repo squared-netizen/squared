@@ -82,6 +82,16 @@ Query Query::parse( std::string_view line )
         return query;
     }
     query.kind_ = Kind::words;
+    // Nearly every line: words, with no quote to read and no command first.
+    // Said without splitting it, as one is read at each key typed.
+    if( line.find_first_of( "'\"\\" ) == std::string_view::npos ) {
+        const std::size_t from = line.find_first_not_of( " \t\n" );
+        const std::string_view first =
+            line.substr( from, line.find_first_of( " \t\n", from ) - from );
+        if( first != "sqedit" && first != "match" ) {
+            return query;
+        }
+    }
 
     bool unclosed = false;
     std::vector<std::string> args = shell_words( line, &unclosed );

@@ -15,7 +15,7 @@ Regenerate with ``sqmake sizes``.
 | `graphics::Color` | 16 | 4 |
 | `gui::PointerEvent` | 32 | 8 |
 | `gui::TooltipConfig` | 40 | 8 |
-| `gui::FontResource` | 312 | 8 |
+| `gui::FontResource` | 264 | 8 |
 | `gui::ColorDrawable` | 48 | 8 |
 | `gui::RegionDrawable` | 32 | 8 |
 | `gui::NinePatchDrawable` | 400 | 8 |
@@ -24,28 +24,28 @@ Regenerate with ``sqmake sizes``.
 | `gui::ButtonStyle` | 128 | 8 |
 | `gui::LabelStyle` | 56 | 8 |
 | `gui::WindowStyle` | 176 | 8 |
-| `gui::Skin` | 688 | 8 |
+| `gui::Skin` | 936 | 8 |
 | `gui::Actor` | 72 | 8 |
 | `gui::Group` | 96 | 8 |
 | `gui::Widget` | 136 | 8 |
-| `gui::Label` | 208 | 8 |
-| `gui::Button` | 304 | 8 |
-| `gui::ToggleButton` | 344 | 8 |
-| `gui::CheckBox` | 376 | 8 |
-| `gui::TextField` | 264 | 8 |
-| `gui::Slider` | 240 | 8 |
-| `gui::ProgressBar` | 184 | 8 |
-| `gui::Panel` | 168 | 8 |
-| `gui::Cell` | 72 | 8 |
-| `gui::Table` | 240 | 8 |
-| `gui::LinearLayout` | 128 | 8 |
-| `gui::ScrollPane` | 168 | 8 |
-| `gui::List` | 384 | 8 |
-| `gui::PaneFrame` (internal) | 168 | 8 |
-| `gui::Ui` | 1048 | 8 |
+| `gui::Label` | 256 | 8 |
+| `gui::Button` | 328 | 8 |
+| `gui::ToggleButton` | 360 | 8 |
+| `gui::CheckBox` | 384 | 8 |
+| `gui::TextField` | 456 | 8 |
+| `gui::Slider` | 216 | 8 |
+| `gui::ProgressBar` | 176 | 8 |
+| `gui::Panel` | 160 | 8 |
+| `gui::Cell` | 88 | 8 |
+| `gui::Table` | 216 | 8 |
+| `gui::LinearLayout` | 176 | 8 |
+| `gui::ScrollPane` | 208 | 8 |
+| `gui::List` | 456 | 8 |
+| `gui::PaneFrame` (internal) | 240 | 8 |
+| `gui::Ui` | 1424 | 8 |
 | `gui::ButtonGroup` | 40 | 8 |
-| `gui::InputEvent` | 80 | 8 |
-| `gui::SkinLoadIssue` | 72 | 8 |
+| `gui::InputEvent` | 88 | 8 |
+| `gui::SkinLoadIssue` | 56 | 8 |
 | `gui::LayoutNode` | 32 | 8 |
 | `gui::Layout` | 72 | 8 |
 | `gui::LayoutWriter` | 192 | 8 |
@@ -54,14 +54,14 @@ Regenerate with ``sqmake sizes``.
 | `graphics::BitmapGlyph` | 48 | 8 |
 | `graphics::GlyphPlacement` | 56 | 8 |
 | `graphics::BitmapFontError` | 12 | 4 |
-| `app::Event` | 88 | 8 |
-| `files::FileHandle` | 48 | 8 |
+| `app::Event` | 80 | 8 |
+| `files::FileHandle` | 40 | 8 |
 | `files::PosixFileSystem` | 104 | 8 |
 | `files::FileError` | 12 | 4 |
 | `files::MappedFile` | 40 | 8 |
 | `term::KeyBytes` | 16 | 1 |
-| `data::JsonValue` | 56 | 8 |
-| `data::JsonError` | 64 | 8 |
+| `data::JsonValue` | 32 | 8 |
+| `data::JsonError` | 12 | 4 |
 | `assets::AssetError` | 12 | 4 |
 | `messaging::Name` | 8 | 8 |
 | `messaging::Address` | 16 | 8 |
@@ -80,14 +80,14 @@ Regenerate with ``sqmake sizes``.
 | `console::InputLine` | 2648 | 8 |
 | `console::Commands` | 2056 | 8 |
 | `console::Groups` | 2192 | 8 |
-| `console::Console` | 74592 | 8 |
+| `console::Console` | 74600 | 8 |
 | `console::TelegraphTools` | 15568 | 8 |
 | `console::Bridge` | 17376 | 8 |
 | `console::Quad` | 20 | 4 |
 | `console::Frame` | 24 | 4 |
-| `console::Renderer` | 16416 | 4 |
-| `std::string` | 32 | 8 |
-| `std::function<void()>` | 32 | 8 |
+| `console::Renderer` | 208 | 8 |
+| `std::string` | 24 | 8 |
+| `Callback<void()>` (`sq.function`) | 16 | 8 |
 
 ## Reading this
 
@@ -95,22 +95,24 @@ Regenerate with ``sqmake sizes``.
 at 16, `Color` at 16, `PointerEvent` at 32. These are packed sensibly and
 there is nothing to reclaim.
 
-**Widget instances are dominated by strings and callbacks.** `Widget` is 136
-bytes: 96 from `gui::Group`, two bools, and a 32-byte
-`std::function` tooltip factory that every widget pays for whether or not it
-has a tooltip. `Button` at 304 bytes is `Widget` plus a 32-byte label string,
-a 32-byte style-name string, a 32-byte callback, a 32-byte glyph string, and
-two 16-byte `shared_ptr`s. `CheckBox` reaches 376 bytes.
+**Widget instances are dominated by strings.** `Widget` is 136 bytes: 96
+from `gui::Group`, a 16-byte `Callback` for its tooltip, and flags. `Button`
+at 328 bytes is `Widget` plus three 24-byte strings (its label, its style's
+name, its glyph), a 16-byte `Callback`, two 16-byte `shared_ptr`s, and a
+shrunk text's glyphs. `CheckBox` is 384.
 
-A screen with 200 widgets is therefore roughly 50&ndash;70&nbsp;KB of widget
-objects before any content. That is not alarming, but the composition of it
-is: a large fraction is short strings and empty `std::function`s.
+Until 2026-12-30 each callback was a `std::function` of 32 bytes: a widget
+was 16 bytes larger, a button and a slider 32, a check box 48.
 
-**`Skin` is 688 bytes of object plus heap.** Ten hash maps, each allocating a
+A screen with 200 widgets is therefore roughly 40&ndash;60&nbsp;KB of widget
+objects before any content. That is not alarming, but a large fraction of
+it is short strings.
+
+**`Skin` is 936 bytes of object plus heap.** Ten hash maps, each allocating a
 bucket array on first insert and one node per entry, each node carrying a
-32-byte `std::string` key. This is the first thing priority 1 points at.
+24-byte `std::string` key. This is the first thing priority 1 points at.
 
-**`Ui` is 1,048 bytes**, one instance per application. Not a concern.
+**`Ui` is 1,416 bytes**, one instance per application. Not a concern.
 
 **`NinePatchDrawable` is 400 bytes**, nine precomputed `TextureRegion`s that
 are derivable from 56 bytes of source data.
@@ -160,7 +162,7 @@ to 80 bytes when its four-byte modifiers became the one-byte `app::KeyModifiers`
 | Snapshots (`messaging`, 12.3c) | on the model's thread, when a snapshot is larger than its buffer's largest: three buffers a key, each as large as the largest snapshot written into it (a terminal's screen at 50 x 40: 24 KB, so 72 KB); the UI never allocates. The line holds `TELEGRAPH_SNAPSHOTS` (4) channels of 120 bytes. `term::ScreenPublisher`: 4 bytes a row of versions, when the screen grows ([messaging.md](messaging.md#snapshots-123c-2026-11-03)) | global `new`, `unique_ptr<std::byte[]>` |
 | `font::GlyphAtlas` | construction only: the image (width x height bytes, 1 MB by default) and its table (24 bytes a slot, two slots a glyph: 96 KB for 2,048); `glyph` never allocates. `FontSet` holds its faces by value (no allocation of its own) ([font.md](font.md#glyphatlas)) | global `new`, two `unique_ptr<T[]>` |
 | `term::Pty::spawn` | each program started: its arguments and environment as C strings and their pointer tables, freed before `spawn` returns; the `Pty` is 16 bytes (`static_assert`ed) and nothing else of it allocates | global `new`, a `std::string` and two `std::vector`s |
-| `std::function` assignment | per callback with captures past SBO | global `new` |
+| `sq::Callback` made | one per callback that captures more than a pointer; its copies share it, and calling, copying and moving allocate nothing | global `new` |
 | `std::string` assignment | per name past SSO (15 bytes) | global `new` |
 
 **Most things allocate from the global allocator.** Since 2026-12-28 there

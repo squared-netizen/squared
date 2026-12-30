@@ -1,5 +1,6 @@
 export module sq.settings:settings;
 
+import sq.function;
 import std;
 import sq.data;
 import sq.gui;
@@ -239,16 +240,15 @@ class Settings final
          * version they were kept by (0 when none was). False when it could
          * not, and the version stays.
          */
-        using Migrate = bool ( * )( void *context, preferences::Preferences &preferences,
-                                    std::uint32_t from ) noexcept;
+        using Migrate =
+            sq::Callback<bool( preferences::Preferences &preferences, std::uint32_t from )>;
 
         /**
          * @brief The version of the app's settings (1 and up; 0, the
          * default, keeps none) and its step from an older one. `migrate`
          * runs it. Before `apply`.
          */
-        void set_version( std::uint32_t version, Migrate migrate = nullptr,
-                          void *context = nullptr ) noexcept;
+        void set_version( std::uint32_t version, Migrate migrate = {} ) noexcept;
 
         /**
          * @brief Bring the preferences to the app's version: when they were
@@ -377,9 +377,9 @@ class Settings final
         [[nodiscard]] std::optional<FileKindOwner> removed_kind( std::string_view extension ) const;
 
         /** @brief Told on the UI thread when Remove takes a plugin, before PluginsChanged. */
-        using PluginRemoved = void ( * )( void *context, const RemovedPlugin &removed ) noexcept;
-        /** @brief What the app drops when a plugin is removed (its pins, its library). Null for none. */
-        void set_plugin_removed( PluginRemoved removed, void *context = nullptr ) noexcept;
+        using PluginRemoved = sq::Callback<void( const RemovedPlugin &removed )>;
+        /** @brief What the app drops when a plugin is removed (its pins, its library). Empty for none. */
+        void set_plugin_removed( PluginRemoved removed = {} ) noexcept;
 
         /**
          * @brief A plugin's declared settings (its `setting` items: `id`,
@@ -394,13 +394,13 @@ class Settings final
         declared_settings( const PluginName &plugin );
 
         /** @brief Told on the UI thread when a plugin is imported or removed. */
-        using PluginsChanged = void ( * )( void *context ) noexcept;
+        using PluginsChanged = sq::Callback<void()>;
 
         /**
          * @brief What the app does when the plugins change (Import a
-         * plugin..., Remove): ask each what it offers again. Null for none.
+         * plugin..., Remove): ask each what it offers again. Empty for none.
          */
-        void set_plugins_changed( PluginsChanged changed, void *context = nullptr ) noexcept;
+        void set_plugins_changed( PluginsChanged changed = {} ) noexcept;
 
         [[nodiscard]] StandardSettings standard() const noexcept { return standard_; }
         [[nodiscard]] std::span<const SettingSection> sections() const noexcept
@@ -427,8 +427,8 @@ class Settings final
          * @brief Writes the preferences to a file, or reads them back from
          * one (preferences.md, "Export and import"); false when it failed.
          */
-        using Transfer = bool ( * )( void *context, preferences::Preferences &preferences,
-                                     std::string_view path ) noexcept;
+        using Transfer =
+            sq::Callback<bool( preferences::Preferences &preferences, std::string_view path )>;
 
         /**
          * @brief Export... and Import... in the Preferences section: each
@@ -439,10 +439,9 @@ class Settings final
          * same day: none is overwritten unless the person says so); after an
          * import every setting is applied again and the screen shown again.
          * Until set, the preferences' own: `Preferences::export_to`, and
-         * `import_from` replacing them whole. Null hides the button.
+         * `import_from` replacing them whole. An empty one hides the button.
          */
-        void set_transfer( Transfer export_to, Transfer import_from,
-                           void *context = nullptr ) noexcept;
+        void set_transfer( Transfer export_to, Transfer import_from = {} ) noexcept;
 
         /**
          * @brief Buttons the screen shows first, under Back, for the place it
@@ -538,13 +537,13 @@ class Settings final
         /// What a search finds in a card, with no row made: added to `found`,
         /// the entries of an app's card in the order card_rows shows them (a
         /// match its toggle hides leads to the toggle), or `card_mark` for
-        /// one of squared's whose title or line matches. False when none.
+        /// one of squared's whose title or line, as `shown` has them, matches. False when none.
         /// The Settings screen compares what it finds at each key typed with
         /// what it last showed, and makes the rows again only when it differs.
-        bool card_found( CardRef card, const text::Query &query, const void *card_mark,
-                         std::vector<const void *> &found ) const;
+        bool card_found( CardRef card, const gui::Card &shown, const text::Query &query,
+                         const void *card_mark, std::vector<const void *> &found ) const;
         /// Back, asked first while the screen is shown: closes the open card.
-        static bool back_taken( void *context ) noexcept;
+        bool back_taken() noexcept;
 
         /// A plugin's declared setting as the screen draws it: its strings
         /// kept here, beside the entry that names them.
@@ -559,10 +558,10 @@ class Settings final
         };
         std::map<std::string, DeclaredSetting, std::less<>> declared_;
 
-        static void exported( void *context, std::string_view path ) noexcept;
-        static void look_picked( void *context, std::string_view path ) noexcept;
+        void exported( std::string_view path ) noexcept;
+        void look_picked( std::string_view path ) noexcept;
         void look_dialog();
-        static void plugin_picked( void *context, std::string_view path ) noexcept;
+        void plugin_picked( std::string_view path ) noexcept;
         void plugin_dialog();
         /// The plugin kept as `id`, when it is one for this app.
         [[nodiscard]] std::optional<PluginName> plugin( std::string_view id ) const;
@@ -570,7 +569,7 @@ class Settings final
         [[nodiscard]] std::string_view app_id() const noexcept;
         /// The tokens of the look `id` (built in or kept), or none when it does not read.
         [[nodiscard]] std::optional<gui::Tokens> look_tokens( std::string_view id ) const;
-        static void imported( void *context, std::string_view path ) noexcept;
+        void imported( std::string_view path ) noexcept;
         void transfer_dialog( bool exporting );
 
         Stage &stage_;
@@ -583,20 +582,16 @@ class Settings final
         std::size_t open_card_ = no_card;
         /// The screen's view while it is shown; null when it is not.
         CardsView *view_ = nullptr;
-        Transfer export_to_ = nullptr;
-        Transfer import_from_ = nullptr;
-        PluginsChanged plugins_changed_ = nullptr;
-        void *plugins_context_ = nullptr;
-        PluginRemoved plugin_removed_ = nullptr;
-        void *removed_context_ = nullptr;
+        Transfer export_to_;
+        Transfer import_from_;
+        PluginsChanged plugins_changed_;
+        PluginRemoved plugin_removed_;
         /// The removed plugins' file kinds, by extension (removed_kinds_file); an empty object when none.
         [[nodiscard]] data::JsonValue removed_kinds() const;
         void keep_removed_kinds( const data::JsonValue &kinds );
-        void *transfer_context_ = nullptr;
         const gui::BuiltInLook *default_look_ = nullptr;
         std::uint32_t version_ = 0;
-        Migrate migrate_ = nullptr;
-        void *migrate_context_ = nullptr;
+        Migrate migrate_;
         /// The id of the look the last apply set; empty before one.
         std::string applied_look_;
         /// The preferences' generation at the last apply; none before one

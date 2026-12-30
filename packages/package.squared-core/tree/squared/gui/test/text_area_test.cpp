@@ -116,8 +116,7 @@ int main()
     auto made = std::make_unique<TextArea>( "hello\nworld\nthird" );
     TextArea &area = *made;
     int changes = 0;
-    area.set_on_change(
-        []( void *context, TextArea & ) noexcept { ++*static_cast<int *>( context ); }, &changes );
+    area.set_on_change( [&changes]( TextArea & ) { ++changes; } );
     ui.set_content( std::move( made ) );
     ui.layout( painter );
     const Rectangle at = root_bounds( area );

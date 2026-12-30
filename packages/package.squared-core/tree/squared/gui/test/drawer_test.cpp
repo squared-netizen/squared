@@ -87,8 +87,7 @@ int main()
     auto panel = std::make_unique<Table>();
     panel->add( std::make_unique<Button>( "Inside", [&inside] { ++inside; } ) );
     drawer.set_content( std::move( panel ) );
-    drawer.set_on_change( []( void *, Drawer &, bool open ) noexcept { changes.push_back( open ); },
-                          nullptr );
+    drawer.set_on_change( []( Drawer &, bool open ) { changes.push_back( open ); } );
     stack->add( std::move( made ) );
     ui.set_content( std::move( stack ) );
     ui.layout( painter );

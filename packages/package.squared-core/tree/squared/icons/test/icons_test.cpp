@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 
+import sq.function;
 import sq.icons;
 import sq.gui;
 import sq.graphics;
@@ -145,7 +146,7 @@ void picker()
     IconPicker picker( icons );
     picker.set_bounds( 0.0F, 0.0F, 400.0F, 640.0F );
     Told seen;
-    picker.set_on_chosen( told, &seen );
+    picker.set_on_chosen( sq::bind_front<&told>( &seen ) );
 
     // At first: every set, as many as are shown at most.
     CHECK( picker.shown().size() == IconPicker::most_shown );

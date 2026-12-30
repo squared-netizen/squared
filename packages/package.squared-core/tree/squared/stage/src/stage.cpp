@@ -8,6 +8,7 @@ module sq.stage;
 import sq.app;
 import sq.files;
 import sq.font;
+import sq.function;
 import sq.graphics;
 import sq.gui;
 import sq.memory;
@@ -386,9 +387,8 @@ struct Stage::Drawing final
         std::shared_ptr<gui::FontResource> font;
         graphics::SpriteBatch batch;
         gui::Ui ui{ logical_short_side, logical_short_side };
-        /// What the screen shown takes Back for (Stage::take_back), and its context.
-        BackHook back_hook = nullptr;
-        void *back_context = nullptr;
+        /// What the screen shown takes Back for (Stage::take_back).
+        BackHook back_hook;
         /// The pixels to a unit the font was baked at (0: the atlas's font,
         /// never baked again). Before `loaded`, whose making sets it.
         float baked_at = 0.0F;
@@ -541,17 +541,17 @@ bool Stage::Drawing::bake_font( files::FileSystem &files, float pixels_per_unit 
     }
     page->set_filter( graphics::TextureFilter::Linear, graphics::TextureFilter::Linear );
     std::vector<graphics::TextureRegion> pages{ graphics::TextureRegion( *page ) };
-    auto resource = std::make_shared<gui::FontResource>(
+    gui::ResourceResult<gui::FontResource> resource = gui::FontResource::resolved_from(
         "default.fnt", std::move( bitmap ), std::move( pages ),
         static_cast<float>( sized.info().size ) / static_cast<float>( pixels ) );
-    if( !resource->resolved() ) {
+    if( !resource.has_value() ) {
         return false;
     }
     glyphs = std::move( page );
     if( font != nullptr && baked_at > 0.0F ) {
         *font = std::move( *resource ); // the styles and the painter hold this one
     } else {
-        font = std::move( resource );
+        font = std::make_shared<gui::FontResource>( std::move( *resource ) );
     }
     baked_at = pixels_per_unit;
     return true;
@@ -590,12 +590,13 @@ bool Stage::Drawing::load_font( files::FileSystem &files, std::string &why )
         }
         pages.push_back( packed->region() );
     }
-    font = std::make_shared<gui::FontResource>( "default.fnt", std::move( bitmap ),
-                                                std::move( pages ) );
-    if( !font->resolved() ) {
-        why = path + ": the font did not resolve";
+    gui::ResourceResult<gui::FontResource> made =
+        gui::FontResource::resolved_from( "default.fnt", std::move( bitmap ), std::move( pages ) );
+    if( !made.has_value() ) {
+        why = path + ": " + made.error().what();
         return false;
     }
+    font = std::make_shared<gui::FontResource>( std::move( *made ) );
     return true;
 }
 
@@ -719,16 +720,14 @@ float Stage::pixels_per_unit() const noexcept
     return logical_width_ > 0.0F ? static_cast<float>( pixel_width_ ) / logical_width_ : 0.0F;
 }
 
-void Stage::on_surface( SurfaceHook hook, void *context ) noexcept
+void Stage::on_surface( SurfaceHook hook ) noexcept
 {
-    surface_hook_ = hook;
-    surface_context_ = hook != nullptr ? context : nullptr;
+    surface_hook_ = std::move( hook );
 }
 
-void Stage::after_next_frame( FrameHook hook, void *context ) noexcept
+void Stage::after_next_frame( FrameHook hook ) noexcept
 {
-    frame_hook_ = hook;
-    frame_context_ = hook != nullptr ? context : nullptr;
+    frame_hook_ = std::move( hook );
 }
 
 bool Stage::on_files_moved( FilesMoved moved, void *context ) noexcept
@@ -804,7 +803,8 @@ void Stage::attach( app::Runtime &runtime )
     // Copy, Cut and Paste find it.
     // 2026-12-23: 2456, what the screen shown takes Back for, and its
     // context (16; plugin Sprint 6b).
-    static_assert( sizeof( Drawing ) == 2456 + tables );
+    // 2026-12-30: 2464, the Ui's touches in a flat map, whose room stays (8).
+    static_assert( sizeof( Drawing ) == 2464 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
@@ -1044,8 +1044,8 @@ void Stage::surface_created( graphics::Context &graphics ) noexcept
         say( "stage: the skin's textures did not come back" );
     }
     // The app's own textures, before its widgets are made again over them.
-    if( surface_hook_ != nullptr ) {
-        surface_hook_( surface_context_, graphics );
+    if( surface_hook_ ) {
+        surface_hook_( graphics );
     }
     resize( graphics.pixel_width(), graphics.pixel_height() );
     if( !graphics.resources_preserved() ) {
@@ -1332,9 +1332,9 @@ void Stage::end_pinch() noexcept
     pinch.zooming = false;
     // Two fingers down and up again, quickly, never pinched: a tap, the app's.
     constexpr auto tap_time = std::chrono::milliseconds( 400 );
-    if( !pinch.claimed && !zoomed && two_finger_tap_ != nullptr &&
+    if( !pinch.claimed && !zoomed && two_finger_tap_ &&
         std::chrono::steady_clock::now() - pinch.began < tap_time ) {
-        two_finger_tap_( two_finger_tap_context_, pinch.middle_x, pinch.middle_y );
+        two_finger_tap_( pinch.middle_x, pinch.middle_y );
     }
     if( pinch.claimed ) {
         pinch.claimed = false;
@@ -1476,11 +1476,10 @@ void Stage::render( graphics::Context &graphics ) noexcept
         drawing_->ui.paint( drawing_->painter, area );
     }
     drawing_->batch.end();
-    if( frame_hook_ != nullptr ) {
+    if( frame_hook_ ) {
         // Forgotten first: the hook may ask for the next frame again.
-        const FrameHook hook = std::exchange( frame_hook_, nullptr );
-        void *const context = std::exchange( frame_context_, nullptr );
-        hook( context );
+        const FrameHook hook = std::exchange( frame_hook_, {} );
+        hook();
     }
 }
 
@@ -1578,8 +1577,7 @@ bool Stage::back() noexcept
 {
     const Counts counts = after();
     // The screen first, once no pane is over it: a tab of its own it closes.
-    if( counts.panes == 0 && drawing_ != nullptr && drawing_->back_hook != nullptr &&
-        drawing_->back_hook( drawing_->back_context ) ) {
+    if( counts.panes == 0 && drawing_ != nullptr && drawing_->back_hook && drawing_->back_hook() ) {
         return true;
     }
     if( counts.panes == 0 && counts.depth <= 1 ) {
@@ -1589,11 +1587,10 @@ bool Stage::back() noexcept
     return true;
 }
 
-void Stage::take_back( BackHook hook, void *context ) noexcept
+void Stage::take_back( BackHook hook ) noexcept
 {
     if( drawing_ != nullptr ) {
-        drawing_->back_hook = hook;
-        drawing_->back_context = context;
+        drawing_->back_hook = std::move( hook );
     }
 }
 
@@ -1966,7 +1963,7 @@ void Stage::show_top() noexcept
     gui::Table &root = *table;
     // The old screen's widgets go: what took Back with them. The new one's
     // own widget sets it again as it is built.
-    take_back( nullptr, nullptr );
+    take_back( nullptr );
     // The bound widgets go with the old content, and the panes' windows: the
     // ones that stay are built again below.
     unbind_all();
@@ -1988,7 +1985,7 @@ void Stage::show_top() noexcept
     hooks.custom = &Stage::made;
     hooks.listed = &Stage::listed;
     // Icons only when the app gave a source: without one they are not drawn.
-    hooks.icon = icon_source_ != nullptr ? &Stage::icon : nullptr;
+    hooks.icon = icon_source_ ? &Stage::icon : nullptr;
     hooks.context = this;
     const gui::LayoutCheck check = gui::instantiate( *layout, root, widgets->skin(), hooks );
     broken_ = !built( *layout, check );
@@ -2514,14 +2511,14 @@ void Stage::build_pane( Pane &pane ) noexcept
     frame->set_modal( modal );
     frame->set_title( std::string( layout->text( layout->pane().title ) ) );
     if( layout->pane().close ) {
-        frame->set_on_close( &Stage::closed_by_button, &pane );
+        frame->set_on_close( sq::bind_front<&Stage::closed_by_button>( &pane ) );
     }
     gui::LayoutHooks hooks;
     hooks.tapped = &Stage::tapped_in_pane;
     hooks.bound = &Stage::bound_in_pane;
     hooks.custom = &Stage::made_in_pane;
     hooks.listed = &Stage::listed_in_pane;
-    hooks.icon = icon_source_ != nullptr ? &Stage::icon_in_pane : nullptr;
+    hooks.icon = icon_source_ ? &Stage::icon_in_pane : nullptr;
     hooks.context = &pane;
     gui::Table &table = frame->content_table();
     const gui::LayoutCheck check = gui::instantiate( *layout, table, widgets->skin(), hooks );
@@ -2706,8 +2703,7 @@ Stage::Binding *Stage::bind( std::uint8_t owner, const gui::Layout &layout,
     slot->sends_set = node.sends_set;
     // A row's item's value with no item yet (uid 0) is not an address.
     const bool addressed = !node.row_uid || address.uid != 0;
-    // The widgets' callbacks are std::function (the gui's, from before):
-    // two pointers fit in its own storage, so this allocates nothing.
+    // Two pointers: one small allocation for each, as the screen is built.
     const auto toggled = [this, &widget]( bool on ) { edited( widget, on ); };
     const auto moved = [this, &widget]( float value ) { edited( widget, value ); };
     if( node.sends_set ) {
@@ -2719,13 +2715,16 @@ Stage::Binding *Stage::bind( std::uint8_t owner, const gui::Layout &layout,
                 static_cast<gui::Slider &>( widget ).set_on_change( moved );
                 break;
             case gui::NodeType::text_field:
-                static_cast<gui::TextField &>( widget ).set_on_commit( &Stage::committed, this );
+                static_cast<gui::TextField &>( widget ).set_on_commit(
+                    sq::bind_front<&Stage::committed>( this ) );
                 break;
             case gui::NodeType::choice:
-                static_cast<gui::Choice &>( widget ).set_on_change( &Stage::chosen, this );
+                static_cast<gui::Choice &>( widget ).set_on_change(
+                    sq::bind_front<&Stage::chosen>( this ) );
                 break;
             case gui::NodeType::number_field:
-                static_cast<gui::NumberField &>( widget ).set_on_change( &Stage::numbered, this );
+                static_cast<gui::NumberField &>( widget ).set_on_change(
+                    sq::bind_front<&Stage::numbered>( this ) );
                 break;
             default:
                 break;
@@ -2959,9 +2958,9 @@ void Stage::edited( gui::Widget &widget, float value ) noexcept
     binding->sending = true;
 }
 
-void Stage::committed( void *context, gui::TextField &field ) noexcept
+void Stage::committed( gui::TextField &field ) noexcept
 {
-    static_cast<Stage *>( context )->edited( field );
+    edited( field );
 }
 
 void Stage::edited( gui::TextField &field ) noexcept
@@ -2973,24 +2972,23 @@ void Stage::edited( gui::TextField &field ) noexcept
     send_text( *binding, field.text() );
 }
 
-void Stage::chosen( void *context, gui::Choice &choice, std::size_t index ) noexcept
+void Stage::chosen( gui::Choice &choice, std::size_t index ) noexcept
 {
-    auto &stage = *static_cast<Stage *>( context );
-    Binding *binding = stage.applying_ ? nullptr : stage.binding_of( choice );
+    Binding *binding = applying_ ? nullptr : binding_of( choice );
     if( binding == nullptr || !binding->sends_set || index == gui::Choice::none ) {
         return;
     }
     if( binding->value == messaging::ValueType::integer ) {
-        stage.edited( choice, static_cast<float>( index ) );
+        edited( choice, static_cast<float>( index ) );
     } else {
-        stage.send_text( *binding, choice.items()[index] );
+        send_text( *binding, choice.items()[index] );
     }
 }
 
-void Stage::numbered( void *context, gui::NumberField &field, double value ) noexcept
+void Stage::numbered( gui::NumberField &field, double value ) noexcept
 {
     // As a slider's: the frame sends the last of a drag.
-    static_cast<Stage *>( context )->edited( field, static_cast<float>( value ) );
+    edited( field, static_cast<float>( value ) );
 }
 
 void Stage::send_text( Binding &binding, std::string_view text ) noexcept
@@ -3129,9 +3127,9 @@ void Stage::add_list( std::uint8_t owner, const gui::Layout &layout, const gui::
     hooks.tapped_row = &Stage::tapped_row_uid;
     hooks.bound = &Stage::bound_in_row;
     hooks.custom = &Stage::made_in_row;
-    hooks.icon = icon_source_ != nullptr ? &Stage::icon_in_row : nullptr;
+    hooks.icon = icon_source_ ? &Stage::icon_in_row : nullptr;
     list.set_row_hooks( hooks, &shown );
-    list.set_on_row( &Stage::row_shown, &shown );
+    list.set_on_row( sq::bind_front<&Stage::row_shown>( &shown ) );
     // Its count stays in the cache while it is shown.
     static_cast<void>( telegraph_.bind( { shown.count, 0 } ) );
     const std::optional<messaging::CachedValue> count = telegraph_.find( { shown.count, 0 } );
@@ -3199,10 +3197,10 @@ void Stage::keep_item( ListBinding &shown, std::uint32_t uid, bool keep ) noexce
     }
 }
 
-void Stage::row_shown( void *context, gui::List & /*list*/, std::size_t slot,
+void Stage::row_shown( ListBinding *binding, gui::List & /*list*/, std::size_t slot,
                        std::uint32_t /*index*/ ) noexcept
 {
-    ListBinding &shown = *static_cast<ListBinding *>( context );
+    ListBinding &shown = *binding;
     shown.stage->show_row( shown, slot );
 }
 
@@ -3405,10 +3403,10 @@ void Stage::tapped_in_pane( void *context, std::string_view line ) noexcept
     stage.change( { gui::TapKind::close, slot, {} } );
 }
 
-void Stage::closed_by_button( void *context ) noexcept
+void Stage::closed_by_button( Pane *closed ) noexcept
 {
     // As a `close` tap in it: this pane, once the tap is done.
-    Pane &pane = *static_cast<Pane *>( context );
+    Pane &pane = *closed;
     Stage &stage = *pane.stage;
     const auto slot = static_cast<std::uint8_t>( &pane - stage.panes_.data() );
     stage.change( { gui::TapKind::close, slot, {} } );
@@ -3453,22 +3451,20 @@ std::unique_ptr<gui::Widget> Stage::made_in_row( void *context, std::string_view
     return made( list_of_row( context ).stage, name );
 }
 
-void Stage::set_icons( IconSource source, void *context ) noexcept
+void Stage::set_icons( IconSource source ) noexcept
 {
-    icon_source_ = source;
-    icon_context_ = context;
+    icon_source_ = std::move( source );
 }
 
 gui::DrawablePtr Stage::icon_named( std::string_view name ) const
 {
-    return icon_source_ != nullptr ? icon_source_( icon_context_, name ) : nullptr;
+    return icon_source_ ? icon_source_( name ) : nullptr;
 }
 
 gui::DrawablePtr Stage::icon( void *context, std::string_view name )
 {
     const auto &stage = *static_cast<Stage *>( context );
-    return stage.icon_source_ != nullptr ? stage.icon_source_( stage.icon_context_, name )
-                                         : nullptr;
+    return stage.icon_source_ ? stage.icon_source_( name ) : nullptr;
 }
 
 gui::DrawablePtr Stage::icon_in_pane( void *context, std::string_view name )

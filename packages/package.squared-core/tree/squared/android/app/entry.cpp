@@ -694,6 +694,10 @@ enum class UiJob : std::uint8_t {
     background = 4,
     /// The drawer tags the App keeps clear of the system gestures (gesture_exclusion).
     gesture_exclusion = 5,
+    /// The keyboard up: the window turns as the phone is held (app.turn_to_type).
+    turn_to_type = 6,
+    /// The keyboard down: held again as the app asked.
+    turn_back = 7,
 };
 
 /// One activity's way to its UI thread.
@@ -702,6 +706,10 @@ struct UiThread
         std::atomic<ANativeActivity *> activity{ nullptr };
         int read_fd{ -1 };
         int write_fd{ -1 };
+        /// The orientation the app holds the window in, kept while it is typed in
+        /// (ActivityInfo's; UI thread only). `unset`: not typed in.
+        static constexpr jint unset = -1000;
+        jint held{ unset };
 };
 
 /// Two: Android may make the next activity before the last one is destroyed.
@@ -857,6 +865,31 @@ void move_task_to_back( JNIEnv *env, jobject activity )
     }
 }
 
+/// A window held one way (the manifest's screenOrientation, or what the app's
+/// host asked for) turned as the phone is held while it is typed in, and held
+/// again after. FULL_USER: a rotation lock is respected. UI thread only.
+void turn_to_type( UiThread &thread, JNIEnv *env, jobject activity, bool typing )
+{
+    constexpr jint full_user = 13; // ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    if( env == nullptr || activity == nullptr || typing == ( thread.held != UiThread::unset ) ) {
+        return;
+    }
+    jclass type = env->GetObjectClass( activity );
+    jmethodID get =
+        type != nullptr ? env->GetMethodID( type, "getRequestedOrientation", "()I" ) : nullptr;
+    if( get != nullptr ) {
+        const jint held = typing ? env->CallIntMethod( activity, get ) : UiThread::unset;
+        call_void_int( env, activity, "setRequestedOrientation", typing ? full_user : thread.held );
+        thread.held = held;
+    }
+    if( type != nullptr ) {
+        env->DeleteLocalRef( type );
+    }
+    if( env->ExceptionCheck() != JNI_FALSE ) {
+        env->ExceptionClear();
+    }
+}
+
 /// The looper's callback, on the UI thread: run each job waiting in the pipe.
 int on_ui_jobs( int fd, int events, void *data )
 {
@@ -880,6 +913,11 @@ int on_ui_jobs( int fd, int events, void *data )
                     break;
                 case UiJob::gesture_exclusion:
                     set_gesture_exclusion( activity->env, activity->clazz, activity->sdkVersion );
+                    break;
+                case UiJob::turn_to_type:
+                case UiJob::turn_back:
+                    turn_to_type( thread, activity->env, activity->clazz,
+                                  jobs[static_cast<std::size_t>( i )] == UiJob::turn_to_type );
                     break;
             }
         }
@@ -2424,6 +2462,10 @@ struct Platform
             if( keyboard != keyboard_up ) {
                 keyboard_up = keyboard;
                 fast_measure_frames = std::max( fast_measure_frames, 24 );
+#ifdef SQUARED_TURN_TO_TYPE
+                static_cast<void>( post_ui_job( native_activity, keyboard ? UiJob::turn_to_type
+                                                                          : UiJob::turn_back ) );
+#endif
             }
             constexpr auto measure_interval = std::chrono::milliseconds( 500 );
             if( fast_measure_frames > 0 ) {
@@ -3007,6 +3049,7 @@ extern "C" JNIEXPORT void squared_on_create( ANativeActivity *activity, void *sa
             thread.write_fd = -1;
             break;
         }
+        thread.held = UiThread::unset;
         thread.activity.store( activity, std::memory_order_release );
         break;
     }

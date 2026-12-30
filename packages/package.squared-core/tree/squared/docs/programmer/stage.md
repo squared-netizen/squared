@@ -138,7 +138,7 @@ edit not finished ([What is kept](#what-is-kept)).
 | `push( layout )` | show `layout` over the screen there is. False, and reported, when the stack holds `max_depth` (16), or `layout` is a pane |
 | `replace( layout )` | show `layout` instead of the screen there is, or as the first. False, and reported, for a pane |
 | `back()` | what the back button does, once no popup is open (the button closes the one on top first, and does nothing else: 1.78.0): close the top pane if one is open; else what the screen took Back for (`take_back`), if it takes it; or else back to the screen beneath. False at the first screen with no pane open and nothing taken: nothing to go back to |
-| `take_back( hook, context )` | the screen shown takes Back first, once no pane is open: `hook( context )` true means it took it (a tab of its own closed). Set by the screen's widget as it is built; forgotten when the screen is built again or another is shown |
+| `take_back( hook )` | the screen shown takes Back first, once no pane is open: `hook()` true means it took it (a tab of its own closed). Set by the screen's widget as it is built; forgotten when the screen is built again or another is shown |
 | `open( layout )` | open the pane `layout` over the screen shown (below). False, and reported, when `max_panes` (4) are open or `layout` is a screen |
 | `open<S>()` | open the C++ screen `S` as a pane |
 | `close()` | close the top pane. False when none is open |
@@ -155,8 +155,8 @@ edit not finished ([What is kept](#what-is-kept)).
 | `telegraph()` | the UI end of the Telegraph |
 | `files()` | the app's files, the platform's (`Internal` is what the APK bundles): what a custom widget reads its own from (`files()->internal( "fonts/a.ttf" ).map()`); nullptr before the first window (12.3d) |
 | `pixels_per_unit()` | pixels to a logical unit (the shorter side is 720 units at 100% zoom), for a widget that draws pixel-exact, as a terminal's glyphs; 0 before the first window (12.3d) |
-| `on_surface( hook, context )` | `hook( context, graphics )` each time the drawing surface is made, before the screen is built again: where an app's own textures come back (`texture.restore( graphics )`). One; null removes it (12.3d) |
-| `after_next_frame( hook, context )` | `hook( context )` once, after the next frame that drew something, then forgotten. Asked for in `squared_main`, it runs after the app's first frame: where sqIDE clears sq.plugin's safe-start marker (`SafeStart::started`). One; null removes it |
+| `on_surface( hook )` | `hook( graphics )` each time the drawing surface is made, before the screen is built again: where an app's own textures come back (`texture.restore( graphics )`). One; an empty one removes it (12.3d) |
+| `after_next_frame( hook )` | `hook()` once, after the next frame that drew something, then forgotten. Asked for in `squared_main`, it runs after the app's first frame: where sqIDE clears sq.plugin's safe-start marker (`SafeStart::started`). One; an empty one removes it |
 | `bindings()` | how many widgets are bound now (below) |
 | `lists()` | how many lists are shown now (below) |
 | `failed()` | the skin did not load |
@@ -165,7 +165,7 @@ edit not finished ([What is kept](#what-is-kept)).
 | `zoom()` | how big the UI is, in percent: 100 to start, what a pinch made it after ([Zoom](#zoom-the-pinch), 12.6b) |
 | `set_zoom( percent )` | set it (a settings screen's): brought into 50 to 300, to the nearest 5, laid out at the next frame, kept for the next launch |
 | `pinch_zoom( false )` | in `squared_main`: two fingers are touches, not a pinch, for a game's canvas; `pinch_zooms()` says which |
-| `set_on_two_finger_tap( tapped, context )` | told where two fingers tapped (down and up within 400 ms, never pinched) where no widget takes the pinch: an app's own gesture, such as the soft keyboard up or away; a pinch there still zooms the UI (1.33.0) |
+| `set_on_two_finger_tap( tapped )` | told where two fingers tapped (down and up within 400 ms, never pinched) where no widget takes the pinch: an app's own gesture, such as the soft keyboard up or away; a pinch there still zooms the UI (1.33.0) |
 | `describe( report )` | the stack, a line a screen from the root, then the panes, with what each keeps: the Console's `screens` |
 | `texts()`, `read( report )` | the words a person could read on the screen now, each with where it is in the window's pixels: the Console's `screens read`. For a test to look and to tap by; it paints every widget and allocates |
 

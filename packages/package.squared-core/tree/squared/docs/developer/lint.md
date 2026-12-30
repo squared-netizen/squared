@@ -163,8 +163,8 @@ out raw pointers.
 
 | rule | matches | why |
 |---|---|---|
-| `std-function` | `std::function` | heap capture and an indirect call; [priority-audit.md](priority-audit.md) item 5 |
-| `exceptions` | `throw`, `try`, `catch` | the move to `-fno-exceptions`; items 1 and 3 |
+| `std-function` | `std::function` | squared has one way to keep a callback, `sq::Callback`, and one to take one for a call, `sq::FunctionRef` ([function.md](function.md)) |
+| `exceptions` | `throw`, `try`, `catch` | squared builds with `-fno-exceptions` and has to keep doing so; items 1 and 3 |
 | `rtti` | `dynamic_cast`, `typeid` | the tree builds with `-fno-rtti` and has to keep doing so; item 2 |
 | `raw-new` | a `new` expression, placement new included | ownership goes through a type |
 | `raw-delete` | a `delete` expression, not `= delete` | the same |
@@ -181,7 +181,7 @@ Code that already breaks a rule is not fixed in one go. `tools/lint-baseline.txt
 records, per rule and file, how many matches are accepted:
 
 ```
-exceptions gui/src/ui.cpp 11
+exceptions dev/src/frame_allocations.cpp 1  # throws bad_alloc as the standard requires
 std-function gui/widget.cppm 1  # TooltipFactory: side table planned (priority-audit.md item 5)
 ```
 

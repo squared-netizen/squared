@@ -9,6 +9,7 @@ export import :src.asset_loader;
 export import :src.asset_manager_options;
 export import :src.asset_type_id;
 import sq.files;
+import sq.function;
 import std;
 
 export namespace sq::assets
@@ -109,7 +110,7 @@ class AssetManager final
         using ErasedResult = errors::Result<ErasedAsset, AssetErrorCode>;
 
         /** @brief Type-erased loader; the typed one is wrapped on registration. */
-        using ErasedLoader = std::function<ErasedResult( AssetLoadContext &, std::string_view )>;
+        using ErasedLoader = sq::Callback<ErasedResult( AssetLoadContext &, std::string_view )>;
 
         [[nodiscard]] AssetResult register_loader_erased( AssetTypeId type, ErasedLoader loader );
 

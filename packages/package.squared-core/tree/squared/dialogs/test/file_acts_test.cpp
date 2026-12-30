@@ -59,19 +59,13 @@ std::unique_ptr<sq::gui::Widget> make_files( sq::Stage &stage )
         { .name = "Script", .extension = ".lua", .text = "-- {id}\nlocal M = {}\nreturn M\n" }
     };
     auto view = std::make_unique<sq::FilesView>( std::move( options ) );
-    view->set_on_open(
-        []( void *, sq::FilesView &, std::string_view path ) noexcept { told.opened = path; },
-        nullptr );
-    view->set_on_made(
-        []( void *, sq::FilesView &, std::string_view path ) noexcept { told.made = path; },
-        nullptr );
-    view->set_on_moved(
-        []( void *, sq::FilesView &, std::string_view from, std::string_view to ) noexcept {
-            told.from = from;
-            told.to = to;
-            ++told.moves;
-        },
-        nullptr );
+    view->set_on_open( []( sq::FilesView &, std::string_view path ) { told.opened = path; } );
+    view->set_on_made( []( sq::FilesView &, std::string_view path ) { told.made = path; } );
+    view->set_on_moved( []( sq::FilesView &, std::string_view from, std::string_view to ) {
+        told.from = from;
+        told.to = to;
+        ++told.moves;
+    } );
     the_view = view.get();
     return view;
 }

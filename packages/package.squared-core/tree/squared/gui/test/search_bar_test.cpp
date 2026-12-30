@@ -4,6 +4,7 @@
 
 #include <stdio.h>
 
+import sq.function;
 import sq.gui;
 import sq.text;
 
@@ -62,7 +63,7 @@ int main()
 {
     Told told;
     SearchBar bar;
-    bar.set_on_change( &changed, &told );
+    bar.set_on_change( sq::bind_front<&changed>( &told ) );
     CHECK( bar.query().empty() && bar.said() == SearchBar::default_hint );
     CHECK( !bar.read() && told.times == 0 ); // nothing typed: nothing told
 

@@ -327,6 +327,7 @@ void CodeView::set_model( const gui::TextModel *model ) noexcept
     velocity_x_ = velocity_y_ = 0.0F;
     widest_ = 0;
     lexed_ = {};
+    lexed_before_ = {};
     marks_ = {};
     invalidate_layout();
 }
@@ -383,8 +384,8 @@ void CodeView::changed( gui::TextPosition caret )
 {
     set_caret( caret );
     goal_.reset();
-    if( changed_ != nullptr ) {
-        changed_( changed_context_, *this );
+    if( changed_ ) {
+        changed_( *this );
     }
 }
 
@@ -1316,8 +1317,8 @@ bool CodeView::pinch( const gui::PinchEvent &event )
             reanchor_ = true;
             if( size != font_size_ ) {
                 set_font_size( size );
-                if( zoomed_ != nullptr ) {
-                    zoomed_( zoomed_context_, size );
+                if( zoomed_ ) {
+                    zoomed_( size );
                 }
             }
             invalidate_layout();
@@ -1457,14 +1458,13 @@ void CodeView::paint_glyph( gui::Painter &painter, char32_t code, float left, fl
                          color );
 }
 
-LexState CodeView::state_at( std::size_t line ) const
+LexState CodeView::state_at( std::size_t line, std::vector<TokenSpan> &spans ) const
 {
     LexState state{};
-    std::vector<TokenSpan> spans;
     const auto lex = [&]( std::size_t from, std::size_t to ) {
         for( std::size_t j = from; j < to; ++j ) {
-            spans.clear();
             lex_line( language_, model_->line( j ), state, spans );
+            spans.clear();
         }
     };
     if( model_->line_count() > most_marked_lines ) {
@@ -1503,14 +1503,15 @@ void CodeView::lex_view( std::size_t first, std::size_t last ) const
     if( same_text && lexed_.first == first && lexed_.last == last && !lexed_.starts.empty() ) {
         return;
     }
-    Lexed next{ .model = model_,
-                .version = version,
-                .language = language_,
-                .first = first,
-                .last = last,
-                .starts = {},
-                .spans = {},
-                .states = {} };
+    Lexed &next = lexed_before_;
+    next.model = model_;
+    next.version = version;
+    next.language = language_;
+    next.first = first;
+    next.last = last;
+    next.starts.clear();
+    next.spans.clear();
+    next.states.clear();
     next.starts.reserve( last - first + 1 );
     next.states.reserve( last - first + 1 );
     LexState state{};
@@ -1528,7 +1529,7 @@ void CodeView::lex_view( std::size_t first, std::size_t last ) const
         }
         state = lexed_.states[kept - lexed_.first];
     } else {
-        state = state_at( first );
+        state = state_at( first, next.spans );
     }
     for( ; i < last; ++i ) {
         next.starts.push_back( static_cast<std::uint32_t>( next.spans.size() ) );
@@ -1537,7 +1538,7 @@ void CodeView::lex_view( std::size_t first, std::size_t last ) const
     }
     next.starts.push_back( static_cast<std::uint32_t>( next.spans.size() ) );
     next.states.push_back( state );
-    lexed_ = std::move( next );
+    std::swap( lexed_, lexed_before_ );
 }
 
 void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, float y ) const
@@ -1989,15 +1990,15 @@ bool CodeView::pointer_event( const gui::PointerEvent &event )
                     return true;
                 }
                 const gui::TextPosition at = position_at( event.x, event.y );
-                if( event.x < gutter_ && diagnostic_tapped_ != nullptr &&
+                if( event.x < gutter_ && diagnostic_tapped_ &&
                     std::ranges::any_of(
                         diagnostics_,
                         [&]( const LspDiagnostic &d ) { return d.from.line == at.line; } ) ) {
-                    diagnostic_tapped_( diagnostic_context_, *this, at.line );
+                    diagnostic_tapped_( *this, at.line );
                     return true;
                 }
-                if( event.x < gutter_ && gutter_tapped_ != nullptr ) {
-                    gutter_tapped_( gutter_context_, *this, at.line );
+                if( event.x < gutter_ && gutter_tapped_ ) {
+                    gutter_tapped_( *this, at.line );
                     return true;
                 }
                 // The keyboard comes with a tap on text that is typed into,
@@ -2353,10 +2354,9 @@ bool CodeView::key_text( std::string_view text, app::KeyModifiers modifiers )
             return true;
         }
     }
-    if( !ghost_.empty() && ghost_taken_ != nullptr && enabled() && modifiers.alt &&
-        !modifiers.control && !modifiers.meta && text.size() == 1 &&
-        ( text[0] | 0x20 ) == ( ghost_key_ | 0x20 ) ) {
-        ghost_taken_( ghost_context_, *this );
+    if( !ghost_.empty() && ghost_taken_ && enabled() && modifiers.alt && !modifiers.control &&
+        !modifiers.meta && text.size() == 1 && ( text[0] | 0x20 ) == ( ghost_key_ | 0x20 ) ) {
+        ghost_taken_( *this );
         return true;
     }
     if( sink_ != nullptr && enabled() ) {
@@ -2386,8 +2386,8 @@ bool CodeView::key_text( std::string_view text, app::KeyModifiers modifiers )
         return paste();
     }
     if( text == "s" || text == "S" ) {
-        if( save_ != nullptr ) {
-            save_( save_context_, *this );
+        if( save_ ) {
+            save_( *this );
         }
         return true;
     }

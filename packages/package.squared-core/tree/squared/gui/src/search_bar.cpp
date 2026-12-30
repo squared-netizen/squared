@@ -147,8 +147,8 @@ bool SearchBar::read()
     query_ = text::Query::parse( field_->text() );
     found_.reset();
     say();
-    if( on_change_ != nullptr ) {
-        on_change_( on_change_context_, *this );
+    if( on_change_ ) {
+        on_change_( *this );
     }
     return true;
 }

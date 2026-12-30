@@ -26,7 +26,7 @@ class ButtonGroup final
      * @param minimum_checked Minimum checked buttons while members exist.
      * @param maximum_checked Maximum checked buttons; must not be smaller
      * than `minimum_checked`.
-     * @throws std::invalid_argument when the limits are reversed.
+     * Reversed limits are asserted; the maximum is then the minimum.
      */
         explicit ButtonGroup(
             std::size_t minimum_checked = 0,
@@ -41,8 +41,7 @@ class ButtonGroup final
         /**
      * @brief Register a non-owned toggle button.
      * @param button Button that must outlive the call; duplicate adds are no-ops.
-     * @throws std::invalid_argument when the button already belongs to another
-     * group.
+     * A button is in one group at a time (asserted).
      */
         void add( ToggleButton &button );
 
@@ -60,7 +59,7 @@ class ButtonGroup final
      * @brief Replace the checked-count policy and rebalance current members.
      * @param minimum_checked Minimum checked buttons while members exist.
      * @param maximum_checked Maximum checked buttons.
-     * @throws std::invalid_argument when the limits are reversed.
+     * Reversed limits are asserted; the maximum is then the minimum.
      */
         void set_limits( std::size_t minimum_checked, std::size_t maximum_checked );
 

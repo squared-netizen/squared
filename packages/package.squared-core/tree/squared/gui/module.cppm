@@ -88,6 +88,7 @@ export import :src.pointer_event;
 export import :src.progress_bar_style;
 export import :src.rectangle;
 export import :src.region_drawable;
+export import :src.resource_error;
 export import :src.size;
 export import :src.size_hints;
 export import :src.skin_drawable_resolver;

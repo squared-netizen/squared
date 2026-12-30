@@ -55,6 +55,10 @@ A fix that changes how something is used is a feature.
 Jesse, 2026-12-14: "A complicated piece of code is less complicated if it
 always used in a similar manner; no surprises."
 
+- **An app has no path of its own beside squared's.** Jesse, 2026-12-30:
+  "Not using squared's framework abstractions means that an alternative per
+  app path ia created. a bug hack mess in other words. The definition of bad
+  code." When squared's way falls short, squared's is fixed.
 - **One way to do each thing.** Before writing a new way, find the
   existing one and use it. If it does not fit, change it for everyone, in
   squared, rather than adding a second.
@@ -63,9 +67,9 @@ always used in a similar manner; no surprises."
   |---|---|
   | report an error | `sq.errors`: `Error<Code>` and `Result<T>` ([errors.md](../../packages/package.squared-core/tree/squared/docs/developer/errors.md)) |
   | something to call during a call (a painter's selection, a visitor) | `sq::FunctionRef<R( Args... )>` from `sq.function`: 16 bytes, refers and never owns or allocates; never kept past the call (2026-12-27) |
+  | something to call later, kept (a widget's tap, a menu row, a command) | `sq::Callback<R( Args... )>` from `sq.function`: 16 bytes, a lambda or a function; `[this]` or an index is held in place and never allocates, more than a pointer is one allocation as it is made ([function.md](../../packages/package.squared-core/tree/squared/docs/developer/function.md); 2026-12-30, in place of a function pointer and a `void*`) |
   | memory a frame or a model turn needs and then forgets | `sq::scratch()` from `sq.memory`: taken back by squared as the next starts; `Arena::Scope` for work nested inside one; never a buffer kept in a member only to avoid allocating (2026-12-28, [frame-memory.md](../plans/frame-memory.md)) |
   | memory for things that live and go together (a level, a parse) | an `sq::Arena` you own: zeroed, freed all at once; only types with nothing to destroy go in |
-  | a callback a widget keeps | function pointer plus `void*` (16 bytes), not `std::function` (32) ([gui.md](../../packages/package.squared-core/tree/squared/docs/developer/gui.md)) |
   | move between screens | `Stage`: push, pop, back, the deferred navigation queue ([stage.md](../../packages/package.squared-core/tree/squared/docs/developer/stage.md)) |
   | talk between threads, wait on a file descriptor | `Telegraph`, its watched descriptors ([messaging.md](../../packages/package.squared-core/tree/squared/docs/developer/messaging.md)) |
   | app state that screens share | the model on Telegraph |

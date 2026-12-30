@@ -6,6 +6,7 @@ export import :lexer;
 export import :lsp_client;
 export import :snippet;
 import sq.app;
+import sq.function;
 import sq.gui;
 import std;
 
@@ -88,19 +89,11 @@ class CodeView final : public gui::Widget
         [[nodiscard]] bool editable() const noexcept { return text_ != nullptr && text_->ready(); }
 
         /// The text changed (typed, erased, undone).
-        using Changed = void ( * )( void *context, CodeView &view ) noexcept;
-        void set_on_change( Changed changed, void *context ) noexcept
-        {
-            changed_ = changed;
-            changed_context_ = context;
-        }
+        using Changed = sq::Callback<void( CodeView &view )>;
+        void set_on_change( Changed changed ) noexcept { changed_ = std::move( changed ); }
         /// Ctrl+S: the app saves.
-        using Save = void ( * )( void *context, CodeView &view ) noexcept;
-        void set_on_save( Save save, void *context ) noexcept
-        {
-            save_ = save;
-            save_context_ = context;
-        }
+        using Save = sq::Callback<void( CodeView &view )>;
+        void set_on_save( Save save ) noexcept { save_ = std::move( save ); }
 
         /** @brief Where typing goes in. */
         [[nodiscard]] gui::TextPosition caret() const noexcept { return caret_; }
@@ -153,12 +146,8 @@ class CodeView final : public gui::Widget
         [[nodiscard]] const std::string &ghost() const noexcept { return ghost_; }
         /// Alt and the ghost's key typed while a ghost shows: the owner puts
         /// it in (taken before a key sink, which never sees that key).
-        using GhostTaken = void ( * )( void *context, CodeView &view ) noexcept;
-        void set_on_ghost_taken( GhostTaken taken, void *context ) noexcept
-        {
-            ghost_taken_ = taken;
-            ghost_context_ = context;
-        }
+        using GhostTaken = sq::Callback<void( CodeView &view )>;
+        void set_on_ghost_taken( GhostTaken taken ) noexcept { ghost_taken_ = std::move( taken ); }
         /** @brief The letter typed with Alt that takes the ghost (`l`: Alt+l),
          *  and moves to a form's next stop; `back` (`h`) to its previous. */
         void set_ghost_key( char key, char back = 'h' ) noexcept
@@ -261,12 +250,8 @@ class CodeView final : public gui::Widget
         void set_style( std::string style );
 
         /// The code's size changed by a pinch: the new `font_size`, to keep.
-        using Zoomed = void ( * )( void *context, float font_size ) noexcept;
-        void set_on_zoom( Zoomed zoomed, void *context ) noexcept
-        {
-            zoomed_ = zoomed;
-            zoomed_context_ = context;
-        }
+        using Zoomed = sq::Callback<void( float font_size )>;
+        void set_on_zoom( Zoomed zoomed ) noexcept { zoomed_ = std::move( zoomed ); }
         /** @brief The least and most a pinch makes `font_size`, in logical units. */
         static constexpr float least_font = 6.0F;
         static constexpr float most_font = 72.0F;
@@ -276,12 +261,10 @@ class CodeView final : public gui::Widget
         /** @brief A language server's problems in what it shows: marked in the gutter, underlined. */
         void set_diagnostics( std::span<const LspDiagnostic> diagnostics );
         /// A tap on a line's mark in the gutter: its line, for the app to say its problems.
-        using DiagnosticTapped = void ( * )( void *context, CodeView &view,
-                                             std::size_t line ) noexcept;
-        void set_on_diagnostic( DiagnosticTapped tapped, void *context ) noexcept
+        using DiagnosticTapped = sq::Callback<void( CodeView &view, std::size_t line )>;
+        void set_on_diagnostic( DiagnosticTapped tapped ) noexcept
         {
-            diagnostic_tapped_ = tapped;
-            diagnostic_context_ = context;
+            diagnostic_tapped_ = std::move( tapped );
         }
         /** @brief A debugger's breakpoints (0-based lines): each line's number
          *  drawn on the style's breakpoint colour. The app keeps them where
@@ -298,12 +281,8 @@ class CodeView final : public gui::Widget
         static constexpr std::size_t no_line = static_cast<std::size_t>( -1 );
         /// A tap in the gutter: its line (a breakpoint to toggle). A line
         /// with a problem goes to the diagnostic handler first, if there is one.
-        using GutterTapped = void ( * )( void *context, CodeView &view, std::size_t line ) noexcept;
-        void set_on_gutter( GutterTapped tapped, void *context ) noexcept
-        {
-            gutter_tapped_ = tapped;
-            gutter_context_ = context;
-        }
+        using GutterTapped = sq::Callback<void( CodeView &view, std::size_t line )>;
+        void set_on_gutter( GutterTapped tapped ) noexcept { gutter_tapped_ = std::move( tapped ); }
         /** @brief Where the caret is drawn, the view's own (a completion list goes under it). */
         [[nodiscard]] std::pair<float, float> caret_point() const noexcept;
 
@@ -470,10 +449,8 @@ class CodeView final : public gui::Widget
         std::string composition_;
         std::string ghost_;
         bool focused_ = false;
-        Changed changed_ = nullptr;
-        void *changed_context_ = nullptr;
-        Save save_ = nullptr;
-        void *save_context_ = nullptr;
+        Changed changed_;
+        Save save_;
         CodeGlyphs *glyphs_ = nullptr;
         float pixels_per_unit_ = 1.0F;
         float font_size_ = 14.0F;
@@ -531,9 +508,8 @@ class CodeView final : public gui::Widget
         std::vector<Closer> closers_;
         Language language_ = Language::plain;
         std::vector<LspDiagnostic> diagnostics_;
-        DiagnosticTapped diagnostic_tapped_ = nullptr;
-        GhostTaken ghost_taken_ = nullptr;
-        void *ghost_context_ = nullptr;
+        DiagnosticTapped diagnostic_tapped_;
+        GhostTaken ghost_taken_;
         char ghost_key_ = 'l';
         char back_key_ = 'h';
         /// A form's stops being visited: each one's start and end, as
@@ -546,11 +522,9 @@ class CodeView final : public gui::Widget
         std::vector<StopMarks> stops_;
         std::size_t stop_at_ = 0;
         void select_stop();
-        void *diagnostic_context_ = nullptr;
         std::vector<std::uint32_t> breakpoints_; ///< sorted, no repeats
         std::size_t execution_ = no_line;
-        GutterTapped gutter_tapped_ = nullptr;
-        void *gutter_context_ = nullptr;
+        GutterTapped gutter_tapped_;
         std::string style_{ "default" };
         std::size_t current_ = 0;
         bool reveal_ = false;
@@ -565,8 +539,7 @@ class CodeView final : public gui::Widget
         float pinch_x_ = 0.0F;
         float pinch_y_ = 0.0F;
         bool reanchor_ = false;
-        Zoomed zoomed_ = nullptr;
-        void *zoomed_context_ = nullptr;
+        Zoomed zoomed_;
         /// From the last layout, in logical units.
         float cell_w_ = 8.0F;
         float line_h_ = 16.0F;
@@ -594,6 +567,9 @@ class CodeView final : public gui::Widget
                 std::vector<LexState> states;
         };
         mutable Lexed lexed_;
+        /// The one before it, for its room alone: the two change places at
+        /// each scroll, so scrolling allocates nothing.
+        mutable Lexed lexed_before_;
         /// What every `mark_every`th line starts inside, from the first:
         /// where the lines above the view are lexed from, so a comment or a
         /// string opened far above is known. An edit keeps those above it.
@@ -605,8 +581,9 @@ class CodeView final : public gui::Widget
                 std::vector<LexState> states;
         };
         mutable Marks marks_;
-        /// What line `line` starts inside.
-        [[nodiscard]] LexState state_at( std::size_t line ) const;
+        /// What line `line` starts inside; `spans` is room to lex the lines
+        /// above it in, left empty.
+        [[nodiscard]] LexState state_at( std::size_t line, std::vector<TokenSpan> &spans ) const;
         /// Lines [`first`, `last`) in `lexed_`: what of them was lexed kept,
         /// so a view scrolled down lexes only the lines come into it.
         void lex_view( std::size_t first, std::size_t last ) const;

@@ -19,7 +19,7 @@ of them, in the order of squared's priorities:
    surprises from module to module.
 4. **Extensibility:** a module adds a `Code` enum and a `describe`.
 
-Exceptions stay off (squared builds toward `-fno-exceptions`): `std::expected`
+Exceptions stay off (CI builds squared with `-fno-exceptions`): `std::expected`
 is the standard's way without them, and nothing here imitates unwinding.
 
 ## Why `Result` is not plain `std::expected`

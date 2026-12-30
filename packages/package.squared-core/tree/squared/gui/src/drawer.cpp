@@ -59,8 +59,8 @@ void Drawer::set_open( bool open ) noexcept
         return;
     }
     open_ = open;
-    if( changed_ != nullptr ) {
-        changed_( changed_context_, *this, open );
+    if( changed_ ) {
+        changed_( *this, open );
     }
 }
 

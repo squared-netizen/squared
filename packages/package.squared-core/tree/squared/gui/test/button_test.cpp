@@ -1,5 +1,6 @@
 // Button: text wider than the button shrinks to fit, down to a least share,
-// when asked; cut at its edge past that.
+// when asked; cut at its edge past that. And what is told of a press: a tap
+// that destroys its own button, listeners added and removed as they are told.
 
 #include <stdio.h>
 
@@ -48,10 +49,69 @@ class Measuring final : public Painter
         float text_y = 0.0F;
 };
 
+PointerEvent pointer( PointerAction action )
+{
+    PointerEvent event;
+    event.action = action;
+    event.x = 5.0F;
+    event.y = 5.0F;
+    return event;
+}
+
+/// A tap that rebuilds what holds the button, as a screen's often does.
+void tap_destroys_its_button()
+{
+    auto holder = std::make_unique<LinearLayout>();
+    std::string opened;
+    auto made = std::make_unique<Button>( "Open" );
+    made->set_bounds( 0.0F, 0.0F, 80.0F, 48.0F );
+    made->set_on_click( [&holder, &opened, path = std::string( "a/path/longer/than/a/pointer" )] {
+        holder.reset(); // the button with it
+        opened = path;
+    } );
+    auto &button = static_cast<Button &>( holder->add( std::move( made ) ) );
+    CHECK( button.pointer_event( pointer( PointerAction::down ) ) );
+    CHECK( button.pointer_event( pointer( PointerAction::up ) ) );
+    CHECK( holder == nullptr && opened == "a/path/longer/than/a/pointer" );
+}
+
+/// One listener takes the next away and adds another: the one gone is not
+/// told, the new one not until the next event.
+void listeners_change_as_they_are_told()
+{
+    Ui ui( 100.0F, 100.0F );
+    auto made = std::make_unique<Button>( "Go" );
+    Button &button = *made;
+    std::string told;
+    InputListenerId second = 0;
+    bool first_time = true;
+    static_cast<void>( button.add_input_listener(
+        [&]( InputEvent & ) {
+            told += 'a';
+            if( std::exchange( first_time, false ) ) {
+                CHECK( button.remove_input_listener( second ) );
+                static_cast<void>(
+                    button.add_input_listener( [&told]( InputEvent & ) { told += 'c'; }, true ) );
+            }
+        },
+        true ) );
+    second = button.add_input_listener( [&told]( InputEvent & ) { told += 'b'; }, true );
+    ui.set_content( std::move( made ) );
+    Measuring painter;
+    ui.layout( painter );
+    static_cast<void>( ui.pointer( PointerAction::down, 5.0F, 5.0F ) );
+    CHECK( told == "a" );
+    static_cast<void>( ui.pointer( PointerAction::up, 5.0F, 5.0F ) );
+    CHECK( told == "aac" );
+}
+
 } // namespace
 
 int main()
 {
+    tap_destroys_its_button();
+    listeners_change_as_they_are_told();
+
     Measuring painter;
     Skin skin;
     ButtonStyle style = skin.button_style( "default" );

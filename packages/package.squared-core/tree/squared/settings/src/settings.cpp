@@ -2,6 +2,7 @@
 
 module sq.settings;
 
+import sq.function;
 import std;
 import sq.data;
 import sq.dialogs;
@@ -23,6 +24,8 @@ Settings *the_settings = nullptr;
 
 constexpr float padding = 16.0F;
 constexpr float spacing = 10.0F;
+/// After a card's title: something in it is changed.
+constexpr std::string_view changed_dot = "  \u2022";
 
 /// What the screen's custom node makes: the current Settings' view.
 std::unique_ptr<gui::Widget> make_settings_view( Stage & /*stage*/ )
@@ -42,32 +45,26 @@ std::string number_text( std::string_view label, double value, double step,
 }
 
 /// A text entry's field, finished: its entry's key written.
-void text_committed( void *context, gui::TextField &field )
+void text_committed( const SettingEntry *entry, gui::TextField &field )
 {
     Settings *settings = Settings::current();
-    const auto *entry = static_cast<const SettingEntry *>( context );
-    if( settings != nullptr && entry != nullptr ) {
+    if( settings != nullptr ) {
         static_cast<void>( entry->set_text( settings->preferences(), field.text() ) );
     }
 }
 
 /// A choice entry's box, its item chosen: its entry's key written.
-void choice_changed( void *context, gui::Choice & /*choice*/, std::size_t index )
+void choice_changed( const SettingEntry *entry, gui::Choice & /*choice*/, std::size_t index )
 {
     Settings *settings = Settings::current();
-    const auto *entry = static_cast<const SettingEntry *>( context );
-    if( settings != nullptr && entry != nullptr && index < entry->choices.size() ) {
+    if( settings != nullptr && index < entry->choices.size() ) {
         static_cast<void>( entry->set_choice( settings->preferences(), index ) );
     }
 }
 
 /// The Look section's box, a look chosen: kept by its id, and applied.
-void look_changed( void *context, gui::Choice & /*choice*/, std::size_t index )
+void look_changed( Settings *settings, gui::Choice & /*choice*/, std::size_t index )
 {
-    auto *settings = static_cast<Settings *>( context );
-    if( settings == nullptr ) {
-        return;
-    }
     const std::vector<LookName> looks = settings->looks();
     if( index < looks.size() ) {
         static_cast<void>(
@@ -128,14 +125,12 @@ namespace
 
 // The preferences' own export and import (sq.preferences): what Settings
 // does until the app sets its own. An import replaces them whole.
-bool export_preferences( void * /*context*/, preferences::Preferences &preferences,
-                         std::string_view path ) noexcept
+bool export_preferences( preferences::Preferences &preferences, std::string_view path ) noexcept
 {
     return preferences.export_to( std::filesystem::path( path ) ).has_value();
 }
 
-bool import_preferences( void * /*context*/, preferences::Preferences &preferences,
-                         std::string_view path ) noexcept
+bool import_preferences( preferences::Preferences &preferences, std::string_view path ) noexcept
 {
     return preferences.import_from( std::filesystem::path( path ) ).has_value();
 }
@@ -173,8 +168,8 @@ Settings::Settings( Stage &stage, preferences::Preferences &preferences,
     : stage_( stage )
     , preferences_( preferences )
     , standard_( standard )
-    , export_to_( &export_preferences )
-    , import_from_( &import_preferences )
+    , export_to_( export_preferences )
+    , import_from_( import_preferences )
     , default_look_( gui::built_in_looks().data() )
 {
     the_settings = this;
@@ -199,8 +194,6 @@ Settings::Settings( Preview, Stage &stage, preferences::Preferences &preferences
     : stage_( stage )
     , preferences_( preferences )
     , standard_( StandardSettings::none )
-    , export_to_( nullptr )
-    , import_from_( nullptr )
     , default_look_( gui::built_in_looks().data() )
 {}
 
@@ -253,11 +246,10 @@ bool Settings::add( SettingSection section ) noexcept
     return true;
 }
 
-void Settings::set_version( std::uint32_t version, Migrate migrate, void *context ) noexcept
+void Settings::set_version( std::uint32_t version, Migrate migrate ) noexcept
 {
     version_ = version;
-    migrate_ = migrate;
-    migrate_context_ = context;
+    migrate_ = std::move( migrate );
 }
 
 std::uint32_t Settings::kept_version() const noexcept
@@ -279,7 +271,7 @@ bool Settings::migrate() noexcept
     }
     // With nothing kept there is nothing to move: only the version is set.
     const bool any = !preferences_.keys().empty();
-    if( any && migrate_ != nullptr && !migrate_( migrate_context_, preferences_, from ) ) {
+    if( any && migrate_ && !migrate_( preferences_, from ) ) {
         return false;
     }
     return preferences_.set( version_key, data::JsonValue( static_cast<std::int64_t>( version_ ) ) )
@@ -635,8 +627,8 @@ Settings::import_plugin( const std::filesystem::path &cartridge )
             keep_removed_kinds( kinds );
         }
     }
-    if( plugins_changed_ != nullptr ) {
-        plugins_changed_( plugins_context_ );
+    if( plugins_changed_ ) {
+        plugins_changed_();
     }
     return id;
 }
@@ -717,11 +709,11 @@ bool Settings::forget_plugin( std::string_view id ) noexcept
             }
         }
     }
-    if( plugin_removed_ != nullptr ) {
-        plugin_removed_( removed_context_, removed );
+    if( plugin_removed_ ) {
+        plugin_removed_( removed );
     }
-    if( plugins_changed_ != nullptr ) {
-        plugins_changed_( plugins_context_ );
+    if( plugins_changed_ ) {
+        plugins_changed_();
     }
     return true;
 }
@@ -791,16 +783,14 @@ std::optional<FileKindOwner> Settings::removed_kind( std::string_view extension 
     return out;
 }
 
-void Settings::set_plugin_removed( PluginRemoved removed, void *context ) noexcept
+void Settings::set_plugin_removed( PluginRemoved removed ) noexcept
 {
-    plugin_removed_ = removed;
-    removed_context_ = context;
+    plugin_removed_ = std::move( removed );
 }
 
-void Settings::set_plugins_changed( PluginsChanged changed, void *context ) noexcept
+void Settings::set_plugins_changed( PluginsChanged changed ) noexcept
 {
-    plugins_changed_ = changed;
-    plugins_context_ = context;
+    plugins_changed_ = std::move( changed );
 }
 
 void Settings::apply() noexcept
@@ -1001,7 +991,7 @@ CardsView::CardsView( Settings &settings )
     static_cast<void>( add_actor( std::move( screen ) ) );
 
     settings_.view_ = this;
-    settings_.stage().take_back( &Settings::back_taken, &settings_ );
+    settings_.stage().take_back( [this] { return settings_.back_taken(); } );
     if( settings_.open_card_ >= cards_.size() ) {
         settings_.open_card_ = Settings::no_card;
     }
@@ -1029,8 +1019,8 @@ void CardsView::act( double delta_seconds )
         finding_.clear();
         if( !query_.empty() ) {
             for( std::size_t at = 0; at < cards_.size(); ++at ) {
-                static_cast<void>(
-                    settings_.card_found( cards_[at], query_, &cards_[at], finding_ ) );
+                static_cast<void>( settings_.card_found( cards_[at], *shown_[at], query_,
+                                                         &cards_[at], finding_ ) );
             }
         }
         if( found_ != nullptr && !query_.empty() && finding_ == found_key_ ) {
@@ -1044,6 +1034,11 @@ void CardsView::act( double delta_seconds )
         if( query_.empty() ) {
             make_rows();
         } else {
+            // What the search reads is what the cards say (a plugin just
+            // imported is on its card's line).
+            for( std::size_t at = 0; at < cards_.size(); ++at ) {
+                show_card( at );
+            }
             show_found();
         }
     }
@@ -1077,11 +1072,16 @@ void CardsView::show_found()
     found->set_spacing( spacing );
     std::size_t cards_found = 0;
     for( std::size_t at = 0; at < cards_.size(); ++at ) {
-        auto table = std::make_unique<gui::Table>();
-        table->set_spacing( spacing );
-        if( settings_.card_rows( cards_[at], *table, false, query_ ) == 0 ) {
+        // squared's own cards are small: all of a card's rows show when its
+        // title or the name of one of its rows matches, none otherwise.
+        if( !settings_.card_found( cards_[at], *shown_[at], query_, &cards_[at], found_key_ ) ) {
             continue;
         }
+        auto table = std::make_unique<gui::Table>();
+        table->set_spacing( spacing );
+        const bool whole = cards_[at].kind != Settings::CardRef::Kind::app;
+        static_cast<void>(
+            settings_.card_rows( cards_[at], *table, false, whole ? text::Query{} : query_ ) );
         ++cards_found;
         // Tapped, the search clears and the card opens, whole.
         auto card = std::make_unique<gui::Card>( settings_.card_title( cards_[at] ), [this, at] {
@@ -1094,10 +1094,6 @@ void CardsView::show_found()
     }
     search_->set_found( cards_found ); // "nothing matches" when none
     found_ = &column_->add( std::move( found ) );
-    found_key_.clear();
-    for( std::size_t at = 0; at < cards_.size(); ++at ) {
-        static_cast<void>( settings_.card_found( cards_[at], query_, &cards_[at], found_key_ ) );
-    }
 }
 
 void CardsView::toggle( std::size_t at )
@@ -1149,7 +1145,7 @@ void CardsView::show_card( std::size_t at )
     const Settings::CardRef card = cards_[at];
     std::string title = settings_.card_title( card );
     if( settings_.card_changed( card ) ) {
-        title += "  \u2022"; // a dot: something in it is changed
+        title += changed_dot;
     }
     shown_[at]->set_title( std::move( title ) );
     shown_[at]->set_lines( { settings_.card_line( card ) } );
@@ -1237,19 +1233,18 @@ std::unique_ptr<gui::Widget> Settings::make_view()
     return std::make_unique<CardsView>( *this );
 }
 
-bool Settings::back_taken( void *context ) noexcept
+bool Settings::back_taken() noexcept
 {
-    auto *settings = static_cast<Settings *>( context );
-    if( settings == nullptr || settings->view_ == nullptr ) {
+    if( view_ == nullptr ) {
         return false;
     }
-    if( settings->view_->clear_search() ) {
+    if( view_->clear_search() ) {
         return true; // the search first
     }
-    if( settings->open_card_ == no_card ) {
+    if( open_card_ == no_card ) {
         return false;
     }
-    settings->view_->open( no_card );
+    view_->open( no_card );
     return true;
 }
 
@@ -1647,18 +1642,14 @@ void entry_row( Settings &settings, Rows &rows, const SettingEntry &entry, Cards
             if( index == gui::Choice::none ) {
                 box.set_placeholder( std::string( now ) ); // a default that is none of the choices
             }
-            // The callback's context is void *; choice_changed only reads the entry.
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-            box.set_on_change( &choice_changed, const_cast<SettingEntry *>( &entry ) );
+            box.set_on_change( sq::bind_front<&choice_changed>( &entry ) );
             described();
             break;
         }
         case SettingType::text: {
             auto &field = rows.pair( std::make_unique<gui::Label>( std::string( entry.label ) ),
                                      std::make_unique<gui::TextField>( entry.get_text( &kept ) ) );
-            // The callback's context is void *; text_committed only reads the entry.
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-            field.set_on_commit( &text_committed, const_cast<SettingEntry *>( &entry ) );
+            field.set_on_commit( sq::bind_front<&text_committed>( &entry ) );
             described();
             break;
         }
@@ -1678,13 +1669,20 @@ void entry_row( Settings &settings, Rows &rows, const SettingEntry &entry, Cards
 
 } // namespace
 
-bool Settings::card_found( CardRef card, const text::Query &query, const void *card_mark,
-                           std::vector<const void *> &found ) const
+bool Settings::card_found( CardRef card, const gui::Card &shown, const text::Query &query,
+                           const void *card_mark, std::vector<const void *> &found ) const
 {
     if( card.kind != CardRef::Kind::app ) {
-        const std::string title = card_title( card );
-        const std::string line = card_line( card );
-        const std::array<std::string_view, 2> texts{ title, line };
+        // As its card shows them: the Plugins card's line names what is in a
+        // folder, which a key typed must not read again.
+        const std::string_view title = shown.title();
+        const std::string_view line =
+            shown.lines().empty() ? std::string_view{} : std::string_view( shown.lines().front() );
+        const std::array<std::string_view, 2> texts{
+            title.ends_with( changed_dot ) ? title.substr( 0, title.size() - changed_dot.size() )
+                                           : title,
+            line
+        };
         if( !query.matches( texts ) ) {
             return false;
         }
@@ -1708,17 +1706,6 @@ std::size_t Settings::card_rows( CardRef card, gui::Table &table, bool advanced,
 {
     Rows rows( table );
     const bool searching = !query.empty();
-    // squared's own cards are small: in a search, all of a card's rows show
-    // when its title or the name of one of its rows matches, none otherwise.
-    if( searching && card.kind != CardRef::Kind::app ) {
-        const std::string title = card_title( card );
-        const std::string line = card_line( card );
-        const std::array<std::string_view, 2> texts{ title, line };
-        if( !query.matches( texts ) ) {
-            return 0;
-        }
-        return card_rows( card, table, false, {} );
-    }
     const std::size_t before = table.child_count();
     switch( card.kind ) {
         case CardRef::Kind::app: {
@@ -1753,7 +1740,7 @@ std::size_t Settings::card_rows( CardRef card, gui::Table &table, bool advanced,
             }
             auto &box = rows.pair( std::make_unique<gui::Label>( "Look" ),
                                    std::make_unique<gui::Choice>( std::move( titles ), at ) );
-            box.set_on_change( &look_changed, this );
+            box.set_on_change( sq::bind_front<&look_changed>( this ) );
             auto &take = rows.across( std::make_unique<gui::Button>( "Import a look..." ) );
             take.set_on_click( [this] { look_dialog(); } );
             auto &still = rows.across(
@@ -1858,11 +1845,11 @@ std::size_t Settings::card_rows( CardRef card, gui::Table &table, bool advanced,
             break;
         }
         case CardRef::Kind::preferences: {
-            if( export_to_ != nullptr ) {
+            if( export_to_ ) {
                 auto &out = rows.across( std::make_unique<gui::Button>( "Export..." ) );
                 out.set_on_click( [this] { transfer_dialog( true ); } );
             }
-            if( import_from_ != nullptr ) {
+            if( import_from_ ) {
                 auto &in = rows.across( std::make_unique<gui::Button>( "Import..." ) );
                 in.set_on_click( [this] { transfer_dialog( false ); } );
             }
@@ -1890,11 +1877,10 @@ void Settings::set_app_first( bool first ) noexcept
     app_first_ = first;
 }
 
-void Settings::set_transfer( Transfer export_to, Transfer import_from, void *context ) noexcept
+void Settings::set_transfer( Transfer export_to, Transfer import_from ) noexcept
 {
-    export_to_ = export_to;
-    import_from_ = import_from;
-    transfer_context_ = context;
+    export_to_ = std::move( export_to );
+    import_from_ = std::move( import_from );
 }
 
 std::string Settings::export_name( std::string_view folder ) const
@@ -1924,8 +1910,9 @@ void Settings::transfer_dialog( bool exporting )
     if( exporting ) {
         options.name = export_name( options.folder );
     }
-    options.chosen = exporting ? &Settings::exported : &Settings::imported;
-    options.context = this;
+    options.chosen = [this, exporting]( std::string_view path ) {
+        exporting ? exported( path ) : imported( path );
+    };
     static_cast<void>( FileDialog::show( stage_, std::move( options ) ) );
 }
 
@@ -1936,20 +1923,18 @@ void Settings::look_dialog()
     options.title = "Import a look";
     options.extensions = { ".sq" };
     options.folder = FileDialog::shared_folder( stage_ );
-    options.chosen = &Settings::look_picked;
-    options.context = this;
+    options.chosen = sq::bind_front<&Settings::look_picked>( this );
     static_cast<void>( FileDialog::show( stage_, std::move( options ) ) );
 }
 
-void Settings::look_picked( void *context, std::string_view path ) noexcept
+void Settings::look_picked( std::string_view path ) noexcept
 {
-    auto *settings = static_cast<Settings *>( context );
-    if( settings == nullptr || path.empty() ) {
+    if( path.empty() ) {
         return; // cancelled
     }
-    if( settings->import_look( std::filesystem::path( path ) ).has_value() ) {
+    if( import_look( std::filesystem::path( path ) ).has_value() ) {
         // Shown again, the new look in the box and chosen.
-        static_cast<void>( settings->stage_.replace<SettingsScreen>() );
+        static_cast<void>( stage_.replace<SettingsScreen>() );
     }
 }
 
@@ -1960,43 +1945,38 @@ void Settings::plugin_dialog()
     options.title = "Import a plugin";
     options.extensions = { ".sq" };
     options.folder = FileDialog::shared_folder( stage_ );
-    options.chosen = &Settings::plugin_picked;
-    options.context = this;
+    options.chosen = sq::bind_front<&Settings::plugin_picked>( this );
     static_cast<void>( FileDialog::show( stage_, std::move( options ) ) );
 }
 
-void Settings::plugin_picked( void *context, std::string_view path ) noexcept
+void Settings::plugin_picked( std::string_view path ) noexcept
 {
-    auto *settings = static_cast<Settings *>( context );
-    if( settings == nullptr || path.empty() ) {
+    if( path.empty() ) {
         return; // cancelled
     }
-    if( settings->import_plugin( std::filesystem::path( path ) ).has_value() ) {
+    if( import_plugin( std::filesystem::path( path ) ).has_value() ) {
         // Shown again, the new plugin listed.
-        static_cast<void>( settings->stage_.replace<SettingsScreen>() );
+        static_cast<void>( stage_.replace<SettingsScreen>() );
     }
 }
 
-void Settings::exported( void *context, std::string_view path ) noexcept
+void Settings::exported( std::string_view path ) noexcept
 {
-    auto *settings = static_cast<Settings *>( context );
-    if( settings == nullptr || path.empty() || settings->export_to_ == nullptr ) {
+    if( path.empty() || !export_to_ ) {
         return; // cancelled
     }
-    static_cast<void>(
-        settings->export_to_( settings->transfer_context_, settings->preferences_, path ) );
+    static_cast<void>( export_to_( preferences_, path ) );
 }
 
-void Settings::imported( void *context, std::string_view path ) noexcept
+void Settings::imported( std::string_view path ) noexcept
 {
-    auto *settings = static_cast<Settings *>( context );
-    if( settings == nullptr || path.empty() || settings->import_from_ == nullptr ) {
+    if( path.empty() || !import_from_ ) {
         return; // cancelled
     }
-    if( settings->import_from_( settings->transfer_context_, settings->preferences_, path ) ) {
-        static_cast<void>( settings->migrate() ); // kept by an older version, perhaps
-        settings->apply();                        // every setting again
-        static_cast<void>( settings->stage_.replace<SettingsScreen>() );
+    if( import_from_( preferences_, path ) ) {
+        static_cast<void>( migrate() ); // kept by an older version, perhaps
+        apply();                        // every setting again
+        static_cast<void>( stage_.replace<SettingsScreen>() );
     }
 }
 

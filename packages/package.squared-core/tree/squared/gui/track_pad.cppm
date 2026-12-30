@@ -2,6 +2,7 @@ export module sq.gui:track_pad;
 
 export import :src.size;
 export import :widget;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -28,10 +29,10 @@ class TrackPad final : public Widget
         static constexpr double multi_tap_seconds = 0.3;
 
         /// The finger moved: by how much, times `speed`, right and down positive.
-        using Moved = void ( * )( void *context, float dx, float dy ) noexcept;
+        using Moved = sq::Callback<void( float dx, float dy )>;
 
         /// A tap, as it ends: 1, or 2 for the second of a double tap, and so on.
-        using Tapped = void ( * )( void *context, int taps ) noexcept;
+        using Tapped = sq::Callback<void( int taps )>;
 
         [[nodiscard]] void *actor_interface( ActorInterfaceId id ) noexcept override
         {
@@ -43,17 +44,9 @@ class TrackPad final : public Widget
             return id == actor_interface_id ? this : Widget::actor_interface( id );
         }
 
-        void set_on_move( Moved moved, void *context ) noexcept
-        {
-            moved_ = moved;
-            moved_context_ = context;
-        }
+        void set_on_move( Moved moved ) noexcept { moved_ = std::move( moved ); }
 
-        void set_on_tap( Tapped tapped, void *context ) noexcept
-        {
-            tapped_ = tapped;
-            tapped_context_ = context;
-        }
+        void set_on_tap( Tapped tapped ) noexcept { tapped_ = std::move( tapped ); }
 
         /// What a finger's movement is multiplied by (1.5 at first).
         void set_speed( float speed ) noexcept { speed_ = speed; }
@@ -79,10 +72,8 @@ class TrackPad final : public Widget
 
     private:
         std::string style_{ "default" };
-        Moved moved_ = nullptr;
-        void *moved_context_ = nullptr;
-        Tapped tapped_ = nullptr;
-        void *tapped_context_ = nullptr;
+        Moved moved_;
+        Tapped tapped_;
         float speed_ = 1.5F;
         std::optional<std::int64_t> pointer_;
         float down_x_ = 0.0F; ///< where the finger went down

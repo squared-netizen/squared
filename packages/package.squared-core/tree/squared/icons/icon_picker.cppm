@@ -1,6 +1,7 @@
 export module sq.icons:icon_picker;
 
 export import :icon_font;
+import sq.function;
 import std;
 
 export namespace sq::icons
@@ -22,7 +23,7 @@ class IconPicker final : public gui::Widget
 {
     public:
         /** @brief Told the name of the icon chosen. */
-        using Chosen = void ( * )( void *context, std::string_view name ) noexcept;
+        using Chosen = sq::Callback<void( std::string_view name )>;
 
         /** @brief At most this many icons shown for a search: type more to find others. */
         static constexpr std::size_t most_shown = 600;
@@ -33,7 +34,7 @@ class IconPicker final : public gui::Widget
 
         explicit IconPicker( IconFont &font );
 
-        void set_on_chosen( Chosen chosen, void *context ) noexcept;
+        void set_on_chosen( Chosen chosen ) noexcept;
 
         /** @brief What is searched for; the grid follows. */
         void set_query( std::string_view query );
@@ -85,8 +86,7 @@ class IconPicker final : public gui::Widget
         float last_y_ = 0.0F;
         bool pressed_ = false;
         bool dragged_ = false;
-        Chosen on_chosen_ = nullptr;
-        void *context_ = nullptr;
+        Chosen on_chosen_;
         mutable std::vector<std::pair<char32_t, gui::DrawablePtr>> drawables_;
 };
 

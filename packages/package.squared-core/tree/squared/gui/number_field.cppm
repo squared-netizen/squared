@@ -3,6 +3,7 @@ export module sq.gui:number_field;
 export import :src.size;
 export import :widget;
 import sq.app;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -34,8 +35,8 @@ class NumberField final : public Widget
     public:
         static constexpr ActorInterfaceId actor_interface_id = 0x4E'55'4D'42U;
 
-        /** @brief What `set_on_change` takes: `context`, the field, its new value. */
-        using ChangeCallback = void ( * )( void *context, NumberField &field, double value );
+        /** @brief What `set_on_change` takes: the field, its new value. */
+        using ChangeCallback = sq::Callback<void( NumberField &field, double value )>;
 
         /** @brief How far a finger moves (logical units) for one drag step, at most. */
         static constexpr float drag_slop = 12.0F;
@@ -95,8 +96,8 @@ class NumberField final : public Widget
         /** @brief The value as shown: its decimals, or what is being typed. */
         [[nodiscard]] std::string text() const;
 
-        /** @brief Tell `callback` with `context` each new value; null tells nothing. */
-        void set_on_change( ChangeCallback callback, void *context ) noexcept;
+        /** @brief Tell `callback` each new value; empty tells nothing. */
+        void set_on_change( ChangeCallback callback ) noexcept;
 
         /** @brief The skin's number field style it is drawn with. */
         void set_style( std::string style );
@@ -145,8 +146,7 @@ class NumberField final : public Widget
         double drag_step_ = 0.0;
         int decimals_ = -1;
         std::string style_{ "default" };
-        ChangeCallback callback_ = nullptr;
-        void *context_ = nullptr;
+        ChangeCallback callback_;
         std::string typed_;
         /// The finger on it, where it went down, and the value then.
         std::optional<std::int64_t> finger_;

@@ -87,7 +87,7 @@ files changes no runtime allocation. What it buys:
   supported way to extend the framework. That only works if a file is small
   enough to read in full before changing it. See
   [extension-policy.md](extension-policy.md).
-- Per-file measurement: the 39 errors blocking `-fno-exceptions -fno-rtti`
+- Per-file measurement: the 39 errors that then blocked `-fno-exceptions -fno-rtti`
   became attributable to 17 named files instead of being a property of "the
   GUI".
 - The directory listing a user sees is the short list of types they will use

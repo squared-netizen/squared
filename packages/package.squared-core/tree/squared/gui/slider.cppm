@@ -3,6 +3,7 @@ export module sq.gui:slider;
 export import :src.size;
 export import :widget;
 import sq.app;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -17,7 +18,7 @@ class Slider final : public Widget
 {
     public:
         /** @brief Action invoked with each new slider value. */
-        using ChangeCallback = std::function<void( float )>;
+        using ChangeCallback = sq::Callback<void( float )>;
 
         /**
      * @brief Construct a slider.

@@ -247,8 +247,8 @@ void EditText::told( TextPosition from, TextPosition to, std::string_view text )
             }
         }
     }
-    if( edited_ != nullptr ) {
-        edited_( edited_context_, from, to, text );
+    if( edited_ ) {
+        edited_( from, to, text );
     }
 }
 
@@ -273,8 +273,24 @@ TextPosition EditText::after( TextPosition at, std::string_view text ) const noe
     return { at.line + breaks, text.size() - text.rfind( '\n' ) - 1 };
 }
 
+std::string *EditText::typed_line( std::size_t index ) noexcept
+{
+    const auto [segment, offset] = find( index );
+    const Segment &s = segments_[segment];
+    return s.typed ? &typed_[s.start + offset] : nullptr;
+}
+
 TextPosition EditText::put( TextPosition at, std::string_view text )
 {
+    if( text.find( '\n' ) == std::string_view::npos ) {
+        // A key typed in a line typed in before: put in where the line is.
+        if( std::string *typed = typed_line( at.line ); typed != nullptr ) {
+            typed->insert( at.column, text );
+            changed( at.line );
+            told( at, at, text );
+            return after( at, text );
+        }
+    }
     const std::string_view here = line( at.line );
     const std::string head( here.substr( 0, at.column ) );
     const std::string tail( here.substr( at.column ) );
@@ -298,6 +314,14 @@ TextPosition EditText::put( TextPosition at, std::string_view text )
 
 void EditText::take( TextPosition from, TextPosition to )
 {
+    if( from.line == to.line ) {
+        if( std::string *typed = typed_line( from.line ); typed != nullptr ) {
+            typed->erase( from.column, to.column - from.column );
+            changed( from.line );
+            told( from, to, {} );
+            return;
+        }
+    }
     std::string joined( line( from.line ).substr( 0, from.column ) );
     joined += line( to.line ).substr( to.column );
     std::vector<std::string> lines;

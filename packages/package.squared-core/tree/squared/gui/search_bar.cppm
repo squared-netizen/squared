@@ -2,6 +2,7 @@ export module sq.gui:search_bar;
 
 export import :src.size;
 export import :widget;
+import sq.function;
 import sq.text;
 import std;
 
@@ -37,8 +38,8 @@ class SearchBar final : public Widget
 {
     public:
         static constexpr ActorInterfaceId actor_interface_id = 0x53'52'43'48U; // "SRCH"
-        /** @brief What `set_on_change` takes: `context`, and the bar, whose `query()` is new. */
-        using ChangeCallback = void ( * )( void *context, SearchBar &bar );
+        /** @brief What `set_on_change` takes: the bar, whose `query()` is new. */
+        using ChangeCallback = sq::Callback<void( SearchBar &bar )>;
 
         /** @brief What the quiet line says while nothing is typed. */
         static constexpr std::string_view default_hint = "words, or match 'PEG'";
@@ -71,10 +72,9 @@ class SearchBar final : public Widget
         /** @brief Empty it; false when it was empty already (Back goes on to the screen). */
         bool clear_search();
 
-        void set_on_change( ChangeCallback callback, void *context ) noexcept
+        void set_on_change( ChangeCallback callback ) noexcept
         {
-            on_change_ = callback;
-            on_change_context_ = context;
+            on_change_ = std::move( callback );
         }
 
         /** @brief How many the app kept: the quiet line says it ("3 found", "nothing matches"). */
@@ -115,8 +115,7 @@ class SearchBar final : public Widget
         std::string hint_;
         std::string scope_;
         std::optional<std::size_t> found_;
-        ChangeCallback on_change_ = nullptr;
-        void *on_change_context_ = nullptr;
+        ChangeCallback on_change_;
 };
 
 } // namespace sq::gui

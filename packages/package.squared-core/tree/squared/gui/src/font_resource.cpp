@@ -10,24 +10,32 @@ namespace sq::gui
 // original single translation unit; they are shared now.
 using namespace detail;
 
-FontResource::FontResource( std::string descriptor_path )
-    : descriptor_path_( std::move( descriptor_path ) )
+ResourceResult<FontResource> FontResource::named( std::string descriptor_path )
 {
-    if( !valid_font_path( descriptor_path_ ) ) {
-        throw std::invalid_argument( "FontResource requires a descriptor path" );
+    if( !valid_font_path( descriptor_path ) ) {
+        return std::unexpected( ResourceError{ .code = ResourceErrorCode::BadFontPath } );
     }
+    FontResource made;
+    made.descriptor_path_ = std::move( descriptor_path );
+    return made;
 }
 
-FontResource::FontResource( std::string descriptor_path, graphics::BitmapFont font,
-                            std::vector<graphics::TextureRegion> pages, float scale )
-    : descriptor_path_( std::move( descriptor_path ) )
-    , font_( std::move( font ) )
-    , pages_( std::move( pages ) )
-    , scale_( scale )
+ResourceResult<FontResource>
+FontResource::resolved_from( std::string descriptor_path, graphics::BitmapFont font,
+                             std::vector<graphics::TextureRegion> pages, float scale )
 {
-    if( !valid_font_path( descriptor_path_ ) || !font_->valid() || !std::isfinite( scale_ ) ||
-        scale_ <= 0.0F || pages_.size() != font_->pages().size() ) {
-        throw std::invalid_argument( "FontResource metrics or pages are invalid" );
+    ResourceResult<FontResource> made = named( std::move( descriptor_path ) );
+    if( !made.has_value() ) {
+        return made;
+    }
+    if( !font.valid() ) {
+        return std::unexpected( ResourceError{ .code = ResourceErrorCode::FontNotLoaded } );
+    }
+    if( !std::isfinite( scale ) || scale <= 0.0F ) {
+        return std::unexpected( ResourceError{ .code = ResourceErrorCode::BadFontScale } );
+    }
+    if( pages.size() != font.pages().size() ) {
+        return std::unexpected( ResourceError{ .code = ResourceErrorCode::WrongFontPages } );
     }
     // Deliberately no check that glyphs fit their page region.
     //
@@ -38,12 +46,16 @@ FontResource::FontResource( std::string descriptor_path, graphics::BitmapFont fo
     //
     // The careful one - every glyph inside the region - rejects that same skin
     // too: its glyphs reach 255 pixels across a 254-pixel region, one pixel of
-    // overhang that libGDX neither checks nor notices. Refusing to construct a
+    // overhang that libGDX neither checks nor notices. Refusing a
     // font over one pixel would make squared unable to load the skin its own
     // widget set is designed against.
     //
     // glyph_region() clamps instead, so an overhanging glyph loses a pixel
     // rather than sampling whatever the atlas packed next to it.
+    made->font_ = std::move( font );
+    made->pages_ = std::move( pages );
+    made->scale_ = scale;
+    return made;
 }
 
 graphics::TextureRegion

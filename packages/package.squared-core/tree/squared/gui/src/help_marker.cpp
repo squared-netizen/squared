@@ -188,11 +188,10 @@ void HelpMarker::set_style( std::string style )
     invalidate_layout();
 }
 
-void HelpMarker::card_closed( void *marker ) noexcept
+void HelpMarker::card_closed() noexcept
 {
-    auto &self = *static_cast<HelpMarker *>( marker );
-    self.card_ = nullptr;
-    self.popups_ = nullptr;
+    card_ = nullptr;
+    popups_ = nullptr;
 }
 
 void HelpMarker::open()
@@ -211,7 +210,7 @@ void HelpMarker::open()
     const Rectangle dot{ all.x + ( ( all.width - side ) * 0.5F ), all.y, side, all.height };
     popups_ = popups;
     card_ = popups->open( *this, std::make_unique<HelpCard>( *this ), dot, PopupPlace::below,
-                          &HelpMarker::card_closed, this );
+                          [this] { card_closed(); } );
     if( card_ == nullptr ) {
         popups_ = nullptr;
     }

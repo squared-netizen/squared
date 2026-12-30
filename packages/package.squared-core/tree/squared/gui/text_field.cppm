@@ -4,6 +4,7 @@ export import :src.size;
 export import :text_selection;
 export import :widget;
 import sq.app;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -103,19 +104,15 @@ class TextField final : public Widget, private SelectionHost
         /** @brief The caret drawn though the field has no focus: where another's cursor is. */
         void set_caret_shown( bool shown ) noexcept { caret_shown_ = shown; }
 
-        /** @brief What `set_on_paste` takes: `context`, the field, and the clipboard's text. */
-        using PasteCallback = void ( * )( void *context, TextField &field, std::string_view text );
+        /** @brief What `set_on_paste` takes: the field, and the clipboard's text. */
+        using PasteCallback = sq::Callback<void( TextField &field, std::string_view text )>;
 
         /**
          * @brief Paste hands the clipboard's text to `callback` instead of
          * putting it in: for a read-only field whose text is another's
          * (sqIDE sends it to nvim). Null: Paste puts it in, as usual.
          */
-        void set_on_paste( PasteCallback callback, void *context ) noexcept
-        {
-            pasted_ = callback;
-            pasted_context_ = context;
-        }
+        void set_on_paste( PasteCallback callback ) noexcept { pasted_ = std::move( callback ); }
 
         /** @brief The selection onto the clipboard; false when nothing is selected or there is no clipboard. */
         bool copy();
@@ -126,16 +123,15 @@ class TextField final : public Widget, private SelectionHost
         /** @brief The clipboard's text in at the caret, over the selection; false when it holds none. */
         bool paste();
 
-        /** @brief What `set_on_commit` takes: `context`, and the field, whose `text()` is the edit. */
-        using CommitCallback = void ( * )( void *context, TextField &field );
+        /** @brief What `set_on_commit` takes: the field, whose `text()` is the edit. */
+        using CommitCallback = sq::Callback<void( TextField &field )>;
 
         /**
      * @brief What is told when an edit is finished: Enter (the keyboard's
      * Done), or the field losing focus after its text changed.
-     * @param callback Called with `context` and this field; nullptr for none.
-     * @param context Passed back as it is.
+     * @param callback Called with this field; empty for none.
      */
-        void set_on_commit( CommitCallback callback, void *context ) noexcept;
+        void set_on_commit( CommitCallback callback ) noexcept;
 
         /**
      * @brief Whether the field has focus: it is being edited.
@@ -290,8 +286,7 @@ class TextField final : public Widget, private SelectionHost
         void commit();
 
         app::ClipboardService *clipboard_{ nullptr };
-        PasteCallback pasted_{ nullptr };
-        void *pasted_context_{ nullptr };
+        PasteCallback pasted_;
         bool read_only_{ false };
         bool caret_shown_{ false };
         bool select_on_focus_{ false };
@@ -300,8 +295,7 @@ class TextField final : public Widget, private SelectionHost
         /// The text's top within the field, as the last layout centred it.
         float text_top_{ 0.0F };
         TextSelection selection_{ *this, *this };
-        CommitCallback commit_{ nullptr };
-        void *commit_context_{ nullptr };
+        CommitCallback commit_;
         bool focused_{ false };
         bool edited_{ false };
         std::string composition_;

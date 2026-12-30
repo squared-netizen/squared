@@ -702,7 +702,7 @@ EditText *NvimMode::text_of( std::string_view name ) const noexcept
     if( name == path_ ) {
         return text_;
     }
-    return text_for_ != nullptr && !name.empty() ? text_for_( text_for_context_, name ) : nullptr;
+    return text_for_ && !name.empty() ? text_for_( name ) : nullptr;
 }
 
 void NvimMode::command( std::string_view command )

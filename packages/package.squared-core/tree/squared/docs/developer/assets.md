@@ -58,7 +58,7 @@ survive through their `shared_ptr`; only the cache entry goes.
 | Facility | Where | Why it stays |
 |---|---|---|
 | `std::shared_ptr` | `AssetHandle<T>` | Genuinely shared, genuinely dynamic: a texture outlives the skin that requested it when a widget still holds it. 16 bytes plus a control block per distinct asset, never per frame. |
-| `std::function` | `AssetLoader<T>`, `ErasedLoader` | One per asset type, registered once at startup. A concept-constrained template would force the cache to be a template and give every asset type its own copy of the class. |
+| `sq::Callback` | `AssetLoader<T>`, `ErasedLoader` | One per asset type, registered once at startup. A concept-constrained template would force the cache to be a template and give every asset type its own copy of the class. |
 | `std::unordered_map` | loaders and cache tables | Keyed by `AssetTypeId` and path. Bounded by `maximum_cached_assets`; the same interning argument that applies to `gui::Skin` applies here, and matters less because assets are counted in hundreds. |
 
 ## Type erasure

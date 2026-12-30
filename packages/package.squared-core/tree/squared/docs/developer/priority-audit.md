@@ -9,18 +9,19 @@ make both impossible to review.
 
 Counts are measured against this tree, not estimated.
 
-## 1. Exceptions are live &mdash; contradicts the no-exceptions rule
+## 1. Exceptions were live (done 2026-12-30)
 
-23 `throw` statements, plus `std::unordered_map::at` in the style lookup path
-(`style_or_default` falls back to `styles.at("default")`, which throws
-`std::out_of_range` when a skin has no `default` style).
+**Done** in 1.80.0 (`docs/plans/exceptions.md` in the
+repository). What was found: 23 `throw`
+statements, `styles.at("default")` in the style lookup, and 10 blocks of
+`try` and `catch`. What a file can get wrong is a `Result`
+(`FontResource::named` and `resolved_from`, `NinePatchDrawable::make`,
+`Skin::add_nine_patch_drawable`), what only a programmer can is an `assert`,
+and a style that is not there is a plain one.
 
-Affected: `FontResource`, `Skin::add_font`, `ButtonGroup`, `NinePatchDrawable`,
-`Ui::set_tooltip_config`, `Ui::update`, the skin loader.
-
-The framework rule is a `Result`-style return for recoverable failure, an
-assert for programmer error, and hard failure only at startup. Every throw site
-here is one of the first two.
+Two are left, each with its reason in `tools/lint-baseline.txt`: the
+replacement `operator new` of a dev build, and the `try` where an author's
+plugin is made.
 
 ## 2. RTTI &mdash; resolved
 
@@ -49,37 +50,18 @@ The third replacement is an improvement rather than a translation: only
 `TextField` could raise the soft keyboard before, and a virtual lets any
 custom text-entry widget opt in.
 
-## 3. `-fno-exceptions` does not build
+## 3. `-fno-exceptions` did not build (done 2026-12-30)
 
-`-fno-rtti` is clean as of the RTTI pass. `-fno-exceptions` is not:
-**21 remaining errors**, all exception-related.
+**Done.** Every library but `sq.lua` builds with `-fno-exceptions -fno-rtti`,
+and CI builds them so on every change:
 
-What is left, by kind:
+```sh
+SQUARED_NO_EXCEPTIONS=1 sqmake
+```
 
-| Kind | Count | Work |
-|---|---:|---|
-| `throw std::invalid_argument` on a precondition | 20 | assert instead; one line each |
-| `catch (...)` rollback against `bad_alloc` | 6 blocks | dead under `-fno-exceptions`; delete |
-| `catch (std::bad_alloc)` converted to an error code | 2 blocks | pre-check limits and `reserve()` instead |
-| `FontResource` constructors validating external data | 3 throws | static factories returning a status |
-| `styles.at("default")` in `style_or_default` | 1 | return a static default-constructed style |
-
-The 20 precondition throws are null `unique_ptr` arguments (9), reversed
-min/max limits (2), empty resource names (2), out-of-range nine-patch splits,
-an empty input listener, an already-parented actor, a non-finite tooltip
-config, and a tooltip factory returning a parented widget. Every one is
-programmer error, which the framework rules say is an assert.
-
-`FontResource` is the only genuine API change on the list. It does not need a
-new `Result` type: `BitmapFont::parse(..., BitmapFontError&)` already
-establishes the idiom this codebase uses for recoverable failure. (Since 3.1c,
-2026-10-16, that idiom is a returned error: `BitmapFont::load()` returns a
-`BitmapFontError`, true on failure. See `graphics.md`.)
-
-**External blocker:** `gui/src/skin_loader.cpp` wraps the whole load in
-`catch (const std::exception&)`, and inside it calls `data::parse_json` from a
-module outside this archive. That translation unit cannot build with
-`-fno-exceptions` until `sq::data` is exception-free.
+`sq.lua` stays out because a Lua error is a C++ throw that unwinds through
+it. An app is not built this way yet: modules must all agree on the flag, so
+one that uses `sq.lua` cannot be. `sq.gui`'s code is 10% smaller with it.
 
 ## 3b. `Context::present()` discarded surface loss &mdash; resolved
 
@@ -104,7 +86,10 @@ Shape of the fix: intern names to a 32-bit handle at load time and index a
 dense `std::vector` per style kind. Lookup becomes an array index; the string
 table exists once instead of once per map.
 
-## 5. `std::function` on interaction paths
+## 5. `std::function` on interaction paths (done 2026-12-30)
+
+**Done.** squared has none: what a widget keeps is an `sq::Callback`, 16
+bytes ([function.md](function.md)). What was found, as it was:
 
 Seven `std::function` members across the public API: `Button::Callback`,
 `ToggleButton::ChangeCallback`, `Slider::ChangeCallback`,

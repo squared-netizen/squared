@@ -1,6 +1,7 @@
 export module sq.gui:toggle_button;
 
 export import :button;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -13,7 +14,7 @@ class ToggleButton : public Button
 {
     public:
         /** @brief Action invoked with the new checked state. */
-        using ChangeCallback = std::function<void( bool )>;
+        using ChangeCallback = sq::Callback<void( bool )>;
 
         /**
      * @brief Construct a toggle button.

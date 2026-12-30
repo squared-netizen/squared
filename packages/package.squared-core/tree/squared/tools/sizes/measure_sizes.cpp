@@ -6,6 +6,7 @@ import sq.assets;
 import sq.console;
 import sq.data;
 import sq.files;
+import sq.function;
 import sq.graphics;
 import sq.gui;
 import sq.messaging;
@@ -74,6 +75,6 @@ int main()
     P( console::Frame );
     P( console::Renderer );
     P( std::string );
-    P( std::function<void()> );
+    P( Callback<void()> );
     return 0;
 }

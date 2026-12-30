@@ -11,6 +11,7 @@
 #include <stdlib.h>
 
 import sq.app;
+import sq.function;
 import sq.gui;
 
 import std;
@@ -92,7 +93,7 @@ std::unique_ptr<Sheet> rename_sheet( Told &told, std::string name = "main.cpp" )
     sheet->add_action( rename_id, "Rename" );
     sheet->add_action( next_id, "Next", { .stays = true } );
     sheet->add_close( "Cancel" );
-    sheet->set_on_run( &acted, &told );
+    sheet->set_on_run( sq::bind_front<&acted>( &told ) );
     return sheet;
 }
 
@@ -144,7 +145,7 @@ void placement()
     ui.layout( painter );
     Told told;
 
-    Sheet *sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
+    Sheet *sheet = Sheet::open( rename_sheet( told ), owner, sq::bind_front<&closed>( &told ) );
     CHECK( sheet != nullptr && ui.count() == 1 && ui.top() == sheet );
     // Its field has the focus, so the keyboard is up for it.
     CHECK( ui.focused() == sheet->field() );
@@ -172,7 +173,7 @@ void placement()
         tall->body().row();
     }
     tall->add_close();
-    sheet = Sheet::open( std::move( tall ), owner, &closed, &told );
+    sheet = Sheet::open( std::move( tall ), owner, sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     CHECK( sheet->height() < 480.0F );
     const Rectangle close = root_bounds( *sheet->action_at( 0 ) );
@@ -191,7 +192,7 @@ void placement()
     Label *said = text.get();
     note->body().add( std::move( text ) ).fill_x().grow_x();
     note->add_close();
-    sheet = Sheet::open( std::move( note ), owner, &closed, &told );
+    sheet = Sheet::open( std::move( note ), owner, sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     // 120 characters at 8 a character in under 400: three lines and more.
     CHECK( said->height() >= 3.0F * 16.0F );
@@ -209,7 +210,7 @@ void keys()
     Told told;
 
     // Enter in the field: the main action, told what was typed, then closed.
-    Sheet *sheet = Sheet::open( rename_sheet( told, "" ), owner, &closed, &told );
+    Sheet *sheet = Sheet::open( rename_sheet( told, "" ), owner, sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     CHECK( ui.text_input( "util.cpp" ) );
     CHECK( ui.key_down( Key::enter ) );
@@ -218,19 +219,19 @@ void keys()
     CHECK( ui.count() == 0 && told.closed == 1 );
 
     // Enter on a field it opened with: the same.
-    sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
+    sheet = Sheet::open( rename_sheet( told ), owner, sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     CHECK( ui.key_down( Key::enter ) && told.acted.size() == 2 && ui.count() == 0 );
     CHECK( told.read.back() == "main.cpp" && told.closed == 2 );
 
     // Escape: closed, told nothing.
-    sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
+    sheet = Sheet::open( rename_sheet( told ), owner, sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     CHECK( ui.key_down( Key::escape ) && ui.count() == 0 && told.acted.size() == 2 );
     CHECK( told.closed == 3 );
 
     // The main action disabled: Enter runs nothing, and the sheet stays.
-    sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
+    sheet = Sheet::open( rename_sheet( told ), owner, sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     sheet->action_at( 0 )->set_enabled( false );
     static_cast<void>( ui.key_down( Key::enter ) );
@@ -245,7 +246,7 @@ void keys()
         with_button->body()
             .add( std::make_unique<Button>( "Pick", [&pressed] { ++pressed; } ) )
             .widget() );
-    sheet = Sheet::open( std::move( with_button ), owner, &closed, &told );
+    sheet = Sheet::open( std::move( with_button ), owner, sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     CHECK( ui.focus( own ) );
     static_cast<void>( ui.key_down( Key::enter ) );
@@ -264,7 +265,7 @@ void touch()
     Told told;
 
     // An action that stays: told, open still.
-    Sheet *sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
+    Sheet *sheet = Sheet::open( rename_sheet( told ), owner, sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     tap( ui, *sheet->action_at( 1 ) );
     CHECK( told.acted == std::vector<std::uint32_t>{ next_id } && ui.count() == 1 );
@@ -278,14 +279,14 @@ void touch()
     CHECK( told.acted.size() == 1 && ui.count() == 0 && told.closed == 1 );
 
     // The main action: told while open (its field read), then closed.
-    sheet = Sheet::open( rename_sheet( told, "lib.cpp" ), owner, &closed, &told );
+    sheet = Sheet::open( rename_sheet( told, "lib.cpp" ), owner, sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     tap( ui, *sheet->action_at( 0 ) );
     CHECK( told.acted.back() == rename_id && told.read.back() == "lib.cpp" );
     CHECK( ui.count() == 0 && told.closed == 2 );
 
     // A tap outside: closed, told nothing.
-    sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
+    sheet = Sheet::open( rename_sheet( told ), owner, sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     static_cast<void>( ui.pointer( PointerAction::down, 200.0F, 10.0F ) );
     static_cast<void>( ui.pointer( PointerAction::up, 200.0F, 10.0F ) );
@@ -304,13 +305,13 @@ void freed_by_its_action()
 
     // Run outside a tap, by an action that closes the sheet itself: the
     // close waits until it has been told, and the sheet goes once.
-    Sheet *sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
+    Sheet *sheet = Sheet::open( rename_sheet( told ), owner, sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     CHECK( sheet->run( rename_id ) );
     CHECK( ui.count() == 0 && told.closed == 1 && told.acted.size() == 1 );
 
     // In a tap the close waits until the tap is done: closed once.
-    sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
+    sheet = Sheet::open( rename_sheet( told ), owner, sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     tap( ui, *sheet->action_at( 0 ) );
     CHECK( ui.count() == 0 && told.closed == 2 && told.acted.size() == 2 );
@@ -327,7 +328,7 @@ void next_step()
     told.owner = &owner;
 
     // The action opens the next step's sheet: this one goes, that one stays.
-    Sheet *sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
+    Sheet *sheet = Sheet::open( rename_sheet( told ), owner, sq::bind_front<&closed>( &told ) );
     ui.layout( painter );
     CHECK( ui.key_down( Key::enter ) );
     CHECK( told.next != nullptr && ui.count() == 1 && ui.top() == told.next );
@@ -335,14 +336,14 @@ void next_step()
     told.next->close();
 
     // The same from code, outside a tap or a key.
-    sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
+    sheet = Sheet::open( rename_sheet( told ), owner, sq::bind_front<&closed>( &told ) );
     told.next = nullptr;
     CHECK( sheet->run( rename_id ) );
     CHECK( told.next != nullptr && ui.count() == 1 && ui.top() == told.next );
     CHECK( told.closed == 2 );
     // An action that stays and opens one: both open, the new one on top.
     told.next->close();
-    sheet = Sheet::open( rename_sheet( told ), owner, &closed, &told );
+    sheet = Sheet::open( rename_sheet( told ), owner, sq::bind_front<&closed>( &told ) );
     CHECK( sheet->run( next_id ) && ui.count() == 2 && ui.top() == told.next );
     std::printf( "next step: a sheet its action opens stays\n" );
 }
@@ -397,7 +398,7 @@ void slot()
         Slotted said{ .slot = &sheets, .owner = &owner };
         auto asks = std::make_unique<Sheet>();
         asks->add_action( rename_id, "Go" );
-        asks->set_on_run( &slot_acted, &said );
+        asks->set_on_run( sq::bind_front<&slot_acted>( &said ) );
         Sheet *asking = sheets.open( std::move( asks ), owner );
         ui.layout( painter );
         tap( ui, *asking->action_at( 0 ) );

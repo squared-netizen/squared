@@ -63,17 +63,16 @@ ownership hierarchy.
 Low-frequency events only: input, lifecycle, value changes. Not used for
 per-frame data flow, which matches the project rule.
 
-- **Deviation:** the rule says "never via `std::function` lists", and
-  `Actor::add_input_listener` stores exactly that.
+- `Actor::add_input_listener` keeps a list of `sq::Callback`s; telling them
+  an event copies and allocates nothing (2026-12-30).
 
 ## Null Object &mdash; style fallback
 
 Every style lookup falls back to the style named `default`, so widgets never
 branch on a missing style.
 
-- **Cost:** the fallback is `map::at("default")`, which throws when `default`
-  is itself absent. A genuine null object would return a static default-
-  constructed style instead and could not throw.
+- When `default` is itself absent, the lookup gives a static
+  default-constructed style (2026-12-30; it threw before).
 
 The policy behind these choices, and the test for when an extension point is
 warranted at all, is in [extension-policy.md](extension-policy.md).

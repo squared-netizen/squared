@@ -1,3 +1,7 @@
+module;
+
+#include <assert.h>
+
 module sq.gui;
 
 import sq.memory;
@@ -16,17 +20,10 @@ LinearLayout::LinearLayout( Direction direction ) noexcept
 
 Widget &LinearLayout::add( std::unique_ptr<Widget> child, float grow )
 {
-    if( !child ) {
-        throw std::invalid_argument( "GUI widget must not be null" );
-    }
+    assert( child && "a widget, not null" );
     Widget *reference = child.get();
     static_cast<void>( add_actor( std::move( child ) ) );
-    try {
-        slots_.push_back( { reference, std::max( 0.0F, grow ) } );
-    } catch( ... ) {
-        [[maybe_unused]] auto removed = remove_actor( *reference );
-        throw;
-    }
+    slots_.push_back( { reference, std::max( 0.0F, grow ) } );
     invalidate_layout();
     return *reference;
 }

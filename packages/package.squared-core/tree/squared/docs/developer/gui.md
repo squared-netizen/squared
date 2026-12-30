@@ -95,9 +95,8 @@ losing the focus commits only when `edited_`, so tapping in and out sends
 nothing. `TextField` grew from 248 to 264 bytes; `edited_` fits in padding.
 `Slider::dragging()` reads the existing `drag_pointer_`: no new state.
 
-The check box and the slider keep their `std::function` change callbacks
-(debt from before); the Stage's lambdas capture two pointers, which both
-libraries store in place, so binding allocates nothing for them.
+Since 2026-12-30 every widget's callback, this one among them, is an
+`sq::Callback` ([function.md](function.md)): the same 16 bytes, and a lambda.
 
 ## The host made internal (7.7)
 
@@ -212,8 +211,8 @@ shows (two vectors), and a few floats.
   (`intercept_pointer`, see [Taking a pointer](#taking-a-pointer-1640)),
   the button is cancelled (it lets go: no tap), and the rest of the drag is
   the list's own `pointer_event`. Until 1.64.0 the list watched with a
-  capture-phase listener (a `std::function`, copied into a vector on every
-  pointer event) and turned the move into a cancel itself.
+  capture-phase listener (then a `std::function`, copied into a vector on
+  every pointer event) and turned the move into a cancel itself.
 - **Copying the row**, not pointing at it: a C++ screen's layout lives in the
   Stage's scratch, which a C++ pane writes over, and rows are built later
   (a rotation adds tables). The words and numbers are copied whole (offsets

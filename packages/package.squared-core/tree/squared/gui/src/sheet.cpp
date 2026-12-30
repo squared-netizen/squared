@@ -43,8 +43,7 @@ Sheet::~Sheet()
     }
 }
 
-Sheet *Sheet::open( std::unique_ptr<Sheet> sheet, Widget &owner, Popups::Closed closed,
-                    void *context )
+Sheet *Sheet::open( std::unique_ptr<Sheet> sheet, Widget &owner, Popups::Closed closed )
 {
     if( !sheet ) {
         return nullptr;
@@ -54,8 +53,8 @@ Sheet *Sheet::open( std::unique_ptr<Sheet> sheet, Widget &owner, Popups::Closed 
         return nullptr;
     }
     Sheet *shown = sheet.get();
-    if( popups->open( owner, std::move( sheet ), root_bounds( owner ), PopupPlace::sheet, closed,
-                      context ) == nullptr ) {
+    if( popups->open( owner, std::move( sheet ), root_bounds( owner ), PopupPlace::sheet,
+                      std::move( closed ) ) == nullptr ) {
         return nullptr;
     }
     if( TextField *typed = shown->field() ) {
@@ -107,10 +106,9 @@ Button &Sheet::add_close( std::string_view label )
     return add_button( closes, label, false );
 }
 
-void Sheet::set_on_run( Ran acted, void *context ) noexcept
+void Sheet::set_on_run( Ran acted ) noexcept
 {
-    ran_ = acted;
-    context_ = context;
+    ran_ = std::move( acted );
 }
 
 bool Sheet::run( std::uint32_t id )
@@ -124,12 +122,11 @@ bool Sheet::run( std::uint32_t id )
     // opened after the close was asked), and the sheet goes after, once.
     // Nothing of the sheet is touched once the hold is let go.
     Popups *popups = popups_of( *this );
-    const Ran ran = id != closes ? ran_ : nullptr;
-    void *const context = context_;
+    const Ran ran = id != closes ? ran_ : Ran{};
     const bool stays = found->stays;
     if( popups == nullptr ) {
-        if( ran != nullptr ) {
-            ran( context, *this, id );
+        if( ran ) {
+            ran( *this, id );
         }
         return true;
     }
@@ -150,8 +147,8 @@ bool Sheet::run( std::uint32_t id )
     if( !stays ) {
         close();
     }
-    if( ran != nullptr ) {
-        ran( context, *this, id );
+    if( ran ) {
+        ran( *this, id );
     }
     return true;
 }

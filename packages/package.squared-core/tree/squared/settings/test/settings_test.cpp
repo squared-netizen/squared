@@ -376,7 +376,7 @@ int main()
             return out;
         };
         static int told = 0;
-        settings.set_plugins_changed( []( void * ) noexcept { ++told; } );
+        settings.set_plugins_changed( []() { ++told; } );
         CHECK( settings.plugins().empty() );
         const auto game =
             settings.import_plugin( plugin_cartridge( "plugin.game", R"({"program":"sqgame"})" ) );
@@ -446,7 +446,7 @@ int main()
         CHECK( preferences.write( "plugin-data/plugin.game/save.json", saved ).has_value() );
         static std::vector<sq::RemovedPlugin> removed;
         settings.set_plugin_removed(
-            []( void *, const sq::RemovedPlugin &one ) noexcept { removed.push_back( one ); } );
+            []( const sq::RemovedPlugin &one ) { removed.push_back( one ); } );
         CHECK( settings.forget_plugin( "plugin.game" ) && told == 3 );
         CHECK( preferences.find( "plugin.plugin.game.speed" ) == nullptr );
         CHECK( !preferences.read( "plugin-data/plugin.game/save.json" ).has_value() );
@@ -560,7 +560,7 @@ int main()
         // Export and import: the preferences' own until the app sets its
         // own (null hides them); Export's name is the day's, the first not
         // in the folder.
-        const auto never = []( void *, sq::preferences::Preferences &, std::string_view ) noexcept {
+        const auto never = []( sq::preferences::Preferences &, std::string_view ) noexcept {
             return false;
         };
         bare.set_transfer( nullptr, nullptr );
@@ -826,13 +826,14 @@ int main()
 
         // Versions: none kept is 0; an app with none keeps none.
         CHECK( mine.kept_version() == 0 && mine.migrate() && mine.kept_version() == 0 );
-        static int steps = 0;
-        static std::uint32_t seen = 99;
-        constexpr sq::Settings::Migrate rename = []( void *context, sq::preferences::Preferences &p,
-                                                     std::uint32_t from ) noexcept {
+        int steps = 0;
+        std::uint32_t seen = 99;
+        bool refuses = true;
+        const sq::Settings::Migrate rename = [&]( sq::preferences::Preferences &p,
+                                                  std::uint32_t from ) {
             ++steps;
             seen = from;
-            if( context != nullptr ) {
+            if( refuses ) {
                 return false; // the step could not
             }
             if( from < 2 ) { // version 2 renamed app.dark to app.theme.dark
@@ -844,9 +845,9 @@ int main()
             }
             return true;
         };
-        static int refuse = 1;
-        mine.set_version( 2, rename, &refuse );
+        mine.set_version( 2, rename );
         CHECK( !mine.migrate() && steps == 1 && seen == 0 && mine.kept_version() == 0 );
+        refuses = false;
         mine.set_version( 2, rename );
         CHECK( mine.migrate() && steps == 2 && mine.kept_version() == 2 );
         CHECK( preferences.find( "app.dark" ) == nullptr &&
@@ -955,12 +956,10 @@ int main()
                 return count;
             };
             CHECK( pictures( *cards.make_view() ) == 0 );
-            stage.set_icons(
-                []( void * /*context*/, std::string_view name ) {
-                    asked.emplace_back( name );
-                    return name == "md-odd" ? nullptr : drawn;
-                },
-                nullptr );
+            stage.set_icons( []( std::string_view name ) {
+                asked.emplace_back( name );
+                return name == "md-odd" ? nullptr : drawn;
+            } );
             static constexpr std::array one{ sq::SettingEntry::toggle( "odd.x", "Odd one" ) };
             sq::Settings iconed( stage, preferences );
             CHECK(
@@ -968,7 +967,7 @@ int main()
             CHECK( pictures( *iconed.make_view() ) == 5 );
             CHECK( asked.size() == 6 && asked[0] == "md-odd" &&
                    asked[1] == "md-square_rounded_outline" && asked[2] == "md-palette_outline" );
-            stage.set_icons( nullptr, nullptr );
+            stage.set_icons( nullptr );
         }
 
         // A card that shows too much says so.

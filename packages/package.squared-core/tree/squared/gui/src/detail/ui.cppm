@@ -65,8 +65,7 @@ class Ui final : public Popups, public TextInputHost
 
         // Popups: what a widget opens over everything (popups_of).
         Widget *open( Widget &owner, std::unique_ptr<Widget> popup, Rectangle anchor,
-                      PopupPlace place = PopupPlace::below, Closed closed = nullptr,
-                      void *context = nullptr ) override;
+                      PopupPlace place = PopupPlace::below, Closed closed = {} ) override;
         void close( Widget &popup ) override;
         [[nodiscard]] bool is_open( const Widget &popup ) const noexcept override;
         [[nodiscard]] std::size_t count() const noexcept override { return popups_.size(); }
@@ -143,8 +142,7 @@ class Ui final : public Popups, public TextInputHost
         /**
      * @brief Advance time-based state: actors' `act`, tooltips.
      * @param delta_seconds Elapsed time in seconds; non-negative.
-     * @throws Any exception raised by a tooltip factory, or
-     * std::invalid_argument when a factory returns a parented widget.
+     * A tooltip factory returns a widget no group holds yet, or null.
      */
         void update( double delta_seconds );
 
@@ -334,7 +332,7 @@ class Ui final : public Popups, public TextInputHost
         /**
      * @brief Replace tooltip timing and placement policy.
      * @param config Finite, non-negative delays and distances.
-     * @throws std::invalid_argument when any value is negative or non-finite.
+     * A value that is negative or not finite is asserted, and changes nothing.
      */
         void set_tooltip_config( TooltipConfig config );
 
@@ -432,7 +430,9 @@ class Ui final : public Popups, public TextInputHost
                 float down_x;
                 float down_y;
         };
-        std::unordered_map<std::int64_t, Capture> captures_;
+        /// By pointer: a flat map, whose room stays when a finger lifts, so
+        /// the next touch allocates nothing.
+        std::flat_map<std::int64_t, Capture> captures_;
         /// The widget a pinch goes to, from its begin to its end.
         Widget *pinch_owner_{ nullptr };
         app::TextInputService *text_input_service_{ nullptr };
@@ -447,7 +447,6 @@ class Ui final : public Popups, public TextInputHost
                 Widget *widget;
                 Widget *owner;
                 Closed closed;
-                void *context;
                 Rectangle anchor;
                 PopupPlace place;
                 /// Asked to close while input was delivered: closed after it.

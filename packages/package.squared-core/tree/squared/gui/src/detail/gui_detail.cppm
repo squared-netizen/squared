@@ -85,7 +85,11 @@ inline const typename Map::mapped_type &style_or_default( const Map &styles, std
     if( found != styles.end() ) {
         return found->second;
     }
-    return styles.at( "default" );
+    // None by that name either (a skin whose default was replaced under
+    // another): the plain style, which draws nothing of its own.
+    const auto standard = styles.find( std::string( "default" ) );
+    static const typename Map::mapped_type plain{};
+    return standard != styles.end() ? standard->second : plain;
 }
 
 } // namespace sq::gui::detail

@@ -5,6 +5,7 @@ module;
 module sq.gui;
 
 import sq.data;
+import sq.function;
 import std;
 
 namespace sq::gui
@@ -562,8 +563,12 @@ class Importer final
                     error( path + ".file", "font path must stay within the skin directory" );
                     continue;
                 }
-                FontPtr font = font_resolver_ ? font_resolver_( name, *file )
-                                              : std::make_shared<FontResource>( *file );
+                FontPtr font;
+                if( font_resolver_ ) {
+                    font = font_resolver_( name, *file );
+                } else if( auto named = FontResource::named( *file ); named.has_value() ) {
+                    font = std::make_shared<FontResource>( std::move( *named ) );
+                }
                 if( !font ) {
                     error( path + ".file", "font resolver rejected: " + *file );
                     continue;
@@ -597,8 +602,8 @@ class Importer final
 
             std::unordered_map<std::string, Style> resolved;
             std::unordered_map<std::string, StyleVisit> visits;
-            std::function<const Style *( const std::string & )> resolve;
-            resolve = [&]( const std::string &name ) -> const Style * {
+            const auto resolve = [&]( this const auto &self,
+                                      const std::string &name ) -> const Style * {
                 if( !accepted.contains( name ) ) {
                     return nullptr;
                 }
@@ -638,7 +643,7 @@ class Importer final
                         error( path, "parent style name is empty or too long" );
                         return nullptr;
                     }
-                    const Style *inherited = resolve( *base );
+                    const Style *inherited = self( *base );
                     if( !inherited ) {
                         return nullptr;
                     }
@@ -883,46 +888,36 @@ bool load_libgdx_skin( Skin &destination, std::string_view json,
                        SkinLoadReport &report, const SkinLoadLimits &limits ) noexcept
 {
     report = {};
-    try {
-        if( json.size() > limits.maximum_json_bytes ) {
-            report.issues.push_back(
-                { SkinLoadSeverity::error, "$", "skin JSON exceeds the byte limit" } );
-            return false;
-        }
-        std::string strict;
-        std::string normalization_error;
-        if( !normalize_libgdx_json( json, strict, normalization_error ) ) {
-            report.issues.push_back(
-                { SkinLoadSeverity::error, "$", std::move( normalization_error ) } );
-            return false;
-        }
-        strict = strip_trailing_commas( strict );
-
-        data::JsonParseOptions options;
-        options.maximum_bytes = strict.size();
-        options.maximum_depth = limits.maximum_depth;
-        options.reject_duplicate_keys = true;
-        auto parsed = data::parse_json( strict, options );
-        if( !parsed.has_value() ) {
-            const data::JsonPlace place = data::json_place( strict, parsed.error().at );
-            report.issues.push_back(
-                { SkinLoadSeverity::error, "$",
-                  "invalid libGDX skin JSON at line " + std::to_string( place.line ) + ":" +
-                      std::to_string( place.column ) + ": " + parsed.error().what() + "\n      " +
-                      line_of( strict, place.line ) } );
-            return false;
-        }
-        Importer importer( destination, resolver, font_resolver, report, limits );
-        return importer.import( *parsed );
-    } catch( const std::exception &exception ) {
-        report.issues.push_back( { SkinLoadSeverity::error, "$",
-                                   std::string( "skin loading failed: " ) + exception.what() } );
-        return false;
-    } catch( ... ) {
+    if( json.size() > limits.maximum_json_bytes ) {
         report.issues.push_back(
-            { SkinLoadSeverity::error, "$", "skin loading failed unexpectedly" } );
+            { SkinLoadSeverity::error, "$", "skin JSON exceeds the byte limit" } );
         return false;
     }
+    std::string strict;
+    std::string normalization_error;
+    if( !normalize_libgdx_json( json, strict, normalization_error ) ) {
+        report.issues.push_back(
+            { SkinLoadSeverity::error, "$", std::move( normalization_error ) } );
+        return false;
+    }
+    strict = strip_trailing_commas( strict );
+
+    data::JsonParseOptions options;
+    options.maximum_bytes = strict.size();
+    options.maximum_depth = limits.maximum_depth;
+    options.reject_duplicate_keys = true;
+    auto parsed = data::parse_json( strict, options );
+    if( !parsed.has_value() ) {
+        const data::JsonPlace place = data::json_place( strict, parsed.error().at );
+        report.issues.push_back(
+            { SkinLoadSeverity::error, "$",
+              "invalid libGDX skin JSON at line " + std::to_string( place.line ) + ":" +
+                  std::to_string( place.column ) + ": " + parsed.error().what() + "\n      " +
+                  line_of( strict, place.line ) } );
+        return false;
+    }
+    Importer importer( destination, resolver, font_resolver, report, limits );
+    return importer.import( *parsed );
 }
 
 bool load_libgdx_skin( Skin &destination, std::string_view json,

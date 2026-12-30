@@ -1,3 +1,7 @@
+module;
+
+#include <assert.h>
+
 module sq.gui;
 
 import std;
@@ -11,9 +15,7 @@ using namespace detail;
 
 Widget &ScrollPane::set_content( std::unique_ptr<Widget> content )
 {
-    if( !content ) {
-        throw std::invalid_argument( "GUI content must not be null" );
-    }
+    assert( content && "content, not null" );
     clear();
     content_ = content.get();
     static_cast<void>( add_actor( std::move( content ) ) );

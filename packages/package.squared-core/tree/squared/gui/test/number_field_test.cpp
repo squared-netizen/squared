@@ -88,11 +88,7 @@ int main()
     NumberField &field = *made;
     content->add( std::move( made ) );
     ui.set_content( std::move( content ) );
-    field.set_on_change(
-        []( void *context, NumberField &, double v ) {
-            static_cast<std::vector<double> *>( context )->push_back( v );
-        },
-        &told );
+    field.set_on_change( [&told]( NumberField &, double v ) { told.push_back( v ); } );
     ui.layout( painter );
 
     const Rectangle box = root_bounds( field );
