@@ -4,6 +4,7 @@ export import :layout_class;
 export import :src.rectangle;
 export import :src.size;
 export import :widget;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -35,7 +36,7 @@ class Drawer final : public Widget
         enum class Edge : std::uint8_t { left, right };
 
         /// Opened (true) or closed (false), by a touch or by `open` / `close`.
-        using Changed = void ( * )( void *context, Drawer &drawer, bool open ) noexcept;
+        using Changed = sq::Callback<void( Drawer &drawer, bool open )>;
 
         explicit Drawer( Edge edge = Edge::left );
 
@@ -79,11 +80,7 @@ class Drawer final : public Widget
         /** @brief Where the tag sits along the edge: 0 at the top, 1 at the bottom (0.5). */
         void set_tag_position( float along ) noexcept;
 
-        void set_on_change( Changed changed, void *context ) noexcept
-        {
-            changed_ = changed;
-            changed_context_ = context;
-        }
+        void set_on_change( Changed changed ) noexcept { changed_ = std::move( changed ); }
 
         void set_style( std::string style );
         [[nodiscard]] const std::string &style() const noexcept { return style_; }
@@ -110,8 +107,7 @@ class Drawer final : public Widget
 
         Widget *content_ = nullptr;
         std::string style_{ "default" };
-        Changed changed_ = nullptr;
-        void *changed_context_ = nullptr;
+        Changed changed_;
         Edge edge_;
         std::optional<WidthClass> pin_from_;
         bool open_ = false;

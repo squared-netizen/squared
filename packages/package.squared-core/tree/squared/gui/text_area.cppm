@@ -5,6 +5,7 @@ export import :text_model;
 export import :text_selection;
 export import :widget;
 import sq.app;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -45,7 +46,7 @@ class TextArea : public Widget, private SelectionHost
         static constexpr ActorInterfaceId actor_interface_id = 0x54'41'52'45U; // "TARE"
 
         /// The text changed, by a key, a tap's edit, undo or redo.
-        using Changed = void ( * )( void *context, TextArea &area ) noexcept;
+        using Changed = sq::Callback<void( TextArea &area )>;
 
         explicit TextArea( std::string_view text = {} );
 
@@ -107,11 +108,7 @@ class TextArea : public Widget, private SelectionHost
         /** @brief A line's height, from the last layout. */
         [[nodiscard]] float line_height() const noexcept { return line_height_; }
 
-        void set_on_change( Changed changed, void *context ) noexcept
-        {
-            changed_ = changed;
-            changed_context_ = context;
-        }
+        void set_on_change( Changed changed ) noexcept { changed_ = std::move( changed ); }
 
         void set_style( std::string style );
 
@@ -179,8 +176,7 @@ class TextArea : public Widget, private SelectionHost
         TextPosition &anchor_ = selection_.anchor_place();
         std::string style_{ "default" };
         std::string composition_;
-        Changed changed_ = nullptr;
-        void *changed_context_ = nullptr;
+        Changed changed_;
         /// From the last layout.
         float line_height_ = 16.0F;
         float padding_ = 8.0F;

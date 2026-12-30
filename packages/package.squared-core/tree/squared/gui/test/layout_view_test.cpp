@@ -9,6 +9,7 @@
 
 #include <stdio.h>
 
+import sq.function;
 import sq.gui;
 import sq.messaging;
 
@@ -181,7 +182,7 @@ void joystick_is_a_rate()
     ui.set_content( std::move( made ) );
     ui.layout( painter );
     HeldSeen seen;
-    stick.set_on_held( held, &seen );
+    stick.set_on_held( sq::bind_front<&held>( &seen ) );
 
     // Pushed all the way right: 1, told each frame for as long as it is held.
     CHECK( ui.pointer( PointerAction::down, 320.0F, 300.0F ) );
@@ -289,9 +290,9 @@ void joystick_is_a_pad()
     ui.layout( painter );
     StickSeen seen;
     stick.set_directions( 8 );
-    stick.set_on_step( stepped, &seen );
-    stick.set_on_tap( tapped, &seen );
-    stick.set_on_long_press( pressed_long, &seen );
+    stick.set_on_step( sq::bind_front<&stepped>( &seen ) );
+    stick.set_on_tap( sq::bind_front<&tapped>( &seen ) );
+    stick.set_on_long_press( sq::bind_front<&pressed_long>( &seen ) );
     stick.set_label( -1, "wait" );
     stick.set_label( 0, "N" );
     CHECK( stick.keeps_fingers( 10.0F, 10.0F ) ); // two thumbs, no pinch
@@ -380,7 +381,7 @@ void swipe_key_is_nine_keys()
     key.set_label( 5, "close" );
     ui.layout( painter );
     KeySeen seen;
-    key.set_on_chosen( key_chosen, &seen );
+    key.set_on_chosen( sq::bind_front<&key_chosen>( &seen ) );
     CHECK( key.keeps_fingers( 10.0F, 10.0F ) );
 
     // A tap.
@@ -446,8 +447,8 @@ void track_pad_moves_and_taps()
     ui.set_content( std::move( made ) );
     ui.layout( painter );
     PadSeen seen;
-    pad.set_on_move( pad_moved, &seen );
-    pad.set_on_tap( pad_tapped, &seen );
+    pad.set_on_move( sq::bind_front<&pad_moved>( &seen ) );
+    pad.set_on_tap( sq::bind_front<&pad_tapped>( &seen ) );
     CHECK( near( pad.speed(), 1.5F ) );
 
     // Inside the slop: nothing moves yet. Past it: all of the way, times the speed.
@@ -654,15 +655,12 @@ void the_selected_node_is_grabbed()
             std::size_t node = LayoutView::none;
             float x = 0.0F;
     } seen;
-    view.set_on_grab(
-        []( void *context, LayoutView::GrabPhase phase, std::size_t node, float x,
-            float ) noexcept {
-            auto &s = *static_cast<Seen *>( context );
-            s.phases.push_back( phase );
-            s.node = node;
-            s.x = x;
-        },
-        &seen );
+    view.set_on_grab( [&seen]( LayoutView::GrabPhase phase, std::size_t node, float x, float ) {
+        auto &s = seen;
+        s.phases.push_back( phase );
+        s.node = node;
+        s.x = x;
+    } );
 
     // Not selected yet: a drag on it pans.
     const Point at = middle( view.bounds_of( 0 ) );
@@ -750,21 +748,12 @@ void a_node_is_held_before_it_is_dragged()
             std::vector<std::size_t> presses;
             std::vector<std::size_t> opens;
     } seen;
-    view.set_on_grab(
-        []( void *context, LayoutView::GrabPhase phase, std::size_t, float, float ) noexcept {
-            static_cast<Seen *>( context )->phases.push_back( phase );
-        },
-        &seen );
+    view.set_on_grab( [&seen]( LayoutView::GrabPhase phase, std::size_t, float, float ) {
+        seen.phases.push_back( phase );
+    } );
     view.set_on_press(
-        []( void *context, std::size_t node, float, float ) noexcept {
-            static_cast<Seen *>( context )->presses.push_back( node );
-        },
-        &seen );
-    view.set_on_open(
-        []( void *context, std::size_t node, float, float ) noexcept {
-            static_cast<Seen *>( context )->opens.push_back( node );
-        },
-        &seen );
+        [&seen]( std::size_t node, float, float ) { seen.presses.push_back( node ); } );
+    view.set_on_open( [&seen]( std::size_t node, float, float ) { seen.opens.push_back( node ); } );
     const auto touch = [&]( PointerAction action, Point at ) {
         static_cast<void>( ui.pointer( action, at.x, at.y ) );
     };
@@ -963,7 +952,7 @@ int main()
 
     // A touch on the button selects it, and taps nothing.
     Told seen;
-    view.set_on_select( told, &seen );
+    view.set_on_select( sq::bind_front<&told>( &seen ) );
     const Rectangle start = view.bounds_of( 1 );
     CHECK( start.width > 0.0F && start.height > 0.0F );
     const Point on_start = middle( start );

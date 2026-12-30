@@ -57,8 +57,8 @@ void NumberField::set_value( double value )
         return;
     }
     value_ = v;
-    if( callback_ != nullptr ) {
-        callback_( context_, *this, value_ );
+    if( callback_ ) {
+        callback_( *this, value_ );
     }
 }
 
@@ -91,10 +91,9 @@ std::string NumberField::text() const
     return std::format( "{:.{}f}", value_, decimals );
 }
 
-void NumberField::set_on_change( ChangeCallback callback, void *context ) noexcept
+void NumberField::set_on_change( ChangeCallback callback ) noexcept
 {
-    callback_ = callback;
-    context_ = context;
+    callback_ = std::move( callback );
 }
 
 void NumberField::set_style( std::string style )

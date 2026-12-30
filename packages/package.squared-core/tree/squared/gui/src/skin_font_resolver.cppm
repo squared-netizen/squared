@@ -1,6 +1,7 @@
 export module sq.gui:src.skin_font_resolver;
 
 export import :src.font_ptr;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -17,6 +18,6 @@ export namespace sq::gui
  * @return Immutable font resource, or empty to reject the skin.
  */
 using SkinFontResolver =
-    std::function<FontPtr( std::string_view resource_name, std::string_view descriptor_path )>;
+    sq::FunctionRef<FontPtr( std::string_view resource_name, std::string_view descriptor_path )>;
 
 } // namespace sq::gui

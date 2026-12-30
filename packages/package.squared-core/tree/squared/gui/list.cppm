@@ -8,6 +8,7 @@ export import :instantiate;
 export import :layout;
 export import :src.size;
 export import :widget;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -55,8 +56,7 @@ class List final : public Widget
          * @brief Told that `row`, the list's row table number `slot`, now
          * shows the row `index`, or `no_row`. Called while the list lays out.
          */
-        using RowShown = void ( * )( void *context, List &list, std::size_t slot,
-                                     std::uint32_t index ) noexcept;
+        using RowShown = sq::Callback<void( List &list, std::size_t slot, std::uint32_t index )>;
 
         /**
          * @brief A list whose row is `layout`'s node `row`, with the nodes in
@@ -92,8 +92,8 @@ class List final : public Widget
         /** @brief What `set_row_hooks` was given; nullptr before. */
         [[nodiscard]] void *owner() const noexcept { return owner_; }
 
-        /** @brief Be told when a row's table shows another row; nullptr for none. */
-        void set_on_row( RowShown shown, void *context ) noexcept;
+        /** @brief Be told when a row's table shows another row; empty for none. */
+        void set_on_row( RowShown shown ) noexcept;
 
         /** @brief How many rows there are: the scroll stops at the last. */
         void set_count( std::uint32_t count ) noexcept;
@@ -195,8 +195,7 @@ class List final : public Widget
         std::vector<ClassRule> rules_;  ///< the same, their class rules
         LayoutHooks hooks_;
         void *owner_ = nullptr;
-        RowShown shown_ = nullptr;
-        void *shown_context_ = nullptr;
+        RowShown shown_;
         std::vector<Table *> tables_;
         std::vector<std::uint32_t> rows_;
         std::optional<std::int64_t> pointer_; // the pointer scrolling or about to

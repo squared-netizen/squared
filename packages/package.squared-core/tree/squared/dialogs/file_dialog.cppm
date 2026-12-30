@@ -1,5 +1,6 @@
 export module sq.dialogs:file_dialog;
 
+import sq.function;
 import std;
 export import :files_view;
 import sq.gui;
@@ -27,7 +28,7 @@ struct FileDialogEntry final
  * @brief Told what was chosen: the whole path, or empty when the dialog was
  * cancelled. On the UI thread, once, as the dialog closes.
  */
-using FileChosen = void ( * )( void *context, std::string_view path ) noexcept;
+using FileChosen = sq::Callback<void( std::string_view path )>;
 
 /** @brief What a dialog is asked for. */
 struct FileDialogOptions final
@@ -53,8 +54,7 @@ struct FileDialogOptions final
         std::vector<FilePlace> places;
         /// Folders and files whose names start with a dot.
         bool hidden = false;
-        FileChosen chosen = nullptr;
-        void *context = nullptr;
+        FileChosen chosen{};
 };
 
 /**
@@ -68,7 +68,7 @@ struct FileDialogOptions final
  * options.title = "Export preferences";
  * options.name = "dev.squared.sqide-preferences-2026-11-25.sq";
  * options.extensions = { ".sq" };
- * options.chosen = &exported;   // void exported( void *, std::string_view path ) noexcept
+ * options.chosen = [this]( std::string_view path ) { exported( path ); };
  * sq::FileDialog::show( app.stage, std::move( options ) );
  * ```
  *

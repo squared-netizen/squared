@@ -22,7 +22,7 @@
 # A reason written after '#' on a baseline entry survives re-recording.
 
 rule  std-function
-why   std::function heap-allocates captures and calls through type erasure: keep it off per-frame paths (priorities 1 and 3). Existing uses are input and callback paths (priority-audit.md item 5).
+why   squared has one way to keep a callback, sq::Callback, and one to take one for a call, sq::FunctionRef (docs/developer/function.md): 16 bytes each, not 32, and a kept [this] never allocates.
 match (!("std::function" ![%w_]) [%w_]* (![%w_] .))* ("std::function" ![%w_]) .*
 
 rule  exceptions

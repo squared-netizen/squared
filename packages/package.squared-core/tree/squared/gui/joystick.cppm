@@ -2,6 +2,7 @@ export module sq.gui:joystick;
 
 export import :src.size;
 export import :widget;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -42,16 +43,16 @@ class Joystick final : public Widget
          * @brief Told each frame the knob is out of the dead zone: where it is
          * and the frame's length, so `x * speed * seconds` is how far to go.
          */
-        using Held = void ( * )( void *context, float x, float y, double seconds ) noexcept;
+        using Held = sq::Callback<void( float x, float y, double seconds )>;
 
         /// With motion reduced: seconds between the steps it is told in.
         static constexpr double reduced_step = 0.4;
 
         /// As a pad: told a step in `direction` (0 north, clockwise, of
         /// `directions()`), a repeat or not.
-        using Step = void ( * )( void *context, int direction, bool repeat ) noexcept;
+        using Step = sq::Callback<void( int direction, bool repeat )>;
         /// As a pad: a tap in the dead zone, or a long press there.
-        using Touched = void ( * )( void *context ) noexcept;
+        using Touched = sq::Callback<void()>;
 
         /// As a pad: seconds held in a direction before the first repeat.
         static constexpr double default_repeat_delay = 0.3;
@@ -74,11 +75,7 @@ class Joystick final : public Widget
             return id == actor_interface_id ? this : Widget::actor_interface( id );
         }
 
-        void set_on_held( Held held, void *context ) noexcept
-        {
-            held_ = held;
-            held_context_ = context;
-        }
+        void set_on_held( Held held ) noexcept { held_ = std::move( held ); }
 
         /// The dead zone's radius, a fraction of the knob's travel (0.1 at first).
         void set_dead_zone( float fraction ) noexcept;
@@ -86,21 +83,9 @@ class Joystick final : public Widget
         /// A pad of `count` directions (4 or 8); 0, the default: a rate only.
         void set_directions( int count ) noexcept;
         [[nodiscard]] int directions() const noexcept { return directions_; }
-        void set_on_step( Step step, void *context ) noexcept
-        {
-            step_ = step;
-            step_context_ = context;
-        }
-        void set_on_tap( Touched tap, void *context ) noexcept
-        {
-            tap_ = tap;
-            tap_context_ = context;
-        }
-        void set_on_long_press( Touched press, void *context ) noexcept
-        {
-            long_press_ = press;
-            long_press_context_ = context;
-        }
+        void set_on_step( Step step ) noexcept { step_ = std::move( step ); }
+        void set_on_tap( Touched tap ) noexcept { tap_ = std::move( tap ); }
+        void set_on_long_press( Touched press ) noexcept { long_press_ = std::move( press ); }
         /// As a pad: when repeats start and how often they come (seconds).
         void set_repeat( double delay, double interval ) noexcept;
         /// As a pad: the direction pointed now, -1 in the dead zone or let go.
@@ -153,8 +138,7 @@ class Joystick final : public Widget
         void point() noexcept;
 
         std::string style_{ "default" };
-        Held held_ = nullptr;
-        void *held_context_ = nullptr;
+        Held held_;
         std::optional<std::int64_t> pointer_;
         float dead_zone_ = 0.1F;
         float knob_x_ = 0.0F; ///< inside the unit circle, dead zone or not
@@ -170,12 +154,9 @@ class Joystick final : public Widget
         bool repeating_ = false;
         double repeat_delay_ = default_repeat_delay;
         double repeat_interval_ = default_repeat_interval;
-        Step step_ = nullptr;
-        void *step_context_ = nullptr;
-        Touched tap_ = nullptr;
-        void *tap_context_ = nullptr;
-        Touched long_press_ = nullptr;
-        void *long_press_context_ = nullptr;
+        Step step_;
+        Touched tap_;
+        Touched long_press_;
         std::array<std::string, 9> labels_; ///< the centre's, then each direction's
 };
 

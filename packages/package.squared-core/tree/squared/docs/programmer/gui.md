@@ -299,7 +299,7 @@ touch starts (a long press) starts from the touch.
 model's list ([stage.md](stage.md#bound-lists)), and an app rarely touches
 it. Its rows are one node of a layout, copied, and built as a `Table` for
 each row on screen and one more; all are one height, the first row's.
-`set_count(n)` says how many rows there are; `set_on_row(shown, context)`
+`set_count(n)` says how many rows there are; `set_on_row(shown)`
 is told each time a row's table starts showing another row
 (`row_at(slot)`, `slot_showing(row)`); `set_scroll_y(offset)` scrolls it,
 and a drag does, anywhere in it: once a finger has moved `drag_slop` (8
@@ -364,19 +364,16 @@ sqgame's look pane, December 2026).
 | `TrackPad` | `squared/gui/track_pad.cppm` | A laptop's track pad: movement times a speed, and taps (counted, for double taps) |
 | `LayoutView` | `squared/gui/layout_view.cppm` | A layout shown for an editor: inert widgets on a screen of their own size, a camera, a pointer, the selected node outlined, empty cells checkered; the selected node dragged (`set_on_grab`); `set_preview`: as the app shows it (1.14.0) |
 
-**When an edit is finished.** `TextField::set_on_commit( callback, context )`
-calls `callback( context, field )` on Enter (the keyboard's Done), and when
+**When an edit is finished.** `TextField::set_on_commit( callback )`
+calls `callback( field )` on Enter (the keyboard's Done), and when
 the field loses the focus after its text changed; `field.text()` is the
-edit. A function pointer and a context, so it allocates nothing; nullptr
-for none. `focused()` says whether the field has the focus now, and
+edit. `focused()` says whether the field has the focus now, and
 `edited()` whether its text changed since the last commit: an edit not
 finished. `restore_edit( text )` puts one back, as `set_text` with
 `edited()` true: committed, as any edit, on Enter or on leaving the field.
 
 ```cpp
-void named( void *context, sq::gui::TextField &field ) { /* field.text() */ }
-
-field.set_on_commit( &named, &player );
+field.set_on_commit( [this]( sq::gui::TextField &field ) { rename( field.text() ); } );
 ```
 
 **Selecting, copying and pasting** (2026-12-22). Every text that is not a
@@ -425,7 +422,7 @@ another's text (sqIDE's `:` line shows nvim's) is `set_read_only( true )`:
 it takes no typing, and a touch on it leaves the focus and the keyboard
 where they were (as on a `SelectableText`), but it selects and copies,
 `set_caret_shown( true )`
-draws the other's cursor, and `set_on_paste( callback, context )` hands a
+draws the other's cursor, and `set_on_paste( callback )` hands a
 Paste to its owner. `SelectableText::set_on_copy` is told what Copy copied
 (sqIDE says "Copied").
 
@@ -443,23 +440,23 @@ no longer than one the widget held allocates nothing.
 uses to keep a model's value off a slider being moved
 ([stage.md](stage.md#bound-values)).
 
-**Steering something else.** A `Joystick` is a rate: `set_on_held( held,
-context )` calls `held( context, x, y, seconds )` each frame the knob is out
+**Steering something else.** A `Joystick` is a rate: `set_on_held( held )`
+calls `held( x, y, seconds )` each frame the knob is out
 of its dead zone (`set_dead_zone`, a fraction of its travel), `x` and `y`
 inside the unit circle, right and down positive; let go, it springs back.
 With the skin's `reduce_motion` it is told in steps instead: at once with
 `Joystick::reduced_step` (0.4) seconds' worth, then every 0.4 seconds with
 the time since, so what it moves jumps as far as it would have glided. A
-`TrackPad` is a distance: `set_on_move( moved, context )` hears the finger's
+`TrackPad` is a distance: `set_on_move( moved )` hears the finger's
 movement times `speed()` (1.5), but only once it is past `tap_slop`, when all
 of the way it came is reported; a lift inside the slop is a tap,
-`set_on_tap( tapped, context )` counting taps closer together than
+`set_on_tap( tapped )` counting taps closer together than
 `multi_tap_seconds` (1, then 2 for a double). Both are styled by the skin's
 `Touchpad$TouchpadStyle` (`background`, `knob`), libGDX's name.
 
 A `Joystick` with `set_directions( 8 )` (or 4) is a pad, a game's
-direction keys: `set_on_step( step, context )` calls `step( context,
-direction, repeat )`, 0 north and on clockwise, at once when the knob leaves
+direction keys: `set_on_step( step )` calls `step( direction,
+repeat )`, 0 north and on clockwise, at once when the knob leaves
 the dead zone or crosses into another direction (a slide from east to
 north-east steps north-east without a lift; a direction pointed holds until
 the knob is `Joystick::direction_hold`, a quarter of a slice, past its edge,
@@ -480,7 +477,7 @@ too, a long press shows all of it: a game's list of attacks does both.
 
 A `SwipeKey( centre )` is a key with up to nine actions: `set_label(
 direction, text )` for each of eight swipes (0 north, clockwise) and the
-tap (-1), and `set_on_chosen( chosen, context )` hears `-1` for a tap or
+tap (-1), and `set_on_chosen( chosen )` hears `-1` for a tap or
 the direction swiped, a drag of `SwipeKey::swipe_share` (a quarter) of its
 shorter side; a swipe toward a direction with no label chooses nothing.
 Each direction's label sits in its edge's or corner's third, at
@@ -500,8 +497,7 @@ seen through a `Camera` (`x`, `y`: the design point at the view's top-left;
 stays put) and `fit` move. One finger dragged pans, one lifted without
 moving selects the deepest node under it, a pinch zooms. A pointer
 (`set_pointer_shown`, `move_pointer`, `select_at_pointer`) selects from
-elsewhere: a `TrackPad`'s movement, its tap. `set_on_select( selected,
-context )` hears a selection a touch or the pointer changed; `select` changes
+elsewhere: a `TrackPad`'s movement, its tap. `set_on_select( selected )` hears a selection a touch or the pointer changed; `select` changes
 it quietly. `node_at`, `bounds_of` are in view units, `design_bounds_of` in
 the layout's; a list's rows are the list's (`list_rows` of them shown), not
 nodes of their own.
@@ -516,12 +512,8 @@ where a widget will go; both measure when asked and keep nothing
 (`Table::each_cell` is what they ask).
 
 ```cpp
-pad.set_on_move( []( void *view, float dx, float dy ) noexcept {
-    static_cast<sq::gui::LayoutView *>( view )->move_pointer( dx, dy );
-}, &view );
-pad.set_on_tap( []( void *view, int ) noexcept {
-    static_cast<sq::gui::LayoutView *>( view )->select_at_pointer();
-}, &view );
+pad.set_on_move( [&view]( float dx, float dy ) { view.move_pointer( dx, dy ); } );
+pad.set_on_tap( [&view]( int ) { view.select_at_pointer(); } );
 ```
 
 ### A search bar
@@ -538,10 +530,9 @@ changes.
 ```cpp
 auto bar = std::make_unique<sq::gui::SearchBar>();
 bar->set_leading( std::move( back ) );          // a screen's Back, before the field
-bar->set_on_change( []( void *list, sq::gui::SearchBar &bar ) {
-    auto &l = *static_cast<MyList *>( list );
-    bar.set_found( l.filter( bar.query() ) );   // query().matches(...) per row
-}, &list );
+bar->set_on_change( [&list]( sq::gui::SearchBar &bar ) {
+    bar.set_found( list.filter( bar.query() ) );   // query().matches(...) per row
+} );
 ```
 
 The app is told once a change, from `act()` (never inside a key press).
@@ -613,8 +604,8 @@ top-level row, the arrow keys are not used, so the focus moves on.
 `ContextMenu` is what a long press offers: New file, Rename, Copy path,
 Delete. Make one, fill it and open it at the finger; the Ui owns it from
 then on and frees it when it closes, so a closed menu costs nothing.
-Items are the caller's ids; the one chosen is told to a function with a
-context (no `std::function`), after the menu has been asked to close.
+Items are the caller's ids; the one chosen is told to one callback,
+after the menu has been asked to close.
 
 ```cpp
 enum : std::uint32_t { rename_file = 1, copy_path, delete_file };
@@ -627,14 +618,9 @@ void held( sq::gui::Tree &tree, std::uint64_t id, float x, float y ) override
     menu->add( copy_path, "Copy path" );
     menu->add_separator();
     menu->add( delete_file, "Delete", {}, { .danger = true }, 'd' );
-    menu->set_on_choose( &Files::chosen, this );        // chosen( this, id )
+    menu->set_on_choose( [this]( std::uint32_t item ) { act( item ); } );
     held_ = id;
     sq::gui::ContextMenu::open( std::move( menu ), tree, x, y );
-}
-
-static void chosen( void *self, std::uint32_t item ) // the telegraph's commands, say
-{
-    static_cast<Files *>( self )->act( item );
 }
 ```
 
@@ -672,8 +658,8 @@ so none surprises the person or the code:
   is up for it. Escape or Back, a tap outside it, or an action from
   `add_close` closes it, telling nothing.
 
-Actions are told to a function with a context, the sheet and the action's
-id (no `std::function`), as a `ContextMenu`'s items are.
+Actions are told to one callback with the sheet and the action's id, as a
+`ContextMenu`'s items are.
 
 ```cpp
 enum : std::uint32_t { rename_it = 1 };
@@ -685,13 +671,13 @@ void Files::ask_rename( const std::string &name )
     sheet->body().add( std::make_unique<sq::gui::TextField>( name ) ).fill_x().grow_x();
     sheet->add_action( rename_it, "Rename" ); // the main one: Enter runs it
     sheet->add_close( "Cancel" );
-    sheet->set_on_run( &Files::ran, this );   // ran( this, sheet, id )
+    sheet->set_on_run( sq::bind_front<&Files::ran>( this ) ); // a member of this one
     sheets_.open( std::move( sheet ), tree_ ); // a SheetSlot: the last one closes
 }
 
-static void ran( void *self, sq::gui::Sheet &sheet, std::uint32_t /*id*/ )
+void Files::ran( sq::gui::Sheet &sheet, std::uint32_t /*id*/ )
 {
-    static_cast<Files *>( self )->rename( sheet.field()->text() );
+    rename( sheet.field()->text() );
 }
 ```
 

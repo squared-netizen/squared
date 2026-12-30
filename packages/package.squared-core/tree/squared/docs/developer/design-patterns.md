@@ -63,8 +63,8 @@ ownership hierarchy.
 Low-frequency events only: input, lifecycle, value changes. Not used for
 per-frame data flow, which matches the project rule.
 
-- **Deviation:** the rule says "never via `std::function` lists", and
-  `Actor::add_input_listener` stores exactly that.
+- `Actor::add_input_listener` keeps a list of `sq::Callback`s; telling them
+  an event copies and allocates nothing (2026-12-30).
 
 ## Null Object &mdash; style fallback
 

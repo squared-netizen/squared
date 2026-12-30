@@ -6,6 +6,7 @@ export import :layout_class;
 export import :popups;
 export import :text_input_host;
 import sq.app;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -44,9 +45,8 @@ class RootGroup final : public Group
         bool focus_visible = false;
 
         /** @brief Told when a subtree leaves the tree, before it goes. */
-        using Leaving = void ( * )( void *context, const Actor &subtree ) noexcept;
-        Leaving leaving = nullptr;
-        void *leaving_context = nullptr;
+        using Leaving = sq::Callback<void( const Actor &subtree )>;
+        Leaving leaving;
 
         /** @brief The clock a frame is asked for by (`Widget::request_frame_in`). */
         using FrameClock = std::chrono::steady_clock;
@@ -73,8 +73,8 @@ class RootGroup final : public Group
     protected:
         void subtree_leaving( const Actor &subtree ) noexcept override
         {
-            if( leaving != nullptr ) {
-                leaving( leaving_context, subtree );
+            if( leaving ) {
+                leaving( subtree );
             }
         }
 };
@@ -156,10 +156,9 @@ class ActorRoot
         void set_focus_visible( bool visible ) noexcept { root_.focus_visible = visible; }
 
         /** @brief Be told when a subtree leaves the tree (Group::remove_actor, clear). */
-        void set_leaving( RootGroup::Leaving leaving, void *context ) noexcept
+        void set_leaving( RootGroup::Leaving leaving ) noexcept
         {
-            root_.leaving = leaving;
-            root_.leaving_context = context;
+            root_.leaving = std::move( leaving );
         }
 
         /** @brief Let the tree's actors find `host` (`text_input_host_of`). */

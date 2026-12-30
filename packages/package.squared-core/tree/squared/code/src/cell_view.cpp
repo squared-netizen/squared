@@ -141,8 +141,8 @@ bool CellView::pinch( const gui::PinchEvent &event )
             zoom_ = 1.0F;
             if( size != font_size_ ) {
                 set_font_size( size );
-                if( zoomed_ != nullptr ) {
-                    zoomed_( zoomed_context_, size );
+                if( zoomed_ ) {
+                    zoomed_( size );
                 }
             }
             invalidate_layout();
@@ -154,7 +154,7 @@ bool CellView::pinch( const gui::PinchEvent &event )
 
 bool CellView::pointer_event( const gui::PointerEvent &event )
 {
-    if( !enabled() || scrolled_ == nullptr ) {
+    if( !enabled() || !scrolled_ ) {
         return false;
     }
     switch( event.action ) {
@@ -174,7 +174,7 @@ bool CellView::pointer_event( const gui::PointerEvent &event )
             const auto rows = static_cast<int>( ( event.y - drag_y_ ) / h );
             if( rows != 0 ) {
                 drag_y_ += static_cast<float>( rows ) * h;
-                scrolled_( scrolled_context_, rows );
+                scrolled_( rows );
                 request_frame();
             }
             return true;
@@ -192,7 +192,7 @@ bool CellView::pointer_event( const gui::PointerEvent &event )
 
 bool CellView::keeps_drag( float dx, float dy ) const noexcept
 {
-    return enabled() && scrolled_ != nullptr && std::abs( dy ) >= std::abs( dx );
+    return enabled() && scrolled_ && std::abs( dy ) >= std::abs( dx );
 }
 
 } // namespace sq::code

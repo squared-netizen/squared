@@ -107,11 +107,10 @@ class LayoutView final : public Widget
          * moved): `begin`, `move`s, then `drop` where it was let go, or
          * `cancel`; (`x`, `y`) where the finger is, in view units.
          */
-        using Grabbed = void ( * )( void *context, GrabPhase phase, std::size_t node, float x,
-                                    float y ) noexcept;
+        using Grabbed = sq::Callback<void( GrabPhase phase, std::size_t node, float x, float y )>;
 
         /// Told when the selection changes by a touch or `select_at_pointer`: the node, or `none`.
-        using Selected = void ( * )( void *context, std::size_t node ) noexcept;
+        using Selected = sq::Callback<void( std::size_t node )>;
 
         LayoutView();
         ~LayoutView() override;
@@ -148,11 +147,7 @@ class LayoutView final : public Widget
 
         /// Tell `grabbed` as the selected node is dragged (a drag that starts
         /// anywhere in it, over a node it holds too); null: a drag pans.
-        void set_on_grab( Grabbed grabbed, void *context ) noexcept
-        {
-            on_grab_ = grabbed;
-            on_grab_context_ = context;
-        }
+        void set_on_grab( Grabbed grabbed ) noexcept { on_grab_ = std::move( grabbed ); }
 
         /**
          * @brief A drag moves a node only when it was held still first
@@ -169,20 +164,12 @@ class LayoutView final : public Widget
         [[nodiscard]] bool holding() const noexcept { return held_; }
 
         /// Told a node, and where the finger is in view units.
-        using Pressed = void ( * )( void *context, std::size_t node, float x, float y ) noexcept;
+        using Pressed = sq::Callback<void( std::size_t node, float x, float y )>;
         /// Tell `press` when a node is held and let go where it was: where an
         /// editor opens its menu (what a right-click opens).
-        void set_on_press( Pressed press, void *context ) noexcept
-        {
-            on_press_ = press;
-            on_press_context_ = context;
-        }
+        void set_on_press( Pressed press ) noexcept { on_press_ = std::move( press ); }
         /// Tell `open` when a node is tapped twice.
-        void set_on_open( Pressed open, void *context ) noexcept
-        {
-            on_open_ = open;
-            on_open_context_ = context;
-        }
+        void set_on_open( Pressed open ) noexcept { on_open_ = std::move( open ); }
 
         /// Whether a node is being dragged.
         [[nodiscard]] bool grabbing() const noexcept { return grabbing_; }
@@ -274,11 +261,7 @@ class LayoutView final : public Widget
         /// Select `node` (or `none`); the hook is not told.
         void select( std::size_t node ) noexcept;
 
-        void set_on_select( Selected selected, void *context ) noexcept
-        {
-            on_select_ = selected;
-            on_select_context_ = context;
-        }
+        void set_on_select( Selected selected ) noexcept { on_select_ = std::move( selected ); }
 
         // --- the pointer -----------------------------------------------------
 
@@ -349,8 +332,7 @@ class LayoutView final : public Widget
         std::vector<Widget *> widgets_;    ///< by node
         std::vector<std::size_t> spaces_;  ///< the `space` nodes, outlined
         std::size_t selected_ = none;
-        Selected on_select_ = nullptr;
-        void *on_select_context_ = nullptr;
+        Selected on_select_;
         Size design_size_{};
         std::optional<LayoutClass> classes_;
         Camera camera_{};
@@ -376,12 +358,9 @@ class LayoutView final : public Widget
         double held_for_ = 0.0;                                 ///< since the finger went down
         double since_tap_ = std::numeric_limits<double>::max(); ///< since the last tap
         std::size_t last_tap_ = none;                           ///< the node it was on
-        Pressed on_press_ = nullptr;
-        void *on_press_context_ = nullptr;
-        Pressed on_open_ = nullptr;
-        void *on_open_context_ = nullptr;
-        Grabbed on_grab_ = nullptr;
-        void *on_grab_context_ = nullptr;
+        Pressed on_press_;
+        Pressed on_open_;
+        Grabbed on_grab_;
         float pinch_scale_ = 1.0F; ///< the pinch's scale so far
         Colors colors_{};
 };

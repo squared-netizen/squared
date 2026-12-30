@@ -235,8 +235,7 @@ int main()
         made_titled->content_table().add( std::make_unique<Label>( "Frame 1" ) );
         made_titled->set_title( "Animation" );
         int closed = 0;
-        made_titled->set_on_close(
-            []( void *context ) noexcept { ++*static_cast<int *>( context ); }, &closed );
+        made_titled->set_on_close( [&closed]() { ++closed; } );
         CHECK( made_titled->has_title_bar() );
         PaneFrame &bar = titled.show_pane( std::move( made_titled ) );
         bar.set_bounds( 100.0F, 100.0F, 400.0F, 300.0F );

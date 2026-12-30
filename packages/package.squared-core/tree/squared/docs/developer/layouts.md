@@ -175,7 +175,7 @@ nothing: the types are fixed, and custom ones come through one hook).
 **Allocation, at push time only:** each widget (`std::make_unique`, as today's
 `gui` owns its children), its words (`std::string`, as the widgets take
 them), and each tap: a `TapCall` (hook, context, `std::string` line) in the
-button's `std::function`. The line is copied because a C++ screen's layout is
+button's `sq::Callback`. The line is copied because a C++ screen's layout is
 scratch memory, dropped once its widgets are built. Nothing per frame. The
 decision of 7.0 was to build today's widgets now; a single arena per screen,
 sized from its nodes, can replace this behind `instantiate` later without
@@ -322,8 +322,8 @@ something refers to it, and nothing in an app does.
 ## Standard library
 
 Kept, in the push path only: `std::unique_ptr` and `std::string` (the
-widgets' own types) and `std::function` (inside `Button`, which holds the
-`TapCall`). Passed over: `std::function` for the hooks (function pointers).
+widgets' own types) and, inside `Button`, an `sq::Callback` that holds the `TapCall`. Passed
+over: `std::function` for the hooks (function pointers).
 See [standard-library-deviations.md](standard-library-deviations.md).
 
 Build-time code (`layout_file.cpp`, `sqgen`) uses the standard library

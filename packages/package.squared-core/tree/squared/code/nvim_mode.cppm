@@ -3,6 +3,7 @@ export module sq.code:nvim_mode;
 export import :code_view;
 export import :edit_text;
 import sq.app;
+import sq.function;
 import sq.gui;
 import sq.nvim;
 import sq.term;
@@ -129,13 +130,9 @@ class NvimMode final : public KeySink
          * open: asked as news of a buffer not shown comes, so nothing is kept
          * that a closed file could leave dangling.
          */
-        using TextFor = EditText *( * )( void *context, std::string_view path ) noexcept;
+        using TextFor = sq::Callback<EditText *( std::string_view path )>;
         /** @brief Where news of buffers not shown goes (none, when not set). */
-        void set_text_for( TextFor find, void *context ) noexcept
-        {
-            text_for_ = find;
-            text_for_context_ = context;
-        }
+        void set_text_for( TextFor find ) noexcept { text_for_ = std::move( find ); }
         /** @brief nvim's news, handled: lines into the text, the cursor into `view`. Each frame. */
         void poll( CodeView &view );
         /** @brief A buffer nvim shows: its file (or nvim://<number>) and a title. */
@@ -284,8 +281,7 @@ class NvimMode final : public KeySink
         nvim::NvimClient nvim_;
         EditText *text_ = nullptr;
         std::string path_;
-        TextFor text_for_ = nullptr;
-        void *text_for_context_ = nullptr;
+        TextFor text_for_;
         /** @brief The text mirroring buffer `name`: the shown one's, else the app's, else null. */
         [[nodiscard]] EditText *text_of( std::string_view name ) const noexcept;
         std::optional<Shown> switched_;

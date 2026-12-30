@@ -179,11 +179,7 @@ void read_only()
     board.held = "lib.cpp";
     CHECK( !line.paste() && line.text() == ":edit main.cpp" );
     std::string given;
-    line.set_on_paste(
-        []( void *context, TextField &, std::string_view text ) {
-            *static_cast<std::string *>( context ) = text;
-        },
-        &given );
+    line.set_on_paste( [&given]( TextField &, std::string_view text ) { given = text; } );
     CHECK( line.paste() && given == "lib.cpp" && line.text() == ":edit main.cpp" );
 }
 

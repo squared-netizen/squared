@@ -3,6 +3,7 @@ export module sq.gui:selectable_text;
 export import :text_selection;
 export import :widget;
 import sq.app;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -37,11 +38,9 @@ class SelectableText final : public Widget, private SelectionHost
 {
     public:
         /** @brief Told the byte of the text a tap landed on (its end: past the text). */
-        using Tapped = void ( * )( void *context, SelectableText &text,
-                                   std::size_t offset ) noexcept;
+        using Tapped = sq::Callback<void( SelectableText &text, std::size_t offset )>;
         /** @brief Told what was just copied. */
-        using Copied = void ( * )( void *context, SelectableText &text,
-                                   std::string_view copied ) noexcept;
+        using Copied = sq::Callback<void( SelectableText &text, std::string_view copied )>;
 
         /** @brief How long a finger is held still before it selects, in seconds. */
         static constexpr double long_press = TextSelection::long_press;
@@ -59,16 +58,8 @@ class SelectableText final : public Widget, private SelectionHost
         void set_muted( bool muted ) noexcept { muted_ = muted; }
         [[nodiscard]] bool muted() const noexcept { return muted_; }
         void set_clipboard( app::ClipboardService *clipboard ) noexcept { clipboard_ = clipboard; }
-        void set_on_tap( Tapped tapped, void *context ) noexcept
-        {
-            tapped_ = tapped;
-            tapped_context_ = context;
-        }
-        void set_on_copy( Copied copied, void *context ) noexcept
-        {
-            copied_ = copied;
-            copied_context_ = context;
-        }
+        void set_on_tap( Tapped tapped ) noexcept { tapped_ = std::move( tapped ); }
+        void set_on_copy( Copied copied ) noexcept { copied_ = std::move( copied ); }
 
         /** @brief Bytes `from` up to `to` selected (either order), kept at characters. */
         void select( std::size_t from, std::size_t to ) noexcept;
@@ -145,10 +136,8 @@ class SelectableText final : public Widget, private SelectionHost
         float line_h_ = 0.0F;
         TextSelection selection_{ *this, *this };
         app::ClipboardService *clipboard_ = nullptr;
-        Tapped tapped_ = nullptr;
-        void *tapped_context_ = nullptr;
-        Copied copied_ = nullptr;
-        void *copied_context_ = nullptr;
+        Tapped tapped_;
+        Copied copied_;
 };
 
 } // namespace sq::gui

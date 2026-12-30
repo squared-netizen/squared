@@ -5,6 +5,7 @@ export import :src.rectangle;
 export import :src.size;
 export import :src.size_hints;
 import sq.app;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -30,7 +31,7 @@ class Widget : public Group
 {
     public:
         /** @brief Factory creating one fresh tooltip widget subtree on demand. */
-        using TooltipFactory = std::function<std::unique_ptr<Widget>()>;
+        using TooltipFactory = sq::Callback<std::unique_ptr<Widget>()>;
 
         /** @brief Identifier published for actor_cast<Widget>(). */
         static constexpr ActorInterfaceId actor_interface_id = 0x57'44'47'54U;

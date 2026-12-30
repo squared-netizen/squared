@@ -2,6 +2,7 @@ export module sq.code:cell_view;
 
 export import :cell_grid;
 export import :code_glyphs;
+import sq.function;
 import sq.graphics;
 import sq.gui;
 import std;
@@ -36,10 +37,10 @@ class CellView final : public gui::Widget
         static constexpr float most_font = 72.0F;
 
         /// The size changed by a pinch: the new `font_size`, to keep.
-        using Zoomed = void ( * )( void *context, float font_size ) noexcept;
+        using Zoomed = sq::Callback<void( float font_size )>;
         /// A drag passed `rows` rows: positive when the finger went down
         /// (toward older lines, as a list scrolls back), negative up.
-        using Scrolled = void ( * )( void *context, int rows ) noexcept;
+        using Scrolled = sq::Callback<void( int rows )>;
 
         [[nodiscard]] void *actor_interface( gui::ActorInterfaceId id ) noexcept override
         {
@@ -55,17 +56,9 @@ class CellView final : public gui::Widget
         void set_glyphs( CodeGlyphs *glyphs, float pixels_per_unit ) noexcept;
         void set_font_size( float units ) noexcept;
         [[nodiscard]] float font_size() const noexcept { return font_size_; }
-        void set_on_zoom( Zoomed zoomed, void *context ) noexcept
-        {
-            zoomed_ = zoomed;
-            zoomed_context_ = context;
-        }
+        void set_on_zoom( Zoomed zoomed ) noexcept { zoomed_ = std::move( zoomed ); }
         /** @brief Report drags up and down it in rows; nullptr: a drag is not its own. */
-        void set_on_scroll( Scrolled scrolled, void *context ) noexcept
-        {
-            scrolled_ = scrolled;
-            scrolled_context_ = context;
-        }
+        void set_on_scroll( Scrolled scrolled ) noexcept { scrolled_ = std::move( scrolled ); }
         /** @brief A pinch under way: how much bigger it draws than `font_size`. */
         [[nodiscard]] float zoom() const noexcept { return zoom_; }
 
@@ -105,10 +98,8 @@ class CellView final : public gui::Widget
         CellRows rows_{};
         CellCursor cursor_{};
         bool rows_changed_ = false;
-        Zoomed zoomed_ = nullptr;
-        void *zoomed_context_ = nullptr;
-        Scrolled scrolled_ = nullptr;
-        void *scrolled_context_ = nullptr;
+        Zoomed zoomed_;
+        Scrolled scrolled_;
         std::optional<std::int64_t> drag_pointer_;
         /// Where the finger was when the last whole row was reported.
         float drag_y_ = 0.0F;

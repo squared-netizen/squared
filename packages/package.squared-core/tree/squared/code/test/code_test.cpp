@@ -180,20 +180,18 @@ void edited()
             std::string text;
     } told;
     edit.set_on_edit(
-        []( void *context, gui::TextPosition from, gui::TextPosition to,
-            std::string_view text ) noexcept {
-            auto &t = *static_cast<Told *>( context );
+        [&told]( gui::TextPosition from, gui::TextPosition to, std::string_view text ) {
+            auto &t = told;
             ++t.edits;
             t.from = from;
             t.to = to;
             t.text = text;
-        },
-        &told );
+        } );
     static_cast<void>( edit.insert( { 0, 0 }, "Q" ) );
     CHECK( told.edits == 1 && told.text == "Q" && told.from == told.to );
     CHECK( edit.undo() && told.edits == 2 && told.text.empty() &&
            ( told.to == gui::TextPosition{ 0, 1 } ) );
-    edit.set_on_edit( nullptr, nullptr );
+    edit.set_on_edit( nullptr );
 
     // Saved beside, then renamed over: CRLF kept, then it is not modified.
     const std::string path = "code_test_saved.txt";
@@ -411,15 +409,13 @@ void mirrored()
             std::string text;
     } told;
     edit.set_on_edit(
-        []( void *context, gui::TextPosition from, gui::TextPosition to,
-            std::string_view text ) noexcept {
-            auto &t = *static_cast<Told *>( context );
+        [&told]( gui::TextPosition from, gui::TextPosition to, std::string_view text ) {
+            auto &t = told;
             ++t.edits;
             t.from = from;
             t.to = to;
             t.text = text;
-        },
-        &told );
+        } );
     edit.replace_lines( 0, 4, { "one", "two", "three", "" } );
     CHECK( told.edits == 0 && !edit.modified() && edit.line_count() == 4 );
     // One line changed in the middle of all of them: told as that line.
@@ -441,7 +437,7 @@ void mirrored()
     // Back as it was saved: an edit like any other, still modified.
     edit.replace_lines( 1, 1, { "two" } );
     CHECK( told.edits == 4 && edit.line( 1 ) == "two" && edit.modified() );
-    edit.set_on_edit( nullptr, nullptr );
+    edit.set_on_edit( nullptr );
 }
 
 /// The kinds `line` lexes into, one letter a byte: k keyword, t type, s
@@ -1314,9 +1310,7 @@ void wide_characters()
     CHECK( view.ghost() == "ok" );
     // Alt+L takes it: the owner told, the key not typed.
     int taken = 0;
-    view.set_on_ghost_taken(
-        []( void *context, code::CodeView & ) noexcept { ++*static_cast<int *>( context ); },
-        &taken );
+    view.set_on_ghost_taken( [&taken]( code::CodeView & ) { ++taken; } );
     CHECK( view.key_text( "l", { .alt = true } ) && taken == 1 );
     CHECK( !view.key_text( "k", { .alt = true } ) && taken == 1 );
     CHECK( !view.key_text( "l", { .control = true, .alt = true } ) && taken == 1 );
@@ -1420,9 +1414,7 @@ void view()
     code::EditText editing( std::move( mapped ) );
     int changes = 0;
     view.set_text( &editing );
-    view.set_on_change(
-        []( void *context, code::CodeView & ) noexcept { ++*static_cast<int *>( context ); },
-        &changes );
+    view.set_on_change( [&changes]( code::CodeView & ) { ++changes; } );
     ui.layout( painter );
     CHECK( view.editable() && view.wants_text_input() );
     const float gutter = view.gutter_width();
@@ -1460,9 +1452,7 @@ void view()
     CHECK( view.key_down( app::Key::backspace ) && editing.line( 2 ) == "}\treturn;" );
     CHECK( view.key_text( "z", { .control = true } ) && editing.line( 3 ) == "\treturn;" );
     int saves = 0;
-    view.set_on_save(
-        []( void *context, code::CodeView & ) noexcept { ++*static_cast<int *>( context ); },
-        &saves );
+    view.set_on_save( [&saves]( code::CodeView & ) { ++saves; } );
     CHECK( view.key_text( "s", { .control = true } ) && saves == 1 );
     // Selection: held still, a finger selects the word under it and the bar
     // comes up; Shift with an arrow grows it; typing replaces it; Copy,
@@ -1531,11 +1521,7 @@ void view()
     view.set_caret( { 0, 0 } ); // nothing selected: no bar over the lines
     view.set_diagnostics( std::span( &problem, 1 ) );
     std::size_t tapped = 99;
-    view.set_on_diagnostic(
-        []( void *context, code::CodeView &, std::size_t line ) noexcept {
-            *static_cast<std::size_t *>( context ) = line;
-        },
-        &tapped );
+    view.set_on_diagnostic( [&tapped]( code::CodeView &, std::size_t line ) { tapped = line; } );
     painter.colours.clear();
     ui.layout( painter );
     ui.paint( painter );
@@ -1582,10 +1568,7 @@ void view()
     CHECK( drawn( style.background ) ); // a marked line's number, on the mark
     std::size_t gutter_line = 99;
     view.set_on_gutter(
-        []( void *context, code::CodeView &, std::size_t line ) noexcept {
-            *static_cast<std::size_t *>( context ) = line;
-        },
-        &gutter_line );
+        [&gutter_line]( code::CodeView &, std::size_t line ) { gutter_line = line; } );
     tapped = 99;
     static_cast<void>( ui.pointer( gui::PointerAction::down, 2.0F, 20.0F ) );
     static_cast<void>( ui.pointer( gui::PointerAction::up, 2.0F, 20.0F ) );
@@ -1595,7 +1578,7 @@ void view()
     CHECK( tapped == 1 && gutter_line == 2 );
     view.set_breakpoints( {} );
     view.set_execution_line( code::CodeView::no_line );
-    view.set_on_gutter( nullptr, nullptr );
+    view.set_on_gutter( nullptr );
 
     view.set_model( &lines );
     CHECK( !view.editable() && !view.text_input( "q" ) );
@@ -1605,9 +1588,7 @@ void view()
     // has, the line under them staying under them; at the end, the font made
     // again at the new size, and told.
     float kept = 0.0F;
-    view.set_on_zoom(
-        []( void *context, float size ) noexcept { *static_cast<float *>( context ) = size; },
-        &kept );
+    view.set_on_zoom( [&kept]( float size ) { kept = size; } );
     view.set_scroll( 0.0F, 80.0F );                                         // line 10 at the top
     CHECK( view.pinch( { gui::PinchPhase::begin, 1.0F, 100.0F, 40.0F } ) ); // line 15 under them
     CHECK( view.pinch( { gui::PinchPhase::change, 1.5F, 100.0F, 40.0F } ) );

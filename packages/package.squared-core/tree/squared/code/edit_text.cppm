@@ -1,6 +1,7 @@
 export module sq.code:edit_text;
 
 export import :mapped_text;
+import sq.function;
 import sq.gui;
 import std;
 
@@ -97,13 +98,9 @@ class EditText final : public gui::TextModel
 
         /// An edit made (typed, erased, undone, redone): the text from `from`
         /// up to `to`, as it was, became `text`. What a language server is told.
-        using Edited = void ( * )( void *context, gui::TextPosition from, gui::TextPosition to,
-                                   std::string_view text ) noexcept;
-        void set_on_edit( Edited edited, void *context ) noexcept
-        {
-            edited_ = edited;
-            edited_context_ = context;
-        }
+        using Edited = sq::Callback<void( gui::TextPosition from, gui::TextPosition to,
+                                          std::string_view text )>;
+        void set_on_edit( Edited edited ) noexcept { edited_ = std::move( edited ); }
 
         /**
          * @brief A place kept through every edit (a snippet's stop, its start
@@ -203,8 +200,7 @@ class EditText final : public gui::TextModel
         /// Edits another editor made (replace_lines), and how many at the last save.
         std::uint64_t outside_ = 0;
         std::uint64_t saved_outside_ = 0;
-        Edited edited_ = nullptr;
-        void *edited_context_ = nullptr;
+        Edited edited_;
         struct Mark
         {
                 gui::TextPosition at;

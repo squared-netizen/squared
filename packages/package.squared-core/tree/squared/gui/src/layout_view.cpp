@@ -291,8 +291,8 @@ void LayoutView::choose( std::size_t node ) noexcept
         return;
     }
     selected_ = node;
-    if( on_select_ != nullptr ) {
-        on_select_( on_select_context_, node );
+    if( on_select_ ) {
+        on_select_( node );
     }
 }
 
@@ -437,8 +437,8 @@ void LayoutView::act( double delta_seconds )
 
 void LayoutView::tell_grab( GrabPhase phase, float x, float y ) noexcept
 {
-    if( on_grab_ != nullptr ) {
-        on_grab_( on_grab_context_, phase, selected_, x, y );
+    if( on_grab_ ) {
+        on_grab_( phase, selected_, x, y );
     }
 }
 
@@ -470,7 +470,7 @@ bool LayoutView::pointer_event( const PointerEvent &event )
         }
         // Down anywhere on the selected node, over what it holds too (an
         // editor's handles on a table's edge): a drag moves it, not the camera.
-        if( !preview_ && on_grab_ != nullptr && selected_ != none ) {
+        if( !preview_ && on_grab_ && selected_ != none ) {
             const Rectangle at = bounds_of( selected_ );
             on_selected_ = event.x >= at.x && event.x < at.x + at.width && event.y >= at.y &&
                            event.y < at.y + at.height;
@@ -485,7 +485,7 @@ bool LayoutView::pointer_event( const PointerEvent &event )
     if( event.action == PointerAction::move ) {
         const bool moved =
             std::hypot( event.x - finger_down_x_, event.y - finger_down_y_ ) > tap_slop;
-        const bool takes = on_selected_ || ( held_ && on_grab_ != nullptr );
+        const bool takes = on_selected_ || ( held_ && on_grab_ );
         if( moved && takes && !grabbing_ ) {
             grabbing_ = true;
             tell_grab( GrabPhase::begin, event.x, event.y );
@@ -514,8 +514,8 @@ bool LayoutView::pointer_event( const PointerEvent &event )
     }
     if( held ) {
         last_tap_ = none; // a hold is no part of a double tap
-        if( on_press_ != nullptr ) {
-            on_press_( on_press_context_, selected_, event.x, event.y );
+        if( on_press_ ) {
+            on_press_( selected_, event.x, event.y );
         }
         return true;
     }
@@ -524,8 +524,8 @@ bool LayoutView::pointer_event( const PointerEvent &event )
     const bool twice = node != none && node == last_tap_ && since_tap_ <= double_tap_seconds;
     last_tap_ = twice ? none : node;
     since_tap_ = 0.0;
-    if( twice && on_open_ != nullptr ) {
-        on_open_( on_open_context_, node, event.x, event.y );
+    if( twice && on_open_ ) {
+        on_open_( node, event.x, event.y );
     }
     return true;
 }

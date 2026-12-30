@@ -4,6 +4,7 @@
 
 export module sq.dialogs:files_view;
 
+import sq.function;
 import std;
 export import :file_filter;
 export import :file_kind;
@@ -22,7 +23,7 @@ struct FilePlace final
 };
 
 /** @brief An icon by name (`"md-folder"`): a Stage's `icon_named`; null when none. */
-using FileIcons = gui::DrawablePtr ( * )( void *context, std::string_view name );
+using FileIcons = sq::Callback<gui::DrawablePtr( std::string_view name )>;
 
 /** @brief What a FilesView shows. */
 struct FilesViewOptions final
@@ -66,8 +67,7 @@ struct FilesViewOptions final
         std::vector<FileKind> kinds;
         /// Where the cards' icons come from (by a file's type), when not from
         /// `stage`; none of the two: no icons.
-        FileIcons icons = nullptr;
-        void *icons_context = nullptr;
+        FileIcons icons{};
 };
 
 /**
@@ -111,17 +111,16 @@ class FilesView final : public gui::Widget
         static constexpr std::size_t max_entries = 2000;
 
         /** @brief A card chosen (a tap; null `path`: none): its path, and whether it is a folder. */
-        using Chosen = void ( * )( void *context, FilesView &view, std::string_view path,
-                                   bool folder ) noexcept;
+        using Chosen = sq::Callback<void( FilesView &view, std::string_view path, bool folder )>;
         /** @brief The chosen file's card tapped again: open it. */
-        using Open = void ( * )( void *context, FilesView &view, std::string_view path ) noexcept;
+        using Open = sq::Callback<void( FilesView &view, std::string_view path )>;
         /** @brief A button on the chosen card: its place in `file_actions` (or `folder_actions`). */
-        using Action = void ( * )( void *context, FilesView &view, std::string_view path,
-                                   std::size_t index ) noexcept;
+        using Action =
+            sq::Callback<void( FilesView &view, std::string_view path, std::size_t index )>;
 
         /** @brief A file or folder renamed or deleted here: its old path, and its new (empty: deleted). */
-        using Moved = void ( * )( void *context, FilesView &view, std::string_view from,
-                                  std::string_view to ) noexcept;
+        using Moved =
+            sq::Callback<void( FilesView &view, std::string_view from, std::string_view to )>;
 
         explicit FilesView( FilesViewOptions options );
         ~FilesView() override;
@@ -140,40 +139,16 @@ class FilesView final : public gui::Widget
             return id == actor_interface_id ? this : Widget::actor_interface( id );
         }
 
-        void set_on_choose( Chosen callback, void *context ) noexcept
-        {
-            on_choose_ = callback;
-            choose_context_ = context;
-        }
+        void set_on_choose( Chosen callback ) noexcept { on_choose_ = std::move( callback ); }
         /** @brief The tree's top moved (a place, Up): told its new folder. */
-        void set_on_root( Open callback, void *context ) noexcept
-        {
-            on_root_ = callback;
-            root_context_ = context;
-        }
-        void set_on_open( Open callback, void *context ) noexcept
-        {
-            on_open_ = callback;
-            open_context_ = context;
-        }
-        void set_on_action( Action callback, void *context ) noexcept
-        {
-            on_action_ = callback;
-            action_context_ = context;
-        }
+        void set_on_root( Open callback ) noexcept { on_root_ = std::move( callback ); }
+        void set_on_open( Open callback ) noexcept { on_open_ = std::move( callback ); }
+        void set_on_action( Action callback ) noexcept { on_action_ = std::move( callback ); }
 
         /** @brief A file made here (New file): told its path, once it is shown and chosen. */
-        void set_on_made( Open callback, void *context ) noexcept
-        {
-            on_made_ = callback;
-            made_context_ = context;
-        }
+        void set_on_made( Open callback ) noexcept { on_made_ = std::move( callback ); }
         /** @brief Something here renamed or deleted: an app with it open follows. */
-        void set_on_moved( Moved callback, void *context ) noexcept
-        {
-            on_moved_ = callback;
-            moved_context_ = context;
-        }
+        void set_on_moved( Moved callback ) noexcept { on_moved_ = std::move( callback ); }
 
         /**
          * @brief What `acts` offers for `path` (a file or a folder), its menu
@@ -293,8 +268,8 @@ class FilesView final : public gui::Widget
         void ask_name( std::uint32_t id, std::string_view title, std::string start );
         void make_folder( const std::string &name );
         void rename( const std::string &name );
-        static void menu_chosen( void *context, std::uint32_t id );
-        static void name_given( void *context, gui::Sheet &sheet, std::uint32_t id );
+        void menu_chosen( std::uint32_t id );
+        void name_given( gui::Sheet &sheet, std::uint32_t id );
         void tell_moved( const std::string &from, const std::string &to );
         /// What an act came to, on the search bar's quiet line; empty: its own hint again.
         void say( std::string said );
@@ -333,18 +308,12 @@ class FilesView final : public gui::Widget
         float anchor_y_ = 0.0F;
         std::string header_folder_;
 
-        Chosen on_choose_ = nullptr;
-        void *choose_context_ = nullptr;
-        Open on_open_ = nullptr;
-        void *open_context_ = nullptr;
-        Open on_root_ = nullptr;
-        void *root_context_ = nullptr;
-        Action on_action_ = nullptr;
-        void *action_context_ = nullptr;
-        Open on_made_ = nullptr;
-        void *made_context_ = nullptr;
-        Moved on_moved_ = nullptr;
-        void *moved_context_ = nullptr;
+        Chosen on_choose_;
+        Open on_open_;
+        Open on_root_;
+        Action on_action_;
+        Open on_made_;
+        Moved on_moved_;
         std::shared_ptr<Acts>
             acts_; ///< null without `acts`; shared only so Acts can stay unnamed here
 };

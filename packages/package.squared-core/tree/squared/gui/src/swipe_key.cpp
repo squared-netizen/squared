@@ -212,8 +212,8 @@ bool SwipeKey::pointer_event( const PointerEvent &event )
     pointer_.reset();
     showing_all_ = false;
     request_frame();
-    if( choice >= -1 && chosen_ != nullptr ) {
-        chosen_( chosen_context_, choice );
+    if( choice >= -1 && chosen_ ) {
+        chosen_( choice );
     }
     return true;
 }

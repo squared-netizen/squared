@@ -215,12 +215,10 @@ int main()
                 std::size_t index = 99;
                 int calls = 0;
         } chosen;
-        door.set_on_action(
-            []( void *c, std::size_t i ) noexcept {
-                static_cast<Chosen *>( c )->index = i;
-                ++static_cast<Chosen *>( c )->calls;
-            },
-            &chosen );
+        door.set_on_action( [&chosen]( std::size_t i ) {
+            chosen.index = i;
+            ++chosen.calls;
+        } );
         // 200 wide: 180 inside. Open (40 + 24 padding = 64) and Peek (64)
         // fit a row with the 6 gap; "Inspect features" (160 + 24) is cut
         // to 180 on the next row.
@@ -261,9 +259,7 @@ int main()
         Card build( "Build" );
         build.set_actions( { "Build debug", "Build release" } );
         std::size_t picked = 99;
-        build.set_on_action(
-            []( void *c, std::size_t i ) noexcept { *static_cast<std::size_t *>( c ) = i; },
-            &picked );
+        build.set_on_action( [&picked]( std::size_t i ) { picked = i; } );
         const float tall = build.height_for_width( painter, skin, 400.0F );
         build.set_bounds( 0.0F, 0.0F, 400.0F, tall );
         build.validate_layout( painter, skin );

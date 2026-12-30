@@ -5,6 +5,7 @@ export import :src.font_ptr;
 export import :src.size;
 export import :widget;
 import sq.app;
+import sq.function;
 import sq.graphics;
 import std;
 
@@ -23,7 +24,7 @@ class Button : public Widget
         static constexpr ActorInterfaceId actor_interface_id = 0x42'54'54'4EU; // "BTTN"
 
         /** @brief Click action invoked when the button is activated. */
-        using Callback = std::function<void()>;
+        using Callback = sq::Callback<void()>;
 
         /**
      * @brief Construct a button.

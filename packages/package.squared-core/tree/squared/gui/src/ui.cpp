@@ -18,17 +18,13 @@ Ui::Ui( float width, float height, Skin skin )
     root_.set_text_input_host( this );
     // A widget taken out of the tree (a list made again, a page replaced) is
     // forgotten before it goes: never a focus or a capture left pointing at it.
-    root_.set_leaving(
-        []( void *context, const Actor &subtree ) noexcept {
-            static_cast<Ui *>( context )->forget( subtree );
-        },
-        this );
+    root_.set_leaving( [this]( const Actor &subtree ) { forget( subtree ); } );
 }
 
 Ui::~Ui()
 {
     close_popups_from( 0 );
-    root_.set_leaving( nullptr, nullptr );
+    root_.set_leaving( nullptr );
     root_.set_popups( nullptr );
     root_.set_text_input_host( nullptr );
 }
@@ -171,7 +167,7 @@ void Ui::forget( const Actor &subtree ) noexcept
 // ---- popups ---------------------------------------------------------------------------------------
 
 Widget *Ui::open( Widget &owner, std::unique_ptr<Widget> popup, Rectangle anchor, PopupPlace place,
-                  Closed closed, void *context )
+                  Closed closed )
 {
     if( !popup ) {
         return nullptr;
@@ -180,7 +176,7 @@ Widget *Ui::open( Widget &owner, std::unique_ptr<Widget> popup, Rectangle anchor
     reset_tooltip_candidates();
     Widget *reference = popup.get();
     static_cast<void>( root_.add_actor( std::move( popup ) ) );
-    popups_.push_back( { reference, &owner, closed, context, anchor, place, false } );
+    popups_.push_back( { reference, &owner, std::move( closed ), anchor, place, false } );
     return reference;
 }
 
@@ -276,8 +272,8 @@ void Ui::remove_popup( std::size_t index )
     forget( *popup.widget );
     [[maybe_unused]] auto removed = root_.root().remove_actor( *popup.widget );
     removed.reset();
-    if( popup.closed != nullptr ) {
-        popup.closed( popup.context );
+    if( popup.closed ) {
+        popup.closed();
     }
 }
 

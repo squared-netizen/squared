@@ -2,6 +2,7 @@
 
 module sq.dialogs;
 
+import sq.function;
 import std;
 import sq.files;
 import sq.gui;
@@ -106,8 +107,7 @@ void show_choice()
 }
 
 /// A card chosen in the files: the dialog's folder and name follow it.
-void card_chosen( void * /*context*/, FilesView &files, std::string_view path,
-                  bool folder ) noexcept
+void card_chosen( FilesView &files, std::string_view path, bool folder ) noexcept
 {
     FileDialog *dialog = FileDialog::current();
     if( dialog == nullptr ) {
@@ -128,7 +128,7 @@ void card_chosen( void * /*context*/, FilesView &files, std::string_view path,
 }
 
 /// The tree's top moved, nothing chosen in it: the dialog's folder is the top.
-void root_moved( void * /*context*/, FilesView &files, std::string_view path ) noexcept
+void root_moved( FilesView &files, std::string_view path ) noexcept
 {
     if( FileDialog *dialog = FileDialog::current(); dialog != nullptr && files.chosen().empty() ) {
         static_cast<void>( dialog->go( path ) );
@@ -146,7 +146,7 @@ void card_opened( void *context, FilesView & /*files*/, std::string_view /*path*
 }
 
 /// Another kind chosen (create): its ending and its first lines.
-void kind_chosen( void * /*context*/, gui::Choice & /*choice*/, std::size_t index )
+void kind_chosen( gui::Choice & /*choice*/, std::size_t index )
 {
     if( FileDialog *dialog = FileDialog::current(); dialog != nullptr ) {
         dialog->set_kind( index );
@@ -155,8 +155,7 @@ void kind_chosen( void * /*context*/, gui::Choice & /*choice*/, std::size_t inde
 }
 
 /// Renamed or deleted from a card's menu: the dialog follows.
-void card_moved( void * /*context*/, FilesView & /*files*/, std::string_view from,
-                 std::string_view to ) noexcept
+void card_moved( FilesView & /*files*/, std::string_view from, std::string_view to ) noexcept
 {
     FileDialog *dialog = FileDialog::current();
     if( dialog == nullptr ) {
@@ -246,10 +245,10 @@ std::unique_ptr<gui::Widget> make_view( Stage &stage )
     view.in_dialog = true;
     auto files = std::make_unique<FilesView>( std::move( view ) );
     parts.files = files.get();
-    files->set_on_choose( &card_chosen, nullptr );
-    files->set_on_root( &root_moved, nullptr );
-    files->set_on_open( &card_opened, &stage );
-    files->set_on_moved( &card_moved, nullptr );
+    files->set_on_choose( card_chosen );
+    files->set_on_root( root_moved );
+    files->set_on_open( sq::bind_front<&card_opened>( &stage ) );
+    files->set_on_moved( card_moved );
     static_cast<void>( column->add( std::move( files ), 1.0F ) );
 
     auto chosen = std::make_unique<gui::Label>();
@@ -267,7 +266,7 @@ std::unique_ptr<gui::Widget> make_view( Stage &stage )
                                                     : kind.name + " (" + kind.extension + ")" );
         }
         auto kinds = std::make_unique<gui::Choice>( std::move( names ), dialog->kind() );
-        kinds->set_on_change( &kind_chosen, nullptr );
+        kinds->set_on_change( kind_chosen );
         static_cast<void>( column->add( std::move( kinds ) ) );
     }
 
@@ -331,7 +330,7 @@ std::unique_ptr<gui::Widget> make_view( Stage &stage )
         }
         if( !d->finish( stage, true ) ) {
             show_choice(); // nothing to choose: the line says what is missing
-            if( !d->problem().empty() && parts.chosen != nullptr ) {
+            if( !d->problem().empty() && parts.chosen ) {
                 parts.chosen->set_text( d->problem() ); // or why it was not made
             }
         }
@@ -670,13 +669,12 @@ bool FileDialog::finish( Stage &stage, bool accept )
         keep_last_folder( stage, options_.purpose, folder_ );
     }
     const FileChosen tell = options_.chosen;
-    void *const context = options_.context;
     if( the_dialog.has_value() && &*the_dialog == this ) {
         static_cast<void>( stage.close() );
         the_dialog.reset(); // `this` is gone: only the copies above from here
     }
-    if( tell != nullptr ) {
-        tell( context, *chosen ); // after: the app may show another
+    if( tell ) {
+        tell( *chosen ); // after: the app may show another
     }
     return true;
 }

@@ -247,8 +247,8 @@ void EditText::told( TextPosition from, TextPosition to, std::string_view text )
             }
         }
     }
-    if( edited_ != nullptr ) {
-        edited_( edited_context_, from, to, text );
+    if( edited_ ) {
+        edited_( from, to, text );
     }
 }
 

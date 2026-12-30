@@ -111,8 +111,7 @@ std::unique_ptr<sq::gui::Widget> make_note_text( sq::Stage &stage )
 {
     auto area = std::make_unique<sq::gui::TextArea>();
     area->set_line_numbers( false );
-    // static void note_changed( void *stage, sq::gui::TextArea &area ) noexcept
-    area->set_on_change( &note_changed, &stage );
+    area->set_on_change( [&stage]( sq::gui::TextArea &area ) { note_changed( stage, area ); } );
     return area;
 }
 

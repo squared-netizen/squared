@@ -23,10 +23,9 @@ IconPicker::IconPicker( IconFont &font )
     search();
 }
 
-void IconPicker::set_on_chosen( Chosen chosen, void *context ) noexcept
+void IconPicker::set_on_chosen( Chosen chosen ) noexcept
 {
-    on_chosen_ = chosen;
-    context_ = context;
+    on_chosen_ = std::move( chosen );
 }
 
 void IconPicker::set_query( std::string_view query )
@@ -201,8 +200,8 @@ bool IconPicker::pointer_event( const gui::PointerEvent &event )
             }
             if( const std::optional<std::size_t> i = cell_at( event.x, event.y ) ) {
                 chosen_ = shown_[*i].name;
-                if( on_chosen_ != nullptr ) {
-                    on_chosen_( context_, chosen_ );
+                if( on_chosen_ ) {
+                    on_chosen_( chosen_ );
                 }
             }
             return true;

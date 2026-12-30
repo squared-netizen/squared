@@ -7,6 +7,7 @@
 
 import sq.app;
 import sq.dialogs;
+import sq.function;
 import sq.gui;
 import sq.stage;
 
@@ -81,8 +82,7 @@ int main()
         sq::FileDialogOptions options;
         options.folder = dir.string() + "/";
         options.extensions = { ".sq" };
-        options.chosen = &chosen;
-        options.context = &one;
+        options.chosen = sq::bind_front<&chosen>( &one );
         sq::FileDialog dialog( std::move( options ) );
         CHECK( dialog.folder() == dir.string() );
         CHECK( names( dialog ) == std::vector<std::string>{ "sub/", "Zed/", "A.SQ", "b.sq" } );
@@ -167,8 +167,7 @@ int main()
         options.kinds = { { .name = "Module partition",
                             .extension = ".cppm",
                             .text = "export module {folder}:{id}; // {name} {other}\n" } };
-        options.chosen = &chosen;
-        options.context = &one;
+        options.chosen = sq::bind_front<&chosen>( &one );
         told.clear();
         tells = 0;
         sq::FileDialog dialog( options );

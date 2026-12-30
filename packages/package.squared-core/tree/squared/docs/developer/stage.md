@@ -814,10 +814,9 @@ model's thread, read on the UI thread; `std::to_chars` and `std::from_chars`
 for the saved stack and the zoom's file; `std::hypot`, `std::lround` and
 `std::ranges::find` for the pinch. Passed over: `std::vector` for the
 stack and the queue (fixed at 16 and 4, no growth), `std::function` for the
-hooks, the report and the text field's commit (function pointers). The
-check box's and the slider's change callbacks are gui's `std::function`s,
-kept: the Stage's lambdas capture two pointers, stored in place by both
-libraries, so binding allocates nothing for them. See
+hooks (`sq::Callback`) and the report (a function pointer). A check box's
+and a slider's binding captures two pointers, one small allocation each as
+the screen is built; the others capture the Stage alone, and none. See
 [standard-library-deviations.md](standard-library-deviations.md).
 
 ## Memory profile

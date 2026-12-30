@@ -3,6 +3,7 @@ export module sq.gui:tabbed_pane;
 export import :src.rectangle;
 export import :src.size;
 export import :widget;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -27,9 +28,9 @@ class TabbedPane final : public Widget
         static constexpr std::size_t none = std::numeric_limits<std::size_t>::max();
 
         /// The page shown changed, to `index` (a tap, `select`, or a removal).
-        using Changed = void ( * )( void *context, TabbedPane &pane, std::size_t index ) noexcept;
+        using Changed = sq::Callback<void( TabbedPane &pane, std::size_t index )>;
         /// A tab's "x" was tapped: its owner removes it, or not.
-        using Closing = void ( * )( void *context, TabbedPane &pane, std::size_t index ) noexcept;
+        using Closing = sq::Callback<void( TabbedPane &pane, std::size_t index )>;
 
         [[nodiscard]] void *actor_interface( ActorInterfaceId id ) noexcept override
         {
@@ -61,20 +62,12 @@ class TabbedPane final : public Widget
         /** @brief The page shown; `none` with no tabs. */
         [[nodiscard]] std::size_t selected() const noexcept { return selected_; }
 
-        void set_on_change( Changed changed, void *context ) noexcept
-        {
-            changed_ = changed;
-            changed_context_ = context;
-        }
+        void set_on_change( Changed changed ) noexcept { changed_ = std::move( changed ); }
 
         /** @brief An "x" at each tab's end, which tells `set_on_close`'s callback. */
         void set_closable( bool closable ) noexcept;
         [[nodiscard]] bool closable() const noexcept { return closable_; }
-        void set_on_close( Closing closing, void *context ) noexcept
-        {
-            closing_ = closing;
-            closing_context_ = context;
-        }
+        void set_on_close( Closing closing ) noexcept { closing_ = std::move( closing ); }
 
         /** @brief The skin's tabbed pane style it is drawn with. */
         void set_style( std::string style );
@@ -104,10 +97,8 @@ class TabbedPane final : public Widget
         std::vector<Tab> tabs_;
         std::string style_{ "default" };
         std::size_t selected_ = none;
-        Changed changed_ = nullptr;
-        void *changed_context_ = nullptr;
-        Closing closing_ = nullptr;
-        void *closing_context_ = nullptr;
+        Changed changed_;
+        Closing closing_;
         bool closable_ = false;
         /// The strip's height and the gap between tabs, as the last layout had them.
         float strip_ = 0.0F;
