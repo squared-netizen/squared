@@ -11,43 +11,27 @@ namespace
 /// The most messages kept: what a strip shows is the newest few.
 constexpr std::size_t most_messages = 20;
 
-using data::JsonValue;
-using Array = JsonValue::Array;
+using Value = data::MsgpackView;
+using Array = data::MsgpackArray;
 
 /// The most a grid's size or place can be: 16 bits, as sq.term's.
 constexpr std::int64_t most = std::numeric_limits<std::uint16_t>::max();
 
-[[nodiscard]] std::optional<std::int64_t> whole( const JsonValue &value ) noexcept
-{
-    if( const std::int64_t *s = value.signed_integer_if() ) {
-        return *s;
-    }
-    if( const std::uint64_t *u = value.unsigned_integer_if() ) {
-        if( *u <= static_cast<std::uint64_t>( std::numeric_limits<std::int64_t>::max() ) ) {
-            return static_cast<std::int64_t>( *u );
-        }
-    }
-    return std::nullopt;
-}
-
 /// Argument `i` of an event's tuple, as a whole number in [0, limit].
-[[nodiscard]] std::optional<std::int64_t>
-arg( const Array &args, std::size_t i, std::int64_t low = 0, std::int64_t high = most ) noexcept
+[[nodiscard]] std::optional<std::int64_t> arg( Array args, std::size_t i, std::int64_t low = 0,
+                                               std::int64_t high = most ) noexcept
 {
-    if( i >= args.size() ) {
-        return std::nullopt;
-    }
-    const std::optional<std::int64_t> n = whole( args[i] );
+    const std::optional<std::int64_t> n = args[i].integer(); // none past the end
     return n && *n >= low && *n <= high ? n : std::nullopt;
 }
 
 /// nvim's colour (0xRRGGBB); none for -1 or anything else.
-[[nodiscard]] std::optional<term::Rgb> colour( const JsonValue *value ) noexcept
+[[nodiscard]] std::optional<term::Rgb> colour( std::optional<Value> value ) noexcept
 {
-    if( value == nullptr ) {
+    if( !value ) {
         return std::nullopt;
     }
-    const std::optional<std::int64_t> n = whole( *value );
+    const std::optional<std::int64_t> n = value->integer();
     if( !n || *n < 0 || *n > 0xFFFFFF ) {
         return std::nullopt;
     }
@@ -56,11 +40,10 @@ arg( const Array &args, std::size_t i, std::int64_t low = 0, std::int64_t high =
                       static_cast<std::uint8_t>( v ) };
 }
 
-[[nodiscard]] bool flag( const JsonValue &map, std::string_view key ) noexcept
+[[nodiscard]] bool flag( Value map, std::string_view key ) noexcept
 {
-    const JsonValue *v = map.find( key );
-    const bool *on = v != nullptr ? v->boolean_if() : nullptr;
-    return on != nullptr && *on;
+    const std::optional<Value> v = map.find( key );
+    return v && v->boolean().value_or( false );
 }
 
 /// A cell's text: its first scalar ("" is a wide character's tail, 0).
@@ -78,25 +61,25 @@ arg( const Array &args, std::size_t i, std::int64_t low = 0, std::int64_t high =
 
 } // namespace
 
-void NvimGrid::apply( const JsonValue &events )
+void NvimGrid::apply( Value events )
 {
-    const Array *list = events.array_if();
-    if( list == nullptr ) {
+    const std::optional<Array> list = events.array();
+    if( !list ) {
         ++skipped_;
         return;
     }
-    for( const JsonValue &event : *list ) {
-        const Array *parts = event.array_if();
-        const std::string *name =
-            parts != nullptr && !parts->empty() ? ( *parts )[0].string_if() : nullptr;
-        if( name == nullptr ) {
+    for( const Value event : *list ) {
+        const std::optional<Array> parts = event.array();
+        const std::optional<std::string_view> name = parts ? ( *parts )[0].text() : std::nullopt;
+        if( !name ) {
             ++skipped_;
             continue;
         }
         // Each event's tuples after its name: one or more calls of it.
-        for( std::size_t t = 1; t < parts->size(); ++t ) {
-            const Array *args = ( *parts )[t].array_if();
-            if( args == nullptr ) {
+        auto part = parts->begin();
+        for( ++part; part != parts->end(); ++part ) {
+            const std::optional<Array> args = ( *part ).array();
+            if( !args ) {
                 ++skipped_;
                 continue;
             }
@@ -130,10 +113,10 @@ void NvimGrid::apply( const JsonValue &events )
             } else if( *name == "hl_attr_define" ) {
                 define( *args );
             } else if( *name == "default_colors_set" ) {
-                if( const auto fg = colour( args->empty() ? nullptr : &( *args )[0] ) ) {
+                if( const auto fg = colour( ( *args )[0] ) ) {
                     foreground_ = *fg;
                 }
-                if( const auto bg = colour( args->size() < 2 ? nullptr : &( *args )[1] ) ) {
+                if( const auto bg = colour( ( *args )[1] ) ) {
                     background_ = *bg;
                 }
                 for( std::uint16_t r = 0; r < rows_; ++r ) {
@@ -142,9 +125,9 @@ void NvimGrid::apply( const JsonValue &events )
             } else if( *name == "mode_info_set" ) {
                 modes( *args );
             } else if( *name == "mode_change" ) {
-                const std::string *mode = args->empty() ? nullptr : ( *args )[0].string_if();
+                const std::optional<std::string_view> mode = ( *args )[0].text();
                 const auto index = arg( *args, 1, 0, std::numeric_limits<std::int64_t>::max() );
-                if( mode == nullptr ) {
+                if( !mode ) {
                     bad();
                     continue;
                 }
@@ -164,7 +147,7 @@ void NvimGrid::apply( const JsonValue &events )
                     bad();
                 }
             } else if( *name == "popupmenu_select" ) {
-                const auto selected = args->empty() ? std::nullopt : whole( ( *args )[0] );
+                const auto selected = ( *args )[0].integer();
                 if( selected ) {
                     popup_.selected = *selected;
                     ++popup_version_;
@@ -182,7 +165,7 @@ void NvimGrid::apply( const JsonValue &events )
                 }
             } else if( *name == "cmdline_pos" ) {
                 const auto pos = arg( *args, 0, 0, std::numeric_limits<std::int64_t>::max() );
-                const auto level = args->size() < 2 ? std::nullopt : whole( ( *args )[1] );
+                const auto level = ( *args )[1].integer();
                 if( !pos || !level ) {
                     bad();
                 } else if( cmdline_.shown && *level == cmdline_.level ) {
@@ -191,7 +174,7 @@ void NvimGrid::apply( const JsonValue &events )
                     ++cmdline_version_;
                 }
             } else if( *name == "cmdline_hide" ) {
-                const auto level = args->empty() ? std::nullopt : whole( ( *args )[0] );
+                const auto level = ( *args )[0].integer();
                 if( cmdline_.shown && ( !level || *level == cmdline_.level ) ) {
                     cmdline_ = {};
                     ++cmdline_version_;
@@ -311,14 +294,14 @@ void NvimGrid::resize( std::uint16_t columns, std::uint16_t rows )
     cursor_.column = std::min<std::uint16_t>( cursor_.column, columns_ - 1 );
 }
 
-void NvimGrid::line( const Array &args )
+void NvimGrid::line( Array args )
 {
     // [grid, row, col_start, cells, wrap]: each cell [text, hl_id?, repeat?];
     // a cell without hl_id has the one before it.
     const auto row = arg( args, 1 );
     const auto column = arg( args, 2 );
-    const Array *cells = args.size() > 3 ? args[3].array_if() : nullptr;
-    if( !row || !column || cells == nullptr || *row >= rows_ ) {
+    const std::optional<Array> cells = args[3].array();
+    if( !row || !column || !cells || *row >= rows_ ) {
         ++skipped_;
         return;
     }
@@ -329,22 +312,21 @@ void NvimGrid::line( const Array &args )
     std::size_t at = static_cast<std::size_t>( *column );
     std::uint64_t highlight = 0;
     term::Cell *out = cells_.data() + std::size_t{ r } * columns_;
-    for( const JsonValue &one : *cells ) {
-        const Array *cell = one.array_if();
-        const std::string *text =
-            cell != nullptr && !cell->empty() ? ( *cell )[0].string_if() : nullptr;
-        if( text == nullptr ) {
+    for( const Value one : *cells ) {
+        const std::optional<Array> cell = one.array();
+        const std::optional<std::string_view> text = cell ? ( *cell )[0].text() : std::nullopt;
+        if( !text ) {
             ++skipped_;
             break;
         }
         if( cell->size() > 1 ) {
-            if( const auto id = whole( ( *cell )[1] ); id && *id >= 0 ) {
+            if( const auto id = ( *cell )[1].integer(); id && *id >= 0 ) {
                 highlight = static_cast<std::uint64_t>( *id );
             }
         }
         std::int64_t repeat = 1;
         if( cell->size() > 2 ) {
-            repeat = whole( ( *cell )[2] ).value_or( 1 );
+            repeat = ( *cell )[2].integer().value_or( 1 );
         }
         const term::Cell made = cell_of( first_scalar( *text ), highlight );
         for( std::int64_t i = 0; i < repeat && at < columns_; ++i, ++at ) {
@@ -361,7 +343,7 @@ void NvimGrid::line( const Array &args )
     touch( r );
 }
 
-void NvimGrid::scroll( const Array &args )
+void NvimGrid::scroll( Array args )
 {
     // [grid, top, bot, left, right, rows, cols]: the region [top, bot) x
     // [left, right) moves up `rows` (down when negative); what it leaves is
@@ -397,15 +379,15 @@ void NvimGrid::scroll( const Array &args )
     }
 }
 
-void NvimGrid::define( const Array &args )
+void NvimGrid::define( Array args )
 {
     // [id, rgb_attr, cterm_attr, info]: the RGB attributes are the ones kept.
     const auto id = arg( args, 0, 0, std::numeric_limits<std::int64_t>::max() );
-    if( !id || args.size() < 2 || args[1].object_if() == nullptr ) {
+    if( !id || !args[1].is_map() ) {
         ++skipped_;
         return;
     }
-    const JsonValue &map = args[1];
+    const Value map = args[1];
     Highlight h;
     h.foreground = colour( map.find( "foreground" ) );
     h.background = colour( map.find( "background" ) );
@@ -421,34 +403,34 @@ void NvimGrid::define( const Array &args )
     highlights_[static_cast<std::uint64_t>( *id )] = h;
 }
 
-void NvimGrid::modes( const Array &args )
+void NvimGrid::modes( Array args )
 {
     // [cursor_style_enabled, [mode_info, ...]]: each mode's cursor, by index.
-    const Array *infos = args.size() > 1 ? args[1].array_if() : nullptr;
-    if( infos == nullptr ) {
+    const std::optional<Array> infos = args[1].array();
+    if( !infos ) {
         ++skipped_;
         return;
     }
     mode_cursors_.clear();
-    for( const JsonValue &info : *infos ) {
+    for( const Value info : *infos ) {
         ModeCursor c;
-        if( const JsonValue *shape = info.find( "cursor_shape" ) ) {
-            if( const std::string *s = shape->string_if() ) {
+        if( const auto shape = info.find( "cursor_shape" ) ) {
+            if( const auto s = shape->text() ) {
                 c.shape = *s == "vertical"     ? CursorShape::vertical
                           : *s == "horizontal" ? CursorShape::horizontal
                                                : CursorShape::block;
             }
         }
-        if( const JsonValue *p = info.find( "cell_percentage" ) ) {
-            if( const auto n = whole( *p ); n && *n >= 1 && *n <= 100 ) {
+        if( const auto p = info.find( "cell_percentage" ) ) {
+            if( const auto n = p->integer(); n && *n >= 1 && *n <= 100 ) {
                 c.percentage = static_cast<std::uint8_t>( *n );
             }
         }
         if( c.shape == CursorShape::block ) {
             c.percentage = 100;
         }
-        if( const JsonValue *n = info.find( "name" ) ) {
-            if( const std::string *s = n->string_if() ) {
+        if( const auto n = info.find( "name" ) ) {
+            if( const auto s = n->text() ) {
                 c.name = *s;
             }
         }
@@ -456,26 +438,26 @@ void NvimGrid::modes( const Array &args )
     }
 }
 
-bool NvimGrid::tabline( const Array &args )
+bool NvimGrid::tabline( Array args )
 {
     // [curtab, tabs, curbuf, buffers]: the current tab, then each one's
     // {"tab": handle, "name": text}. The buffers are not kept.
-    const auto current = args.empty() ? std::nullopt : whole( args[0] );
-    const Array *list = args.size() < 2 ? nullptr : args[1].array_if();
-    if( !current || list == nullptr ) {
+    const auto current = args[0].integer();
+    const std::optional<Array> list = args[1].array();
+    if( !current || !list ) {
         return false;
     }
     std::vector<NvimTab> tabs;
     tabs.reserve( list->size() );
-    for( const JsonValue &entry : *list ) {
-        const JsonValue *tab = entry.find( "tab" );
-        const auto handle = tab == nullptr ? std::nullopt : whole( *tab );
+    for( const Value entry : *list ) {
+        const std::optional<Value> tab = entry.find( "tab" );
+        const auto handle = tab ? tab->integer() : std::nullopt;
         if( !handle ) {
             return false;
         }
-        const JsonValue *name = entry.find( "name" );
-        const std::string *text = name == nullptr ? nullptr : name->string_if();
-        tabs.push_back( { .handle = *handle, .name = text == nullptr ? std::string() : *text } );
+        const std::optional<Value> name = entry.find( "name" );
+        const auto text = name ? name->text() : std::nullopt;
+        tabs.push_back( { .handle = *handle, .name = std::string( text.value_or( "" ) ) } );
     }
     const bool same = *current == current_tab_ && tabs.size() == tabs_.size() &&
                       std::ranges::equal( tabs, tabs_, []( const NvimTab &a, const NvimTab &b ) {
@@ -489,14 +471,14 @@ bool NvimGrid::tabline( const Array &args )
     return true;
 }
 
-bool NvimGrid::popup_show( const Array &args )
+bool NvimGrid::popup_show( Array args )
 {
     // [items, selected, row, col, grid]: each item [word, kind, menu, info].
-    const Array *list = args.empty() ? nullptr : args[0].array_if();
-    const auto selected = args.size() < 2 ? std::nullopt : whole( args[1] );
+    const std::optional<Array> list = args[0].array();
+    const auto selected = args[1].integer();
     const auto row = arg( args, 2 );
     const auto column = arg( args, 3 );
-    if( list == nullptr || !selected || !row || !column ) {
+    if( !list || !selected || !row || !column ) {
         return false;
     }
     NvimPopup popup{ .shown = true,
@@ -505,14 +487,13 @@ bool NvimGrid::popup_show( const Array &args )
                      .row = static_cast<std::uint16_t>( *row ),
                      .column = static_cast<std::uint16_t>( *column ) };
     popup.items.reserve( list->size() );
-    for( const JsonValue &entry : *list ) {
-        const Array *parts = entry.array_if();
-        if( parts == nullptr ) {
+    for( const Value entry : *list ) {
+        const std::optional<Array> parts = entry.array();
+        if( !parts ) {
             return false;
         }
-        const auto text = [parts]( std::size_t i ) {
-            const std::string *s = i < parts->size() ? ( *parts )[i].string_if() : nullptr;
-            return s == nullptr ? std::string() : *s;
+        const auto text = [&parts]( std::size_t i ) {
+            return std::string( ( *parts )[i].text().value_or( "" ) );
         };
         popup.items.push_back(
             { .word = text( 0 ), .kind = text( 1 ), .menu = text( 2 ), .info = text( 3 ) } );
@@ -522,31 +503,30 @@ bool NvimGrid::popup_show( const Array &args )
     return true;
 }
 
-bool NvimGrid::cmdline_show( const Array &args )
+bool NvimGrid::cmdline_show( Array args )
 {
     // [content, pos, firstc, prompt, indent, level, ...]: content the text's
     // pieces, each [highlight, text, ...].
-    const Array *content = args.empty() ? nullptr : args[0].array_if();
+    const std::optional<Array> content = args[0].array();
     const auto pos = arg( args, 1, 0, std::numeric_limits<std::int64_t>::max() );
-    const std::string *first = args.size() < 3 ? nullptr : args[2].string_if();
-    const std::string *prompt = args.size() < 4 ? nullptr : args[3].string_if();
-    const auto indent = args.size() < 5 ? std::nullopt : whole( args[4] );
-    const auto level = args.size() < 6 ? std::nullopt : whole( args[5] );
-    if( content == nullptr || !pos || first == nullptr || prompt == nullptr || !indent || !level ) {
+    const auto first = args[2].text();
+    const auto prompt = args[3].text();
+    const auto indent = args[4].integer();
+    const auto level = args[5].integer();
+    if( !content || !pos || !first || !prompt || !indent || !level ) {
         return false;
     }
     NvimCmdline line{ .shown = true,
                       .text = {},
                       .cursor = 0,
-                      .first = *first,
-                      .prompt = *prompt,
+                      .first = std::string( *first ),
+                      .prompt = std::string( *prompt ),
                       .indent = *indent,
                       .level = *level };
-    for( const JsonValue &piece : *content ) {
-        const Array *parts = piece.array_if();
-        const std::string *text =
-            parts != nullptr && parts->size() >= 2 ? ( *parts )[1].string_if() : nullptr;
-        if( text == nullptr ) {
+    for( const Value piece : *content ) {
+        const std::optional<Array> parts = piece.array();
+        const auto text = parts ? ( *parts )[1].text() : std::nullopt;
+        if( !text ) {
             return false;
         }
         line.text += *text;
@@ -562,18 +542,17 @@ namespace
 
 /// A message's content, [[highlight, text, ...], ...], as its text; nothing
 /// when it is not that shape.
-[[nodiscard]] std::optional<std::string> joined( const JsonValue &content )
+[[nodiscard]] std::optional<std::string> joined( Value content )
 {
-    const Array *pieces = content.array_if();
-    if( pieces == nullptr ) {
+    const std::optional<Array> pieces = content.array();
+    if( !pieces ) {
         return std::nullopt;
     }
     std::string out;
-    for( const JsonValue &piece : *pieces ) {
-        const Array *parts = piece.array_if();
-        const std::string *text =
-            parts != nullptr && parts->size() >= 2 ? ( *parts )[1].string_if() : nullptr;
-        if( text == nullptr ) {
+    for( const Value piece : *pieces ) {
+        const std::optional<Array> parts = piece.array();
+        const auto text = parts ? ( *parts )[1].text() : std::nullopt;
+        if( !text ) {
             return std::nullopt;
         }
         out += *text;
@@ -583,16 +562,16 @@ namespace
 
 } // namespace
 
-bool NvimGrid::message_show( const Array &args )
+bool NvimGrid::message_show( Array args )
 {
     // [kind, content, replace_last]
-    const std::string *kind = args.empty() ? nullptr : args[0].string_if();
-    const auto text = args.size() < 2 ? std::nullopt : joined( args[1] );
-    const bool *replace = args.size() < 3 ? nullptr : args[2].boolean_if();
-    if( kind == nullptr || !text || replace == nullptr ) {
+    const auto kind = args[0].text();
+    const auto text = joined( args[1] );
+    const auto replace = args[2].boolean();
+    if( !kind || !text || !replace ) {
         return false;
     }
-    NvimMessage message{ .kind = *kind, .text = *text };
+    NvimMessage message{ .kind = std::string( *kind ), .text = *text };
     if( *replace && !messages_.empty() ) {
         messages_.back() = std::move( message );
     } else {
@@ -605,36 +584,38 @@ bool NvimGrid::message_show( const Array &args )
     return true;
 }
 
-bool NvimGrid::message_history( const Array &args )
+bool NvimGrid::message_history( Array args )
 {
     // [entries]: each [kind, content], oldest first. Shown in place of the
     // messages, the newest that fit.
-    const Array *entries = args.empty() ? nullptr : args[0].array_if();
-    if( entries == nullptr ) {
+    const std::optional<Array> entries = args[0].array();
+    if( !entries ) {
         return false;
     }
     std::vector<NvimMessage> shown;
     const std::size_t first = entries->size() > most_messages ? entries->size() - most_messages : 0;
-    for( std::size_t i = first; i < entries->size(); ++i ) {
-        const Array *entry = ( *entries )[i].array_if();
-        const std::string *kind =
-            entry == nullptr || entry->empty() ? nullptr : ( *entry )[0].string_if();
-        const auto text =
-            entry == nullptr || entry->size() < 2 ? std::nullopt : joined( ( *entry )[1] );
-        if( kind == nullptr || !text ) {
+    std::size_t at = 0;
+    for( const Value one : *entries ) {
+        if( at++ < first ) {
+            continue;
+        }
+        const std::optional<Array> entry = one.array();
+        const auto kind = entry ? ( *entry )[0].text() : std::nullopt;
+        const auto text = entry ? joined( ( *entry )[1] ) : std::nullopt;
+        if( !kind || !text ) {
             return false;
         }
-        shown.push_back( { .kind = *kind, .text = *text } );
+        shown.push_back( { .kind = std::string( *kind ), .text = *text } );
     }
     messages_ = std::move( shown );
     ++messages_version_;
     return true;
 }
 
-bool NvimGrid::message_line( const Array &args, std::string &into )
+bool NvimGrid::message_line( Array args, std::string &into )
 {
     // [content]: empty to hide it.
-    const auto text = args.empty() ? std::nullopt : joined( args[0] );
+    const auto text = joined( args[0] );
     if( !text ) {
         return false;
     }

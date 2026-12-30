@@ -129,6 +129,20 @@ void pieces_read_as_whole()
         CHECK( some.feed( std::string_view( bytes ).substr( at, step ) ).has_value() );
     }
     check_session( some.take_messages() );
+
+    // Each notification shown first: those taken there make no message.
+    MsgpackRpc watched;
+    std::size_t shown = 0;
+    const auto take = [&shown]( std::string_view method, sq::data::MsgpackView params ) {
+        CHECK( !method.empty() && params.array() );
+        ++shown;
+        return true;
+    };
+    CHECK( watched.feed( bytes, take ).has_value() );
+    const std::vector<RpcMessage> left = watched.take_messages();
+    CHECK( shown > 0 && left.size() + shown == read.size() );
+    CHECK( std::ranges::none_of(
+        left, []( const RpcMessage &m ) { return m.kind == RpcMessage::Kind::notification; } ) );
 }
 
 void answers_the_peer()

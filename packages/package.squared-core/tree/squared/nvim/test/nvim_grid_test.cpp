@@ -45,9 +45,21 @@ JsonValue event( std::string_view name, std::initializer_list<A> calls )
     return JsonValue( std::move( out ) );
 }
 
-JsonValue batch( std::initializer_list<JsonValue> events )
+/// A redraw's bytes, as nvim sends them, seen as the grid takes them.
+struct Redraw
 {
-    return JsonValue( A( events ) );
+        std::string bytes;
+        operator sq::data::MsgpackView() const // the temporary outlives the call
+        {
+            const auto seen = sq::data::view_msgpack( bytes );
+            CHECK( seen.has_value() );
+            return seen->value;
+        }
+};
+
+Redraw batch( std::initializer_list<JsonValue> events )
+{
+    return { .bytes = sq::data::write_msgpack( JsonValue( A( events ) ) ).value() };
 }
 
 std::string text_of( const NvimGrid &grid, std::uint16_t row )
@@ -304,7 +316,7 @@ void messages()
 void wrong_shapes_are_counted()
 {
     NvimGrid grid;
-    grid.apply( JsonValue( "not a batch" ) );
+    grid.apply( Redraw{ .bytes = sq::data::write_msgpack( JsonValue( "not a batch" ) ).value() } );
     grid.apply( batch( {
         n( 3 ),                                                                 // not an event
         event( "grid_resize", { { n( 1 ), n( 0 ), n( 4 ) } } ),                 // no columns

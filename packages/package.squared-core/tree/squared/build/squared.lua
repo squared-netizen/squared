@@ -180,7 +180,10 @@ module("math", {})
 -- What went wrong, said one way, and the guard on mapped files: every module's
 -- errors (sq.data's and sq.files' first), and the crash handlers (sq.dev's) ask it first.
 module("errors", {})
-module("data", {"errors", yyjson, zstd})
+-- Something to call, 16 bytes both: sq::FunctionRef during a call, sq::Callback
+-- when it is kept (docs/plans/callbacks.md).
+module("function", {})
+module("data", {"errors", "function", yyjson, zstd})
 -- Which build this is: the stamp a template writes (build/version.lua) and
 -- the library's build id (docs/plans/versions.md): libc's dl_iterate_phdr
 -- alone.
@@ -201,9 +204,6 @@ module("plugin", {"errors", "version"})
 module("lua", {"errors", "data", lua_c})
 libs.zstd = zstd
 module("time", {})
--- Something to call, 16 bytes both: sq::FunctionRef during a call, sq::Callback
--- when it is kept (docs/plans/callbacks.md).
-module("function", {})
 -- Memory for things that go together: sq::Arena, and the scratch each frame
 -- and model turn gets, sq::scratch() (docs/plans/frame-memory.md).
 module("memory", {})

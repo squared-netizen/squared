@@ -48,10 +48,112 @@ bool round_trips( const JsonValue &value )
            *sq::data::write_json( read->value ) == *sq::data::write_json( value );
 }
 
+using sq::data::MsgpackView;
+
+/// A view reads what read_msgpack copies out, all the way down.
+bool same( MsgpackView view, const JsonValue &value )
+{
+    switch( value.type() ) {
+        case JsonValue::Type::SignedInteger:
+            return view.integer() == *value.signed_integer_if() && !view.text() && !view.array();
+        case JsonValue::Type::Boolean:
+            return view.boolean() == *value.boolean_if() && !view.integer();
+        case JsonValue::Type::String:
+            return view.text() == *value.string_if() && !view.boolean();
+        case JsonValue::Type::Array: {
+            const auto items = view.array();
+            const JsonValue::Array &kept = *value.array_if();
+            if( !items || items->size() != kept.size() || view.is_map() ) {
+                return false;
+            }
+            std::size_t at = 0;
+            for( const MsgpackView item : *items ) {
+                if( !same( item, kept[at] ) || !same( ( *items )[at], kept[at] ) ) {
+                    return false;
+                }
+                ++at;
+            }
+            return at == kept.size() && !( *items )[at].array();
+        }
+        case JsonValue::Type::Object:
+            if( value.find( "ext" ) != nullptr ) {
+                return !view.integer(); // an ext that is no handle
+            }
+            return view.is_map() && !view.array() && !view.find( "no such key" );
+        default: // null, a real, an integer past int64_t's
+            return !view.integer() && !view.text() && !view.boolean() && !view.array();
+    }
+}
+
+void views()
+{
+    // A redraw's shape: read where its bytes are.
+    JsonValue::Object attributes;
+    attributes.emplace( "bold", JsonValue( true ) );
+    attributes.emplace( "foreground", JsonValue( std::int64_t{ 0x102030 } ) );
+    const std::string b = packed( JsonValue( JsonValue::Array{
+        JsonValue( "hl" ), JsonValue( std::int64_t{ -70000 } ), JsonValue( attributes ),
+        JsonValue( JsonValue::Array{ JsonValue( "x" ), JsonValue( std::int64_t{ 7 } ) } ) } ) );
+    const auto seen = sq::data::view_msgpack( b + "\x01" );
+    CHECK( seen.has_value() && seen->used == b.size() );
+    const auto parts = sq::data::view_msgpack( b )->value.array();
+    CHECK( parts && parts->size() == 4 && ( *parts )[0].text() == "hl" );
+    CHECK( ( *parts )[1].integer() == -70000 );
+    CHECK( ( *parts )[2].find( "foreground" )->integer() == 0x102030 );
+    CHECK( ( *parts )[2].find( "bold" )->boolean() == true && !( *parts )[2].find( "italic" ) );
+    CHECK( ( *( *parts )[3].array() )[1].integer() == 7 );
+    CHECK( !( *parts )[4].text() && !( *parts )[0].find( "bold" ) ); // past the end; no map
+    CHECK( *sq::data::write_json( sq::data::view_msgpack( b )->value.value() ) ==
+           *sq::data::write_json( sq::data::read_msgpack( b )->value ) );
+    CHECK( !MsgpackView{}.integer() && MsgpackView{}.value().is_null() );
+
+    // Any bytes at all: taken when read_msgpack takes them, cut short when it
+    // says so, and the same value then. Built of msgpack's own heads, so
+    // most are nearly right.
+    std::mt19937 random( 20261230 );
+    constexpr std::array<unsigned, 24> heads{ 0x00, 0x7F, 0xE0, 0xA0, 0xA3, 0x90, 0x92, 0x81,
+                                              0xC0, 0xC1, 0xC3, 0xC4, 0xC7, 0xCA, 0xCB, 0xCC,
+                                              0xCF, 0xD0, 0xD3, 0xD4, 0xD9, 0xDC, 0xDD, 0xDE };
+    std::size_t whole = 0;
+    for( int round = 0; round < 60'000; ++round ) {
+        std::string any;
+        for( std::size_t n = 1 + ( random() % 14 ); n > 0; --n ) {
+            const unsigned byte = random() % 3 == 0 ? static_cast<unsigned>( random() % 5 )
+                                                    : heads[random() % heads.size()];
+            any.push_back( static_cast<char>( static_cast<unsigned char>( byte ) ) );
+        }
+        const auto read = sq::data::read_msgpack( any );
+        const auto view = sq::data::view_msgpack( any );
+        if( read.has_value() ) {
+            CHECK( view.has_value() && view->used == read->used );
+            CHECK( same( view->value, read->value ) );
+            ++whole;
+        } else if( read.error().code == JsonErrorCode::Truncated ||
+                   read.error().code == JsonErrorCode::Syntax ) {
+            CHECK( !view.has_value() || view->used <= any.size() );
+        }
+        if( view.has_value() ) {
+            static_cast<void>( view->value.value() ); // read to its end, whatever it is
+        }
+    }
+    CHECK( whole > 10'000 );
+    // Nested as deep as it may be, and one more.
+    sq::data::JsonParseOptions shallow;
+    shallow.maximum_depth = 2;
+    CHECK( sq::data::view_msgpack( bytes( { 0x91, 0x91, 0x01 } ), shallow ).has_value() );
+    CHECK( sq::data::view_msgpack( bytes( { 0x91, 0x91, 0x91, 0x01 } ), shallow ).error().code ==
+           JsonErrorCode::NestingTooDeep );
+    sq::data::JsonParseOptions small;
+    small.maximum_bytes = 3;
+    CHECK( sq::data::view_msgpack( packed( JsonValue( "too long" ) ), small ).error().code ==
+           JsonErrorCode::InputTooLarge );
+}
+
 } // namespace
 
 int main()
 {
+    views();
     // The smallest encoding of each.
     CHECK( packed( JsonValue( nullptr ) ) == bytes( { 0xC0 } ) );
     CHECK( packed( JsonValue( true ) ) == bytes( { 0xC3 } ) );

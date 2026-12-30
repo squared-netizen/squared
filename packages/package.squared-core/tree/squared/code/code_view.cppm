@@ -567,6 +567,9 @@ class CodeView final : public gui::Widget
                 std::vector<LexState> states;
         };
         mutable Lexed lexed_;
+        /// The one before it, for its room alone: the two change places at
+        /// each scroll, so scrolling allocates nothing.
+        mutable Lexed lexed_before_;
         /// What every `mark_every`th line starts inside, from the first:
         /// where the lines above the view are lexed from, so a comment or a
         /// string opened far above is known. An edit keeps those above it.
@@ -578,8 +581,9 @@ class CodeView final : public gui::Widget
                 std::vector<LexState> states;
         };
         mutable Marks marks_;
-        /// What line `line` starts inside.
-        [[nodiscard]] LexState state_at( std::size_t line ) const;
+        /// What line `line` starts inside; `spans` is room to lex the lines
+        /// above it in, left empty.
+        [[nodiscard]] LexState state_at( std::size_t line, std::vector<TokenSpan> &spans ) const;
         /// Lines [`first`, `last`) in `lexed_`: what of them was lexed kept,
         /// so a view scrolled down lexes only the lines come into it.
         void lex_view( std::size_t first, std::size_t last ) const;

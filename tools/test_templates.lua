@@ -208,7 +208,7 @@ for _, entry in ipairs(terminal) do
     {'name = "hello", optimse = false', "app.optimse is not a setting"},
     {'name = "hello", optimize = false, optimise = true', "say different things"},
     {'name = "hello", std = "c++20", uses = {"sq.data"}, ' .. here, "c++23 or later"},
-    {'name = "hello", uses = {"sq.nope"}, ' .. here, "sq.nope is not one of squared's modules: sq.math, sq.errors, sq.data"},
+    {'name = "hello", uses = {"sq.nope"}, ' .. here, "sq.nope is not one of squared's modules: sq.math, sq.errors"},
     {'name = "hello", uses = {"data"}', 'is not a module\'s name'},
     {'name = "hello", uses = {"sq.data"}, squared = "0.0.1"', "squared 0.0.1 is not installed"},
   }

@@ -803,7 +803,8 @@ void Stage::attach( app::Runtime &runtime )
     // Copy, Cut and Paste find it.
     // 2026-12-23: 2456, what the screen shown takes Back for, and its
     // context (16; plugin Sprint 6b).
-    static_assert( sizeof( Drawing ) == 2456 + tables );
+    // 2026-12-30: 2464, the Ui's touches in a flat map, whose room stays (8).
+    static_assert( sizeof( Drawing ) == 2464 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
