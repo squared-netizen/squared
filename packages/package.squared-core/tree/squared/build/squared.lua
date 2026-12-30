@@ -214,6 +214,9 @@ module("crypto", {"errors", monocypher})
 -- Passing something to call, the one way: sq::FunctionRef (16 bytes, never owns
 -- or allocates; docs/plans/zii-and-warnings.md).
 module("function", {})
+-- Keys, signatures and messages as gpg has them (docs/developer/openpgp.md):
+-- what sqgpg is made of. `import sq.openpgp;` (not in the umbrella).
+module("openpgp", {"errors", "crypto", "function"})
 -- Memory for things that go together: sq::Arena, and the scratch each frame
 -- and model turn gets, sq::scratch() (docs/plans/frame-memory.md).
 module("memory", {})
