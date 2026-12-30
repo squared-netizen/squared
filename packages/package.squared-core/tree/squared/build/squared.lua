@@ -54,10 +54,11 @@ local cxx = {optimise, warnings, codegen, shared, "-Xclang", "-fmodules-embed-al
 -- Third-party C: its own warnings are not squared's to keep.
 local c = {"-x", "c", "-std=c11", optimise, codegen, "-w"}
 
+-- A module's folder holds its tests too, and sq.openpgp's a program made of it.
 local function without_tests(files)
   local out = {}
   for _, f in ipairs(files) do
-    if not f:find("/test/", 1, true) then out[#out + 1] = f end
+    if not f:find("/test/", 1, true) and not f:find("/openpgp/tool/", 1, true) then out[#out + 1] = f end
   end
   return out
 end
@@ -367,6 +368,16 @@ libs.plugin_library = function(p)
     link = {"-Wl,--version-script=" .. exports, "-Wl,--exclude-libs,ALL", "-Wl,--no-undefined",
             "-Wl,--build-id=sha1", p.link or {}},
   }
+end
+
+-- sqgpg, the program (openpgp/tool). Here once, for squared's own build and
+-- for sqterm's package of it. `p.flags`, `p.link`: more, as exe takes them.
+libs.sqgpg = function(p)
+  local tool = root .. "/openpgp/tool/"
+  local parts = library{name = "sqgpg_parts", deps = {libs.openpgp, libs.text}, flags = {cxx, p.flags or {}},
+                        srcs = {tool .. "options.cppm", tool .. "options.cpp", tool .. "terminal.cppm",
+                                tool .. "terminal.cpp", tool .. "files.cppm", tool .. "files.cpp"}}
+  return exe{name = "sqgpg", srcs = {tool .. "sqgpg.cpp"}, deps = {parts}, flags = p.flags, link = p.link}
 end
 
 -- The umbrella: `import squared;`, and every library in one dependency.

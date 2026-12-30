@@ -111,6 +111,8 @@ struct ReadNotes
         /// Keys of a kind this does not know, and the last one's reason.
         std::size_t skipped{ 0 };
         PgpError reason{};
+        /// Revocations that came without their key, as gpg writes them. Not checked.
+        std::vector<Signature> revocations{};
 };
 
 /**
@@ -149,6 +151,8 @@ struct NewKey
                                                     const SecretNumbers &primary,
                                                     std::uint32_t now, RevocationReason reason,
                                                     std::string_view words );
+/** @brief The same as packets, to be kept apart from its key. */
+[[nodiscard]] PgpResult<void> write_revocation( Sink &out, const Signature &revocation );
 /** @brief New signatures that say the key and its subkeys expire at `when` (0: never). */
 [[nodiscard]] PgpResult<void> set_expiry( Certificate &certificate, const SecretNumbers &primary,
                                           Bytes passphrase, std::uint32_t now, std::uint32_t when );

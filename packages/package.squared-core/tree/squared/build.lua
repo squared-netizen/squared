@@ -148,6 +148,9 @@ local warn = {"-Wall", "-Wextra", "-Wpedantic"}
 local sqconsole = exe{name = "sqconsole", srcs = {root .. "/console/client/sqconsole.cpp"},
                       deps = {squared.console}, flags = warn}
 
+-- sqgpg, squared's gpg (openpgp/tool; docs/plans/openpgp.md).
+local sqgpg = squared.sqgpg{flags = warn}
+
 -- dap_test's program: debug information, no optimisation (code/test).
 local dap_debuggee = exe{name = "code/dap_debuggee", srcs = {root .. "/code/test/dap_debuggee.cpp"},
                          flags = {warn, "-g", "-O0"}}

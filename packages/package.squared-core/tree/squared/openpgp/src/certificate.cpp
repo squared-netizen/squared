@@ -486,10 +486,8 @@ PgpResult<ReadNotes> read_certificates( Source &in,
                     place = nullptr; // a picture; its signatures go with it
                     break;
                 case Tag::Signature: {
-                    if( passing || place == nullptr ) {
-                        if( !passing && !now.has_value() ) {
-                            return failed( PgpErrorCode::WrongKind );
-                        }
+                    const bool alone = !passing && !now.has_value();
+                    if( !alone && ( passing || place == nullptr ) ) {
                         break;
                     }
                     const auto body = packets.body( packet_limit );
@@ -501,6 +499,15 @@ PgpResult<ReadNotes> read_certificates( Source &in,
                     }
                     // One that can't be read is passed over: it can't count.
                     auto s = read_signature( *body );
+                    if( alone ) {
+                        if( !s.has_value() || s->kind != SignatureKind::KeyRevoked ) {
+                            return failed( PgpErrorCode::WrongKind );
+                        }
+                        if( notes.revocations.size() < most_of_each ) {
+                            notes.revocations.push_back( std::move( *s ) );
+                        }
+                        break;
+                    }
                     if( s.has_value() && s->names( now->primary ) &&
                         place->size() < most_of_each ) {
                         place->push_back( std::move( *s ) );
@@ -528,7 +535,7 @@ PgpResult<ReadNotes> read_certificates( Source &in,
             if( more.error().code != PgpErrorCode::NotOpenPgp ) {
                 return std::unexpected( more.error() );
             }
-            return found == 0 && notes.skipped == 0 ? failed( PgpErrorCode::NotOpenPgp )
+            return found == 0 && notes.skipped == 0 && notes.revocations.empty() ? failed( PgpErrorCode::NotOpenPgp )
                                                     : PgpResult<ReadNotes>( notes );
         }
     }
@@ -748,6 +755,11 @@ PgpResult<Signature> make_revocation( const Certificate &certificate, const Secr
                         .reason = reason,
                         .reason_text = words },
                       []( crypto::Hash & ) {} );
+}
+
+PgpResult<void> write_revocation( Sink &out, const Signature &revocation )
+{
+    return write_packet( out, Tag::Signature, revocation.body );
 }
 
 PgpResult<void> set_expiry( Certificate &certificate, const SecretNumbers &primary,
