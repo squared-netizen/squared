@@ -224,7 +224,7 @@ if graphics == "gles" then module("gles", {"graphics"}) end
 module("keys", {})
 module("app", {"keys", "graphics", "files", "assets"})
 module("messaging", {"time", "memory"})
-module("gui", {"app", "graphics", "math", "data", "dev", "files", "messaging", "text", "memory"})
+module("gui", {"app", "graphics", "math", "data", "dev", "files", "messaging", "text", "memory", "function"})
 module("console", {"app", "dev", "graphics", "messaging", "time", "version"},
        glob(root .. "/console/src/" .. (graphics == "gles" and "gles" or "null") .. "/*.cpp"))
 module("term", {"errors", "keys"})

@@ -1,8 +1,10 @@
 export module sq.gui:table;
 
 export import :cell;
+export import :src.rectangle;
 export import :src.size;
 export import :widget;
+import sq.function;
 import std;
 
 export namespace sq::gui
@@ -81,6 +83,18 @@ class Table final : public Widget
         void layout( Painter &, const Skin & ) override;
 
         /**
+         * @brief Tell `visit` each cell's room as it is laid out now: the
+         * widget, and the cell it sits in (its columns and row, its padding
+         * included) in the table's units. A hidden cell has none and is not
+         * told. Measured again each time and kept nowhere, so a table that is
+         * never asked pays nothing: an editor asks it to draw a layout's
+         * cells (1.75.0).
+         */
+        void
+        each_cell( Painter &painter, const Skin &skin,
+                   FunctionRef<void( const Widget &widget, const Rectangle &cell )> visit ) const;
+
+        /**
          * @brief Mirrored left to right: the first column on the right, a cell
          * aligned to the start at its right, and the tables inside it too (a
          * left-handed HUD, sqgame's setting).
@@ -94,6 +108,11 @@ class Table final : public Widget
 
     private:
         struct GridMetrics;
+        /// Where each cell is at the table's size: `place( cell, look, room )`,
+        /// a hidden one with no room.
+        void arrange(
+            Painter &, const Skin &,
+            FunctionRef<void( const Cell &, const CellLook &, const Rectangle & )> place ) const;
         void measure( Painter &, const Skin *, bool minimum, GridMetrics &out ) const;
         /** @brief Its columns at `width` (preferred, shrunk toward their
          *  minimums or grown by their cells' grow), then each row as tall as

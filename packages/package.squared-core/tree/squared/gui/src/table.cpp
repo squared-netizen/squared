@@ -303,7 +303,9 @@ float Table::height_for_width( Painter &painter, const Skin &skin, float width )
     return metrics.height;
 }
 
-void Table::layout( Painter &painter, const Skin &skin )
+void Table::arrange(
+    Painter &painter, const Skin &skin,
+    FunctionRef<void( const Cell &, const CellLook &, const Rectangle & )> place ) const
 {
     GridMetrics metrics;
     GridMetrics minimum;
@@ -334,15 +336,10 @@ void Table::layout( Painter &painter, const Skin &skin )
     for( std::size_t index = 1; index < row_y.size(); ++index ) {
         row_y[index] = row_y[index - 1] + metrics.rows[index - 1] + gap;
     }
-    for( Cell &cell : cells_ ) {
+    for( const Cell &cell : cells_ ) {
         const CellLook look = cell.look( width_class );
-        // Hidden in this class: not shown, no room; shown again in another.
-        // Only a cell with looks of its own: a widget the app hid stays so.
-        if( cell.classes_ ) {
-            cell.widget_->set_visible( !look.hidden );
-        }
         if( look.hidden ) {
-            cell.widget_->set_bounds( 0.0F, 0.0F, 0.0F, 0.0F );
+            place( cell, look, {} );
             continue;
         }
         float cell_width = 0.0F;
@@ -351,37 +348,73 @@ void Table::layout( Painter &painter, const Skin &skin )
             cell_width += metrics.columns[column];
         }
         cell_width += gap * static_cast<float>( cell.column_span_ - 1 );
-        const float available_width =
-            std::max( 0.0F, cell_width - look.padding.left - look.padding.right );
-        const float available_height =
-            std::max( 0.0F, metrics.rows[cell.row_] - look.padding.top - look.padding.bottom );
-        const SizeHints hints = cell.widget_->size_hints( painter, skin );
-        const float child_wide = child_width( look, hints, available_width );
-        const float child_height =
-            look.fill_y || look.grow_y > 0.0F
-                ? clamp_dimension( available_height, hints.minimum.height, hints.maximum.height )
-                : std::min( available_height,
-                            cell.widget_->height_for_width( painter, skin, child_wide ) );
-        const auto offset = []( float room, float size, Alignment alignment ) {
-            if( alignment == Alignment::end ) {
-                return room - size;
-            }
-            if( alignment == Alignment::center ) {
-                return ( room - size ) * 0.5F;
-            }
-            return 0.0F;
-        };
-        const float x = column_x[cell.column_] + look.padding.left +
-                        offset( available_width, child_wide, look.horizontal );
-        cell.widget_->set_bounds( mirrored_ ? width() - x - child_wide : x,
-                                  row_y[cell.row_] + look.padding.top +
-                                      offset( available_height, child_height, look.vertical ),
-                                  child_wide, child_height );
-        if( auto *inner = actor_cast<Table>( cell.widget_ ) ) {
-            inner->set_mirrored( mirrored_ ); // the tables inside it, as it
-        }
-        cell.widget_->validate_layout( painter, skin );
+        const float x = column_x[cell.column_];
+        place( cell, look,
+               { mirrored_ ? width() - x - cell_width : x, row_y[cell.row_], cell_width,
+                 metrics.rows[cell.row_] } );
     }
+}
+
+void Table::each_cell(
+    Painter &painter, const Skin &skin,
+    FunctionRef<void( const Widget &widget, const Rectangle &cell )> visit ) const
+{
+    arrange( painter, skin,
+             [&visit]( const Cell &cell, const CellLook &look, const Rectangle &room ) {
+                 if( !look.hidden ) {
+                     visit( *cell.widget_, room );
+                 }
+             } );
+}
+
+void Table::layout( Painter &painter, const Skin &skin )
+{
+    arrange(
+        painter, skin,
+        [this, &painter, &skin]( const Cell &cell, const CellLook &look, const Rectangle &room ) {
+            // Hidden in this class: not shown, no room; shown again in another.
+            // Only a cell with looks of its own: a widget the app hid stays so.
+            if( cell.classes_ ) {
+                cell.widget_->set_visible( !look.hidden );
+            }
+            if( look.hidden ) {
+                cell.widget_->set_bounds( 0.0F, 0.0F, 0.0F, 0.0F );
+                return;
+            }
+            const float available_width =
+                std::max( 0.0F, room.width - look.padding.left - look.padding.right );
+            const float available_height =
+                std::max( 0.0F, room.height - look.padding.top - look.padding.bottom );
+            const SizeHints hints = cell.widget_->size_hints( painter, skin );
+            const float child_wide = child_width( look, hints, available_width );
+            const float child_height =
+                look.fill_y || look.grow_y > 0.0F
+                    ? clamp_dimension( available_height, hints.minimum.height,
+                                       hints.maximum.height )
+                    : std::min( available_height,
+                                cell.widget_->height_for_width( painter, skin, child_wide ) );
+            const auto offset = []( float space, float size, Alignment alignment ) {
+                if( alignment == Alignment::end ) {
+                    return space - size;
+                }
+                if( alignment == Alignment::center ) {
+                    return ( space - size ) * 0.5F;
+                }
+                return 0.0F;
+            };
+            // Mirrored: the room is already where it goes; what is
+            // inside it (the padding, the alignment) turns with it.
+            const float x =
+                look.padding.left + offset( available_width, child_wide, look.horizontal );
+            cell.widget_->set_bounds( mirrored_ ? room.x + room.width - x - child_wide : room.x + x,
+                                      room.y + look.padding.top +
+                                          offset( available_height, child_height, look.vertical ),
+                                      child_wide, child_height );
+            if( auto *inner = actor_cast<Table>( cell.widget_ ) ) {
+                inner->set_mirrored( mirrored_ ); // the tables inside it, as it
+            }
+            cell.widget_->validate_layout( painter, skin );
+        } );
 }
 
 void Table::set_mirrored( bool mirrored ) noexcept

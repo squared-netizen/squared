@@ -229,6 +229,41 @@ void grows_for_a_large_layout( const fs::path &workspace )
     CHECK( layout_path( *long_one, 599 ) == "rows[599][0]" );
 }
 
+/// An editor's text in place of the file's: compiled at once, the other
+/// files not read again; one that is no layout changes nothing.
+void takes_an_editors_text( const fs::path &workspace )
+{
+    const fs::path layouts = workspace / "sq" / "layouts";
+    write( layouts / "home.json",
+           R"({ "rows": [ [ { "type": "button", "tap": "push other" } ] ] })" );
+    write( layouts / "other.json", R"({ "rows": [ [ { "type": "label", "text": "B" } ] ] })" );
+    LayoutBook book;
+    book.read( LayoutBook::place_of( workspace ) );
+    const std::size_t home = *book.index_of( "home" );
+    const std::size_t other = *book.index_of( "other" );
+    fs::remove( layouts / "home.json" ); // only the text given is read
+    CHECK( book.replace( home, R"({ "rows": [ [ { "type": "label", "text": "New" } ] ] })" ) );
+    const std::optional<Layout> now = book.compile( home );
+    CHECK( now.has_value() && now->text( now->nodes()[0].text ) == "New" );
+
+    CHECK( !book.replace( home, "{ \"rows\": [" ) );
+    CHECK( has_problem( book.problems(), "home.json", "" ) ||
+           std::ranges::any_of( book.problems(), []( const FileProblem &p ) {
+               return p.where.starts_with( "home.json" );
+           } ) );
+    CHECK( book.compile( home ).has_value() ); // still the one before
+    CHECK( !book.replace( home, R"({ "kind": "window", "rows": [] })" ) );
+    CHECK( !book.replace( 99, "{}" ) );
+
+    // Its kind with it: a pane now, so a push to it is wrong.
+    CHECK(
+        book.replace( home, R"({ "rows": [ [ { "type": "button", "tap": "push other" } ] ] })" ) );
+    CHECK( book.compile( home ).has_value() );
+    CHECK( book.replace( other, R"({ "kind": "pane", "rows": [ [ { "type": "label" } ] ] })" ) );
+    CHECK( book.kind( other ) == sq::gui::LayoutKind::pane );
+    CHECK( !book.compile( home ).has_value() );
+}
+
 } // namespace
 
 int main()
@@ -238,6 +273,7 @@ int main()
     reads_a_workspace( base / "good" );
     says_the_builds_problems( base / "bad" );
     grows_for_a_large_layout( base / "old" );
+    takes_an_editors_text( base / "edited" );
     fs::remove_all( base );
     std::puts( "layout_book_test: ok" );
     return 0;

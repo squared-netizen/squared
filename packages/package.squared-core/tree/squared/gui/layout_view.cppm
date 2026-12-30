@@ -6,6 +6,7 @@ export import :layout_class;
 export import :src.rectangle;
 export import :src.size;
 export import :widget;
+import sq.function;
 import sq.graphics;
 import std;
 
@@ -37,8 +38,10 @@ struct PointerEvent;
  *
  * Taps send nothing (no hook hears them), and the widgets never see a
  * pointer: the view takes every one. One finger dragged pans; one lifted
- * without moving selects what was under it; a pinch zooms. A list shows
- * `list_rows` rows. The layout need only outlive `show`.
+ * without moving selects what was under it; a second tap on it `opens` it; a
+ * pinch zooms. With `set_hold_to_grab`, only a node held still first is
+ * dragged, so a pan never moves one. A list shows `list_rows` rows. The
+ * layout need only outlive `show`.
  */
 class LayoutView final : public Widget
 {
@@ -77,6 +80,8 @@ class LayoutView final : public Widget
                 graphics::Color screen = graphics::Color::from_rgba8( 0x14, 0x10, 0x24 );
                 /// Around the selected node.
                 graphics::Color outline = graphics::Color::from_rgba8( 0xFF, 0x2E, 0x97 );
+                /// Around each cell, in a blueprint.
+                graphics::Color cell = graphics::Color::from_rgba8( 0x7A, 0x9C, 0xFF, 0xB0 );
                 /// The pointer.
                 graphics::Color pointer = graphics::Color::from_rgba8( 0xC8, 0xFF, 0x00 );
                 /// Each empty cell (`space`): a checkerboard of these two, a
@@ -88,6 +93,11 @@ class LayoutView final : public Widget
                     .red = 0.25F, .green = 0.25F, .blue = 0.28F, .alpha = 1.0F
                 };
         };
+
+        /// How long a finger is held still on a node before the hold counts (`set_hold_to_grab`).
+        static constexpr double hold_seconds = 0.4;
+        /// Two taps on a node within this are one double tap (`set_on_open`).
+        static constexpr double double_tap_seconds = 0.35;
 
         /// What a grab is doing (`set_on_grab`).
         enum class GrabPhase : std::uint8_t { begin, move, drop, cancel };
@@ -144,6 +154,36 @@ class LayoutView final : public Widget
             on_grab_context_ = context;
         }
 
+        /**
+         * @brief A drag moves a node only when it was held still first
+         * (`hold_seconds`), so a pan or a scroll that starts on the selected
+         * node never moves it (1.75.0). The hold selects the node under the
+         * finger; dragged from then on, it is grabbed (`begin` is told once the
+         * finger moves past the slop); lifted with no drag, it is a press
+         * (`set_on_press`). Off, a drag that starts on the selected node grabs
+         * it at once.
+         */
+        void set_hold_to_grab( bool on ) noexcept { hold_to_grab_ = on; }
+        [[nodiscard]] bool hold_to_grab() const noexcept { return hold_to_grab_; }
+        /// Whether a node is held (its hold has counted) and not dragged yet.
+        [[nodiscard]] bool holding() const noexcept { return held_; }
+
+        /// Told a node, and where the finger is in view units.
+        using Pressed = void ( * )( void *context, std::size_t node, float x, float y ) noexcept;
+        /// Tell `press` when a node is held and let go where it was: where an
+        /// editor opens its menu (what a right-click opens).
+        void set_on_press( Pressed press, void *context ) noexcept
+        {
+            on_press_ = press;
+            on_press_context_ = context;
+        }
+        /// Tell `open` when a node is tapped twice.
+        void set_on_open( Pressed open, void *context ) noexcept
+        {
+            on_open_ = open;
+            on_open_context_ = context;
+        }
+
         /// Whether a node is being dragged.
         [[nodiscard]] bool grabbing() const noexcept { return grabbing_; }
 
@@ -181,6 +221,21 @@ class LayoutView final : public Widget
         /// The whole screen, as large as fits, centred.
         void fit() noexcept;
 
+        /**
+         * @brief The screen as wide as the view, its top at the view's: a
+         * phone's upright screen in a view wider than tall, large enough to
+         * read and touch (1.75.0). The whole of it when it is no taller than
+         * the view then.
+         */
+        void fit_width() noexcept;
+
+        /**
+         * @brief Pan, and no more than it must, so node `node` is in the view
+         * (its top left, when it is larger): for one selected elsewhere, in
+         * an outline. The camera stays when it is in the view already.
+         */
+        void reveal( std::size_t node ) noexcept;
+
         // --- finding nodes ---------------------------------------------------
 
         /// The deepest node at (`x`, `y`), in view units, or `none`.
@@ -191,6 +246,26 @@ class LayoutView final : public Widget
 
         /// Where node `node`'s widget is seen, in view units; all zero when none.
         [[nodiscard]] Rectangle bounds_of( std::size_t node ) const noexcept;
+
+        // --- cells -----------------------------------------------------------
+
+        /// Told a node in a table's cell, and the cell's room in view units.
+        using CellVisit = FunctionRef<void( std::size_t node, const Rectangle &cell )>;
+
+        /**
+         * @brief Every table cell's room, as laid out now: the columns and the
+         * row the node sits in, wider than the node when it is smaller than
+         * its cell. Measured again each time: for an editor that shows what is
+         * selected, not for every frame of an app.
+         */
+        void each_cell( Painter &painter, const Skin &skin, CellVisit visit ) const;
+
+        /**
+         * @brief Blueprint: every table's cells outlined over the layout, in
+         * `Colors::cell`, so its rows, columns and spans are seen (1.75.0).
+         */
+        void set_blueprint( bool on ) noexcept { blueprint_ = on; }
+        [[nodiscard]] bool blueprint() const noexcept { return blueprint_; }
 
         // --- selecting -------------------------------------------------------
 
@@ -262,6 +337,8 @@ class LayoutView final : public Widget
 
         /// Select `node`, telling the hook if it changed.
         void choose( std::size_t node ) noexcept;
+        /// `on_grab_` told `phase`, of the selected node.
+        void tell_grab( GrabPhase phase, float x, float y ) noexcept;
 
         /// The root the layout's widgets hang from, outside the tree: their size
         /// classes (`layout_class_of`), the view's own or the window's.
@@ -292,6 +369,17 @@ class LayoutView final : public Widget
         bool on_selected_ = false;
         bool grabbing_ = false;
         bool preview_ = false;
+        bool blueprint_ = false;
+        bool hold_to_grab_ = false;
+        /// The finger has been still long enough: the node under it is held.
+        bool held_ = false;
+        double held_for_ = 0.0;                                 ///< since the finger went down
+        double since_tap_ = std::numeric_limits<double>::max(); ///< since the last tap
+        std::size_t last_tap_ = none;                           ///< the node it was on
+        Pressed on_press_ = nullptr;
+        void *on_press_context_ = nullptr;
+        Pressed on_open_ = nullptr;
+        void *on_open_context_ = nullptr;
         Grabbed on_grab_ = nullptr;
         void *on_grab_context_ = nullptr;
         float pinch_scale_ = 1.0F; ///< the pinch's scale so far
