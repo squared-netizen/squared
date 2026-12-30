@@ -16,7 +16,7 @@ namespace
 {
 
 /// What the menu offers.
-enum Act : std::uint32_t {
+enum Act : std::uint8_t {
     new_file,
     new_folder,
     import_file,

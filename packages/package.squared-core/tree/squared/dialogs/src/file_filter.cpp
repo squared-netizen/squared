@@ -74,16 +74,16 @@ using Clock = std::chrono::system_clock;
     return Clock::from_time_t( std::mktime( &at ) );
 }
 
-/// A whole number and what follows it (`10`, `k`); nothing when it starts with none.
-[[nodiscard]] std::optional<std::pair<std::uint32_t, std::string>> amount( std::string_view text )
+/// A whole number (none: nothing) and what follows it, lowercase (`10`, `k`).
+[[nodiscard]] std::pair<std::optional<std::uint32_t>, std::string> amount( std::string_view text )
 {
     std::uint32_t value = 0;
     const char *const end = text.data() + text.size();
     const auto [stopped, error] = std::from_chars( text.data(), end, value );
     if( error != std::errc() ) {
-        return std::nullopt;
+        return { std::nullopt, std::string() };
     }
-    return std::pair{ value, std::string( stopped, end ) };
+    return { value, lower( std::string_view( stopped, end ) ) };
 }
 
 /// `>`, `<` or neither (0), taken off `text`.
@@ -100,10 +100,9 @@ using Clock = std::chrono::system_clock;
 void read_size( FileFilter &filter, std::string_view text )
 {
     const char which = side( text );
-    const auto read = amount( text );
+    const auto [value, name] = amount( text );
     std::uintmax_t unit = 0;
-    if( read.has_value() ) {
-        const std::string name = lower( read->second );
+    if( value.has_value() ) {
         unit = name.empty() || name == "b"   ? 1
                : name == "k" || name == "kb" ? 1024
                : name == "m" || name == "mb" ? 1024 * 1024
@@ -114,7 +113,7 @@ void read_size( FileFilter &filter, std::string_view text )
         filter.problem = "size: takes 10k, >1M or <1M";
         return;
     }
-    const std::uintmax_t bytes = read->first * unit;
+    const std::uintmax_t bytes = value.value_or( 0 ) * unit;
     if( which == '<' ) {
         filter.smaller = bytes;
     } else if( which == '>' ) {
@@ -142,10 +141,9 @@ void read_changed( FileFilter &filter, std::string_view text, Clock::time_point 
         }
         return;
     }
-    const auto read = amount( text );
+    const auto [value, name] = amount( text );
     std::chrono::hours unit{ 0 };
-    if( read.has_value() ) {
-        const std::string name = lower( read->second );
+    if( value.has_value() ) {
         unit = std::chrono::hours( name == "h"   ? 1
                                    : name == "d" ? 24
                                    : name == "w" ? 24 * 7
@@ -157,7 +155,7 @@ void read_changed( FileFilter &filter, std::string_view text, Clock::time_point 
         filter.problem = "changed: takes today, 7d, >30d or a day (2026-12-24)";
         return;
     }
-    const std::filesystem::file_time_type then = file_time( now - ( unit * read->first ) );
+    const std::filesystem::file_time_type then = file_time( now - ( unit * value.value_or( 0 ) ) );
     ( which == '>' ? filter.before : filter.since ) = then;
 }
 

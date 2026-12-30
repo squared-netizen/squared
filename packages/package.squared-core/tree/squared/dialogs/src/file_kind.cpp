@@ -1,10 +1,5 @@
 // New files and folders (file_kind.cppm).
 
-module;
-
-#include <errno.h>
-#include <stdio.h>
-
 module sq.dialogs;
 
 import std;
@@ -84,14 +79,13 @@ std::string make_file( const FileKind &kind, const std::filesystem::path &path )
         return error ? name + ": " + error.message() : std::string();
     }
     // Exclusive: a file made since the look above is not written over.
-    std::FILE *file = ::fopen( path.c_str(), "wbx" );
-    if( file == nullptr ) {
-        const int why = errno;
-        return name + ": " + std::generic_category().message( why );
+    std::ofstream file( path, std::ios::binary | std::ios::noreplace );
+    if( !file ) {
+        return name + " cannot be made here";
     }
-    const std::string text = file_kind_text( kind, path );
-    const bool wrote = ::fwrite( text.data(), 1, text.size(), file ) == text.size();
-    if( ::fclose( file ) != 0 || !wrote ) {
+    file << file_kind_text( kind, path );
+    file.close();
+    if( !file ) {
         std::filesystem::remove( path, error ); // half a file is none
         return name + ": could not be written (is the storage full?)";
     }

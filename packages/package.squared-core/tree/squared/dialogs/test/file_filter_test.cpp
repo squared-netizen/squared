@@ -35,19 +35,22 @@ Clock::time_point at( int month, int day, int hour )
     return Clock::from_time_t( std::mktime( &when ) );
 }
 
-const Clock::time_point now = at( 12, 29, 10 );
-
 void write( const fs::path &file, std::size_t bytes, Clock::time_point changed )
 {
     std::ofstream( file ) << std::string( bytes, 'x' );
-    fs::last_write_time( file, std::chrono::time_point_cast<fs::file_time_type::duration>(
-                                   std::chrono::file_clock::from_sys( changed ) ) );
+    std::error_code error;
+    fs::last_write_time( file,
+                         std::chrono::time_point_cast<fs::file_time_type::duration>(
+                             std::chrono::file_clock::from_sys( changed ) ),
+                         error );
+    CHECK( !error );
 }
 
 } // namespace
 
 int main()
 {
+    const Clock::time_point now = at( 12, 29, 10 );
     const char *tmp = std::getenv( "TMPDIR" );
     const fs::path dir = fs::path( tmp != nullptr ? tmp : "/tmp" ) /
                          ( "sq-file-filter-test-" + std::to_string( std::random_device{}() ) );
@@ -56,14 +59,17 @@ int main()
     write( dir / "k.hpp", 1024, at( 12, 28, 23 ) );
     write( dir / "big.sq", 5000, at( 12, 1, 12 ) );
     write( dir / "old", 0, at( 3, 1, 12 ) );
-    fs::last_write_time( dir / "maps", fs::last_write_time( dir / "small.CPP" ) );
+    std::error_code error;
+    fs::last_write_time( dir / "maps", fs::last_write_time( dir / "small.CPP", error ), error );
+    CHECK( !error );
 
     // The names a line's filters let through, in order.
-    const auto found = [&dir]( std::string_view line ) {
+    const auto found = [&dir, now]( std::string_view line ) {
         const sq::FileFilter filter = sq::file_filter( line, now ).first;
         std::string out;
         for( const char *name : { "small.CPP", "k.hpp", "big.sq", "old", "maps" } ) {
-            if( filter.matches( fs::directory_entry( dir / name ) ) ) {
+            std::error_code none;
+            if( filter.matches( fs::directory_entry( dir / name, none ) ) ) {
                 out += ( out.empty() ? "" : " " ) + std::string( name );
             }
         }
@@ -95,7 +101,7 @@ int main()
                              "changed:7", "ext:", "ext:,.", "type:link" } ) {
         const sq::FileFilter filter = sq::file_filter( bad, now ).first;
         CHECK( !filter.problem.empty() && !filter.empty() );
-        CHECK( !filter.matches( fs::directory_entry( dir / "k.hpp" ) ) );
+        CHECK( !filter.matches( fs::directory_entry( dir / "k.hpp", error ) ) );
     }
 
     fs::remove_all( dir );
