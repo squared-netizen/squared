@@ -1034,6 +1034,11 @@ void CardsView::act( double delta_seconds )
         if( query_.empty() ) {
             make_rows();
         } else {
+            // What the search reads is what the cards say (a plugin just
+            // imported is on its card's line).
+            for( std::size_t at = 0; at < cards_.size(); ++at ) {
+                show_card( at );
+            }
             show_found();
         }
     }
