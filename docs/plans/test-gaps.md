@@ -56,15 +56,36 @@ section), and every new feature.
 
 ### Sprint 3: leave and return, on Android (sqIDE)
 
-- [ ] sqIDE's host tests with asserts and sanitizers, and run for a change
+- [x] sqIDE's host tests with asserts and sanitizers, and run for a change
       to `test/`.
-- [ ] A device test in CI: the debug APK on an emulator, through `adb` and
-      the Console.
+- [x] A device test in CI: the debug APK on an emulator, through `adb` and
+      the Console (sqIDE's `test/device/device.lua`, Android 15 and 16; 14's
+      image holds every program sqIDE starts in its translator).
 - [ ] Shown to fail on d227861, the build that crashed on his phone.
+
+What it found, each fixed with a test that fails without the fix:
+
+| Found | Where |
+|---|---|
+| Home and Code came back empty after Android ended sqIDE in the background | sqIDE's `reopen_test` |
+| Play window did nothing: a program pkg installed was never found from the app itself (Jesse's trace said the same that night) | `home_run_test`, its program only where a phone has it |
+| After more than ten seconds in the game, sqIDE said "sqgame: stopped" while it ran | `home_run_test`, no frame drawn meanwhile |
+| Home said "running, > time": the Console's echo read as the game's answer, so the date and the game's commands were never read | `home_run_test`, a stand-in game behind a real Console |
+| Android ended sqIDE while a game was played: the next sqIDE knew nothing of the game | `home_run_test`, a second PlayWindow beside a running game |
+| A game Android had frozen, as it does to what nobody sees, read as "stopped" | `home_run_test`, a game whose link takes no one |
+| "running, safe area (px): left 0": a line of the game's own log read as its date | `home_run_test`, a log line between the asking and the answer |
+| sqgame's `player_test` could wait 25 minutes on a covered map (sqgame's new CI found it) | itself, 72 runs of 72 |
+| After a restart the Console answered nothing for as long as a program sqIDE had started held its port | squared's `bridge_test` |
 
 ### Sprint 4: the backlog
 
-- [ ] Every unchecked item checked against the code; out of date boxes
+- [x] Every unchecked item checked against the code; out of date boxes
       corrected.
-- [ ] The leftovers of work he approved, built.
-- [ ] The rest listed with a proposal each, for him to drop or date.
+- [x] The leftovers of work he approved, built.
+- [x] The rest listed: 14. Jesse, 2026-12-29: "Are you not already working on
+      this having made choices?", so they are built in this order, not
+      handed back: the Android layer ([android-platform.md](android-platform.md)),
+      New and Files' acts ([file-dialog-create.md](file-dialog-create.md)),
+      Vulkan's pages ([vulkan-drawing.md](vulkan-drawing.md)), a plugin's
+      cost ([extensions.md](extensions.md)), search by type, size and date
+      ([search-and-files.md](search-and-files.md)).

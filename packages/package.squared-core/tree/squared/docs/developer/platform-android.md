@@ -18,6 +18,7 @@ android/app/background.hpp/.cpp    running in the background: the service, its n
 | --- | --- |
 | Its name: the log's tag, the clipboard's label | `app.name` in `build.lua` |
 | The background service, the tool API the `sqterm-*` commands use | `app.background`, `app.tool_api` in `build.lua` |
+| A window held landscape (or upright) that turns with the phone while the keyboard is up, to type as it is held | `app.turn_to_type` in `build.lua` |
 | Its package, label, icon and permissions | `sq_android/` (the manifest, `res/`) |
 | Its screens and its model | `squared_main` |
 | Its commands on the debug build's Console | `squared_console( sq::console::Console & )`, if it has any: `import sq.console;`, in a debug build. A command its model answers later: `console.set_waiting` |
