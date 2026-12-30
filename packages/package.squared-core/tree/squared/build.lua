@@ -210,6 +210,7 @@ local tests = {
   {"function", "callback_test", {"function"}},
   {"memory", "arena_test", {"memory"}},
   {"memory", "scratch_test", {"memory"}},
+  {"memory", "scratch_exit_test", {"memory"}},
   {"version", "version_test", {"version"}, link = version_stamp.link},
   {"version", "version_stamped_test", {"version"}, link = version_stamp.link,
    srcs = {version_stamp.source(toolchain.build .. "/version/test_stamp.cpp", {

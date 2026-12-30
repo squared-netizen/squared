@@ -24,7 +24,10 @@ struct Turns final
 // The UI thread's scratch is the one any thread without a ScratchThread
 // gets; its owner is the first such thread to reset it (the UI's first
 // frame), so a debug build can stop another from using it.
-Turns g_ui;
+// Never destroyed: a thread may still be in its turn as the process ends, and
+// the system takes the pages back then anyway. (sqIDE's CI, 2026-12-30: a
+// model wrote its text into a scratch that exit() had unmapped.)
+[[clang::no_destroy]] Turns g_ui;
 std::atomic<pthread_t> g_ui_owner{};
 
 struct Slot final
@@ -32,7 +35,7 @@ struct Slot final
         std::atomic<pthread_t> owner{};
         Turns turns;
 };
-std::array<Slot, scratch_threads> g_slots{};
+[[clang::no_destroy]] std::array<Slot, scratch_threads> g_slots{};
 std::atomic<std::uint32_t> g_claimed{ 0 };
 
 /// Bumped by trim_scratch(); each thread trims when it has not seen the latest.
