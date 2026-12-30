@@ -44,10 +44,12 @@ Three things found on the way:
   UI to take them took 1,002 ms, 100 ms for each of the 10 over the ring's 256.
   A model that outlives its app would hit this at once.
 - **Neovim does not go through the Telegraph.** Its protocol is
-  MessagePack-RPC, read by `NvimClient` on two threads of its own, with a
-  look every 50 ms (`nvim/src/nvim_client.cpp:185`), and Code draws four frames
-  a second to notice answers. An express line cannot speed up what does not
-  use the line. Making its pipe one that a model watches can.
+  MessagePack-RPC, read by `NvimClient` on two threads of its own
+  (`nvim/src/nvim_client.cpp:185`) that wake no one. So Code draws every frame
+  for half a second after a key, and four a second otherwise, to notice
+  answers (`PipeFrames` in sqIDE's `ide/ui.cppm:47`). An express line cannot
+  speed up what does not use the line. A model that sleeps on the pipe and
+  wakes the UI can.
 - **`app stop` ends the models too.** The App owns the line and the model, and
   is destroyed as a whole.
 
