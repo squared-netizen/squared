@@ -120,17 +120,18 @@ std::vector<data::RpcMessage> NvimClient::poll()
     if( bytes.empty() || !broken_.empty() ) {
         return out;
     }
-    if( const data::JsonResult fed = rpc_.feed( bytes ); !fed.has_value() ) {
+    // The redraws go to the grid as they are read, none kept.
+    const auto redraw = [this]( std::string_view method, data::MsgpackView params ) {
+        if( method != "redraw" ) {
+            return false;
+        }
+        grid_.apply( params );
+        return true;
+    };
+    if( const data::JsonResult fed = rpc_.feed( bytes, redraw ); !fed.has_value() ) {
         broken_ = std::string( "nvim's output is not msgpack-RPC: " ) + fed.error().what();
     }
-    for( data::RpcMessage &m : rpc_.take_messages() ) {
-        if( m.kind == data::RpcMessage::Kind::notification && m.method == "redraw" ) {
-            grid_.apply( m.params );
-        } else {
-            out.push_back( std::move( m ) );
-        }
-    }
-    return out;
+    return rpc_.take_messages();
 }
 
 bool NvimClient::running() noexcept

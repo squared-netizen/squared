@@ -42,7 +42,7 @@ Regenerate with ``sqmake sizes``.
 | `gui::ScrollPane` | 208 | 8 |
 | `gui::List` | 456 | 8 |
 | `gui::PaneFrame` (internal) | 240 | 8 |
-| `gui::Ui` | 1416 | 8 |
+| `gui::Ui` | 1424 | 8 |
 | `gui::ButtonGroup` | 40 | 8 |
 | `gui::InputEvent` | 88 | 8 |
 | `gui::SkinLoadIssue` | 56 | 8 |

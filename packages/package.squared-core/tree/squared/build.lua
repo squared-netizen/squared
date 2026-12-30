@@ -344,7 +344,7 @@ local tests = {
   {"nvim", "nvim_client_test", {"nvim", "term", "data"}},
   {"nvim", "nvim_keys_test", {"nvim", "keys"}},
   {"nvim", "nvim_help_test", {"nvim"}},
-  {"code", "code_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys"}},
+  {"code", "code_test", {"code", "dev", "gui", "font", "files", "term", "data", "nvim", "keys"}},
   {"code", "cell_view_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys", "dev"}},
   {"code", "nvim_mode_test", {"code", "gui", "font", "graphics", "files", "term", "data", "nvim", "keys"}},
   {"code", "dap_test", {"code", "gui", "font", "files", "term", "data", "nvim", "keys"}, needs = {dap_debuggee},

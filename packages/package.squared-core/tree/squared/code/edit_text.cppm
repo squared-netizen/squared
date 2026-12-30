@@ -180,6 +180,8 @@ class EditText final : public gui::TextModel
         [[nodiscard]] std::pair<std::size_t, std::size_t> find( std::size_t index ) const noexcept;
         /// The segments' ends made again from `from` on.
         void sum( std::size_t from ) noexcept;
+        /// Line `index` when it is a typed one, to change in place; else null.
+        [[nodiscard]] std::string *typed_line( std::size_t index ) noexcept;
         /// The edits' own: put in, taken out (no undo kept).
         gui::TextPosition put( gui::TextPosition at, std::string_view text );
         void take( gui::TextPosition from, gui::TextPosition to );

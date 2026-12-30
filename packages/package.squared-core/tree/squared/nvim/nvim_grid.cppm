@@ -88,7 +88,7 @@ class NvimGrid final
          * not keep (`option_set`, `busy_start`, ...) are skipped; one of the
          * wrong shape is skipped too and counted (`skipped`).
          */
-        void apply( const data::JsonValue &events );
+        void apply( data::MsgpackView events );
 
         [[nodiscard]] std::uint16_t columns() const noexcept { return columns_; }
         [[nodiscard]] std::uint16_t rows() const noexcept { return rows_; }
@@ -177,16 +177,16 @@ class NvimGrid final
         };
 
         void resize( std::uint16_t columns, std::uint16_t rows );
-        void line( const data::JsonValue::Array &args );
-        void scroll( const data::JsonValue::Array &args );
-        void define( const data::JsonValue::Array &args );
-        void modes( const data::JsonValue::Array &args );
-        [[nodiscard]] bool tabline( const data::JsonValue::Array &args );
-        [[nodiscard]] bool popup_show( const data::JsonValue::Array &args );
-        [[nodiscard]] bool cmdline_show( const data::JsonValue::Array &args );
-        [[nodiscard]] bool message_show( const data::JsonValue::Array &args );
-        [[nodiscard]] bool message_history( const data::JsonValue::Array &args );
-        [[nodiscard]] bool message_line( const data::JsonValue::Array &args, std::string &into );
+        void line( data::MsgpackArray args );
+        void scroll( data::MsgpackArray args );
+        void define( data::MsgpackArray args );
+        void modes( data::MsgpackArray args );
+        [[nodiscard]] bool tabline( data::MsgpackArray args );
+        [[nodiscard]] bool popup_show( data::MsgpackArray args );
+        [[nodiscard]] bool cmdline_show( data::MsgpackArray args );
+        [[nodiscard]] bool message_show( data::MsgpackArray args );
+        [[nodiscard]] bool message_history( data::MsgpackArray args );
+        [[nodiscard]] bool message_line( data::MsgpackArray args, std::string &into );
         void touch( std::uint16_t row ) noexcept;
         [[nodiscard]] term::Cell blank() const noexcept;
         [[nodiscard]] term::Cell cell_of( char32_t code, std::uint64_t highlight ) const;

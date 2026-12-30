@@ -14,6 +14,8 @@
 export module sq.data:msgpack_rpc;
 
 export import :json_value;
+export import :msgpack_view;
+import sq.function;
 export import :src.json_error;
 import std;
 
@@ -59,7 +61,17 @@ class MsgpackRpc
          * @return Done (true), or the error when the bytes are not msgpack-RPC:
          *         the stream is broken, and nothing more is read from it.
          */
-        JsonResult feed( std::string_view bytes );
+        JsonResult feed( std::string_view bytes ) { return feed( bytes, {} ); }
+
+        /** @brief A notification seen as it comes, its params an array: true when it is dealt with. */
+        using Seen = FunctionRef<bool( std::string_view method, MsgpackView params )>;
+
+        /**
+         * @brief As feed( bytes ), each notification first shown to `seen`
+         * where its bytes are: one it takes makes no message (nvim's
+         * redraws, several a key: nothing copied, nothing allocated).
+         */
+        JsonResult feed( std::string_view bytes, Seen seen );
 
         /** @brief The messages read so far, oldest first, taken. */
         [[nodiscard]] std::vector<RpcMessage> take_messages();

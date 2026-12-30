@@ -327,6 +327,7 @@ void CodeView::set_model( const gui::TextModel *model ) noexcept
     velocity_x_ = velocity_y_ = 0.0F;
     widest_ = 0;
     lexed_ = {};
+    lexed_before_ = {};
     marks_ = {};
     invalidate_layout();
 }
@@ -1457,14 +1458,13 @@ void CodeView::paint_glyph( gui::Painter &painter, char32_t code, float left, fl
                          color );
 }
 
-LexState CodeView::state_at( std::size_t line ) const
+LexState CodeView::state_at( std::size_t line, std::vector<TokenSpan> &spans ) const
 {
     LexState state{};
-    std::vector<TokenSpan> spans;
     const auto lex = [&]( std::size_t from, std::size_t to ) {
         for( std::size_t j = from; j < to; ++j ) {
-            spans.clear();
             lex_line( language_, model_->line( j ), state, spans );
+            spans.clear();
         }
     };
     if( model_->line_count() > most_marked_lines ) {
@@ -1503,14 +1503,15 @@ void CodeView::lex_view( std::size_t first, std::size_t last ) const
     if( same_text && lexed_.first == first && lexed_.last == last && !lexed_.starts.empty() ) {
         return;
     }
-    Lexed next{ .model = model_,
-                .version = version,
-                .language = language_,
-                .first = first,
-                .last = last,
-                .starts = {},
-                .spans = {},
-                .states = {} };
+    Lexed &next = lexed_before_;
+    next.model = model_;
+    next.version = version;
+    next.language = language_;
+    next.first = first;
+    next.last = last;
+    next.starts.clear();
+    next.spans.clear();
+    next.states.clear();
     next.starts.reserve( last - first + 1 );
     next.states.reserve( last - first + 1 );
     LexState state{};
@@ -1528,7 +1529,7 @@ void CodeView::lex_view( std::size_t first, std::size_t last ) const
         }
         state = lexed_.states[kept - lexed_.first];
     } else {
-        state = state_at( first );
+        state = state_at( first, next.spans );
     }
     for( ; i < last; ++i ) {
         next.starts.push_back( static_cast<std::uint32_t>( next.spans.size() ) );
@@ -1537,7 +1538,7 @@ void CodeView::lex_view( std::size_t first, std::size_t last ) const
     }
     next.starts.push_back( static_cast<std::uint32_t>( next.spans.size() ) );
     next.states.push_back( state );
-    lexed_ = std::move( next );
+    std::swap( lexed_, lexed_before_ );
 }
 
 void CodeView::paint( gui::Painter &painter, const gui::Skin &skin, float x, float y ) const

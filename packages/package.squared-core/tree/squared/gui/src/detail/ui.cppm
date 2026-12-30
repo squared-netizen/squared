@@ -430,7 +430,9 @@ class Ui final : public Popups, public TextInputHost
                 float down_x;
                 float down_y;
         };
-        std::unordered_map<std::int64_t, Capture> captures_;
+        /// By pointer: a flat map, whose room stays when a finger lifts, so
+        /// the next touch allocates nothing.
+        std::flat_map<std::int64_t, Capture> captures_;
         /// The widget a pinch goes to, from its begin to its end.
         Widget *pinch_owner_{ nullptr };
         app::TextInputService *text_input_service_{ nullptr };

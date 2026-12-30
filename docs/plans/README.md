@@ -57,3 +57,4 @@ now we have enough to do".
 | Models on several threads, and work off the UI | no plan yet (findings: [../design/research/background-work.md](../design/research/background-work.md)) | research 2026-12-30; sqIDE's own threads move after it |
 | One kind of callback: `sq::Callback` | [callbacks.md](callbacks.md) | decided 2026-12-30 by Claude at Jesse's ask, logged; built |
 | No exceptions: a `Result` for what a file gets wrong, an assert for what we do | [exceptions.md](exceptions.md) | decided 2026-12-30 by Claude at Jesse's ask, logged; built |
+| A scroll and a letter typed allocate nothing | [scroll-and-typing.md](scroll-and-typing.md) | decided 2026-12-30 by Claude at Jesse's ask, logged; built |

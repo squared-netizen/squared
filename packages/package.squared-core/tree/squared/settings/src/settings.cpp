@@ -24,6 +24,8 @@ Settings *the_settings = nullptr;
 
 constexpr float padding = 16.0F;
 constexpr float spacing = 10.0F;
+/// After a card's title: something in it is changed.
+constexpr std::string_view changed_dot = "  \u2022";
 
 /// What the screen's custom node makes: the current Settings' view.
 std::unique_ptr<gui::Widget> make_settings_view( Stage & /*stage*/ )
@@ -1017,8 +1019,8 @@ void CardsView::act( double delta_seconds )
         finding_.clear();
         if( !query_.empty() ) {
             for( std::size_t at = 0; at < cards_.size(); ++at ) {
-                static_cast<void>(
-                    settings_.card_found( cards_[at], query_, &cards_[at], finding_ ) );
+                static_cast<void>( settings_.card_found( cards_[at], *shown_[at], query_,
+                                                         &cards_[at], finding_ ) );
             }
         }
         if( found_ != nullptr && !query_.empty() && finding_ == found_key_ ) {
@@ -1065,11 +1067,16 @@ void CardsView::show_found()
     found->set_spacing( spacing );
     std::size_t cards_found = 0;
     for( std::size_t at = 0; at < cards_.size(); ++at ) {
-        auto table = std::make_unique<gui::Table>();
-        table->set_spacing( spacing );
-        if( settings_.card_rows( cards_[at], *table, false, query_ ) == 0 ) {
+        // squared's own cards are small: all of a card's rows show when its
+        // title or the name of one of its rows matches, none otherwise.
+        if( !settings_.card_found( cards_[at], *shown_[at], query_, &cards_[at], found_key_ ) ) {
             continue;
         }
+        auto table = std::make_unique<gui::Table>();
+        table->set_spacing( spacing );
+        const bool whole = cards_[at].kind != Settings::CardRef::Kind::app;
+        static_cast<void>(
+            settings_.card_rows( cards_[at], *table, false, whole ? text::Query{} : query_ ) );
         ++cards_found;
         // Tapped, the search clears and the card opens, whole.
         auto card = std::make_unique<gui::Card>( settings_.card_title( cards_[at] ), [this, at] {
@@ -1082,10 +1089,6 @@ void CardsView::show_found()
     }
     search_->set_found( cards_found ); // "nothing matches" when none
     found_ = &column_->add( std::move( found ) );
-    found_key_.clear();
-    for( std::size_t at = 0; at < cards_.size(); ++at ) {
-        static_cast<void>( settings_.card_found( cards_[at], query_, &cards_[at], found_key_ ) );
-    }
 }
 
 void CardsView::toggle( std::size_t at )
@@ -1137,7 +1140,7 @@ void CardsView::show_card( std::size_t at )
     const Settings::CardRef card = cards_[at];
     std::string title = settings_.card_title( card );
     if( settings_.card_changed( card ) ) {
-        title += "  \u2022"; // a dot: something in it is changed
+        title += changed_dot;
     }
     shown_[at]->set_title( std::move( title ) );
     shown_[at]->set_lines( { settings_.card_line( card ) } );
@@ -1661,13 +1664,20 @@ void entry_row( Settings &settings, Rows &rows, const SettingEntry &entry, Cards
 
 } // namespace
 
-bool Settings::card_found( CardRef card, const text::Query &query, const void *card_mark,
-                           std::vector<const void *> &found ) const
+bool Settings::card_found( CardRef card, const gui::Card &shown, const text::Query &query,
+                           const void *card_mark, std::vector<const void *> &found ) const
 {
     if( card.kind != CardRef::Kind::app ) {
-        const std::string title = card_title( card );
-        const std::string line = card_line( card );
-        const std::array<std::string_view, 2> texts{ title, line };
+        // As its card shows them: the Plugins card's line names what is in a
+        // folder, which a key typed must not read again.
+        const std::string_view title = shown.title();
+        const std::string_view line =
+            shown.lines().empty() ? std::string_view{} : std::string_view( shown.lines().front() );
+        const std::array<std::string_view, 2> texts{
+            title.ends_with( changed_dot ) ? title.substr( 0, title.size() - changed_dot.size() )
+                                           : title,
+            line
+        };
         if( !query.matches( texts ) ) {
             return false;
         }
@@ -1691,17 +1701,6 @@ std::size_t Settings::card_rows( CardRef card, gui::Table &table, bool advanced,
 {
     Rows rows( table );
     const bool searching = !query.empty();
-    // squared's own cards are small: in a search, all of a card's rows show
-    // when its title or the name of one of its rows matches, none otherwise.
-    if( searching && card.kind != CardRef::Kind::app ) {
-        const std::string title = card_title( card );
-        const std::string line = card_line( card );
-        const std::array<std::string_view, 2> texts{ title, line };
-        if( !query.matches( texts ) ) {
-            return 0;
-        }
-        return card_rows( card, table, false, {} );
-    }
     const std::size_t before = table.child_count();
     switch( card.kind ) {
         case CardRef::Kind::app: {

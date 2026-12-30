@@ -7,6 +7,7 @@
 #include <stdio.h>
 
 import sq.code;
+import sq.dev;
 import sq.files;
 import sq.font;
 import sq.graphics;
@@ -2015,6 +2016,72 @@ void lexed_view()
     CHECK( painted() == plain );
 }
 
+/// What a finger scrolling and a letter typed allocate: nothing, once the
+/// lines were shown and the line typed in (sqIDE's Code made up to 22
+/// allocations a frame as it scrolled, 8 a letter; 2026-12-30).
+void quiet()
+{
+    std::string text;
+    for( int i = 0; i < 400; ++i ) {
+        text += std::format( "const int value_{} = compute( {}, \"text\" ); // a note\n", i, i );
+    }
+    auto file = std::make_unique<code::MappedText>( held( text ) );
+    file->wait();
+    code::EditText edit( std::move( file ) );
+    Glyphs glyphs;
+    gui::Ui ui( 400.0F, 320.0F );
+    auto made = std::make_unique<code::CodeView>();
+    code::CodeView &view = *made;
+    view.set_glyphs( &glyphs, 2.0F );
+    view.set_font_size( 10.0F );
+    view.set_text( &edit );
+    view.set_language( code::Language::cpp );
+    ui.set_content( std::move( made ) );
+    Recording painter;
+    ui.layout( painter );
+    const auto drawn = [&] {
+        painter.fills.clear();
+        painter.fill_rects.clear();
+        painter.colours.clear();
+        ui.update( 0.016 );
+        ui.paint( painter );
+    };
+    const auto scrolled = [&] {
+        for( const float step : { -9.0F, 9.0F } ) {
+            float y = step < 0.0F ? 300.0F : 20.0F;
+            static_cast<void>( ui.pointer( gui::PointerAction::down, 100.0F, y ) );
+            for( int i = 0; i < 30; ++i ) {
+                y += step;
+                static_cast<void>( ui.pointer( gui::PointerAction::move, 100.0F, y ) );
+                drawn();
+            }
+            static_cast<void>( ui.pointer( gui::PointerAction::up, 100.0F, y ) );
+        }
+    };
+    const auto typed = [&] {
+        for( int i = 0; i < 20; ++i ) {
+            CHECK( view.text_input( "e" ) );
+            drawn();
+        }
+        for( int i = 0; i < 20; ++i ) {
+            CHECK( view.key_down( app::Key::backspace ) );
+            drawn();
+        }
+    };
+    const auto allocations = [&]( const auto &act ) {
+        act();
+        act();
+        dev::frame_begin();
+        act();
+        return dev::frame_end().count;
+    };
+    CHECK( allocations( scrolled ) == 0 );
+    view.set_caret( { 12, 5 } );
+    // Forty keys: at most the undo steps' own room, grown.
+    CHECK( allocations( typed ) <= 1 );
+    CHECK( edit.line( 12 ).starts_with( "const int value_12 =" ) );
+}
+
 /// A diff and git's porcelain read: whole lines in colours every look has; a
 /// branch, its upstream, each kind of change; commits.
 void git_read()
@@ -2238,6 +2305,7 @@ int main()
     revealed();
     lexed_view();
     far_comment();
+    quiet();
     cut_short();
     build_output();
     git_read();
