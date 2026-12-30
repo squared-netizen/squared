@@ -201,6 +201,16 @@ module("plugin", {"errors", "version"})
 module("lua", {"errors", "data", lua_c})
 libs.zstd = zstd
 module("time", {})
+-- Cryptography (docs/developer/crypto.md): hashes, AES, RSA, the curves.
+-- Ed25519, X25519 and Argon2 are Monocypher's, the copy sqcart carries,
+-- compiled here once more: sqcart's build keeps its library to itself.
+-- `import sq.crypto;` (not in the umbrella).
+local mono = tp .. "/sqcart/third_party/monocypher-4.0.3"
+local monocypher = library{name = "squared_monocypher",
+                           srcs = {mono .. "/monocypher.c", mono .. "/optional/monocypher-ed25519.c"},
+                           flags = {c, "-I" .. mono, "-I" .. mono .. "/optional"},
+                           public = {flags = {"-I" .. mono, "-I" .. mono .. "/optional"}}}
+module("crypto", {"errors", monocypher})
 -- Passing something to call, the one way: sq::FunctionRef (16 bytes, never owns
 -- or allocates; docs/plans/zii-and-warnings.md).
 module("function", {})

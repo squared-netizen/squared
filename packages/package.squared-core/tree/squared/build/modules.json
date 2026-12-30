@@ -28,6 +28,14 @@
       ]
     },
     {
+      "name": "sq.crypto",
+      "summary": "hashes, AES and its modes, RSA, the elliptic curves, random bytes, and memory that is wiped",
+      "kinds": [
+        "terminal",
+        "screen"
+      ]
+    },
+    {
       "name": "sq.function",
       "summary": "FunctionRef: something to call, referred to for as long as a call lasts, in 16 bytes, never owned or allocated",
       "kinds": [
