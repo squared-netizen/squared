@@ -91,6 +91,15 @@ class TextField final : public Widget, private SelectionHost
         void set_read_only( bool read_only ) noexcept { read_only_ = read_only; }
         [[nodiscard]] bool read_only() const noexcept { return read_only_; }
 
+        /**
+         * @brief The first tap chooses all the field has, as a browser's
+         * address bar does: typing replaces it. The next tap puts the caret
+         * where it lands. For a field whose text is replaced more often than
+         * it is mended: a property of an editor, a name (1.78.0).
+         */
+        void set_select_on_focus( bool on ) noexcept { select_on_focus_ = on; }
+        [[nodiscard]] bool select_on_focus() const noexcept { return select_on_focus_; }
+
         /** @brief The caret drawn though the field has no focus: where another's cursor is. */
         void set_caret_shown( bool shown ) noexcept { caret_shown_ = shown; }
 
@@ -285,6 +294,9 @@ class TextField final : public Widget, private SelectionHost
         void *pasted_context_{ nullptr };
         bool read_only_{ false };
         bool caret_shown_{ false };
+        bool select_on_focus_{ false };
+        /// Focused, and not tapped or typed in since: a tap chooses all of it.
+        bool fresh_{ false };
         /// The text's top within the field, as the last layout centred it.
         float text_top_{ 0.0F };
         TextSelection selection_{ *this, *this };

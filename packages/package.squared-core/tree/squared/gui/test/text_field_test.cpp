@@ -187,6 +187,35 @@ void read_only()
     CHECK( line.paste() && given == "lib.cpp" && line.text() == ":edit main.cpp" );
 }
 
+/// set_select_on_focus: the tap that gives the focus chooses all of it, the
+/// next places the caret; one after typing places it too.
+void select_on_focus()
+{
+    Recording painter;
+    Ui ui( 400.0F, 480.0F );
+    auto &field =
+        static_cast<TextField &>( ui.set_content( std::make_unique<TextField>( "Button" ) ) );
+    field.set_select_on_focus( true );
+    ui.layout( painter );
+    const float x = Skin().text_field_style( "default" ).horizontal_padding + 22.0F;
+    const auto tap = [&] {
+        static_cast<void>( ui.pointer( PointerAction::down, x, 10.0F ) );
+        ui.layout( painter );
+        static_cast<void>( ui.pointer( PointerAction::up, x, 10.0F ) );
+        ui.layout( painter );
+    };
+    tap();
+    CHECK( field.focused() && field.selected_text() == "Button" );
+    tap();
+    CHECK( !field.has_selection() && field.cursor() > 0 && field.cursor() < 6 );
+    ui.clear_focus();
+    static_cast<void>( ui.focus( field ) );
+    CHECK( field.selected_text() == "Button" ); // by the app, or Tab
+    CHECK( field.text_input( "Roll" ) && field.text() == "Roll" );
+    tap();
+    CHECK( !field.has_selection() && field.text() == "Roll" );
+}
+
 } // namespace
 
 int main()
@@ -194,6 +223,7 @@ int main()
     keys();
     touch();
     read_only();
+    select_on_focus();
     std::puts( "text_field_test: passed" );
     return 0;
 }

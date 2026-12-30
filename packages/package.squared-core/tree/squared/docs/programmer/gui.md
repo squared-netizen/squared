@@ -417,7 +417,10 @@ edit. `select( from, to )`, `select_all()`, `selected_text()`,
 for a screen's own buttons; `selection()` gives the `TextSelection` itself.
 The clipboard is the Ui's (`Ui::set_clipboard_service`, which the Stage sets
 from the platform's; a widget finds it with `clipboard_of( actor )`), unless
-`set_clipboard( board )` gives the widget another. A field that shows
+`set_clipboard( board )` gives the widget another. A `TextField` whose text is replaced
+more often than mended (a property, a name) is `set_select_on_focus( true )`:
+its first tap chooses all it has, the next puts the caret where it lands
+(1.78.0). A field that shows
 another's text (sqIDE's `:` line shows nvim's) is `set_read_only( true )`:
 it takes no typing, and a touch on it leaves the focus and the keyboard
 where they were (as on a `SelectableText`), but it selects and copies,
