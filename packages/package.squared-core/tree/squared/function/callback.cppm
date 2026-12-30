@@ -74,7 +74,8 @@ class Callback<R( Args... )> final
                 ::new( static_cast<void *>( place_.bytes ) ) Held( std::forward<F>( callable ) );
                 kind_ = &in_place<Held>;
             } else {
-                place_.shared = new Shared<Held>( std::forward<F>( callable ) );
+                // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): the callbacks that share it own it
+                place_.shared = new Shared<Held>( std::in_place, std::forward<F>( callable ) );
                 kind_ = &shared<Held>;
             }
         }
@@ -93,11 +94,20 @@ class Callback<R( Args... )> final
             , place_( other.place_ )
         {}
 
-        /// By value: a copy or a move, and the old one let go after the new is in place.
-        Callback &operator=( Callback other ) noexcept
+        // The old one is let go once the new is in place: letting go may
+        // run a destructor that looks here.
+        // NOLINTNEXTLINE(bugprone-unhandled-self-assignment): a copy, then a swap: safe for itself
+        Callback &operator=( const Callback &other ) noexcept
         {
-            std::swap( kind_, other.kind_ );
-            std::swap( place_, other.place_ );
+            Callback copy( other );
+            swap( copy );
+            return *this;
+        }
+
+        Callback &operator=( Callback &&other ) noexcept
+        {
+            Callback taken( std::move( other ) );
+            swap( taken );
             return *this;
         }
 
@@ -122,6 +132,12 @@ class Callback<R( Args... )> final
         [[nodiscard]] constexpr explicit operator bool() const noexcept { return kind_ != nullptr; }
 
     private:
+        void swap( Callback &other ) noexcept
+        {
+            std::swap( kind_, other.kind_ );
+            std::swap( place_, other.place_ );
+        }
+
         struct Holders
         {
                 std::atomic<std::uint32_t> holders{ 1 };
@@ -130,7 +146,7 @@ class Callback<R( Args... )> final
         struct Shared final : Holders
         {
                 template<typename F>
-                explicit Shared( F &&callable )
+                Shared( std::in_place_t, F &&callable )
                     : held( std::forward<F>( callable ) )
                 {}
                 Held held;
@@ -162,8 +178,8 @@ class Callback<R( Args... )> final
                     std::as_const( static_cast<Shared<Held> *>( place.shared )->held ),
                     std::forward<Args>( args )... );
             },
-            .free =
-                []( Holders *holders ) noexcept { delete static_cast<Shared<Held> *>( holders ); },
+            // NOLINTNEXTLINE(cppcoreguidelines-owning-memory): the last of them
+            .free = []( Holders *kept ) noexcept { delete static_cast<Shared<Held> *>( kept ); },
         };
 
         const Kind *kind_ = nullptr;

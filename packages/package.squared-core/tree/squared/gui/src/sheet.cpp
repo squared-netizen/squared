@@ -54,7 +54,7 @@ Sheet *Sheet::open( std::unique_ptr<Sheet> sheet, Widget &owner, Popups::Closed 
     }
     Sheet *shown = sheet.get();
     if( popups->open( owner, std::move( sheet ), root_bounds( owner ), PopupPlace::sheet,
-                      closed ) == nullptr ) {
+                      std::move( closed ) ) == nullptr ) {
         return nullptr;
     }
     if( TextField *typed = shown->field() ) {

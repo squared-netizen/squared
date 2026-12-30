@@ -59,7 +59,7 @@ ContextMenu *ContextMenu::open( std::unique_ptr<ContextMenu> menu, Widget &owner
                                 Popups::Closed closed )
 {
     return open( std::move( menu ), owner, Rectangle{ x, y, 0.0F, 0.0F }, PopupPlace::below,
-                 closed );
+                 std::move( closed ) );
 }
 
 ContextMenu *ContextMenu::open( std::unique_ptr<ContextMenu> menu, Widget &owner, Rectangle anchor,
@@ -79,7 +79,7 @@ ContextMenu *ContextMenu::open( std::unique_ptr<ContextMenu> menu, Widget &owner
         // Opened from the keyboard: the first item lit, so Enter chooses it.
         static_cast<void>( menu_shown->move_highlight( 1 ) );
     }
-    if( popups->open( owner, std::move( menu ), in_root, place, closed ) == nullptr ) {
+    if( popups->open( owner, std::move( menu ), in_root, place, std::move( closed ) ) == nullptr ) {
         return nullptr;
     }
     return menu_shown;
