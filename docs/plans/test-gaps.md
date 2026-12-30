@@ -76,6 +76,7 @@ What it found, each fixed with a test that fails without the fix:
 | "running, safe area (px): left 0": a line of the game's own log read as its date | `home_run_test`, a log line between the asking and the answer |
 | "sqIDE isn't responding": leaving Code while sqedit was asked for its recipes waited out its ten seconds | `leave_code_test`, a sqedit that takes its time: 8 s before, 0.1 s after |
 | sqgame's `player_test` could wait 25 minutes on a covered map (sqgame's new CI found it) | itself, 72 runs of 72 |
+| As an app closed, `exit()` unmapped the scratch a model was still writing in, and it crashed (sqIDE's `new_file_test` in CI, about 1 run in 40) | squared's `scratch_exit_test`: 10 crashes of 10 before, 0 of 30 after |
 | After a restart the Console answered nothing for as long as a program sqIDE had started held its port | squared's `bridge_test` |
 
 ### Sprint 4: the backlog
