@@ -26,7 +26,7 @@
   There is no Java in this project. The activity, dev.squared.SquaredActivity,
   is a NativeActivity from squared's shim dex (about 1 KB, generated with no
   Java: tools/dexgen), whose one method of its own takes the text a keyboard
-  sends whole, a paste, which the NDK cannot read (sq_android/entry.cpp). With
+  sends whole, a paste, which the NDK cannot read (squared's android/app/entry.cpp). With
   BACKGROUND=1 (running in the background, app.keep_running) the build gives
   the APK a copy of this file with squared's service in it; this file stays
   as it is (sq_android/README.md).
@@ -56,7 +56,7 @@
             <meta-data android:name="android.app.lib_name" android:value="{{project_name}}" />
 
             <!-- Which function in it starts the activity: squared_on_create
-                 (sq_android/entry.cpp), on Android's UI thread, which gives
+                 (squared's android/app/entry.cpp), on Android's UI thread, which gives
                  the native thread a way to that thread (hiding the system
                  bars needs it) and then starts the glue. Without this line
                  the glue starts alone: the bars stay, and the rest works. -->

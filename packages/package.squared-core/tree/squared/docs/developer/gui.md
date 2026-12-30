@@ -80,7 +80,7 @@ fields do; a terminal makes a control character of it. A second virtual
 rather than modifiers on `text_input`: an overload would hide the other in
 every widget that overrides one (`-Woverloaded-virtual`), and each existing
 `text_input` would have to learn to ignore modified text. The platform sends
-it (the template's `entry.cpp`): with those modifiers held, the character
+it (`android/app/entry.cpp`): with those modifiers held, the character
 the key types without them; when the key types something else with them
 held (AltGr), that, as plain text.
 

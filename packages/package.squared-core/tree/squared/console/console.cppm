@@ -82,6 +82,19 @@ class Console final
         [[nodiscard]] bool dumping() const noexcept { return queued_ != 0; }
 
         /**
+         * @brief An app's command that answers later (from its model): `asked`
+         * says whether one is still waited for, and until it says no, a
+         * console that sent a command is not told it is done. nullptr: none.
+         */
+        void set_waiting( bool ( *asked )() noexcept ) noexcept { waiting_ = asked; }
+
+        /** @brief Whether a command is still at work: a `dump`, or set_waiting's. */
+        [[nodiscard]] bool busy() const noexcept
+        {
+            return dumping() || ( waiting_ != nullptr && waiting_() );
+        }
+
+        /**
          * @brief Hand every printed line to `mirror` as well, the echo of a
          * command and its output included; nullptr stops it. One at a time.
          */
@@ -178,7 +191,20 @@ class Console final
         Args args_;
         Mirror mirror_{ nullptr };
         void *mirror_context_{ nullptr };
+        bool ( *waiting_ )() noexcept = nullptr;
         bool shown_{ false };
 };
 
 } // namespace sq::console
+
+/**
+ * @brief The app's own commands on the debug build's Console: an app that
+ * has any defines it, as it defines squared_main, and adds them there. The
+ * platform calls it once an activity, before the Console opens.
+ *
+ *     void squared_console( sq::console::Console &console )
+ *     {
+ *         console.add( { ... } );
+ *     }
+ */
+export extern "C++" [[gnu::weak]] void squared_console( sq::console::Console &console );

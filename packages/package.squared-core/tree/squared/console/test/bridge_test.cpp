@@ -71,7 +71,7 @@ struct Loop
             self.commands.emplace_back( line );
             if( self.console != nullptr ) {
                 self.console->run( line );
-                self.bridge->set_busy( self.console->dumping() ); // as the template does
+                self.bridge->set_busy( self.console->busy() ); // as the platform does
             }
         }
         static void note( void *context, Level level, std::string_view line ) noexcept
@@ -110,7 +110,7 @@ struct Loop
         {
             if( console != nullptr ) {
                 console->update();
-                bridge->set_busy( console->dumping() );
+                bridge->set_busy( console->busy() );
             }
             std::vector<pollfd> fds;
             fds.reserve( watched.size() );

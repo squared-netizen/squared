@@ -38,6 +38,8 @@ documentation is in [../programmer/README.md](../programmer/README.md).
 
 ## Modules
 
+- [the Android platform layer](platform-android.md) &mdash; `android/app/`: how
+  every app meets Android, one copy, compiled into each
 - [android](android.md) &mdash; `sq.android`, Android only: the tool API the
   sqterm-* commands ask Android through, moved from sqterm so sqterm and
   sqIDE serve one copy
