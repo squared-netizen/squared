@@ -20,7 +20,7 @@ do and what was decided: `docs/plans/openpgp.md` and
 | `:src.inflate` | reading zlib and deflate (only reading: nothing is compressed on the way out) |
 | `:message` | messages opened and made: the layers put together |
 | `:folder` | the keys a person has, a file each |
-| `tool/` | `sqgpg`: options, terminal, files, and the commands |
+| `tools/sqgpg/` | the program: options, terminal, files, and the commands |
 
 A message is opened by a stack of sources, each asked for bytes by the one
 above: file, armor, packet, decryption, inflating, text. The largest thing in
@@ -44,7 +44,7 @@ Most come from other programs' mistakes (the research page has each).
   too. Its only header is `Hash:`; any other is an error.
 - **A decrypted text is not the caller's until the check at its end.** Version
   1 of the protected packet can only be checked whole; `sqgpg` therefore holds
-  what it decrypts (`tool/files.cppm`), and a caller must as well.
+  what it decrypts (`tools/sqgpg/files.cppm`), and a caller must as well.
 - **A failed unwrap looks the same whatever failed,** and with RSA goes on
   with a random key, so an error tells nothing about the padding.
 - **A secret key is checked against its public part when it is opened**

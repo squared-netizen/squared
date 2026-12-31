@@ -79,7 +79,7 @@ an app that never names them carries nothing), and a program:
 |---|---|
 | `sq.crypto` (`crypto/`) | hashes, AES and its modes, numbers, RSA, the curves, random bytes, memory that is wiped |
 | `sq.openpgp` (`openpgp/`) | armor, packets, keys, signatures, messages, the key folder |
-| `sqgpg` (`openpgp/tool/sqgpg.cpp`) | the command |
+| `sqgpg` (`tools/sqgpg/`) | the command |
 
 `sq.openpgp` reads zlib and deflate itself, since zlib's format is everybody's.
 
