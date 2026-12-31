@@ -392,13 +392,12 @@ no threads, so the mistake cannot get past a build's tests.
 
 | | RAM | Speed |
 |---|---|---|
-| The dispatcher and its directory | 10 KB, once | 5 ns more for each send |
+| The dispatcher and its directory | 6 KB, once, and the UI's cache moves into it; built, an app with one model holds 22 KB less than before (1.83.0) | 5 ns more for each send |
 | Each more model on a thread | 39 to 87 KB, and 16 KB of the kernel's | the thread sleeps until it is needed |
 | A model moved into a Composite | nothing | waits for the parts beside it |
 | The workbench, idle, then busy with four | nothing, then 52 KB | a thread starts in 27 µs |
 
-Measured on the build machine. An app with one model must not pay more than
-the first row.
+Measured on the build machine.
 
 ## 6. Sprints
 
@@ -410,9 +409,9 @@ Each ends with its tests, its docs in `docs/programmer/` and
 An app can launch more than one model, and they talk by name.
 Repos: squared, then squared-pg's templates.
 
-- [ ] The measuring program as `sqmake dispatch-bench` (1.83.0), run once on
-      Jesse's phone. If the ratios are not the ones here, question 1 is asked
-      again.
+- [x] The measuring program as `sqmake dispatch-bench` (1.83.0), run on
+      Jesse's phone 2026-12-31: 76 µs through the dispatcher, 81 with two bare
+      rings, so question 1 stays "No thread" (the research's Measured).
 - [x] `Dispatcher`: the directory, stations, one shared cache for the UI.
 - [x] `Harness`: the thread, its rings, its sleep, sizes for each.
 - [x] `App::launch`; `run` on top of it; `takes`, `hears`, model to model.

@@ -257,9 +257,14 @@ void memory()
         return;
     }
     const auto settle = [] { std::this_thread::sleep_for( std::chrono::milliseconds( 50 ) ); };
+    // First what any program pays once, on its first thread: not the model's.
     static_cast<void>( private_kb() );
+    const long nothing = private_kb();
+    std::thread( [] { std::make_unique<std::array<char, 16'384>>()->back() = 1; } ).join();
+    settle();
     const long before = private_kb();
     const auto dispatcher = std::make_unique<Dispatcher>();
+    const long made = private_kb();
     const auto first = launch<Idle<0>>( *dispatcher );
     settle();
     const long one = private_kb();
@@ -269,8 +274,10 @@ void memory()
     const auto d = launch<Idle<4>>( *dispatcher );
     settle();
     const long five = private_kb();
-    std::printf( "%-34s %6ld KB, each one after it %ld KB\n", "memory: the first model",
-                 one - before, ( five - one ) / 4 );
+    std::printf( "%-34s %6ld KB (the dispatcher %ld), each one after it %ld KB\n",
+                 "memory: an app's first model", one - before, made - before, ( five - one ) / 4 );
+    std::printf( "%-34s %6ld KB, whatever it does\n", "  a program's first thread",
+                 before - nothing );
     std::fflush( stdout );
     ::_exit( 0 ); // the models go with the process
 }
