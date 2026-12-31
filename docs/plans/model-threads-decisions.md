@@ -9,8 +9,9 @@ answered, and what is his to answer, one question at a time. Nothing is built
 before the questions a sprint waits on are answered. Priorities, in order:
 RAM, speed, developer ergonomics, extensibility.
 
-**Where it stands (2026-12-31):** six questions for Jesse, one answered.
-On hold since then, while the GPG utility goes first. Question 2 is next.
+**Where it stands (2026-12-31):** all six are answered, and two things came
+with the answers: requests for a service (part 4) and the notification that
+every app gets from squared (part 5). Sprint 1 is being built.
 
 ## Part 1. Settled with Jesse, 2026-12-30
 
@@ -113,7 +114,7 @@ the main_loop method?"
 2. **Every model writes `main_loop`.** It shows what happens, and each can
    get sleeping and ending wrong.
 
-**Pick: 1.** **His answer:** not answered yet.
+**Pick: 1.** **His answer** (2:00 PM): "squared, optional loop". So option 1.
 
 ### 3. How many jobs does the workbench do at once?
 
@@ -121,7 +122,7 @@ the main_loop method?"
    `git status` answered after 0.7 s. 52 KB while busy, none when idle.
 2. **One.** The plainest. The same `git status` waited 4.4 s. 20 KB.
 
-**Pick: 1.** **His answer:** not asked yet.
+**Pick: 1.** **His answer** (2:01 PM): "Four, app can change it". So option 1.
 
 ### 4. Can a command go to a widget?
 
@@ -133,7 +134,11 @@ and "nor do they really need to know much about the gui". The two pull apart.
    renamed widget breaks a model without a word.
 3. **To screens only.**
 
-**Pick: 1.** **His answer:** not asked yet.
+**Pick: 1.** **His answer** (2:11 PM): "I like one. To be clear my idea is to
+have the dispatcher know about named widgets. The stage gets a telegraph and
+can talk to the dispatcher and any number of models can each have their own
+telegraph and talk to the dispatcher." So option 1. The same message brought
+the idea in part 4.
 
 ### 5. Who may block or reroute while the app runs?
 
@@ -141,7 +146,7 @@ and "nor do they really need to know much about the gui". The two pull apart.
    that pause or end the app.
 2. **Anyone.**
 
-**Pick: 1.** **His answer:** not asked yet.
+**Pick: 1.** **His answer** (2:15 PM): "App and Console only". So option 1.
 
 ### 6. After `app stop`, do the models go on?
 
@@ -152,4 +157,95 @@ true of moat or all the models."
 2. **Only those that say so.** Less kept in memory, and one more thing to
    know.
 
-**Pick: 1.** **His answer:** not asked yet.
+**Pick: 1.** **His answer** (2:19 PM): "We go with one, but provide 2 as an
+expert escape hatch. With the provision that a persist notification, like the
+one for sqterm and sqide exists as long as the default is active. When the
+expert escape hatch is used the notification can be as well. That way a user
+that has closed the window can still kill the models without having to open
+the app."
+
+So models go on by default, with a notification that can end them. An app may
+choose that a model ends with the app instead, and then the notification is
+its choice too. What happens when there can be no notification is part 5.
+
+## Part 4. New: asking for a service, not an address
+
+Jesse, 2026-12-31, 2:11 PM: "I was thinking that not only addresses can be
+used, but we use android intent model as well. A widget, screen, pane,
+dialog, wizard, or other model can registered an available service or
+resource. Then say for example a model asks for a filesystem open resource.
+Anything that provides that resource answers. With most specific service to
+request answering. All the way to a default sevice which is an squared error
+dialog. [...] Dont just agree with me."
+
+What Claude answered, and he took ("Yes, add it", 2:14 PM):
+
+- **A request** says what to do and with what kind: `file_open`, `.sq`.
+- **One provider answers.** An exact kind beats a general one. Two that match
+  equally are not allowed, and the second is refused as it registers.
+  "Anything that provides that resource answers" and "most specific" pull
+  apart, since two answers would be two file dialogs. So: the most specific.
+- **squared provides the common ones.** Its file dialog is the first.
+- **No provider:** the sender is told `nobody`. When a person's own tap began
+  the request, the stage also shows a plain pane: the exact error in red, a
+  hint, gone at any press. An error dialog is not a provider, because it
+  cannot hand back a file, and a model would wait for ever.
+- **A plugin may provide what no one else does,** and never replace one that is
+  there. Android refuses this kind of request for services, because an app
+  cannot know who will answer
+  ([intents](https://developer.android.com/guide/components/intents-filters)).
+
+An address is for when you know who. A request is for when you know what.
+
+**Measured** (build machine, in a table of 256 with 120 names and 32
+providers): 16 bytes of the table for each provider, in a table that is there
+anyway. Finding one takes 6 ns for an exact kind, 8 when only the general one
+fits and 11 when there is none. An address takes 2.
+
+## Part 5. The notification is squared's work, not the app's
+
+Claude's suggestion after question 6: no notification, no models running on.
+Jesse, 2:25 PM: "yes, but i dont want it to silently fail on an end user. When
+the app first opens it should check for any permissions it requires and prompt
+the end user to grant it, and warn end users if the notification is required
+for operation. The notification is a dexgen issue, which should be more or
+less solved for all sw android apps. [...] Its a platform issue and ahould be
+handled at the platform level. [...] I dont want to burden programmers with a
+framework thing."
+
+The version he took ("Yes, build that", 2:27 PM):
+
+1. **Every app has the service.** Nothing to declare. `background = true` in
+   `build.lua` stays allowed and changes nothing.
+2. **At the first open** squared looks at what the app needs. If its models go
+   on in the background it says why in one line, then Android asks.
+3. **On a no,** it warns that work stops when the app is closed, with a button
+   to Android's settings for the app. Turned off later: the warning, once.
+4. **The programmer writes nothing for this.** A permission of the app's own is
+   one line each.
+5. **Only what is required is asked at the first open.** A camera is asked for
+   when it is first used.
+6. **A no never locks anyone out.** The app runs, and its models end with it.
+
+What Android says about it, looked up 2026-12-31:
+
+- **How often it may ask depends on the SDK the app targets.** For 33 and
+  later, a second Deny ends it ("don't ask again",
+  [requesting](https://developer.android.com/training/permissions/requesting)).
+  For 32 and earlier, one "Don't allow" does, until the app is installed again
+  ([notifications](https://developer.android.com/develop/ui/compose/notifications/notification-permission)).
+  squared's apps target 28, so **they get one question, not two.**
+- **At 28 the app cannot ask by itself.** Android asks when the app makes its
+  first notification channel. So squared shows its line first, and makes the
+  channel when that line is answered.
+- **Without the permission the service still runs.** Its notification is hidden,
+  and Android 13's own list of running apps shows it, with a Stop
+  ([task manager](https://source.android.com/docs/core/display/task-manager)).
+  The rule here is stricter: hidden counts as none.
+- **The service's type** has to be in the manifest only for apps that target 34
+  or later. The build writes `specialUse` already, which has no time limit
+  ([types](https://developer.android.com/about/versions/14/changes/fgs-types-required)).
+- **Exit works with the window closed today.** With no activity left it stops the
+  service and ends the process (`android/app/background.cpp`, `exit`). The
+  models save when the app leaves the screen, not at that moment, so Sprint 5
+  has them save first.
