@@ -307,8 +307,9 @@ PgpError check( const Signature &signature, const Key &key, crypto::Hash hash )
                                        hashed, one, two );
             break;
         case KeyAlgorithm::Ecdsa:
-            good = crypto::ecdsa_verify( *crypto_curve( key.curve ), key.number( 0 ), hashed, one,
-                                         two );
+            if( const auto curve = crypto_curve( key.curve ); curve.has_value() ) {
+                good = crypto::ecdsa_verify( *curve, key.number( 0 ), hashed, one, two );
+            }
             break;
         case KeyAlgorithm::EdDsa: {
             // Each half as a whole number, which loses its zeroes.
@@ -456,9 +457,12 @@ PgpResult<std::vector<std::uint8_t>> Signing::finish( const SignatureWords &word
             break;
         }
         case KeyAlgorithm::Ecdsa: {
+            const auto curve = crypto_curve( key.curve );
+            if( !curve.has_value() ) {
+                return refused();
+            }
             const Secret own = curve_secret( key, *numbers_ );
-            const auto made =
-                crypto::ecdsa_sign( *crypto_curve( key.curve ), own.bytes(), kind, hashed );
+            const auto made = crypto::ecdsa_sign( *curve, own.bytes(), kind, hashed );
             if( !made.has_value() ) {
                 return refused();
             }

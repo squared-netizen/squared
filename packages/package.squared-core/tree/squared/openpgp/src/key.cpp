@@ -161,7 +161,11 @@ bool belongs( const Key &key, const SecretNumbers &numbers )
         case KeyCurve::Other:
             return true; // not worked with, only kept
         default: {
-            const auto point = crypto::curve_public( *crypto_curve( key.curve ), own.bytes() );
+            const auto curve = crypto_curve( key.curve );
+            if( !curve.has_value() ) {
+                return false;
+            }
+            const auto point = crypto::curve_public( *curve, own.bytes() );
             return point.has_value() && crypto::same( *point, key.number( 0 ) );
         }
     }

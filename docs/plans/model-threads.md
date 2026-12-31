@@ -62,7 +62,7 @@ It also covers sqIDE's own threads, which wait for it.
 > first before the app and even run while the app is down. The same should be
 > true of moat or all the models.
 
-### Settled since, the same day
+### Settled since
 
 | What | His words |
 |---|---|
@@ -71,6 +71,7 @@ It also covers sqIDE's own threads, which wait for it.
 | A workbench comes with squared | "We should probably design a workbench model and give it its own harness by default. Make it a common a place to dump long running processes." |
 | A harness may run more threads, as the escape hatch. The workbench is its first user | "Maybe the default is one thread per model, but the expert escape hatch allows one to do something else. Like what we are doing with workbench?" |
 | Only a model's main thread touches its data and its telegraph. Extra threads take a job and hand back a result | "I really like your addition. Good job. After gpg utility is added to sqterms repo as a bundle get started on this." |
+| The dispatcher has no thread of its own. Senders look the address up in its table | "No thread" (2026-12-31) |
 | sqgame: what belongs together shares a thread, the rest splits off, by the phone's cores | "the pc and its reality bubble should NEVER wait on a background system"; "i like the core count idea if its works." (2026-12-22) |
 
 ## 2. Each idea, answered
@@ -94,7 +95,7 @@ Judged by RAM first, then speed.
 | 13 | "a model harness, that handles all the threading issues" | **Keep** | It holds the thread, the rings, the sleep and the turns |
 | 14 | "subclass the harness and implement the main_loop method?" | **Change** | A model stays a plain struct with a few functions, as today. `main_loop` is there for the model that needs one. His worry about the vtable does not hold up: 2.02 ns against 1.97, once a turn. The better reason is that a loop everyone writes is one everyone can get wrong: how to sleep, how to end |
 | 15 | "no manual threading code required, but maybe possible through a expert escape hatch" | **Keep** | `helpers` in the model's settings |
-| 16 | "the dispatcher needs a thread" | **Too costly for what it gains** | An ask and its answer take twice as long, 61 µs for 29, and it costs 35 KB or more. What it would give is one place that sees every telegram in one order. **Question 1** |
+| 16 | "the dispatcher needs a thread" | **Too costly for what it gains** | An ask and its answer take twice as long, 61 µs for 29, and it costs 35 KB or more. What it would give is one place that sees every telegram in one order. **Settled 2026-12-31:** "No thread" |
 | 17 | "the ui thread should be reserved by default, but a headless mode should be available" | **Keep** | With no stage: tools and tests. Also a way with no threads at all, so a test gives the same result every time |
 | 18 | "At least three 3 threads by default. With most squared apps getting four" | **Change** | Two by default (UI and app), three with the terminal, and up to four more only while the workbench has work. It follows from 16 |
 | 19 | "Each workspace should set one up wired to a stage" | **Keep** | What squared-pg makes has it from the first build. `App` holds it, so there is nothing to write |
@@ -388,7 +389,7 @@ same result as threads, as a Composite and with none. The thread sanitizer is
 clean, and reports the lock taken out on purpose. On the phone, an ask and
 its answer are within 10% of today's, and an app with one model holds at most
 10 KB more.
-Waits on: questions 1 and 2, and the GPG utility before it.
+Waits on: question 2, and the GPG utility before it.
 
 ### Sprint 2: the workbench
 
@@ -452,30 +453,13 @@ reaches the screen no later than now on the phone. Waits on: Sprint 3.
 
 ## 7. Questions for Jesse
 
-One at a time, in this order. Each has a pick, so none holds up another.
+One at a time, each with its options, a pick and his answer, in
+[model-threads-decisions.md](model-threads-decisions.md). It also logs what
+is settled already and what a measurement answered.
 
-1. **Does the dispatcher have a thread of its own?**
-   1. *No, senders look the address up in its table* (the pick). The same
-      code to write. An ask and its answer take 29 µs here.
-   2. *Yes.* 61 µs, and 35 KB or more. One place that sees every telegram in
-      one order.
-2. **Who writes the loop?**
-   1. *squared, and a model may bring its own `main_loop`* (the pick).
-   2. *Every model writes `main_loop`.* More visible, more to get wrong.
-3. **How many jobs does the workbench do at once?**
-   1. *Four, and an app can set it* (the pick). A quick job waited 0.7 s behind
-      a clone and its queue.
-   2. *One*, the plainest. It waited 4.4 s.
-4. **Can a command go to a widget?**
-   1. *Yes, to one that takes a name* (the pick).
-   2. *To any widget in a layout, by its path.* Nothing to declare, and a
-      renamed widget breaks a model without a word.
-   3. *To screens only.*
-5. **Who may block or reroute while the app runs?**
-   1. *The app's code and the Console, never a plugin, and never the words
-      that pause or end the app* (the pick).
-   2. *Anyone.*
-6. **After `app stop`, do the models go on?**
-   1. *Yes, until `models stop`* (the pick), as he described.
-   2. *Only those that say so.* Less kept in memory, and one more thing to
-      know.
+1. Does the dispatcher have a thread of its own? **No** (2026-12-31).
+2. Who writes the loop?
+3. How many jobs does the workbench do at once?
+4. Can a command go to a widget?
+5. Who may block or reroute while the app runs?
+6. After `app stop`, do the models go on?

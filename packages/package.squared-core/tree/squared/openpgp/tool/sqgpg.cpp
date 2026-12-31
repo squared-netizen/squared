@@ -611,7 +611,7 @@ int Sqgpg::make_new()
     }
     status_( "KEY_CREATED {} {}", options_.sign_only ? 'P' : 'B', fingerprint );
     tell( "made this key:" );
-    show( *folder_.load( made->fingerprint() ).value(), "" );
+    show( *made, "" );
     if( !options_.quiet ) {
         std::fprintf( stderr,
                       "\nTo give it away:   sqgpg export -a %s\n"
@@ -633,7 +633,7 @@ int Sqgpg::list( bool secret )
         }
     };
     if( options_.operands.empty() ) {
-        const auto r = folder_.each( [&]( Certificate &&c ) -> PgpResult<bool> {
+        const auto r = folder_.each( [&]( const Certificate &c ) -> PgpResult<bool> {
             show_one( c );
             return true;
         } );
@@ -676,7 +676,7 @@ int Sqgpg::import_keys()
             continue;
         }
         std::size_t found = 0;
-        const auto notes = read_certificates( in, [&]( Certificate &&c ) -> PgpResult<bool> {
+        const auto notes = read_certificates( in, [&]( const Certificate &c ) -> PgpResult<bool> {
             ++found;
             const std::string name = title( c );
             const Standing s = c.standing( 0, now_ );
@@ -767,7 +767,7 @@ int Sqgpg::export_keys( bool secret )
     PgpResult<void> r;
     std::size_t count = keys.size();
     if( options_.operands.empty() ) {
-        r = folder_.each( [&]( Certificate &&c ) -> PgpResult<bool> {
+        r = folder_.each( [&]( const Certificate &c ) -> PgpResult<bool> {
             ++count;
             if( auto w = write_certificate( to, c, false ); !w.has_value() ) {
                 return std::unexpected( w.error() );
@@ -1130,6 +1130,7 @@ int Sqgpg::seal()
         status_( "BEGIN_ENCRYPTION 2 9" );
     }
     std::vector<const Certificate *> recipients;
+    recipients.reserve( to.size() );
     for( const Certificate &c : to ) {
         recipients.push_back( &c );
     }

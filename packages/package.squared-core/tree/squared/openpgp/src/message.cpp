@@ -751,6 +751,7 @@ PgpResult<std::vector<SignatureReport>> verify_beside( Source &signatures, Sourc
         checking.update( Bytes( part ).first( *got ) );
     }
     std::vector<SignatureReport> out;
+    out.reserve( found->size() + unread.size() );
     for( std::size_t i = 0; i < found->size(); ++i ) {
         out.push_back( judge( ( *found )[i], checking.hash( i ), find, now ) );
     }
