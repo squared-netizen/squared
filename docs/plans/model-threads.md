@@ -190,7 +190,7 @@ one loop.
 ```cpp
 struct Workspaces
 {
-    sq::Job looking;
+    sq::messaging::Job looking;
 
     void look( sq::Telegraph &t )
     {
@@ -206,11 +206,12 @@ struct Workspaces
 
 - The first function runs on the workbench, the second back on the model's
   thread. No lock, no flag, no frame drawn to look.
-- `Job` is 8 bytes. Dropping it, or giving it a new one, asks the work to stop
+- `Job` is 24 bytes. Dropping it, or giving it a new one, asks the work to stop
   and returns at once. The answer is then never told.
-- `t.work( ..., sq::finish )` lets it end by itself, for work that must not
-  stop half way, like applying a refactor.
-- `t.work( ..., sq::in_order( "git" ) )` keeps jobs with that name one after
+- `t.work( ..., sq::messaging::finish )` lets it end by itself, for work that
+  must not stop half way, like applying a refactor. There is no `Job` then:
+  nothing stops it, and its answer is always told.
+- `t.work( ..., sq::messaging::in_order( "git" ) )` keeps jobs with that name one after
   another.
 - The answer is handed over whole. No 2 KB limit, no JSON.
 - The workbench has no thread while it has no work.
@@ -432,9 +433,9 @@ Waits on: nothing.
 
 Long work with no thread in sight. Repos: squared.
 
-- [ ] `Job`, `t.work`, `finish`, `in_order`, and `helpers`.
-- [ ] `run_to_end` and `describe_tool` take a `std::stop_token`.
-- [ ] A check that fails when an app starts a thread itself.
+- [x] `Job`, `t.work`, `finish`, `in_order`, and `helpers`.
+- [x] `run_to_end` and `describe_tool` take a `std::stop_token`.
+- [x] A check that fails when an app starts a thread itself.
 
 Done when: a dropped job returns in under 1 ms while its program still runs.
 A 100 KB answer arrives whole. No thread is left one second after the last

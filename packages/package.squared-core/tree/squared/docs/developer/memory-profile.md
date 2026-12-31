@@ -71,7 +71,7 @@ Regenerate with ``sqmake sizes``.
 | `messaging::ValueCache` | 88 | 8 |
 | `messaging::ModelList` | 96 | 8 |
 | `messaging::ListWindow` | 24 | 4 |
-| `messaging::Dispatcher` | 28488 | 8 |
+| `messaging::Dispatcher` | 29016 | 8 |
 | `messaging::detail::Lane` | 1216 | 64 |
 | `messaging::Wake` | 4 | 4 |
 | `messaging::WaitStats` | 8 | 4 |
@@ -140,7 +140,7 @@ to 80 bytes when its four-byte modifiers became the one-byte `app::KeyModifiers`
 | `Table::add` | every cell added | global `new`, `std::deque` chunk |
 | `Ui::show_pane` | per pane shown: its entry in the `Ui`'s list (16 bytes) | global `new`, the vector's growth |
 | compiled layouts (`sqgen`) | never: read-only data, 32 bytes a node plus text and numbers ([layouts.md](layouts.md#memory)) | none |
-| `sq::App` | never: static storage in the platform layer, the dispatcher inside it (28,488 bytes at the default knobs, and about 5 KB of the Stage and the rest, `static_assert`ed as at most 6 KB) ([stage.md](stage.md#memory-profile)) | none |
+| `sq::App` | never: static storage in the platform layer, the dispatcher inside it (29,016 bytes at the default knobs, and about 5 KB of the Stage and the rest, `static_assert`ed as at most 6 KB) ([stage.md](stage.md#memory-profile)) | none |
 | `App::create`, first start | the platform's path of the model's save | global `new`, one `std::string` |
 | `App::launch` | once a model, as it starts: its harness, the model inside; its line (1,216 bytes) and its rings (32 KB at the default knobs); the dispatcher's 4 KB of names with the first; for a model with `save`, its last save, freed at its `start` | global `new`, `unique_ptr`s, one `std::vector` |
 | A model's line later (`messaging`) | when first needed: 17 KB for states held back, the first time the UI falls behind; 624 bytes and a window for each list; 10 KB of queue the first time another model sends to it | global `new`, `unique_ptr` |

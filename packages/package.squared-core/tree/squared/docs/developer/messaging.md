@@ -765,6 +765,47 @@ are in `model-threads-decisions.md` beside it.
   UndefinedBehaviorSanitizer; with the senders' mutex taken out on purpose
   the first reports it and the test fails.
 
+## The workbench (1.84.0)
+
+`Telegraph::work` (`telegraph.cppm`), `Job` and `detail::Helpers` (`job.cppm`,
+`src/job.cpp`). Four at once is Jesse's pick ("Four, app can change it",
+2026-12-31).
+
+- **A job is one object** (`detail::TaskOf`): the work, `told`, the answer
+  and a `std::stop_source`, shared (`std::shared_ptr`) by whoever still needs
+  it: the model's `Job`, the workbench, the model's station. Two allocations
+  a job, which is made a few times a minute and not each frame. The work is
+  destroyed as it is done, on the thread that did it, so what it holds is not
+  kept until the model has its answer.
+- **`Helpers` is the threads**: a deque, a mutex and a condition variable.
+  Jobs take milliseconds to minutes, so nothing finer pays. A thread is made
+  when more wait than are idle, up to `most`, and goes after 250 ms with
+  nothing to do: a thread costs 27 &micro;s to start and 13 KB to keep.
+  `in_order` is a look through the running ones before a job is taken.
+- **The answer goes to the model's `Station`**, as another model's telegram
+  would, and wakes it. The station counts who has had it (`launch`), so an
+  answer for a model that has ended is not told to the next one there.
+- **Dropped** is a flag and a stop asked for: never a wait. One that has not
+  started is taken off the line, with what it holds.
+- **The end.** `~Helpers` asks every job to stop, waits for those that
+  `finish`, 3 seconds at most, and for no other: its threads are detached and
+  share its state, so one stuck in a program that does not heed SIGTERM holds
+  up nothing, and leaves no answer anywhere, since it takes the same mutex
+  the end took first. The Dispatcher's is its last member, so the first to go.
+- **No threads** (`workbench( 0 )`): each job is done inside `work`, and told
+  in the same turn or the next. For a test that gives one result.
+- **Not `std::async` or `std::jthread` in the API:** the first blocks in its
+  future's destructor, the second in its own (it joins), and either is what
+  froze sqIDE's screen when a job was replaced
+  (the repository's `docs/design/research/background-work.md`).
+- **Tested** (`test/workbench_test.cpp`): 5 MB answered whole; a job dropped
+  in under 1 ms (12 to 30 &micro;s here) while its program runs, and the
+  program then ended; four at once and never five, in order where asked, and
+  no thread left a second later; six that `finish` done though the model and
+  the dispatcher have ended; a part of a `Composite` told as itself; 300
+  models ended with work under way; no threads. Under ThreadSanitizer and
+  AddressSanitizer too.
+
 ## For the Console (6.7a)
 
 - **`ValueCache::entry_from(from)`**: the walk `bound_from` is, over every
@@ -851,10 +892,11 @@ and the reader share (for the terminal: `term/src/screen_layout.cppm`).
 | `ValueCache` | 88, plus the storage it is given |
 | `ModelList` | 96, plus 4 bytes a row of its window (and a shared scratch as large) |
 | `ListWindow` | 24 |
-| `Dispatcher` | 28,488 at the default knobs, 26 KB of it the UI's cache; 4 KB of names (`detail::Directory`) with the first model |
+| `Dispatcher` | 29,016 at the default knobs, 26 KB of it the UI's cache; 4 KB of names (`detail::Directory`) with the first model |
 | `detail::Lane` | 1,216, plus its two rings: 32 KB at the default knobs, or what the model's `HarnessSettings` say. When first needed: 17,496 for states held back, and 624 plus a window for each list |
 | `detail::Station` | 96, 16 of them in the dispatcher; its queue of 64 telegrams and 8 KB of text when another model first sends there |
-| `TelegraphLine` | 28,560: a dispatcher with one line open |
+| `TelegraphLine` | 29,088: a dispatcher with one line open |
+| `Job` | 24; a job itself is one allocation, about 150 bytes and what it holds, and its stop state another |
 | `SnapshotChannel` | 120, plus its three buffers (the heap's, as large as the largest snapshot written into each) |
 | `SnapshotKey` | 16 (a constant) |
 | `Wake` | 4 (a descriptor) |

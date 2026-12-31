@@ -76,6 +76,9 @@ void print_stats( Console &console, const TelegraphUi &ui ) noexcept
                     cache.text_bytes, cache.highest_text );
     console.printf( Level::info, "%-13s %u evicted for room, %u dropped", "", cache.evicted,
                     cache.dropped );
+    const messaging::WorkStats work = ui.work_stats();
+    console.printf( Level::info, "%-13s %u running, %u waiting, %u done, %u at once",
+                    "workbench:", work.running, work.waiting, work.done, work.most );
     if( ui.sent_to_nobody() != 0 ) {
         console.printf( Level::warning, "%-13s %u telegrams no model takes",
                         "to nobody:", ui.sent_to_nobody() );

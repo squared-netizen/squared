@@ -96,7 +96,7 @@ std::thread loader( [] {
 } );
 ```
 
-Sixteen such threads can have one at once. Without one, a debug build stops
+Twenty-four such threads can have one at once. Without one, a debug build stops
 `sq::scratch()` on any thread but the UI's.
 
 No `thread_local` is involved: at Android API 28, which squared's apps

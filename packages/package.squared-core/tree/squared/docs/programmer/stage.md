@@ -69,6 +69,7 @@ background ([Running in the background](#running-in-the-background)).
 | `launch<M>( args... )` | launch the model `M`, made from `args` on a thread of its own. Once for each model ([messaging.md](messaging.md#several-models)). False, and reported, when it cannot run beside the others: another takes one of its names |
 | `launch<M>( sq::messaging::on_ui_thread, args... )` | the same model on the UI thread, one turn a frame: for tests and debugging |
 | `run<M>( args... )` | `launch`, for an app with one model: a second is refused, reported, and returns false |
+| `workbench( at_once )` | how many jobs the workbench does at once ([messaging.md](messaging.md#work-that-takes-long)); 4 until said |
 | `running()`, `models()` | whether a model runs; how many, a `Composite` counting as one |
 | `quit()` | quit: the models save and stop, the platform closes the app |
 | `keep_running({ .title, .text })` | keep running while off the screen, with a notification saying so (below); false where the platform cannot, or the app did not declare it |
@@ -645,7 +646,7 @@ Nothing stops the app; each failure is one line to the platform's report
 ## Memory
 
 The App is made once, in static storage, not on the heap: the dispatcher
-(28,488 bytes at the default sizes, most of it the UI's latest values) and
+(29,016 bytes at the default sizes, most of it the UI's latest values) and
 about 5 KB more
 (the Stage's: its stack, the added screens and custom types, the pane
 slots, and 2,960 bytes of what 16 screens and 4 panes keep), and the two

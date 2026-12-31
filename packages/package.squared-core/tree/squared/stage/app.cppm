@@ -213,6 +213,12 @@ class App final : public app::Application
         /** @brief Whether a model runs. */
         [[nodiscard]] bool running() const noexcept { return !models_.empty(); }
 
+        /**
+         * @brief How many jobs (`Telegraph::work`) the workbench does at once:
+         * 4, until an app says otherwise.
+         */
+        void workbench( std::uint32_t at_once ) noexcept { dispatcher_.workbench( at_once ); }
+
         /** @brief How many models run, a `Composite` counting as one. */
         [[nodiscard]] std::size_t models() const noexcept { return models_.size(); }
 
@@ -352,7 +358,7 @@ class App final : public app::Application
         bool to_background_ = false;
 };
 
-// The dispatcher (28,560 bytes at the default knobs, which size it: the UI's
+// The dispatcher (29,016 bytes at the default knobs, which size it: the UI's
 // cache of latest values, most of it), then the Stage (4,152 bytes when it
 // was first counted, 2,960 of them what screens and panes keep; its 64 added
 // screens and 64 custom types since), the models' list, the path, the saved

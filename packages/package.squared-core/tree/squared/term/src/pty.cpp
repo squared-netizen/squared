@@ -785,7 +785,8 @@ void PipedProcess::end() noexcept
     closed_ = true;
 }
 
-errors::Result<RunOutput, PtyErrorCode> run_to_end( const PtyConfig &config, RunLimits limits )
+errors::Result<RunOutput, PtyErrorCode> run_to_end( const PtyConfig &config, RunLimits limits,
+                                                    const std::stop_token &stop )
 {
     PipedProcess process;
     if( PtyResult started = process.spawn( config ); !started.has_value() ) {
@@ -812,7 +813,8 @@ errors::Result<RunOutput, PtyErrorCode> run_to_end( const PtyConfig &config, Run
         }
     };
     while( !process.closed() || !process.errors_closed() ) {
-        if( left() <= 0 || ran.output.size() + ran.errors.size() > limits.most_bytes ) {
+        if( stop.stop_requested() || left() <= 0 ||
+            ran.output.size() + ran.errors.size() > limits.most_bytes ) {
             ran.cut_short = true;
             break;
         }
@@ -823,7 +825,7 @@ errors::Result<RunOutput, PtyErrorCode> run_to_end( const PtyConfig &config, Run
     }
     // Its pipes ended: it is ending. Waited for, as long as the time allows.
     while( !ran.cut_short && !process.poll_exit() ) {
-        if( left() <= 0 ) {
+        if( stop.stop_requested() || left() <= 0 ) {
             ran.cut_short = true;
             break;
         }

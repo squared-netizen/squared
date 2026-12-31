@@ -1,6 +1,7 @@
 export module sq.messaging:telegraph;
 
 export import :address;
+export import :job;
 export import :key;
 export import :list_window;
 export import :model_list;
@@ -101,6 +102,22 @@ using key_type = std::remove_cvref_t<K>;
 /// What reading a key gives: its value type, or nothing.
 template<typename K>
 using value_of = std::optional<typename key_type<K>::value_type>;
+
+} // namespace detail
+
+namespace detail
+{
+
+/// Whether `told` can be given what the job answers (nothing, for void).
+template<typename Told, typename Asker, typename Answer>
+struct Tellable : std::is_invocable<Told &, Asker &, Telegraph &, Answer &&>
+{};
+template<typename Told, typename Asker>
+struct Tellable<Told, Asker, void> : std::is_invocable<Told &, Asker &, Telegraph &>
+{};
+
+template<typename How>
+concept WorkOption = std::same_as<How, InOrder> || std::same_as<How, Finish>;
 
 } // namespace detail
 
@@ -253,6 +270,26 @@ class Telegraph final
             const auto packed = detail::pack<T>( Verb::set, { key.name(), uid }, value );
             return ask( packed.telegram, packed.data ).result;
         }
+
+        /**
+         * @brief Have something long done off the model's thread, on the
+         * app's workbench (or on the model's own `helpers`): a program run to
+         * its end, a folder searched. `job` runs there, with a stop token or
+         * with nothing; `told` runs here, in a later turn, with the model and
+         * what the job answered. No lock, no flag, nothing to poll.
+         *
+         *     searching_ = t.work( *this,
+         *         [root = root_]( const std::stop_token &stop ) { return find_all( root, stop ); },
+         *         []( Files &me, Telegraph &t, Found found ) { me.show( t, found ); } );
+         *
+         * The `Job` is the model's to keep: dropped, or given a new one, the
+         * work is asked to stop and its answer is never told. A `job` holds
+         * what it needs itself, by value: it must not touch the model.
+         *
+         * After `told`: `in_order( name )`, and `finish` (then there is no `Job`).
+         */
+        template<typename Asker, typename Work, typename Told, detail::WorkOption... How>
+        auto work( Asker &asker, Work job, Told told, How... how );
 
         /**
          * @brief A virtualized list: `rows` (a key taking a uid: the row) and
@@ -437,6 +474,10 @@ class Telegraph final
         [[nodiscard]] std::optional<Received> next_from_ui() const noexcept;
         void pop_from_ui() noexcept;
         [[nodiscard]] detail::Station &here() const noexcept;
+        // A job to whoever does this model's, and the answers come back.
+        [[nodiscard]] detail::Helpers &
+        start_work( const std::shared_ptr<detail::Task> &task ) noexcept;
+        std::uint32_t tell_done() noexcept;
         void mark_quitting() noexcept;
 
         // For next(): what the harness does between two telegrams (the hooks
@@ -647,6 +688,9 @@ class TelegraphUi final
         [[nodiscard]] WaitStats wait_stats( std::size_t model = 0 ) const noexcept;
         [[nodiscard]] ModelStats model_stats( std::size_t model = 0 ) const noexcept;
 
+        /** @brief The app's workbench: what it does now, and has done. */
+        [[nodiscard]] WorkStats work_stats() const noexcept;
+
         /** @brief Telegrams that no model takes, sent by the UI. */
         [[nodiscard]] std::uint32_t sent_to_nobody() const noexcept;
 
@@ -777,6 +821,13 @@ class Dispatcher final
         /** @brief How many models run. */
         [[nodiscard]] std::size_t models() const noexcept { return count_; }
 
+        /**
+         * @brief How many jobs (`Telegraph::work`) the app's workbench does at
+         * once: 4, until said otherwise. 0: each where it is asked for, which
+         * makes a test with no threads give the same result every time.
+         */
+        void workbench( std::uint32_t at_once ) noexcept { workbench_.at_once( at_once ); }
+
     private:
         friend class Telegraph;
         friend class TelegraphUi;
@@ -818,6 +869,8 @@ class Dispatcher final
         std::uint16_t correlation_ = 0; // the UI's
 
         TelegraphUi ui_;
+        // Last, so first to go: its threads leave answers at the stations.
+        detail::Helpers workbench_{ "workbench", 4 };
 };
 
 /**
@@ -937,7 +990,91 @@ std::uint32_t Telegraph::deliver( M &model ) noexcept
         model.receive( *this, *received );
         ++from_models;
     }
-    return handled + from_models;
+    return handled + from_models + tell_done();
+}
+
+namespace detail
+{
+
+template<typename Asker, typename Work, typename Told>
+class TaskOf final : public Task
+{
+        static constexpr bool stoppable = std::is_invocable_v<Work &, const std::stop_token &>;
+        static_assert( stoppable || std::is_invocable_v<Work &>,
+                       "a job is called with a const std::stop_token &, or with nothing" );
+        using Answer =
+            typename std::conditional_t<stoppable,
+                                        std::invoke_result<Work &, const std::stop_token &>,
+                                        std::invoke_result<Work &>>::type;
+        static_assert( !std::is_reference_v<Answer>,
+                       "a job answers with a value, not a reference" );
+        static_assert( Tellable<Told, Asker, Answer>::value,
+                       "told is called with the model, its telegraph, and what the job answers" );
+        static constexpr bool answers = !std::is_void_v<Answer>;
+        struct Nothing
+        {};
+
+    public:
+        TaskOf( Asker &asker, Work job, Told told ) noexcept
+            : asker_( asker )
+            , job_( std::move( job ) )
+            , told_( std::move( told ) )
+        {}
+
+        void run( const std::stop_token &token ) noexcept override
+        {
+            // The job goes as it is done: what it holds is not kept until
+            // the model has its answer.
+            Work job = std::move( *job_ );
+            job_.reset();
+            if constexpr( answers && stoppable ) {
+                answer_.emplace( job( token ) );
+            } else if constexpr( answers ) {
+                answer_.emplace( job() );
+            } else if constexpr( stoppable ) {
+                job( token );
+            } else {
+                job();
+            }
+        }
+
+        void tell( Telegraph &telegraph ) noexcept override
+        {
+            if constexpr( answers ) {
+                told_( asker_, telegraph, std::move( *answer_ ) );
+            } else {
+                told_( asker_, telegraph );
+            }
+        }
+
+    private:
+        Asker &asker_;
+        std::optional<Work> job_;
+        Told told_;
+        std::optional<std::conditional_t<answers, Answer, Nothing>> answer_;
+};
+
+} // namespace detail
+
+template<typename Asker, typename Work, typename Told, detail::WorkOption... How>
+auto Telegraph::work( Asker &asker, Work job, Told told, How... how )
+{
+    std::shared_ptr<detail::Task> task = std::make_shared<detail::TaskOf<Asker, Work, Told>>(
+        asker, std::move( job ), std::move( told ) );
+    const auto set = [&]<typename H>( H option ) {
+        if constexpr( std::same_as<H, InOrder> ) {
+            task->order = option.id;
+        } else {
+            task->finishes = true;
+        }
+    };
+    ( set( how ), ... );
+    if constexpr( ( std::same_as<How, Finish> || ... ) ) {
+        static_cast<void>( start_work( task ) );
+    } else {
+        detail::Helpers &helpers = start_work( task );
+        return Job( std::move( task ), helpers );
+    }
 }
 
 template<typename M>

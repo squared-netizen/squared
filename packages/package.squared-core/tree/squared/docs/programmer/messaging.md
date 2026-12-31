@@ -398,6 +398,7 @@ model.
 | `woke()` | after the sleep, woken or timed out |
 | `models()` | how many models run; the figures below take which one, from 0 |
 | `sent_to_nobody()` | telegrams no model takes |
+| `work_stats()` | the workbench: jobs `running` and `waiting`, `threads` it has now, jobs `done`, and the `most` at once |
 | `wait_stats(model)` | `waits` (times the model waited for room) and `full` (sends it had refused) |
 | `model_stats(model)` | the model's side as the UI may read it: its `type`, `held` (states held back now), `highest_held`, `lists` declared |
 | `cached_from(from)` | a walk over every value the cache holds: from 0, then from the last found's `entry` plus 1; each has its `address` and, unless only bound so far, its `value` (the Console's `telegraph state`) |
@@ -535,6 +536,58 @@ with a `main_loop` has a thread of its own always: it cannot be a part of a
 `Composite`, nor run on the UI's thread. A model that saves needs `receive`
 too, for its values to come back to.
 
+## Work that takes long
+
+A model that waits holds up what comes to it: a program run to its end, a
+folder searched, a file unpacked. It asks for that with `work`, and goes on:
+
+```cpp
+struct Workspaces {
+    sq::messaging::Job looking;
+
+    void look( Telegraph &t )
+    {
+        looking = t.work(
+            *this,
+            [root = root]( const std::stop_token &stop ) { return find_workspaces( root, stop ); },
+            []( Workspaces &me, Telegraph &t, Found found ) { me.show( t, found ); } );
+    }
+};
+```
+
+The first function runs on the app's **workbench**, the second back on the
+model's thread, in a later turn, with what the first gave. No lock, no flag,
+nothing drawn or polled while it runs, and an answer of any size and type.
+
+| | |
+|---|---|
+| the job | called with a `const std::stop_token &`, or with nothing. It holds what it needs by value, and never touches the model |
+| the answer | whatever the job returns (`void` too), moved to the second function |
+| `Job` | 24 bytes, a member of the model. Dropped, or given a new one, it asks the work to stop and returns at once; the answer is then never told. `running()`: still to come. `drop()`: not wanted any more |
+| `in_order( name )` | after the two: jobs of one name are done one after another, `in_order( repository )` for git commands in it. `name` is any text |
+| `finish` | after the two: a job that must not stop half way, a refactoring applied. There is no `Job`: nothing stops it, its answer is always told, and an app that quits waits for it, up to 3 seconds |
+
+A job that waits for a program passes the token on:
+`sq::term::run_to_end( config, {}, stop )` and `sq::tool::describe_tool( {
+.program = path, .stop = stop } )` end it within a tenth of a second.
+
+The workbench does **four jobs at once** (`app.workbench( 2 )` changes it),
+the rest wait their turn, and it has a thread only while it has work. A model
+that wants threads of its own for its jobs says how many:
+
+```cpp
+static constexpr sq::messaging::HarnessSettings harness{ .helpers = 1 };
+```
+
+Screens have no `work`: they come and go with Android's window, and the
+model stays. A screen asks its model.
+
+**An app starts no thread itself.** The Android template's build stops at a
+`std::thread`, `std::jthread`, `std::async` or `pthread_create` in the app's
+sources, with the file and the line (`squared.no_threads( files )` in any
+other build file). A thread beside the models would share their things with
+no rule for it.
+
 ## The harness
 
 `sq::messaging::Harness<M>` (`squared/messaging/harness.cppm`) runs one
@@ -552,7 +605,7 @@ static constexpr sq::messaging::HarnessSettings harness{ .ring = 64, .data = 204
 ```
 
 `ring` telegrams each way between it and the UI, `data` bytes of their text,
-both powers of two; `TELEGRAPH_RING` and `TELEGRAPH_DATA` without it.
+both powers of two (`helpers`: [above](#work-that-takes-long)); `TELEGRAPH_RING` and `TELEGRAPH_DATA` without it.
 
 | Call | Does |
 |---|---|
