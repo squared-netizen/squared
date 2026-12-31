@@ -208,14 +208,14 @@ module("time", {})
 -- Cryptography (docs/developer/crypto.md): hashes, AES, RSA, the curves.
 -- Ed25519, X25519 and Argon2 are Monocypher's, the copy sqcart carries,
 -- compiled here once more: sqcart's build keeps its library to itself.
--- `import sq.crypto;` (not in the umbrella).
+-- `import sq.crypto;` (not in the umbrella). Optimised in a debug build too:
+-- it is ten times slower without, and what keeps its timing even is to be
+-- tested as it ships.
 local mono = tp .. "/sqcart/third_party/monocypher-4.0.3"
 local monocypher = library{name = "squared_monocypher",
                            srcs = {mono .. "/monocypher.c", mono .. "/optional/monocypher-ed25519.c"},
-                           flags = {c, "-I" .. mono, "-I" .. mono .. "/optional"},
+                           flags = {c, "-O2", "-I" .. mono, "-I" .. mono .. "/optional"},
                            public = {flags = {"-I" .. mono, "-I" .. mono .. "/optional"}}}
--- Optimised in a debug build too: it is ten times slower without, and what
--- keeps its timing even is to be tested as it ships.
 module("crypto", {"errors", monocypher}, {}, {flags = {"-O2"}})
 -- Keys, signatures and messages as gpg has them (docs/developer/openpgp.md):
 -- what sqgpg is made of. `import sq.openpgp;` (not in the umbrella).

@@ -3,6 +3,7 @@ module sq.openpgp;
 import sq.crypto;
 import std;
 import :src.inflate;
+import :src.inside;
 import :src.packet;
 import :src.s2k;
 import :src.session;
@@ -18,8 +19,6 @@ using namespace detail;
 constexpr std::size_t packet_limit = std::size_t{ 64 } << 10U;
 constexpr std::size_t most_signatures = 64;
 constexpr std::size_t most_recipients = 256;
-/// A clock a little ahead of this one is no lie.
-constexpr std::uint32_t clock_slack = 600;
 
 /** @brief A hash of a file, its line ends made "\r\n" first if it is signed as text. */
 class DataHash final
@@ -85,7 +84,7 @@ SignatureReport judge_with( const Signature &s, const crypto::Hash &hash, const 
         return e.code == PgpErrorCode::WrongKind ? say( Bad ) : say( NotDone, e );
     }
     if( s.unclear ) {
-        return say( NotDone, { PgpErrorCode::UnknownVersion, s.version } );
+        return say( NotDone, { PgpErrorCode::Unclear } );
     }
     const Standing &standing = out.standing;
     switch( standing.kind ) {

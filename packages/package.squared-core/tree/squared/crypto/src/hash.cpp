@@ -1,3 +1,11 @@
+module;
+
+#if defined( __aarch64__ )
+#include <arm_neon.h>
+#include <asm/hwcap.h>
+#include <sys/auxv.h>
+#endif
+
 module sq.crypto;
 
 import std;
@@ -119,6 +127,71 @@ struct Sha2<std::uint64_t>
             return round_constants[i];
         }
 };
+
+#if defined( __aarch64__ )
+
+/**
+ * @brief SHA-256 by ARMv8's own instructions, five to ten times as fast. A
+ * locked key's passphrase is hashed 65 million bytes long: on a phone that
+ * is the wait there is.
+ */
+[[gnu::target( "sha2" )]] void sha256_hardware( std::array<std::uint64_t, 25> &state,
+                                                const std::uint8_t *data,
+                                                std::size_t count ) noexcept
+{
+    std::array<std::uint32_t, 64> k{};
+    for( std::size_t i = 0; i < 64; ++i ) {
+        k[i] = static_cast<std::uint32_t>( round_constants[i] >> 32U );
+    }
+    std::array<std::uint32_t, 8> v{};
+    for( std::size_t i = 0; i < 8; ++i ) {
+        v[i] = static_cast<std::uint32_t>( state[i] );
+    }
+    uint32x4_t abcd = vld1q_u32( v.data() );
+    uint32x4_t efgh = vld1q_u32( v.data() + 4 );
+    for( ; count > 0; --count, data += 64 ) {
+        const uint32x4_t abcd_before = abcd;
+        const uint32x4_t efgh_before = efgh;
+        std::array<uint32x4_t, 4> w{};
+        for( std::size_t i = 0; i < 4; ++i ) {
+            w[i] = vreinterpretq_u32_u8( vrev32q_u8( vld1q_u8( data + ( 16 * i ) ) ) );
+        }
+        for( std::size_t i = 0; i < 16; ++i ) {
+            const uint32x4_t now = w[i & 3U];
+            if( i < 12 ) { // the words four rounds of four from now
+                w[i & 3U] = vsha256su1q_u32( vsha256su0q_u32( now, w[( i + 1 ) & 3U] ),
+                                             w[( i + 2 ) & 3U], w[( i + 3 ) & 3U] );
+            }
+            const uint32x4_t with = vaddq_u32( now, vld1q_u32( k.data() + ( 4 * i ) ) );
+            const uint32x4_t next = vsha256hq_u32( abcd, efgh, with );
+            efgh = vsha256h2q_u32( efgh, abcd, with );
+            abcd = next;
+        }
+        abcd = vaddq_u32( abcd, abcd_before );
+        efgh = vaddq_u32( efgh, efgh_before );
+    }
+    vst1q_u32( v.data(), abcd );
+    vst1q_u32( v.data() + 4, efgh );
+    std::ranges::copy( v, state.begin() );
+}
+
+bool has_sha256() noexcept
+{
+    static const bool has = ( ::getauxval( AT_HWCAP ) & HWCAP_SHA2 ) != 0;
+    return has;
+}
+
+#else
+
+void sha256_hardware( std::array<std::uint64_t, 25> &, const std::uint8_t *, std::size_t ) noexcept
+{}
+
+constexpr bool has_sha256() noexcept
+{
+    return false;
+}
+
+#endif
 
 template<class Word>
 void sha2_block( std::array<std::uint64_t, 25> &state, const std::uint8_t *data ) noexcept
@@ -247,6 +320,10 @@ Hash::Hash( HashKind kind ) noexcept
 void Hash::blocks( const std::uint8_t *data, std::size_t count ) noexcept
 {
     const std::size_t size = hash_block( kind_ );
+    if( ( kind_ == HashKind::Sha256 || kind_ == HashKind::Sha224 ) && has_sha256() ) {
+        sha256_hardware( state_, data, count );
+        return;
+    }
     for( ; count > 0; --count, data += size ) {
         switch( kind_ ) {
             case HashKind::Sha1:

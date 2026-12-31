@@ -64,7 +64,7 @@ bool subkey_word_holds( const Signature &signature, const Key &by, const Key &pr
 /** @brief Whether the signature's own time holds `now`. */
 bool in_time( const Signature &s, std::uint32_t now ) noexcept
 {
-    return s.created <= now &&
+    return s.created <= std::uint64_t{ now } + clock_slack &&
            ( s.expires_after == 0 || std::uint64_t{ s.created } + s.expires_after > now );
 }
 
@@ -111,7 +111,7 @@ void by_dates( Standing &out, const Key &key, const Signature &word, std::uint32
         const std::uint64_t end = std::uint64_t{ key.created } + word.key_expires_after;
         out.expires = static_cast<std::uint32_t>( std::min<std::uint64_t>( end, 0xffffffffU ) );
     }
-    if( key.created > now ) {
+    if( key.created > std::uint64_t{ now } + clock_slack ) {
         out.kind = Standing::Kind::Early;
         out.since = key.created;
     } else if( out.expires != 0 && out.expires <= now ) {

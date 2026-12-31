@@ -114,7 +114,10 @@ int main()
     assert( one.empty() && two.data() == at &&
             two.size() == 10 ); // NOLINT(bugprone-use-after-move)
     two.shrink( 4 );
-    assert( same( two.bytes(), test::text( "pass" ) ) && at[4] == 0 );
+    assert( same( two.bytes(), test::text( "pass" ) ) );
+#if !__has_feature( address_sanitizer ) // it is past the end, on purpose
+    assert( at[4] == 0 );
+#endif
     two.append( test::text( "word" ) );
     assert( same( two.bytes(), test::text( "password" ) ) );
     std::array<std::uint8_t, 32> a{};

@@ -372,6 +372,13 @@ int main( int argc, char **argv )
         if( !only.empty() && !std::ranges::contains( only, k.name ) ) {
             continue;
         }
+#if __has_feature( address_sanitizer )
+        // Four times slower: one of each family, as the code is the same.
+        if( only.empty() && ( k.name == "rsa3072" || k.name == "rsa4096" || k.name == "nistp384" ||
+                              k.name.starts_with( "brainpoolP3" ) || k.name == "secp256k1" ) ) {
+            continue;
+        }
+#endif
         make_theirs( k );
         const int before = failures;
         their_signatures( k );

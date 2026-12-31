@@ -37,6 +37,8 @@ enum class PgpErrorCode : std::uint8_t {
     UnknownHash,
     /// A compression this does not do: `system` holds its number.
     UnknownCompression,
+    /// A signature says something its maker insists on being understood, and it isn't.
+    Unclear,
     /// The message has no check against changes (from before 2003).
     Unprotected,
     /// The message was changed, or the key or passphrase is not its own.
@@ -89,6 +91,8 @@ enum class PgpErrorCode : std::uint8_t {
             return "a hash this does not do, or no longer trusts";
         case PgpErrorCode::UnknownCompression:
             return "a compression this does not do";
+        case PgpErrorCode::Unclear:
+            return "it carries a condition this does not understand";
         case PgpErrorCode::Unprotected:
             return "the message has no protection against being changed, so it is not opened";
         case PgpErrorCode::Altered:

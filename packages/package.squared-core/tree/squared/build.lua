@@ -227,6 +227,7 @@ local tests = {
   {"crypto", "hash_test", {"crypto"}},
   {"crypto", "aes_test", {"crypto"}},
   {"crypto", "public_key_test", {"crypto"}},
+  {"openpgp", "openpgp_test", {"openpgp"}},
   {"openpgp", "gnupg_test", {}, needs = {sqgpg}, flags = {"-DSQGPG_PATH=\"" .. here .. "/" .. sqgpg .. "\""}},
   {"tool", "call_test", {"tool"}},
   {"declare", "declarations_test", {"declare"}},
