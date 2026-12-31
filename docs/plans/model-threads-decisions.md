@@ -10,7 +10,7 @@ before the questions a sprint waits on are answered. Priorities, in order:
 RAM, speed, developer ergonomics, extensibility.
 
 **Where it stands (2026-12-31):** six questions for Jesse, one answered.
-Question 2 is with him.
+On hold since then, while the GPG utility goes first. Question 2 is next.
 
 ## Part 1. Settled with Jesse, 2026-12-30
 
@@ -113,7 +113,7 @@ the main_loop method?"
 2. **Every model writes `main_loop`.** It shows what happens, and each can
    get sleeping and ending wrong.
 
-**Pick: 1.** **His answer:** waiting.
+**Pick: 1.** **His answer:** not answered yet.
 
 ### 3. How many jobs does the workbench do at once?
 
