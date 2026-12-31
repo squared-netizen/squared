@@ -70,6 +70,9 @@ jobs:
           CXX: clang++
           CC: clang
           SQUARED_SANITIZE: ${{ matrix.sanitize }}
+          # sqgpg is tested against a real GnuPG; without one that test says
+          # it was skipped, and here that is a failure.
+          SQUARED_GPG: required
         run: sqmake --debug -j4 test
 
       # A throw, a try or a catch does not come back: every library but sq.lua

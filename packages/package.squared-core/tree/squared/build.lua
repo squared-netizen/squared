@@ -148,6 +148,9 @@ local warn = {"-Wall", "-Wextra", "-Wpedantic"}
 local sqconsole = exe{name = "sqconsole", srcs = {root .. "/console/client/sqconsole.cpp"},
                       deps = {squared.console}, flags = warn}
 
+-- sqgpg, squared's gpg (tools/sqgpg; docs/plans/openpgp.md).
+local sqgpg = squared.sqgpg{flags = warn}
+
 -- dap_test's program: debug information, no optimisation (code/test).
 local dap_debuggee = exe{name = "code/dap_debuggee", srcs = {root .. "/code/test/dap_debuggee.cpp"},
                          flags = {warn, "-g", "-O0"}}
@@ -221,6 +224,11 @@ local tests = {
   {"text", "change_test", {"text"}},
   {"text", "search_test", {"text"}},
   {"text", "query_test", {"text"}},
+  {"crypto", "hash_test", {"crypto"}},
+  {"crypto", "aes_test", {"crypto"}},
+  {"crypto", "public_key_test", {"crypto"}},
+  {"openpgp", "openpgp_test", {"openpgp"}},
+  {"openpgp", "gnupg_test", {}, needs = {sqgpg}, flags = {"-DSQGPG_PATH=\"" .. here .. "/" .. sqgpg .. "\""}},
   {"tool", "call_test", {"tool"}},
   {"declare", "declarations_test", {"declare"}},
   {"plugin", "loader_test", {"plugin"}, link = version_stamp.link,

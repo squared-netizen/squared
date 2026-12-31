@@ -36,6 +36,12 @@ first few errors and where its log is (`build/release/docs/clang-doc.log`).
 `docs: clang-doc cannot compile #include <cstdint>` means it cannot see the
 C++ standard library at all; the lines under it are where it looked.
 
+## sqgpg
+
+Keys, signatures and encrypted files, with gpg's keys and everyone else's:
+[openpgp.md](openpgp.md). In sqterm, `pkg install sqgpg`; here `sqmake` builds
+it from `tools/sqgpg/`.
+
 ## sqgen
 
 Compiles an app's `sq/names.json` and `sq/layouts/*.json` into C++:

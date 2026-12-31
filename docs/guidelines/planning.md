@@ -119,3 +119,4 @@ The squared system's own draft vision is in [../plans/README.md](../plans/README
 | One search bar, one file widget, widgets that stay put | [search-and-files.md](../design/research/search-and-files.md) | [search-and-files.md](../plans/search-and-files.md) |
 | Test gaps: asserts, sanitizers, the app on an emulator; pictures of screens and X11 | [test-gaps.md](../design/research/test-gaps.md) | [test-gaps.md](../plans/test-gaps.md) |
 | Models on several threads, one dispatcher, a workbench; the apps' own threads | [model-threads.md](../design/research/model-threads.md), [background-work.md](../design/research/background-work.md) | [model-threads.md](../plans/model-threads.md), decisions in [model-threads-decisions.md](../plans/model-threads-decisions.md) |
+| OpenPGP: what gpg, Sequoia and RNP do, what people say of them, what git asks | [openpgp.md](../design/research/openpgp.md) | [openpgp.md](../plans/openpgp.md) |
