@@ -106,8 +106,7 @@ RingResult TelegramRing::push( const Telegram &telegram, std::span<const std::by
             data_head = start + length;
             raise( producer_.highest_data, data_head - data_tail );
         }
-        const Telegram moved = Telegram::data( telegram.verb(), telegram.address(), type, where );
-        sent = moved.with_correlation( telegram.correlation() );
+        sent = telegram.with_data( where ); // all the rest kept: who sent it, another model's
     }
 
     write_slot( head, sent );
