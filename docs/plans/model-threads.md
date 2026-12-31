@@ -1,7 +1,7 @@
 # Plan: models on several threads, one dispatcher
 
-Status: **draft, 2026-12-30, for Jesse to decide.** Nothing is built from it
-until its questions are answered. Research and measurements:
+Status: **settled 2026-12-31, building.** Every answer, with the discussion, is
+in [model-threads-decisions.md](model-threads-decisions.md). Research and measurements:
 [../design/research/model-threads.md](../design/research/model-threads.md) and
 [../design/research/background-work.md](../design/research/background-work.md).
 It also covers sqIDE's own threads, which wait for it.
@@ -72,6 +72,13 @@ It also covers sqIDE's own threads, which wait for it.
 | A harness may run more threads, as the escape hatch. The workbench is its first user | "Maybe the default is one thread per model, but the expert escape hatch allows one to do something else. Like what we are doing with workbench?" |
 | Only a model's main thread touches its data and its telegraph. Extra threads take a job and hand back a result | "I really like your addition. Good job. After gpg utility is added to sqterms repo as a bundle get started on this." |
 | The dispatcher has no thread of its own. Senders look the address up in its table | "No thread" (2026-12-31) |
+| squared writes the loop, and a model may bring its own | "squared, optional loop" (2026-12-31) |
+| The workbench does four jobs at once | "Four, app can change it" (2026-12-31) |
+| A named screen or widget takes commands, as a model does | "I like one" (2026-12-31) |
+| A service can be asked for by what it does | "Yes, add it" (2026-12-31) |
+| Only the app's code and the Console may block or reroute | "App and Console only" (2026-12-31) |
+| Models go on after the app is closed, with a notification that can end them. Ending with the app is the expert's choice | "We go with one, but provide 2 as an expert escape hatch" (2026-12-31) |
+| The notification and its permission are squared's work, in every app | "I dont want to burden programmers with a framework thing" (2026-12-31) |
 | sqgame: what belongs together shares a thread, the rest splits off, by the phone's cores | "the pc and its reality bubble should NEVER wait on a background system"; "i like the core count idea if its works." (2026-12-22) |
 
 ## 2. Each idea, answered
@@ -244,7 +251,24 @@ bound to it, as today. Such a value is kept, so a screen opened later has it.
 A command to a widget that is not there is lost, and says so. So values are
 stated, and commands are for what only matters now.
 
-### 3.7 Talking to the dispatcher
+### 3.7 Asking for a service
+
+For when a model knows what it wants done and not who does it:
+
+```cpp
+// Who can: a model, or a screen or widget while it is shown.
+static constexpr auto provides = sq::services( file_open.kind( ".sq" ) );
+
+// Who asks.
+t.request( file_open, ".sq", folder );   // nobody, when no one provides it
+```
+
+One provider answers: the exact kind before the general one. A second for the
+same kind is refused. squared provides the common ones, its file dialog
+first. The answer is an event, as for any `do`. When a person's tap began it
+and no one provides it, the stage shows a pane that says so.
+
+### 3.8 Talking to the dispatcher
 
 ```cpp
 app.dispatcher().express( code_input );
@@ -257,14 +281,23 @@ The Console takes the same words: `dispatcher express code.input`,
 ones sent before it, so it is for keys and stops, not for a stream. After 16
 in a row a normal one gets its turn.
 
-### 3.8 While the app is down
+### 3.9 While the app is down
 
 | What happened | The Console | The models |
 |---|---|---|
 | Before the app starts | runs | those launched so far run |
-| The window is closed or remade | runs again with the window | run, while `keep_running` holds the process |
+| The window is closed or remade | runs again with the window | run on, while the notification shows |
+| Exit in the notification | gone | save, then end |
 | `app stop` | runs | run on. What they state is kept for the next stage, and events go to no one at once |
 | Android ends the process, or it crashes | gone | gone |
+
+squared shows the notification by itself, asks for the permission at the first
+open, and says so when it cannot: then models end with the app. A model that
+should end with the app in any case says it once:
+
+```cpp
+static constexpr sq::HarnessSettings harness{ .ends_with_app = true };
+```
 
 `launch` for a model that is already running hands back the running one, so
 `squared_main` reads the same at every start.
@@ -285,6 +318,8 @@ in a row a normal one gets its turn.
 
 - Tags, `find`, `to_all`, `take` and `drop` while running.
 - The express line. `block`, `log` and `dump`, in C++ and in the Console.
+- Requests for a service, by what it does and its kind.
+- The notification and its permission handled by squared, in every app.
 - Names taken by screens and widgets while shown.
 - Models that go on while the app is stopped. Headless apps.
 - Ring sizes for each harness. A saved state file for each model.
@@ -382,6 +417,7 @@ Repos: squared, then squared-pg's templates.
 - [ ] `App::launch`; `run` on top of it; `takes`, `hears`, model to model.
 - [ ] `main_loop` and `next`.
 - [ ] No threads, for tests.
+- [ ] A saved state file for each launched model.
 - [ ] `sq::scratch()` for 16 threads, 8 today.
 
 Done when: every app builds and passes unchanged. The same scene gives the
@@ -389,7 +425,7 @@ same result as threads, as a Composite and with none. The thread sanitizer is
 clean, and reports the lock taken out on purpose. On the phone, an ask and
 its answer are within 10% of today's, and an app with one model holds at most
 10 KB more.
-Waits on: question 2, and the GPG utility before it.
+Waits on: nothing.
 
 ### Sprint 2: the workbench
 
@@ -401,7 +437,7 @@ Long work with no thread in sight. Repos: squared.
 
 Done when: a dropped job returns in under 1 ms while its program still runs.
 A 100 KB answer arrives whole. No thread is left one second after the last
-job. Waits on: Sprint 1, question 3.
+job. Waits on: Sprint 1.
 
 ### Sprint 3: sqIDE and the player move over
 
@@ -423,23 +459,35 @@ Repos: squared.
 - [ ] The express line.
 - [ ] `block`, `allow`, `log`, `quiet`, `dump`, and the Console's words.
 - [ ] Names taken by screens and widgets.
+- [ ] Services: `provides`, `request`, the file dialog as the first provider, the
+      pane when no one answers, and the Console's list of providers.
 
 Done when: an express telegram behind 200 slow ones is taken next. A send
 costs no more with the flags than without. A widget that goes away gives its
-name back. Waits on: Sprint 1, questions 4 and 5.
+name back. Two dialogs never open for one request. A plugin cannot take over a
+service that has a provider. Waits on: Sprint 1.
 
 ### Sprint 5: models without the app
 
-Repos: squared, sqterm and sqIDE to use it.
+Repos: squared, squared-pg's templates, sqterm and sqIDE to use it.
 
 - [ ] The dispatcher belongs to the process, and the stage comes and goes.
 - [ ] `app stop` leaves the models; `models stop` ends them.
 - [ ] An event with no one to take it never waits. 266 took 1,002 ms.
-- [ ] A saved state file for each model.
+- [ ] Every app packs the service. `background = true` stays and does nothing.
+- [ ] squared's own start: the line that says why, Android's question, the
+      warning with a button to its settings. A permission of the app's own is
+      one line in `build.lua`.
+- [ ] Models run on while the notification can be seen, and end with the app
+      when it cannot. Exit has them save first, with or without a window.
+- [ ] `ends_with_app`, for a model that should.
 - [ ] Headless apps.
 
 Done when: on the emulator, a shell started before `app stop` is there after
-`app start`, with what it printed in between. Waits on: Sprint 1, question 6.
+`app start`, with what it printed in between. With the permission refused, the
+warning shows and nothing runs after the window closes. Exit with no window
+leaves each model's save as it was at that moment. sqterm and sqIDE build
+unchanged. Waits on: Sprint 1.
 
 ### Sprint 6: squared's own threads
 
@@ -451,15 +499,7 @@ Repos: squared, sqIDE.
 Done when: Code open and untouched draws 0 frames a second, 4 today, and a key
 reaches the screen no later than now on the phone. Waits on: Sprint 3.
 
-## 7. Questions for Jesse
+## 7. Questions
 
-One at a time, each with its options, a pick and his answer, in
-[model-threads-decisions.md](model-threads-decisions.md). It also logs what
-is settled already and what a measurement answered.
-
-1. Does the dispatcher have a thread of its own? **No** (2026-12-31).
-2. Who writes the loop?
-3. How many jobs does the workbench do at once?
-4. Can a command go to a widget?
-5. Who may block or reroute while the app runs?
-6. After `app stop`, do the models go on?
+All six are answered. They are with his answers, and with what came of them,
+in [model-threads-decisions.md](model-threads-decisions.md).

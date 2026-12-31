@@ -191,6 +191,7 @@ and the times will not, so Sprint 1 of the plan starts by running this on it.
 | An urgent telegram behind 200 that take 20 µs each | 4,126 µs in the same ring, 0.2 µs on a line of its own |
 | A turn called directly, and through a virtual call | 1.97 and 2.02 ns |
 | A thread started | 27 µs, 99 in 100 within 736 |
+| Finding who provides a service: an exact kind, only a general one, no one | 6, 8, 11 ns |
 
 What a sleeping thread keeps in memory, plus 16 KB of the kernel's for each:
 
