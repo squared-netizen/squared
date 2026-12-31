@@ -2677,6 +2677,129 @@ void several_models()
     CHECK( std::distance( begin( directory ), end( directory ) ) == 3 );
 }
 
+// A widget takes a name while it is there, and a screen's part of an app
+// provides a service; a model talks to both and knows neither.
+inline constexpr sq::messaging::Key<std::string_view, sq::messaging::do_> flash{ "code.flash" };
+inline constexpr sq::messaging::Service page{ "test.page" };
+inline constexpr sq::messaging::Key<std::string_view, sq::messaging::event> paged{ "test.paged" };
+std::string flashed;
+
+class Flasher final : public sq::gui::Widget
+{
+    public:
+        explicit Flasher( sq::Stage &stage )
+            : flash_( stage.take( flash, [&stage]( std::string_view text ) {
+                flashed = text;
+                if( text == "leave" ) {
+                    CHECK( stage.back() ); // its own screen: it goes after the call
+                }
+                flashed += '.';
+            } ) )
+        {
+            CHECK( flash_ );
+            CHECK( !stage.take( flash, [] {} ) ); // it has it
+        }
+
+        [[nodiscard]] sq::gui::Size preferred_size( sq::gui::Painter & /*painter*/,
+                                                    const sq::gui::Skin & /*skin*/ ) const override
+        {
+            return { 100.0F, 60.0F };
+        }
+
+    private:
+        sq::Taken flash_;
+};
+
+struct Flashing final
+{
+        static constexpr std::string_view name = "flashing";
+        static void build( sq::gui::LayoutWriter &root ) { root.add_custom( "flasher" ); }
+};
+
+// Sends `flash`, or asks for a page: what the screen asks it with `tally`.
+struct Asker final
+{
+        static constexpr auto takes = sq::messaging::names_of( tally );
+
+        void receive( sq::messaging::Telegraph &t, const sq::messaging::Received &r )
+        {
+            if( r.answer ) {
+                static_cast<void>( t.state( scribed, r.as_text() ) );
+                return;
+            }
+            switch( r.telegram.as_integer() ) {
+                case 1:
+                    result = t.do_( flash, std::string_view( "hello" ) ).result;
+                    break;
+                case 2:
+                    result = t.do_( flash, std::string_view( "leave" ) ).result;
+                    break;
+                default:
+                    result = t.request( page, ".md", "/a" ).result;
+            }
+        }
+        static inline sq::messaging::SendResult result = sq::messaging::SendResult::sent;
+};
+
+void names_of_screens_and_services()
+{
+    using sq::messaging::SendResult;
+    using namespace std::string_view_literals;
+    start = Start::no_model;
+    reports.clear();
+    Platform platform( assets_directory() );
+    sq::App &app = the_app;
+    platform.open( app );
+    CHECK( app.stage.add<Flashing>() );
+    CHECK( app.stage.custom( "flasher", []( sq::Stage &stage ) -> std::unique_ptr<sq::gui::Widget> {
+        return std::make_unique<Flasher>( stage );
+    } ) );
+    CHECK( app.launch<Asker>( sq::messaging::on_ui_thread ) );
+    const auto ask = [&]( std::int64_t what ) {
+        CHECK( app.telegraph().set( tally, what ) == SendResult::sent );
+        for( int i = 0; i < 4; ++i ) {
+            platform.frame( app );
+        }
+        return Asker::result;
+    };
+    platform.frame( app );
+    CHECK( ask( 1 ) == SendResult::nobody ); // no such widget yet
+    CHECK( app.stage.push<Flashing>() );
+    CHECK( ask( 1 ) == SendResult::sent && flashed == "hello." );
+    CHECK( ask( 2 ) == SendResult::sent && flashed == "leave." );
+    CHECK( app.stage.top_name() == "landing" );
+    CHECK( ask( 1 ) == SendResult::nobody ); // it went, and gave the name back
+
+    // A service no one provides, asked for because of a tap: a pane says so.
+    CHECK( ask( 3 ) == SendResult::nobody );
+    CHECK( app.stage.panes() == 1 && app.stage.pane_open( "nobody_does" ) );
+    CHECK( ask( 3 ) == SendResult::nobody && app.stage.panes() == 1 ); // one is enough
+    CHECK( app.stage.back() );
+    platform.frame( app );
+
+    // Provided, and answered a frame later.
+    std::optional<sq::messaging::Received> asked;
+    {
+        sq::Taken taken =
+            app.stage.provide( page, ".md",
+                               [&]( const sq::messaging::Received &received,
+                                    const sq::messaging::ServiceRequest &request ) {
+                                   CHECK( request.kind == ".md" && request.what == "/a" );
+                                   asked = received.to_answer();
+                               } );
+        CHECK( taken );
+        CHECK( ask( 3 ) == SendResult::sent && asked );
+        CHECK( app.telegraph().answer( *asked, paged, "page one"sv ) == SendResult::sent );
+        CHECK( comes_to_be( platform, app, scribed, "page one"sv ) );
+        taken.keep();
+    }
+    CHECK( ask( 3 ) == SendResult::sent ); // kept
+    CHECK( app.dispatcher().providers().size() == 1 );
+    app.quit();
+    app.dispose();
+    CHECK( app.dispatcher().providers().empty() ); // for its launch
+}
+
 void the_clipboard_comes_and_goes()
 {
     start = Start::no_model;
@@ -3451,6 +3574,7 @@ int main()
     kept_beneath_the_top();
     kept_after_the_process();
     several_models();
+    names_of_screens_and_services();
     the_clipboard_comes_and_goes();
     a_new_activity_forgets_the_old_one();
     back_tap_at_the_root_goes_to_the_background();

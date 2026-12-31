@@ -1,6 +1,7 @@
 export module sq.messaging:src.directory;
 
 export import :name;
+export import :src.telegraph_config;
 import std;
 
 export namespace sq::messaging::detail
@@ -13,7 +14,19 @@ export namespace sq::messaging::detail
 struct Route final
 {
         /// Bits 0 to 15: a hearer each, by station. Bits 16 to 19: the taker.
+        /// Then what the dispatcher was told of the name (`Dispatcher::express`,
+        /// `block`, `log`), and whether a screen or widget takes it.
         std::uint64_t word = 0;
+
+        static constexpr std::uint64_t express = std::uint64_t{ 1 } << 20U;
+        static constexpr std::uint64_t blocked = std::uint64_t{ 1 } << 21U;
+        static constexpr std::uint64_t logged = std::uint64_t{ 1 } << 22U;
+        static constexpr std::uint64_t stage = std::uint64_t{ 1 } << 23U;
+
+        [[nodiscard]] constexpr bool is( std::uint64_t flag ) const noexcept
+        {
+            return ( word & flag ) != 0;
+        }
 
         [[nodiscard]] constexpr std::uint8_t taker() const noexcept
         {
@@ -55,6 +68,29 @@ class Directory final
          * already does, or the table is full.
          */
         [[nodiscard]] bool take( Name name, std::uint8_t station ) noexcept;
+
+        /** @brief `station` takes `name` no longer; nothing when it did not. */
+        void drop( Name name, std::uint8_t station ) noexcept;
+
+        /** @brief The stage takes `name` (true: unless another does), or no longer. */
+        [[nodiscard]] bool take_for_stage( Name name ) noexcept;
+        void drop_for_stage( Name name ) noexcept;
+
+        /** @brief One of `Route`'s flags on or off for `name`. False when the table is full. */
+        [[nodiscard]] bool mark( Name name, std::uint64_t flag, bool on ) noexcept;
+
+        /** @brief Every name there is, and who it is for: `f( Name, Route )`. For the tools. */
+        template<typename F>
+        void each( const F &f ) const
+        {
+            for( std::size_t i = 0; slots_ != nullptr && i < telegraph_size::routes; ++i ) {
+                const std::uint64_t id = slots_[i].name.load( std::memory_order_acquire );
+                if( id != 0 ) {
+                    f( Name::from_id( id ),
+                       Route{ slots_[i].route.load( std::memory_order_relaxed ) } );
+                }
+            }
+        }
 
         /** @brief `station` hears `name` from now on. False when the table is full. */
         [[nodiscard]] bool hear( Name name, std::uint8_t station ) noexcept;

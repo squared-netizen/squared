@@ -80,10 +80,52 @@ bool Directory::take( Name name, std::uint8_t station ) noexcept
     }
     const std::uint64_t now = slot->route.load( std::memory_order_relaxed );
     const std::uint64_t taker = now & taker_mask;
-    if( taker != 0 ) {
+    if( taker != 0 || ( now & Route::stage ) != 0 ) {
         return taker == taken_by( station );
     }
     slot->route.store( now | taken_by( station ), std::memory_order_relaxed );
+    return true;
+}
+
+void Directory::drop( Name name, std::uint8_t station ) noexcept
+{
+    const std::scoped_lock hold( writers_ );
+    Slot *slot = slot_for( name );
+    if( slot != nullptr &&
+        ( slot->route.load( std::memory_order_relaxed ) & taker_mask ) == taken_by( station ) ) {
+        slot->route.fetch_and( ~taker_mask, std::memory_order_relaxed );
+    }
+}
+
+bool Directory::take_for_stage( Name name ) noexcept
+{
+    const std::scoped_lock hold( writers_ );
+    Slot *slot = slot_for( name );
+    if( slot == nullptr ||
+        ( slot->route.load( std::memory_order_relaxed ) & ( taker_mask | Route::stage ) ) != 0 ) {
+        return false;
+    }
+    slot->route.fetch_or( Route::stage, std::memory_order_relaxed );
+    return true;
+}
+
+void Directory::drop_for_stage( Name name ) noexcept
+{
+    static_cast<void>( mark( name, Route::stage, false ) );
+}
+
+bool Directory::mark( Name name, std::uint64_t flag, bool on ) noexcept
+{
+    const std::scoped_lock hold( writers_ );
+    Slot *slot = slot_for( name );
+    if( slot == nullptr ) {
+        return false;
+    }
+    if( on ) {
+        slot->route.fetch_or( flag, std::memory_order_relaxed );
+    } else {
+        slot->route.fetch_and( ~flag, std::memory_order_relaxed );
+    }
     return true;
 }
 

@@ -84,6 +84,7 @@ import sq.dev;
 // last run's crash. Nothing of it exists in a release build.
 #ifdef SQUARED_CONSOLE
 import sq.console;
+import sq.time;
 #endif
 
 #ifndef SQUARED_APP_NAME
@@ -1272,6 +1273,9 @@ struct Platform
         /// Where `ls` and `pull` start (the app's data directory), and where a push lands (files/).
         std::array<char, 512> data_path{};
         std::array<char, 512> push_path{};
+        /// `telegraph` and `dispatcher`, of the app (about 15 KB, its table of
+        /// names); `record` writes where a push lands.
+        sq::console::TelegraphTools telegraph_tools{ app.dispatcher(), push_path.data() };
 #ifdef SQUARED_BRIDGE_PORT
         /// The Console from a terminal: `sqmake console` (about 17 KB, no allocation).
         sq::console::Bridge bridge;
@@ -1574,6 +1578,7 @@ struct Platform
                 refused += sq::console::add_file_commands( console, data_path.data(), nullptr );
 #endif
             }
+            refused += telegraph_tools.add_commands( console );
             refused +=
                 console.add( "logcat", "logcat [lines]: the app's own system log, the newest 200",
                              logcat_command ) != Added::added
@@ -1676,6 +1681,9 @@ struct Platform
             }
             std::destroy_at( &app );
             std::construct_at( &app );
+#ifdef SQUARED_CONSOLE
+            telegraph_tools.attach();
+#endif
             created = false;
             app_stopped = true;
             SQ_LOGI( "app: stopped" );
@@ -1700,6 +1708,9 @@ struct Platform
             // A create() that failed may have left the object half made.
             std::destroy_at( &app );
             std::construct_at( &app );
+#ifdef SQUARED_CONSOLE
+            telegraph_tools.attach();
+#endif
             if( !start_app() ) {
                 app_stopped = true;
                 return;
@@ -3007,6 +3018,7 @@ void android_main( android_app *app )
         // One line of a `dump` a turn, drawn or not: the bridge sends what it
         // printed before the next, and no frame waits on a long group.
         platform->console.update();
+        platform->telegraph_tools.update( sq::time::now() );
 #ifdef SQUARED_BRIDGE_PORT
         platform->bridge.set_busy( platform->console.busy() );
 #endif

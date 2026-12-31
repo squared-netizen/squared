@@ -237,7 +237,7 @@ the ring sizes, so a small model costs 39 KB and not 87.
 
 ```cpp
 // In a widget, while it is shown. The same words a model uses.
-takes( code_flash, [this]( std::string_view text ) { flash( text ); } );
+flash_ = stage.take( code_flash, [this]( std::string_view text ) { flash( text ); } );
 
 // In any model.
 t.do_( code_flash, "saved" );         // nobody, when it is not shown
@@ -258,7 +258,7 @@ For when a model knows what it wants done and not who does it:
 
 ```cpp
 // Who can: a model, or a screen or widget while it is shown.
-static constexpr auto provides = sq::services( file_open.kind( ".sq" ) );
+static constexpr auto provides = sq::messaging::services( file_open.kind( ".sq" ) );
 
 // Who asks.
 t.request( file_open, ".sq", folder );   // nobody, when no one provides it
@@ -456,11 +456,12 @@ terminal goes on during a `git clone`. Waits on: Sprint 2.
 
 Repos: squared.
 
-- [ ] Tags, `find`, `to_all`, `take`, `drop`.
-- [ ] The express line.
-- [ ] `block`, `allow`, `log`, `quiet`, `dump`, and the Console's words.
-- [ ] Names taken by screens and widgets.
-- [ ] Services: `provides`, `request`, the file dialog as the first provider, the
+- [x] Tags, `find`, `to_all`, `take`, `drop`.
+- [x] The express line.
+- [x] `block`, `allow`, `log`, `quiet`, `dump`, and the Console's words (the
+      Android entry has them now: no app had `telegraph` either).
+- [x] Names taken by screens and widgets (`Stage::take`).
+- [x] Services: `provides`, `request`, the file dialog as the first provider, the
       pane when no one answers, and the Console's list of providers.
 
 Done when: an express telegram behind 200 slow ones is taken next. A send

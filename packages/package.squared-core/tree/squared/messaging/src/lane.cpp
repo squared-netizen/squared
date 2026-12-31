@@ -26,11 +26,18 @@ constexpr std::size_t slot_bytes = 32;
 [[nodiscard]] Received read( const Received &left ) noexcept
 {
     const PostMark mark = PostMark::of( left.telegram );
-    return { .telegram = PostMark::without( left.telegram ),
-             .data = left.data,
-             .from = mark.station,
-             .part = mark.part,
-             .answer = mark.answer };
+    Received received{ .telegram = PostMark::without( left.telegram ),
+                       .data = left.data,
+                       .from = mark.station,
+                       .part = mark.part,
+                       .answer = mark.answer };
+    // An event answers nothing here unless it is marked so: what it carries
+    // in that place is the tag it was sent to.
+    if( !mark.answer && received.telegram.verb() == Verb::event ) {
+        received.tag = received.telegram.correlation();
+        received.telegram = received.telegram.with_correlation( 0 );
+    }
+    return received;
 }
 
 } // namespace
@@ -60,9 +67,23 @@ Lane::Lane( const HarnessSettings &with, std::uint8_t at )
             "HarnessSettings: powers of two, 2 telegrams and 16 bytes or more" );
 }
 
+Received Lane::asked( const Received &received ) const noexcept
+{
+    if( received.telegram.verb() == Verb::event || received.telegram.verb() == Verb::state ) {
+        return received;
+    }
+    Received from = read( received );
+    from.from = station;
+    return from;
+}
+
 // ---- where other models leave telegrams -----------------------------------------------------
 
 Station::Inbox::Inbox() noexcept
+    : ring( slots, data )
+{}
+
+Station::Express::Express() noexcept
     : ring( slots, data )
 {}
 
@@ -82,6 +103,8 @@ void Station::close() noexcept
     lane_ = nullptr;
     inbox_.store( nullptr, std::memory_order_relaxed );
     made_.reset();
+    express_.store( nullptr, std::memory_order_relaxed );
+    made_express_.reset();
     std::vector<Late>().swap( late_ );
     any_late_.store( false, std::memory_order_relaxed );
     untold.swap( done_ );
@@ -121,11 +144,27 @@ void Station::wake() noexcept
     }
 }
 
-PostResult Station::leave( const Telegram &telegram, std::span<const std::byte> data ) noexcept
+PostResult Station::leave( const Telegram &telegram, std::span<const std::byte> data,
+                           bool express ) noexcept
 {
     const std::scoped_lock hold( senders_ );
     if( lane_ == nullptr ) {
         return PostResult::nobody;
+    }
+    if( express ) {
+        if( made_express_ == nullptr ) {
+            made_express_ = std::make_unique<Express>();
+            express_.store( made_express_.get(), std::memory_order_release );
+        }
+        switch( made_express_->ring.push( telegram, data ) ) {
+            case RingResult::sent:
+                wake();
+                return PostResult::sent;
+            case RingResult::too_large:
+                return PostResult::too_large;
+            case RingResult::full:
+                return PostResult::full;
+        }
     }
     if( made_ == nullptr ) {
         made_ = std::make_unique<Inbox>();
@@ -184,6 +223,21 @@ void Station::pop() noexcept
     inbox_.load( std::memory_order_relaxed )->ring.pop();
 }
 
+std::optional<Received> Station::front_express() const noexcept
+{
+    const Express *line = express_.load( std::memory_order_acquire );
+    if( line == nullptr ) {
+        return std::nullopt;
+    }
+    const std::optional<Received> left = line->ring.front();
+    return left ? std::optional<Received>( read( *left ) ) : std::nullopt;
+}
+
+void Station::pop_express() noexcept
+{
+    express_.load( std::memory_order_relaxed )->ring.pop();
+}
+
 std::optional<Received> Station::take_late( std::vector<std::byte> &text ) noexcept
 {
     if( !any_late_.load( std::memory_order_acquire ) ) {
@@ -204,7 +258,9 @@ std::optional<Received> Station::take_late( std::vector<std::byte> &text ) noexc
 bool Station::empty() const noexcept
 {
     const Inbox *inbox = inbox_.load( std::memory_order_acquire );
+    const Express *express = express_.load( std::memory_order_acquire );
     return ( inbox == nullptr || !inbox->ring.front().has_value() ) &&
+           ( express == nullptr || !express->ring.front().has_value() ) &&
            !any_late_.load( std::memory_order_acquire ) &&
            !any_done_.load( std::memory_order_acquire );
 }

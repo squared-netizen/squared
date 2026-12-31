@@ -83,6 +83,21 @@ struct Lane final
         std::string_view type; ///< the model's, for the tools
         /// The model's own, when its settings ask for them; else the workbench's.
         std::unique_ptr<Helpers> helpers;
+
+        /// What the model says to the UI, as the UI's handler gets it: an ask
+        /// (`do`, `set`) with who asked, any other as it is.
+        [[nodiscard]] Received asked( const Received &received ) const noexcept;
+
+        /// A name a part of the model took while running (`Telegraph::take`).
+        struct Taken final
+        {
+                Name name;
+                std::uint8_t part = 0;
+        };
+        std::vector<Taken> taken;
+
+        /// The stage said what the model is doing now: a person began it.
+        bool person = false;        // the model's
         const std::uint8_t station; ///< its number at the dispatcher, 1 to 15
 
         // Storage first: the rings below are made over it.
@@ -166,15 +181,21 @@ class Station final
         /**
          * @brief Leave `telegram` (marked) for the model, and wake it. With no
          * room, the latest `state` of an address waits beside the queue
-         * (`late`); anything else is `full`.
+         * (`late`); anything else is `full`. `express`: in the line of its own
+         * that the model looks at first.
          */
-        PostResult leave( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
+        PostResult leave( const Telegram &telegram, std::span<const std::byte> data,
+                          bool express = false ) noexcept;
 
         // ---- the model's own thread ----
 
         /** @brief The oldest telegram left here, its mark read and taken off. */
         [[nodiscard]] std::optional<Received> front() const noexcept;
         void pop() noexcept;
+
+        /** @brief The same, of the express line. */
+        [[nodiscard]] std::optional<Received> front_express() const noexcept;
+        void pop_express() noexcept;
 
         /** @brief A state that waited, once the queue is empty: the bytes it needs in `text`. */
         [[nodiscard]] std::optional<Received> take_late( std::vector<std::byte> &text ) noexcept;
@@ -203,6 +224,15 @@ class Station final
                 std::array<std::byte, telegraph_size::data> data{};
                 TelegramRing ring;
         };
+        // As the first express telegram comes.
+        struct Express final
+        {
+                Express() noexcept;
+                static constexpr std::size_t telegrams = 32;
+                std::array<std::byte, telegrams * 32> slots{};
+                std::array<std::byte, 1024> data{};
+                TelegramRing ring;
+        };
         struct Late final
         {
                 Telegram telegram;
@@ -213,6 +243,8 @@ class Station final
         Lane *lane_ = nullptr; // senders_ held
         std::unique_ptr<Inbox> made_;
         std::atomic<Inbox *> inbox_{ nullptr };
+        std::unique_ptr<Express> made_express_; // senders_ held
+        std::atomic<Express *> express_{ nullptr };
         std::vector<Late> late_; // senders_ held
         std::atomic<bool> any_late_{ false };
         std::vector<std::shared_ptr<Task>> done_; // senders_ held

@@ -508,11 +508,67 @@ void record_and_replay()
     ::rmdir( directory.c_str() );
 }
 
+// `dispatcher`: who takes and hears what, and what it is told.
+struct Taker
+{
+        static constexpr auto takes = names_of( names::music, names::flood );
+        static constexpr auto hears = names_of( names::hp );
+        static constexpr auto tags = tags_of( Tag( "noisy" ) );
+        static constexpr auto provides = services( Service( "page.show" ).kind( ".md" ) );
+        void receive( Telegraph & /*t*/, const Received & /*r*/ ) noexcept {}
+};
+
+void dispatcher_words()
+{
+    Dispatcher dispatcher;
+    TelegraphUi &ui = dispatcher.ui();
+    auto console = std::make_unique<Console>();
+    TelegraphTools tools( dispatcher, nullptr );
+    CHECK( tools.add_commands( *console ) == 0 );
+    const auto lane = dispatcher.open( sq::messaging::detail::goes_by<Taker>() );
+    CHECK( lane );
+    const Harness<Taker> model( dispatcher, **lane, on_ui_thread );
+
+    const std::vector<std::string> all = run( *console, "dispatcher" );
+    CHECK( has( all, "dispatcher: 1 models" ) );
+    CHECK( all.back().contains( "service page.show for .md: " ) && all.back().contains( "Taker" ) );
+    CHECK( run( *console, "dispatcher find noisy" ).back().contains( "Taker" ) );
+    CHECK( run( *console, "dispatcher find quiet" ).back().contains( "no model has the tag" ) );
+
+    CHECK( run( *console, "dispatcher log settings.music" ).back() == "dispatcher: log, 1 names" );
+    CHECK( ui.set( names::music, true ) == SendResult::sent );
+    CHECK( run( *console, "dispatcher block tag:noisy" ).back() == "dispatcher: block, 3 names" );
+    CHECK( ui.set( names::music, false ) == SendResult::blocked );
+    tools.update( sq::time::now() );
+    CHECK( ( *console->lines().last( 1 ) ).text == "the stage (blocked) set settings.music false" );
+    CHECK( ( *console->lines().last( 2 ) ).text == "the stage set settings.music true" );
+    CHECK( run( *console, "dispatcher express test.flood" ).back() ==
+           "dispatcher: express, 1 names" );
+    const std::vector<std::string> names = run( *console, "dispatcher dump" );
+    const auto of = [&]( std::string_view name ) {
+        const auto at = std::ranges::find_if(
+            names, [&]( const std::string &line ) { return line.starts_with( name ); } );
+        CHECK( at != names.end() );
+        return *at;
+    };
+    CHECK( of( "settings.music:" ).ends_with( "; blocked; logged" ) );
+    CHECK( of( "test.flood:" ).ends_with( "; express; blocked" ) );
+    CHECK( run( *console, "dispatcher allow tag:noisy" ).back() == "dispatcher: allow, 3 names" );
+    CHECK( run( *console, "dispatcher express test.flood off" ).back() ==
+           "dispatcher: express off, 1 names" );
+    CHECK( ui.set( names::music, true ) == SendResult::sent );
+    for( const char *wrong : { "dispatcher nonsense", "dispatcher log", "dispatcher log No Name",
+                               "dispatcher log Name", "dispatcher express tag:noisy" } ) {
+        CHECK( has( run( *console, wrong ), "dispatcher dump: every name" ) );
+    }
+}
+
 } // namespace
 
 int main()
 {
     commands();
+    dispatcher_words();
     names_and_tap();
     record_and_replay();
     std::printf( "telegraph_tools_test: ok (sizeof(TelegraphTools) %zu)\n",

@@ -237,7 +237,12 @@ void one_taker_for_a_name()
         CHECK( second.error().name == names::number.name() );
         // A name of its own beside a taken one: neither is its.
         const std::array both{ names::nothing.name(), names::number.name() };
-        CHECK( !dispatcher->open( { .takes = both, .hears = {}, .rest = false, .type = {} } ) );
+        CHECK( !dispatcher->open( { .takes = both,
+                                    .hears = {},
+                                    .rest = false,
+                                    .provides = {},
+                                    .tags = {},
+                                    .type = {} } ) );
         CHECK( ui.do_( names::nothing ).result == SendResult::nobody );
         CHECK( dispatcher->models() == 1 );
 
@@ -268,10 +273,12 @@ void one_taker_for_a_name()
     for( std::uint32_t i = 1; i <= telegraph_size::routes; ++i ) {
         many.push_back( Name::from_id( i * 7919 ) );
     }
-    const auto full = dispatcher->open( { .takes = many, .hears = {}, .rest = false, .type = {} } );
+    const auto full = dispatcher->open(
+        { .takes = many, .hears = {}, .rest = false, .provides = {}, .tags = {}, .type = {} } );
     CHECK( !full && full.error().why == LaunchRefusal::Why::too_many_names );
     const std::array<Name, 1> first{ many.front() };
-    const auto one = dispatcher->open( { .takes = first, .hears = {}, .rest = false, .type = {} } );
+    const auto one = dispatcher->open(
+        { .takes = first, .hears = {}, .rest = false, .provides = {}, .tags = {}, .type = {} } );
     CHECK( one.has_value() );
     dispatcher->close( **one );
     std::puts( "one taker for a name; a refusal changes nothing; nobody is said" );
@@ -672,6 +679,343 @@ struct Brief
         }
 };
 
+// ---- tags, services, and what the dispatcher is told (1.85.0) -------------------------------
+
+inline constexpr Tag slow_ones{ "slow" };
+inline constexpr Tag caches{ "caches" };
+inline constexpr Service show{ "test.show" };
+inline constexpr Key<std::int64_t, do_> slow{ "slow.step" };
+inline constexpr Key<std::int64_t, do_> urgent{ "slow.urgent" };
+inline constexpr Key<std::int64_t, event> trim{ "all.trim" };
+inline constexpr Key<std::string_view, event> shown{ "test.shown" };
+
+// Writes down what it was given, in order.
+struct Steps
+{
+        static constexpr auto takes = names_of( slow, urgent );
+        static constexpr auto tags = tags_of( slow_ones, caches );
+        explicit Steps( std::vector<std::string> *order ) noexcept
+            : order_( order )
+        {}
+        void receive( Telegraph & /*t*/, const Received &received )
+        {
+            const std::string number = std::to_string( received.telegram.as_integer() );
+            order_->push_back( ( is( received, urgent.name() ) ? "urgent "
+                                 : is( received, trim.name() ) ? "trim "
+                                                               : "slow " ) +
+                               number );
+        }
+
+    private:
+        std::vector<std::string> *order_;
+};
+
+// Shows .md files, and asks for things to be shown.
+struct Pages
+{
+        static constexpr auto takes = names_of( names::go );
+        static constexpr auto provides = services( show.kind( ".md" ) );
+        static constexpr auto tags = tags_of( caches );
+        explicit Pages( std::vector<std::string> *said ) noexcept
+            : said_( said )
+        {}
+        void receive( Telegraph &t, const Received &received )
+        {
+            if( const auto asked = request_of( received, show ) ) {
+                said_->push_back( "pages: " + std::string( asked->kind ) + " " +
+                                  std::string( asked->what ) );
+                CHECK( t.answer( received, shown, asked->what ) == SendResult::sent );
+            } else if( is( received, trim.name() ) ) {
+                said_->push_back( "pages: trim" );
+            }
+        }
+
+    private:
+        std::vector<std::string> *said_;
+};
+
+struct AsksToShow
+{
+        static constexpr auto takes = names_of( names::number );
+        static constexpr auto hears = names_of( shown );
+        AsksToShow( std::vector<std::string> *said, std::vector<SendResult> *results ) noexcept
+            : said_( said )
+            , results_( results )
+        {}
+        void receive( Telegraph &t, const Received &received )
+        {
+            if( received.answer ) {
+                said_->push_back( "answered " + std::string( received.as_text() ) );
+                return;
+            }
+            constexpr std::array<std::string_view, 3> kinds{ ".md", ".png", "" };
+            const auto kind = kinds[static_cast<std::size_t>( received.telegram.as_integer() )];
+            results_->push_back( t.request( show, kind, "/a/b" ).result );
+        }
+
+    private:
+        std::vector<std::string> *said_;
+        std::vector<SendResult> *results_;
+};
+
+void the_express_line()
+{
+    Dispatcher dispatcher;
+    std::vector<std::string> order;
+    const auto model = launch<Steps>( dispatcher, on_ui_thread, &order );
+    TelegraphUi &ui = dispatcher.ui();
+    CHECK( dispatcher.express( urgent.name() ) );
+    for( std::int64_t i = 0; i < 200; ++i ) {
+        CHECK( ui.do_( slow, i ).result == SendResult::sent );
+    }
+    CHECK( ui.do_( urgent, std::int64_t{ 1 } ).result == SendResult::sent );
+    while( model->turn() != 0 ) {
+    }
+    CHECK( order.size() == 201 && order[0] == "urgent 1" && order[1] == "slow 0" );
+
+    // A stream of them does not keep the others out: after 16, one of those.
+    order.clear();
+    CHECK( ui.do_( slow, std::int64_t{ 7 } ).result == SendResult::sent );
+    for( std::int64_t i = 0; i < 32; ++i ) {
+        CHECK( ui.do_( urgent, i ).result == SendResult::sent );
+    }
+    CHECK( ui.do_( urgent, std::int64_t{ 32 } ).result == SendResult::full ); // and says when full
+    while( model->turn() != 0 ) {
+    }
+    CHECK( order.size() == 33 && order[15] == "urgent 15" && order[16] == "slow 7" );
+
+    // Told otherwise: in its turn.
+    order.clear();
+    CHECK( dispatcher.express( urgent.name(), false ) );
+    CHECK( ui.do_( slow, std::int64_t{ 1 } ).result == SendResult::sent );
+    CHECK( ui.do_( urgent, std::int64_t{ 2 } ).result == SendResult::sent );
+    while( model->turn() != 0 ) {
+    }
+    CHECK( ( order == std::vector<std::string>{ "slow 1", "urgent 2" } ) );
+}
+
+void blocked_and_logged()
+{
+    Dispatcher dispatcher;
+    std::vector<std::string> order;
+    const auto model = launch<Steps>( dispatcher, on_ui_thread, &order );
+    TelegraphUi &ui = dispatcher.ui();
+    CHECK( dispatcher.log( slow.name() ) );
+    CHECK( ui.do_( slow, std::int64_t{ 1 } ).result == SendResult::sent );
+    CHECK( dispatcher.block( slow.name() ) );
+    CHECK( ui.do_( slow, std::int64_t{ 2 } ).result == SendResult::blocked );
+    CHECK( ui.do_( urgent, std::int64_t{ 3 } ).result == SendResult::sent ); // another name
+    const std::vector<Traffic> traffic = dispatcher.take_traffic();
+    CHECK( traffic.size() == 2 && !traffic[0].blocked && traffic[1].blocked );
+    CHECK( traffic[1].telegram.as_integer() == 2 && traffic[1].from == 0 );
+    CHECK( dispatcher.take_traffic().empty() );
+    CHECK( dispatcher.allow( slow.name() ) && dispatcher.quiet( slow.name() ) );
+    // By a tag: every name its models take.
+    CHECK( dispatcher.block( slow_ones ) == 2 );
+    CHECK( ui.do_( urgent, std::int64_t{ 4 } ).result == SendResult::blocked );
+    CHECK( dispatcher.allow( slow_ones ) == 2 );
+    CHECK( ui.do_( slow, std::int64_t{ 5 } ).result == SendResult::sent );
+    CHECK( dispatcher.take_traffic().empty() );
+    while( model->turn() != 0 ) {
+    }
+    CHECK( ( order == std::vector<std::string>{ "slow 1", "urgent 3", "slow 5" } ) );
+}
+
+void to_all_with_a_tag()
+{
+    Dispatcher dispatcher;
+    std::vector<std::string> order;
+    std::vector<std::string> said;
+    const auto steps = launch<Steps>( dispatcher, on_ui_thread, &order );
+    CHECK( dispatcher.ui().to_all( caches, trim, std::int64_t{ 1 } ) == 1 );
+    const auto pages = launch<Pages>( dispatcher, on_ui_thread, &said );
+    CHECK( dispatcher.ui().to_all( caches, trim, std::int64_t{ 2 } ) == 2 );
+    CHECK( dispatcher.ui().to_all( Tag( "nobody" ), trim, std::int64_t{ 3 } ) == 0 );
+    while( steps->turn() + pages->turn() != 0 ) {
+    }
+    CHECK( ( order == std::vector<std::string>{ "trim 1", "trim 2" } ) );
+    CHECK( ( said == std::vector<std::string>{ "pages: trim" } ) );
+    CHECK( dispatcher.find( caches ).size() == 2 && dispatcher.find( slow_ones ).size() == 1 );
+}
+
+void services_of_an_app()
+{
+    using Why = LaunchRefusal::Why;
+    Dispatcher dispatcher;
+    TelegraphUi &ui = dispatcher.ui();
+    std::vector<std::string> said;
+    std::vector<SendResult> results;
+    const auto asker = launch<AsksToShow>( dispatcher, on_ui_thread, &said, &results );
+    const auto run = [&]( const auto &...models ) {
+        while( ( asker->turn() + ... + models->turn() ) != 0 ) {
+        }
+    };
+    // No one provides it: said to who asked, and kept for the stage, since the
+    // stage's telegram began it.
+    CHECK( ui.do_( names::number, std::int64_t{ 0 } ).result == SendResult::sent );
+    run();
+    CHECK( results.back() == SendResult::nobody );
+    const auto missing = ui.take_missing();
+    CHECK( missing && missing->service == "test.show" && missing->kind == ".md" );
+    CHECK( !ui.take_missing() );
+
+    auto pages = launch<Pages>( dispatcher, on_ui_thread, &said );
+    CHECK( ui.do_( names::number, std::int64_t{ 0 } ).result == SendResult::sent );
+    run( pages );
+    CHECK( results.back() == SendResult::sent );
+    CHECK( ( said == std::vector<std::string>{ "pages: .md /a/b", "answered /a/b" } ) );
+    CHECK( ui.do_( names::number, std::int64_t{ 1 } ).result == SendResult::sent ); // .png
+    run( pages );
+    CHECK( results.back() == SendResult::nobody && ui.take_missing()->kind == ".png" );
+
+    // A second provider of the same is refused, whoever it is, with nothing changed.
+    ModelNames second;
+    static constexpr auto same = services( show.kind( ".md" ) );
+    second.provides = same;
+    const auto refused = dispatcher.open( second );
+    CHECK( !refused && refused.error().why == Why::name_taken );
+    CHECK( !ui.provide( show.kind( ".md" ) ) );
+    CHECK( dispatcher.providers().size() == 1 );
+
+    // The stage does for any kind; the very kind still goes to Pages.
+    CHECK( ui.provide( show ) );
+    said.clear();
+    CHECK( ui.do_( names::number, std::int64_t{ 0 } ).result == SendResult::sent );
+    CHECK( ui.do_( names::number, std::int64_t{ 1 } ).result == SendResult::sent );
+    run( pages );
+    struct Asks
+    {
+            void asked( const Received &received )
+            {
+                const auto request = request_of( received, show );
+                CHECK( request && request->kind == ".png" && request->what == "/a/b" );
+                later = received.to_answer();
+            }
+            std::optional<Received> later;
+    } stage;
+    static_cast<void>( ui.drain( stage ) );
+    CHECK( ui.answer( *stage.later, shown, std::string_view( "stage" ) ) == SendResult::sent );
+    run( pages );
+    CHECK( ( said ==
+             std::vector<std::string>{ "pages: .md /a/b", "answered /a/b", "answered stage" } ) );
+    const std::vector<Provider> all = dispatcher.providers();
+    CHECK( all.size() == 2 && all[0].by.contains( "Pages" ) && all[1].by == "the stage" );
+    CHECK( all[0].kind == ".md" && all[1].kind.empty() );
+
+    // A provider that ends gives its services back.
+    pages.reset();
+    CHECK( dispatcher.providers().size() == 1 );
+    CHECK( ui.do_( names::number, std::int64_t{ 0 } ).result == SendResult::sent );
+    run();
+    CHECK( results.back() == SendResult::sent ); // to the one for any
+}
+
+// Three threads ask a fourth for its service, while the UI tells the
+// dispatcher to log, block and hurry what they use: each ask is answered, or
+// was refused and says so.
+struct Printer
+{
+        static constexpr auto takes = names_of( names::nothing );
+        static constexpr auto provides = services( show );
+        void receive( Telegraph &t, const Received &received ) noexcept
+        {
+            if( const auto asked = request_of( received, show ) ) {
+                static_cast<void>( t.answer( received, shown, asked->what ) );
+            }
+        }
+};
+template<int N>
+struct Asking
+{
+        static constexpr std::array takes{ Name::from_id( 4000 + N ) };
+        static constexpr std::int64_t rounds = 2000;
+        explicit Asking( std::atomic<std::int64_t> *settled ) noexcept
+            : settled_( settled )
+        {}
+        void receive( Telegraph &t, const Received & /*received*/ ) noexcept
+        {
+            for( ; asked_ < rounds; ) {
+                ++asked_;
+                if( t.request( show, ".txt", "/a/path/of/some/length" ).result ==
+                    SendResult::sent ) {
+                    return; // its answer brings the next
+                }
+                settled_->fetch_add( 1 ); // refused: blocked, or its queue full
+            }
+        }
+        std::int64_t asked_ = 0;
+        std::atomic<std::int64_t> *settled_;
+};
+
+void services_across_threads()
+{
+    Dispatcher dispatcher;
+    TelegraphUi &ui = dispatcher.ui();
+    std::atomic<std::int64_t> refused{ 0 };
+    const auto printer = launch<Printer>( dispatcher );
+    const auto a = launch<Asking<1>>( dispatcher, &refused );
+    const auto b = launch<Asking<2>>( dispatcher, &refused );
+    const auto c = launch<Asking<3>>( dispatcher, &refused );
+    for( const std::uint64_t id : { 4001U, 4002U, 4003U } ) {
+        const Telegram go = Telegram::integer( Verb::do_, { Name::from_id( id ), 0 }, 1 );
+        CHECK( ui.send( go, {} ) == SendResult::sent );
+    }
+    std::size_t logged = 0;
+    for( int i = 0; i < 300; ++i ) {
+        CHECK( dispatcher.log( show.name() ) );
+        CHECK( dispatcher.express( show.name(), i % 2 == 0 ) );
+        CHECK( i % 5 != 0 || dispatcher.block( show.name() ) );
+        std::this_thread::sleep_for( 50us );
+        CHECK( dispatcher.allow( show.name() ) );
+        logged += dispatcher.take_traffic().size();
+        static_cast<void>( ui.drain() );
+    }
+    CHECK( logged != 0 );
+    std::printf( "services across threads: %zu asks logged, %lld refused\n", logged,
+                 static_cast<long long>( refused.load() ) );
+}
+
+// Takes and drops a name while another model sends to it.
+struct Comes
+{
+        static constexpr auto takes = names_of( names::go );
+        void receive( Telegraph &t, const Received &received ) noexcept
+        {
+            if( is( received, names::go.name() ) ) {
+                if( received.telegram.as_integer() == 1 ) {
+                    CHECK( t.take( names::number ) );
+                } else {
+                    t.drop( names::number );
+                }
+                CHECK( t.state( names::level, received.telegram.as_integer() ) ==
+                       SendResult::sent );
+            } else {
+                ++got;
+            }
+        }
+        std::int64_t got = 0;
+};
+
+void taken_while_running()
+{
+    Dispatcher dispatcher;
+    TelegraphUi &ui = dispatcher.ui();
+    const auto comes = launch<Comes>( dispatcher );
+    CHECK( ui.set( names::number, std::int64_t{ 0 } ) == SendResult::nobody );
+    for( int round = 0; round < 50; ++round ) {
+        CHECK( ui.do_( names::go, std::int64_t{ 1 } ).result == SendResult::sent );
+        CHECK( wait_for( ui, [&] { return ui.value( names::level ) == 1; } ) );
+        CHECK( !ui.take( names::number.name() ) ); // a widget cannot have it too
+        CHECK( ui.set( names::number, std::int64_t{ round } ) == SendResult::sent );
+        CHECK( ui.do_( names::go, std::int64_t{ 0 } ).result == SendResult::sent );
+        CHECK( wait_for( ui, [&] { return ui.value( names::level ) == 0; } ) );
+        CHECK( ui.take( names::number.name() ) ); // and now it can
+        CHECK( ui.set( names::number, std::int64_t{ round } ) == SendResult::sent );
+        static_cast<void>( ui.drain() );
+        ui.drop( names::number.name() );
+    }
+}
+
 void ends_while_others_send()
 {
     const auto dispatcher = std::make_unique<Dispatcher>();
@@ -703,6 +1047,13 @@ int main()
     lists_of_several_models();
     a_loop_of_its_own();
     ends_while_others_send();
+    the_express_line();
+    blocked_and_logged();
+    to_all_with_a_tag();
+    services_of_an_app();
+    services_across_threads();
+    taken_while_running();
+    std::puts( "the express line, blocks and logs, tags, services, names taken while running" );
     std::printf(
         "dispatcher_test: ok (sizeof(Dispatcher) %zu, a model's line %zu and its rings %zu)\n",
         sizeof( Dispatcher ), sizeof( detail::Lane ),

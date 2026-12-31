@@ -660,6 +660,19 @@ bool Stage::Drawing::restyle( const gui::Tokens &tokens, std::string &why )
     return true;
 }
 
+/// A name a screen or widget took, and what is told of it.
+struct Stage::Takes final
+{
+        struct One final
+        {
+                messaging::Name name;
+                Asked told;
+                std::uint32_t turn = 0;
+        };
+        std::vector<One> names;
+        std::uint32_t turns = 0;
+};
+
 Stage::Stage( messaging::TelegraphUi &telegraph ) noexcept
     : telegraph_( telegraph )
 {
@@ -891,6 +904,12 @@ void Stage::clear() noexcept
     // Settings showed "no custom type settings_view" (Dec 2026).
     if( drawing_ != nullptr ) {
         show_top();
+    }
+    // The widgets gave theirs back; what was kept was this launch's.
+    if( takes_ != nullptr ) {
+        for( const Takes::One &one : std::exchange( takes_->names, {} ) ) {
+            telegraph_.drop( one.name );
+        }
     }
 }
 
@@ -1355,10 +1374,12 @@ void Stage::update( std::chrono::nanoseconds delta ) noexcept
             {
                 stage->changed( received );
             }
+            void asked( const messaging::Received &received ) noexcept { stage->asked( received ); }
     };
     settle(); // a list knows its height before it asks for rows
     Showing showing{ this };
     static_cast<void>( telegraph_.drain( showing ) );
+    say_missing();
     ask_views();
     send_edits();
     if( gui::Ui *widgets = ui() ) {
@@ -2543,22 +2564,37 @@ void Stage::close_pane( Pane &pane ) noexcept
         }
     }
     --pane_count_;
+    const detail::ScreenEntry *screen = pane.shown.screen;
     pane.shown = {};
     pane.frame = nullptr;
     pane.order = 0;
     pane.kept = {};
+    if( screen != nullptr && screen->closed != nullptr ) {
+        screen->closed( *this );
+    }
 }
 
 void Stage::drop_panes() noexcept
 {
     // Their windows, if built, go with the screen's content.
-    for( Pane &pane : panes_ ) {
+    std::array<const detail::ScreenEntry *, max_panes> screens{};
+    for( std::size_t i = 0; i < panes_.size(); ++i ) {
+        Pane &pane = panes_[i];
+        screens[i] = pane.order != 0 ? pane.shown.screen : nullptr;
         pane.shown = {};
         pane.frame = nullptr;
         pane.order = 0;
         pane.kept = {};
     }
     pane_count_ = 0;
+    // Told once none is open: one may ask for another.
+    const bool was = std::exchange( dispatching_, true );
+    for( const detail::ScreenEntry *screen : screens ) {
+        if( screen != nullptr && screen->closed != nullptr ) {
+            screen->closed( *this );
+        }
+    }
+    dispatching_ = was;
 }
 
 namespace
@@ -2893,6 +2929,116 @@ void Stage::blank( Binding &binding ) noexcept
             break;
     }
     applying_ = false;
+}
+
+void Taken::give_back() noexcept
+{
+    if( Stage *stage = std::exchange( stage_, nullptr ) ) {
+        stage->give_back( name_, turn_ );
+    }
+}
+
+Taken Stage::take_name( messaging::Name name, Asked told )
+{
+    if( !telegraph_.take( name ) ) {
+        say( "stage: take: a model or a screen takes that name already" );
+        return {};
+    }
+    return took( name, std::move( told ) );
+}
+
+Taken Stage::took( messaging::Name name, Asked told )
+{
+    if( takes_ == nullptr ) {
+        takes_ = std::make_unique<Takes>();
+    }
+    takes_->names.push_back( { name, std::move( told ), ++takes_->turns } );
+    return { *this, name, takes_->turns };
+}
+
+Taken Stage::provide( const messaging::Service &service, std::string_view kind, Provides told )
+{
+    const messaging::ServiceKind provided = service.kind( kind );
+    if( !telegraph_.provide( provided ) ) {
+        say( "stage: provide %.*s: someone does already", static_cast<int>( service.text().size() ),
+             service.text().data() );
+        return {};
+    }
+    return took( provided.name,
+                 [service, told = std::move( told )]( const messaging::Received &received ) {
+                     if( const auto request = messaging::request_of( received, service ) ) {
+                         told( received, *request );
+                     }
+                 } );
+}
+
+void Stage::give_back( messaging::Name name, std::uint32_t turn ) noexcept
+{
+    const auto same = [&]( const Takes::One &one ) { return one.turn == turn; };
+    if( std::erase_if( takes_->names, same ) != 0 ) {
+        telegraph_.drop( name );
+    }
+}
+
+void Stage::asked( const messaging::Received &received ) noexcept
+{
+    if( takes_ == nullptr ) {
+        return;
+    }
+    const auto one =
+        std::ranges::find( takes_->names, received.telegram.address().name, &Takes::One::name );
+    if( one == takes_->names.end() ) {
+        return; // given back since it was sent
+    }
+    // A copy: it may give the name back. And the screen it is on outlives
+    // the call, so a navigation it asks for waits, as one of an event does.
+    const Asked told = one->told;
+    const bool was = std::exchange( dispatching_, true );
+    told( received );
+    dispatching_ = was;
+    if( !was ) {
+        flush();
+    }
+}
+
+namespace
+{
+
+/// What no one could do: for the pane below, which says so.
+std::string nobody_does;
+
+/// A person asked for something no part of the app provides.
+struct NobodyPane final
+{
+        static constexpr std::string_view name = "nobody_does";
+        static constexpr std::string_view title = "Nothing here can do that";
+        static constexpr bool modal = true;
+        static constexpr bool fit = true;
+        static constexpr bool close = true;
+        static void build( gui::LayoutWriter &root )
+        {
+            root.add<gui::Label>( "No part of this app provides:" );
+            root.row().add<gui::Label>( nobody_does );
+        }
+};
+
+} // namespace
+
+void Stage::say_missing() noexcept
+{
+    const auto missing = telegraph_.take_missing();
+    if( !missing ) {
+        return;
+    }
+    nobody_does = missing->service;
+    if( !missing->kind.empty() ) {
+        nobody_does += ' ';
+        nobody_does += missing->kind;
+    }
+    say( "stage: no one provides %s", nobody_does.c_str() );
+    if( depth_ != 0 && !pane_open( NobodyPane::name ) ) {
+        static_cast<void>( open<NobodyPane>() );
+    }
 }
 
 void Stage::changed( const messaging::Received &received ) noexcept
@@ -3285,7 +3431,7 @@ void Stage::size_lists() noexcept
     // and their items' values in at most half the cache, shared by the lists
     // shown. Its buffer is its one allocation, made here (7.8: a frame made
     // it, once the list had a height).
-    const std::size_t shown_lists = lists();
+    const std::size_t shown_lists = std::max<std::size_t>( lists(), 1 );
     for( ListBinding &shown : drawing_->lists ) {
         if( shown.list == nullptr || !shown.kept.empty() ) {
             continue;

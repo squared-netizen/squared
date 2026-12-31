@@ -162,6 +162,97 @@ std::int64_t value_of( TelegraphUi &ui, const K &key )
     return ui.value( key ).value_or( -1 );
 }
 
+// Two parts with a tag, a service of one, and a name taken while running.
+inline constexpr Tag tidy{ "tidy" };
+inline constexpr Tag first{ "first" };
+inline constexpr Service print{ "test.print" };
+inline constexpr Key<std::int64_t, event> sweep{ "all.sweep" };
+inline constexpr Key<std::int64_t, state> swept{ "all.swept" };
+inline constexpr Key<std::string_view, event> printed{ "test.printed" };
+inline constexpr Key<std::string_view, state> heard{ "one.heard" };
+inline constexpr Key<std::int64_t, set> spare{ "test.spare" };
+inline constexpr Key<std::int64_t, state> spared{ "test.spared" };
+
+struct One
+{
+        static constexpr std::array takes{ names::shell_in.name() };
+        static constexpr auto tags = tags_of( tidy, first );
+        void receive( Telegraph &t, const Received &received )
+        {
+            if( received.answer ) {
+                static_cast<void>( t.state( heard, received.as_text() ) );
+            } else if( received.telegram.address().name == sweep.name() ) {
+                static_cast<void>( t.state( swept, ++swept_ ) );
+            } else {
+                // Its own Composite's part provides it: asked as any model is.
+                CHECK( t.request( print, ".txt", "hello" ).result == SendResult::sent );
+                static_cast<void>( t.to_all( tidy, sweep, std::int64_t{ 1 } ) ); // to Two alone
+            }
+        }
+
+    private:
+        std::int64_t swept_ = 0;
+};
+struct Two
+{
+        static constexpr std::array takes{ names::files_in.name() };
+        static constexpr auto tags = tags_of( tidy );
+        static constexpr auto provides = services( print );
+        void receive( Telegraph &t, const Received &received )
+        {
+            const Name name = received.telegram.address().name;
+            if( const auto asked = request_of( received, print ) ) {
+                const std::string text = std::string( asked->kind ) + std::string( asked->what );
+                CHECK( t.answer( received, printed, std::string_view( text ) ) ==
+                       SendResult::sent );
+            } else if( name == sweep.name() ) {
+                static_cast<void>( t.state( swept, sweeps_ += 100 ) );
+            } else if( name == spare.name() ) {
+                static_cast<void>( t.state( spared, received.telegram.as_integer() ) );
+            } else {
+                CHECK( received.telegram.as_integer() == 1 ? t.take( spare )
+                                                           : ( t.drop( spare ), true ) );
+            }
+        }
+
+    private:
+        std::int64_t sweeps_ = 0;
+};
+static_assert( Composite<One, Two>::tags.size() == 2 && Composite<One, Two>::provides.size() == 1 );
+
+void tags_services_and_taken_names()
+{
+    using Both = Composite<One, Two>;
+    const auto dispatcher = std::make_unique<Dispatcher>();
+    TelegraphUi &ui = dispatcher->ui();
+    const auto lane = dispatcher->open( detail::goes_by<Both>() );
+    CHECK( lane );
+    Harness<Both> runner( *dispatcher, **lane, on_ui_thread );
+    const auto turns = [&] {
+        while( runner.turn() != 0 ) {
+        }
+        static_cast<void>( ui.drain() );
+    };
+    CHECK( ui.do_( names::shell_in, std::int64_t{ 1 } ).result == SendResult::sent );
+    turns();
+    CHECK( ui.value( heard ) == ".txthello" ); // the answer, to the part that asked
+    CHECK( value_of( ui, swept ) == 100 );     // Two; not One, which said it
+    CHECK( ui.to_all( first, sweep, std::int64_t{ 1 } ) == 1 );
+    turns();
+    CHECK( value_of( ui, swept ) == 1 ); // One alone has the tag
+
+    CHECK( ui.set( spare, std::int64_t{ 7 } ) == SendResult::nobody );
+    CHECK( ui.do_( names::files_in, std::int64_t{ 1 } ).result == SendResult::sent );
+    turns();
+    CHECK( ui.set( spare, std::int64_t{ 7 } ) == SendResult::sent );
+    turns();
+    CHECK( value_of( ui, spared ) == 7 );
+    CHECK( ui.do_( names::files_in, std::int64_t{ 0 } ).result == SendResult::sent );
+    turns();
+    CHECK( ui.set( spare, std::int64_t{ 7 } ) == SendResult::nobody );
+    std::puts( "  ok   tags, a service and a name taken while running, part by part" );
+}
+
 void routes_by_name()
 {
     auto line = std::make_unique<TelegraphLine>();
@@ -245,6 +336,7 @@ int main()
     routes_by_name();
     timers();
     descriptors();
+    tags_services_and_taken_names();
     std::puts( "composite test passed" );
     return 0;
 }

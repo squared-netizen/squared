@@ -765,6 +765,48 @@ are in `model-threads-decisions.md` beside it.
   UndefinedBehaviorSanitizer; with the senders' mutex taken out on purpose
   the first reports it and the test fails.
 
+### Tags, services, and what the dispatcher is told (1.85.0)
+
+`tag.cppm`, `service.cppm`, and more bits in the directory's word.
+
+- **One word more to read, none to send.** A sender reads one word for a
+  name already; bits 20 to 23 say `express`, `blocked`, `logged`, and that
+  the stage takes it. A name with none of them set takes one test more.
+- **A tag is a name in the same table**, hashed from another seed, whose
+  hearers are the models that have it. `to_all` sends the event to those,
+  with 16 bits of the tag where an answer would have its number, so a
+  `Composite` knows which of its parts it is for. No answer can be asked of
+  all, so the place is free.
+- **The express line** is a ring of its own at the station: 32 telegrams and
+  1 KB of text, made when first used. The model looks at it before each other
+  telegram. Chosen over a place at the front of the one ring (its reader
+  would have to move what waits).
+- **A service is a name too**: a hash of the service, or of it and the kind.
+  Who provides one takes that name, so "one provider", "refused, nothing
+  changed" and "given back when the model ends" are the directory's own, and
+  finding one is one look, or two when only the one for any kind is there.
+  The request is text, `kind`, a line end, `what`: the provider of any kind
+  has to be told which.
+- **A screen's names** are the stage's (bit 23): a model's `do` to one goes
+  down its line to the UI and is handed over in `drain`, in its order among
+  what that model says. The stage keeps the functions
+  (`Stage::Takes`, made with the first), the widget a `Taken`. A name
+  dropped between the send and the drain is dropped quietly.
+- **"Nothing here can do that".** The telegraph knows whether what a model is
+  handling came from the stage (`Lane::person`). A request that finds no one
+  then is kept for the stage (`Dispatcher::no_provider`), which opens a pane.
+  A timer's or another model's is only told `nobody`.
+- **Found on the way (fixed in 1.84.0):** the ring wrote a text's telegram
+  anew and lost its `PostMark`, so an answer of text was not known as one.
+- **Tested** (`dispatcher_test.cpp`, `composite_test.cpp`, `stage_test.cpp`,
+  `file_dialog_test.cpp`): an express telegram behind 200, taken first; 16,
+  then another; full said; blocked, logged, by name and by tag; a tag to
+  models and to parts, not to who said it; the very kind before any, a second
+  provider refused, services back as a model ends; three threads that ask a
+  fourth 6,000 times while the UI logs, blocks and hurries the name; a widget
+  that leaves its screen from its own call; one dialog for two requests.
+  Clean under the same sanitizers.
+
 ## The workbench (1.84.0)
 
 `Telegraph::work` (`telegraph.cppm`), `Job` and `detail::Helpers` (`job.cppm`,
@@ -892,10 +934,10 @@ and the reader share (for the terminal: `term/src/screen_layout.cppm`).
 | `ValueCache` | 88, plus the storage it is given |
 | `ModelList` | 96, plus 4 bytes a row of its window (and a shared scratch as large) |
 | `ListWindow` | 24 |
-| `Dispatcher` | 29,016 at the default knobs, 26 KB of it the UI's cache; 4 KB of names (`detail::Directory`) with the first model |
-| `detail::Lane` | 1,216, plus its two rings: 32 KB at the default knobs, or what the model's `HarnessSettings` say. When first needed: 17,496 for states held back, and 624 plus a window for each list |
-| `detail::Station` | 96, 16 of them in the dispatcher; its queue of 64 telegrams and 8 KB of text when another model first sends there |
-| `TelegraphLine` | 29,088: a dispatcher with one line open |
+| `Dispatcher` | 29,440 at the default knobs, 26 KB of it the UI's cache; 4 KB of names (`detail::Directory`) with the first model |
+| `detail::Lane` | 1,280, plus its two rings: 32 KB at the default knobs, or what the model's `HarnessSettings` say. When first needed: 17,496 for states held back, and 624 plus a window for each list |
+| `detail::Station` | 144, 16 of them in the dispatcher; 2.2 KB for its express line, when first used; its queue of 64 telegrams and 8 KB of text when another model first sends there |
+| `TelegraphLine` | 29,512: a dispatcher with one line open |
 | `Job` | 24; a job itself is one allocation, about 150 bytes and what it holds, and its stop state another |
 | `SnapshotChannel` | 120, plus its three buffers (the heap's, as large as the largest snapshot written into each) |
 | `SnapshotKey` | 16 (a constant) |

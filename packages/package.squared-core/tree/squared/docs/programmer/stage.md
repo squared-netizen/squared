@@ -517,6 +517,37 @@ A button's tap (its `tap` in a layout file) does what it reads
 | `back` | what the back button does: the top pane, else back; at the first screen with no pane open, leave |
 | `quit` | quit |
 
+## Names a screen takes
+
+A model sends to a name; a widget can be the one that takes it, while it is
+there:
+
+```cpp
+class CodeView final : public sq::gui::Widget {
+public:
+    explicit CodeView( sq::Stage &stage )
+        : flash_( stage.take( names::code_flash,
+                              [this]( std::string_view text ) { flash( text ); } ) )
+    {}
+private:
+    sq::Taken flash_; // given back as the widget goes
+};
+```
+
+The function is called on the UI's thread with the key's value, or with
+nothing, or with the whole `Received` to answer it. It may navigate: the
+screen goes after the call. Empty (`if( flash_ )`) when a model or another
+widget has the name. Before the screen opens and after it closes, a model
+that sends there is told `nobody`: so what should still be there later is a
+`state`, shown by a binding, and this is for what matters only now.
+
+`stage.provide( service, kind, told )` does the same for a service
+([messaging](messaging.md#asking-for-a-service)). `Taken::keep()` keeps one
+until the launch ends, for what `squared_main` takes.
+
+A pane's screen type may have `static void closed( sq::Stage & )`: called
+once the pane has closed, by a button, by Back or with the screen beneath it.
+
 ## Zoom: the pinch
 
 **Every squared app zooms with two fingers**, as Termux does (12.6b): spread
@@ -646,7 +677,7 @@ Nothing stops the app; each failure is one line to the platform's report
 ## Memory
 
 The App is made once, in static storage, not on the heap: the dispatcher
-(29,016 bytes at the default sizes, most of it the UI's latest values) and
+(29,440 bytes at the default sizes, most of it the UI's latest values) and
 about 5 KB more
 (the Stage's: its stack, the added screens and custom types, the pane
 slots, and 2,960 bytes of what 16 screens and 4 panes keep), and the two

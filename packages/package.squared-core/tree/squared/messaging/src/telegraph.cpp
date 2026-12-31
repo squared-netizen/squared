@@ -237,7 +237,11 @@ void Telegraph::idle( int timeout_ms ) noexcept
 SendResult Telegraph::send_state( const Telegram &telegram,
                                   std::span<const std::byte> data ) noexcept
 {
-    const SendResult told = tell_models( telegram, data );
+    const detail::Route route = dispatcher_.directory_.find( telegram.address().name );
+    if( !dispatcher_.lets( route, station(), telegram, data ) ) {
+        return SendResult::blocked;
+    }
+    const SendResult told = tell_models( route, telegram, data );
     SendResult result = try_state( telegram, data );
     if( result == SendResult::full ) {
         // Every held-back entry holds a state still to send: wait for the UI.
@@ -301,7 +305,11 @@ SendResult Telegraph::hold( const Telegram &telegram, std::span<const std::byte>
 SendResult Telegraph::send_event( const Telegram &telegram,
                                   std::span<const std::byte> data ) noexcept
 {
-    const SendResult told = tell_models( telegram, data );
+    const detail::Route route = dispatcher_.directory_.find( telegram.address().name );
+    if( !dispatcher_.lets( route, station(), telegram, data ) ) {
+        return SendResult::blocked;
+    }
+    const SendResult told = tell_models( route, telegram, data );
     const SendResult shown = event_to_ui( telegram, data );
     return told == SendResult::sent ? shown : told;
 }
@@ -389,10 +397,10 @@ namespace
 
 } // namespace
 
-SendResult Telegraph::tell_models( const Telegram &telegram,
+SendResult Telegraph::tell_models( detail::Route route, const Telegram &telegram,
                                    std::span<const std::byte> data ) noexcept
 {
-    unsigned hearers = dispatcher_.directory_.find( telegram.address().name ).hearers();
+    unsigned hearers = route.hearers();
     if( !lane_.parts ) {
         hearers &= ~( 1U << station() ); // what it says itself is no news to it
     }
@@ -417,12 +425,17 @@ SendResult Telegraph::tell_models( const Telegram &telegram,
 
 DoResult Telegraph::ask( const Telegram &telegram, std::span<const std::byte> data ) noexcept
 {
-    std::uint8_t taker = dispatcher_.directory_.find( telegram.address().name ).taker();
-    if( taker == 0 ) {
-        taker = dispatcher_.rest_.load( std::memory_order_relaxed );
+    const detail::Route route = dispatcher_.directory_.find( telegram.address().name );
+    if( !dispatcher_.lets( route, station(), telegram, data ) ) {
+        return { SendResult::blocked, 0 };
     }
-    if( taker == 0 ) {
-        return { SendResult::nobody, 0 };
+    const bool stage = route.is( detail::Route::stage );
+    std::uint8_t taker = route.taker();
+    if( taker == 0 && !stage ) {
+        taker = dispatcher_.rest_.load( std::memory_order_relaxed );
+        if( taker == 0 ) {
+            return { SendResult::nobody, 0 };
+        }
     }
     // 1 to 65,535, then round again: 0 means none.
     lane_.correlation = static_cast<std::uint16_t>( lane_.correlation + 1 );
@@ -431,7 +444,13 @@ DoResult Telegraph::ask( const Telegram &telegram, std::span<const std::byte> da
     }
     const detail::PostMark mark{ .station = station(), .part = lane_.part };
     const Telegram marked = mark.on( telegram.with_correlation( lane_.correlation ) );
-    const SendResult result = said( dispatcher_.stations_[taker].leave( marked, data ) );
+    SendResult result = SendResult::full;
+    if( !stage ) {
+        result = said( dispatcher_.stations_[taker].leave( marked, data,
+                                                           route.is( detail::Route::express ) ) );
+    } else if( const RingResult pushed = push_to_ui( marked, data ); pushed != RingResult::full ) {
+        result = pushed == RingResult::sent ? SendResult::sent : SendResult::too_large;
+    }
     if( result != SendResult::sent ) {
         if( result == SendResult::full ) {
             count_full();
@@ -455,6 +474,117 @@ SendResult Telegraph::send_answer( const Received &request, const Telegram &tele
         count_full();
     }
     return result;
+}
+
+std::size_t Telegraph::send_to_all( const Tag &tag, const Telegram &telegram,
+                                    std::span<const std::byte> data ) noexcept
+{
+    const detail::Route route = dispatcher_.directory_.find( telegram.address().name );
+    if( !dispatcher_.lets( route, station(), telegram, data ) ) {
+        return 0;
+    }
+    unsigned with = dispatcher_.directory_.find( Name::from_id( tag.id ) ).hearers();
+    if( !lane_.parts ) {
+        with &= ~( 1U << station() );
+    }
+    const detail::PostMark mark{ .station = station(), .part = lane_.part };
+    return dispatcher_.leave_with( with, mark.on( telegram.with_correlation( tag.brief() ) ),
+                                   data );
+}
+
+std::size_t Telegraph::find( const Tag &tag ) const noexcept
+{
+    const unsigned with = dispatcher_.directory_.find( Name::from_id( tag.id ) ).hearers();
+    return static_cast<std::size_t>( std::popcount( with ) );
+}
+
+bool Telegraph::take_name( Name name )
+{
+    // Its own from the start, or another part's: nothing changes hands.
+    if( const int part = part_taking( name ); part >= 0 ) {
+        return part == lane_.part;
+    }
+    if( dispatcher_.directory_.find( name ).taker() == station() ) {
+        return !lane_.parts;
+    }
+    if( !dispatcher_.directory_.take( name, station() ) ) {
+        return false;
+    }
+    lane_.taken.push_back( { name, lane_.part } );
+    return true;
+}
+
+void Telegraph::drop_name( Name name ) noexcept
+{
+    const auto mine = [&]( const detail::Lane::Taken &taken ) {
+        return taken.name == name && taken.part == lane_.part;
+    };
+    if( std::erase_if( lane_.taken, mine ) != 0 ) {
+        dispatcher_.directory_.drop( name, station() );
+    }
+}
+
+bool Telegraph::is_taken( Name name ) const noexcept
+{
+    const detail::Route route = dispatcher_.directory_.find( name );
+    return route.taker() != 0 || route.is( detail::Route::stage );
+}
+
+int Telegraph::part_taking( Name name ) const noexcept
+{
+    for( const detail::Lane::Taken &taken : lane_.taken ) {
+        if( taken.name == name ) {
+            return taken.part;
+        }
+    }
+    return -1;
+}
+
+namespace
+{
+
+/// A request as it travels: the kind, a line end, and what to do it with.
+[[nodiscard]] std::string packed_request( std::string_view kind, std::string_view what )
+{
+    assert( !kind.contains( '\n' ) && "a kind is one line" );
+    std::string text( kind );
+    text += '\n';
+    text += what;
+    return text;
+}
+
+[[nodiscard]] Telegram request_to( Name provider, std::string_view text ) noexcept
+{
+    return Telegram::data( Verb::do_, { provider, 0 }, ValueType::text,
+                           { 0, static_cast<std::uint32_t>( text.size() ) } );
+}
+
+} // namespace
+
+DoResult Telegraph::request( const Service &service, std::string_view kind, std::string_view what )
+{
+    const Name provider = dispatcher_.provider_of( service, kind );
+    if( provider == Name{} ) {
+        if( lane_.person ) {
+            dispatcher_.no_provider( service, kind );
+        }
+        return { SendResult::nobody, 0 };
+    }
+    const std::string text = packed_request( kind, what );
+    return ask( request_to( provider, text ), std::as_bytes( std::span( text ) ) );
+}
+
+DoResult TelegraphUi::request( const Service &service, std::string_view kind,
+                               std::string_view what )
+{
+    const Name provider = dispatcher_.provider_of( service, kind );
+    if( provider == Name{} ) {
+        ++dispatcher_.nobody_;
+        dispatcher_.no_provider( service, kind );
+        return { SendResult::nobody, 0 };
+    }
+    const std::string text = packed_request( kind, what );
+    return send_request( request_to( provider, text ), std::as_bytes( std::span( text ) ) );
 }
 
 void Telegraph::as_part( std::size_t part ) noexcept
@@ -519,8 +649,11 @@ std::optional<Received> Telegraph::next() noexcept
         pop_from_ui();
     } else if( holding_ == Holding::from_model ) {
         here().pop();
+    } else if( holding_ == Holding::express ) {
+        here().pop_express();
     }
     holding_ = Holding::nothing;
+    lane_.person = false;
     for( ;; ) {
         const int timeout_ms = between_( harness_, *this );
         if( quitting() ) {
@@ -528,9 +661,19 @@ std::optional<Received> Telegraph::next() noexcept
         }
         flush();
         tell_done();
+        if( express_run_ < 16 ) {
+            if( const auto received = here().front_express() ) {
+                ++express_run_;
+                holding_ = Holding::express;
+                lane_.person = received->from == 0;
+                return received;
+            }
+        }
+        express_run_ = 0;
         while( const auto received = next_from_ui() ) {
             if( !answer_view( *received ) ) {
                 holding_ = Holding::from_ui;
+                lane_.person = true;
                 return received;
             }
             pop_from_ui();
@@ -661,12 +804,24 @@ void TelegraphUi::wake_model( detail::Lane &lane, bool sleeping, bool waiting ) 
 
 SendResult TelegraphUi::push( const Telegram &telegram, std::span<const std::byte> data ) noexcept
 {
-    detail::Lane *lane = dispatcher_.taker_of( telegram.address().name );
+    const detail::Route route = dispatcher_.directory_.find( telegram.address().name );
+    if( !dispatcher_.lets( route, 0, telegram, data ) ) {
+        return SendResult::blocked;
+    }
+    if( route.is( detail::Route::stage ) ) {
+        // A widget's own: told at the next drain, as from a model.
+        dispatcher_.own_.push_back( { telegram, { data.begin(), data.end() } } );
+        return SendResult::sent;
+    }
+    detail::Lane *lane = dispatcher_.taker_of( route );
     if( lane == nullptr ) {
         ++dispatcher_.nobody_;
         return SendResult::nobody;
     }
-    const SendResult result = push_to( *lane, telegram, data );
+    const SendResult result =
+        route.is( detail::Route::express )
+            ? said( dispatcher_.stations_[lane->station].leave( telegram, data, true ) )
+            : push_to( *lane, telegram, data );
     if( result == SendResult::sent && dispatcher_.tap_ != nullptr ) {
         tapped( TapDirection::to_model, telegram, data );
     }
@@ -712,7 +867,8 @@ SendResult TelegraphUi::push_view( const Telegram &telegram ) noexcept
     return result;
 }
 
-DoResult TelegraphUi::request( const Telegram &telegram, std::span<const std::byte> data ) noexcept
+DoResult TelegraphUi::send_request( const Telegram &telegram,
+                                    std::span<const std::byte> data ) noexcept
 {
     // 1 to 65,535, then round again: 0 means none.
     std::uint16_t next = static_cast<std::uint16_t>( dispatcher_.correlation_ + 1 );
@@ -871,10 +1027,73 @@ int TelegraphUi::wake_fd() const noexcept
     return dispatcher_.ui_wake_.fd();
 }
 
+bool TelegraphUi::take( Name name )
+{
+    dispatcher_.directory_.make();
+    return dispatcher_.directory_.take_for_stage( name );
+}
+
+void TelegraphUi::drop( Name name ) noexcept
+{
+    dispatcher_.directory_.drop_for_stage( name );
+    std::erase_if( dispatcher_.provided_, [&]( const Dispatcher::Provided &provided ) {
+        return provided.station == 0 && provided.what.name == name;
+    } );
+}
+
+bool TelegraphUi::provide( const ServiceKind &service )
+{
+    if( !take( service.name ) ) {
+        return false;
+    }
+    dispatcher_.provided_.push_back( { service, 0 } );
+    return true;
+}
+
+std::optional<TelegraphUi::Missing> TelegraphUi::take_missing() noexcept
+{
+    if( dispatcher_.missing_.load( std::memory_order_relaxed ) == nullptr ) {
+        return std::nullopt;
+    }
+    const std::scoped_lock hold( dispatcher_.traffic_mutex_ );
+    const char *service = dispatcher_.missing_.exchange( nullptr, std::memory_order_relaxed );
+    return Missing{ service, std::move( dispatcher_.missing_kind_ ) };
+}
+
+std::size_t TelegraphUi::send_to_all( const Tag &tag, const Telegram &telegram,
+                                      std::span<const std::byte> data ) noexcept
+{
+    const detail::Route route = dispatcher_.directory_.find( telegram.address().name );
+    if( !dispatcher_.lets( route, 0, telegram, data ) ) {
+        return 0;
+    }
+    const unsigned with = dispatcher_.directory_.find( Name::from_id( tag.id ) ).hearers();
+    return dispatcher_.leave_with( with, telegram.with_correlation( tag.brief() ), data );
+}
+
+SendResult TelegraphUi::send_answer( const Received &request, const Telegram &telegram,
+                                     std::span<const std::byte> data ) noexcept
+{
+    const Telegram answer = telegram.with_correlation( request.telegram.correlation() );
+    if( request.from == 0 ) {
+        dispatcher_.own_.push_back( { answer, { data.begin(), data.end() } } );
+        return SendResult::sent;
+    }
+    const detail::PostMark mark{ .station = 0, .part = request.part, .answer = true };
+    return said( dispatcher_.stations_[request.from].leave( mark.on( answer ), data ) );
+}
+
 bool TelegraphUi::ready_to_sleep() noexcept
 {
+    if( !dispatcher_.own_.empty() ) {
+        return false;
+    }
     dispatcher_.ui_sleeping_.store( true, std::memory_order_relaxed );
     std::atomic_thread_fence( std::memory_order_seq_cst );
+    if( dispatcher_.missing_.load( std::memory_order_relaxed ) != nullptr ) {
+        dispatcher_.ui_sleeping_.store( false, std::memory_order_relaxed );
+        return false;
+    }
     for( const auto &lane : dispatcher_.lanes_ ) {
         if( lane != nullptr && lane->to_ui.front().has_value() ) {
             dispatcher_.ui_sleeping_.store( false, std::memory_order_relaxed );
@@ -1012,9 +1231,14 @@ std::expected<detail::Lane *, LaunchRefusal> Dispatcher::open( const ModelNames 
                                                                const HarnessSettings &settings )
 {
     using Why = LaunchRefusal::Why;
+    std::vector<Name> taken( names.takes.begin(), names.takes.end() );
+    for( const ServiceKind &provided : names.provides ) {
+        taken.push_back( provided.name );
+    }
     // Asked first, then done, so a refusal changes nothing.
-    for( const Name name : names.takes ) {
-        if( directory_.find( name ).taker() != 0 ) {
+    for( const Name name : taken ) {
+        const detail::Route route = directory_.find( name );
+        if( route.taker() != 0 || route.is( detail::Route::stage ) ) {
             return std::unexpected( LaunchRefusal{ Why::name_taken, name } );
         }
     }
@@ -1035,9 +1259,18 @@ std::expected<detail::Lane *, LaunchRefusal> Dispatcher::open( const ModelNames 
         directory_.forget( station );
         return std::unexpected( LaunchRefusal{ Why::too_many_names, name } );
     };
-    for( const Name name : names.takes ) {
+    for( const Name name : taken ) {
         if( const auto fit = fits( name, directory_.take( name, station ) ); !fit ) {
             return std::unexpected( fit.error() );
+        }
+    }
+    for( const Tag &tag : names.tags ) {
+        const Name name = Name::from_id( tag.id );
+        if( const auto fit = fits( name, directory_.hear( name, station ) ); !fit ) {
+            return std::unexpected( fit.error() );
+        }
+        if( !std::ranges::contains( tags_, tag ) ) {
+            tags_.push_back( tag );
         }
     }
     for( const Name name : names.hears ) {
@@ -1049,6 +1282,9 @@ std::expected<detail::Lane *, LaunchRefusal> Dispatcher::open( const ModelNames 
     ( *free )->type = names.type;
     ( *free )->visible.store( visible_, std::memory_order_relaxed );
     stations_[station].open( **free );
+    for( const ServiceKind &provided : names.provides ) {
+        provided_.push_back( { provided, station } );
+    }
     if( names.rest ) {
         rest_.store( station, std::memory_order_relaxed );
     }
@@ -1060,6 +1296,7 @@ void Dispatcher::close( detail::Lane &lane ) noexcept
 {
     const std::uint8_t station = lane.station;
     directory_.forget( station );
+    std::erase_if( provided_, [&]( const Provided &one ) { return one.station == station; } );
     std::uint8_t rest = station;
     static_cast<void>( rest_.compare_exchange_strong( rest, 0, std::memory_order_relaxed ) );
     stations_[station].close();
@@ -1078,9 +1315,208 @@ void Dispatcher::has_list( Name view, std::uint8_t station ) noexcept
     static_cast<void>( directory_.take( view, station ) );
 }
 
-detail::Lane *Dispatcher::taker_of( Name name ) noexcept
+// ---- what it may be told ------------------------------------------------------------------------
+
+namespace
 {
-    std::uint8_t taker = directory_.find( name ).taker();
+
+/// The log holds this many between two looks.
+constexpr std::size_t most_traffic = 256;
+
+} // namespace
+
+bool Dispatcher::lets( detail::Route route, std::uint8_t from, const Telegram &telegram,
+                       std::span<const std::byte> data ) noexcept
+{
+    using detail::Route;
+    if( !route.is( Route::blocked | Route::logged ) ) {
+        return true;
+    }
+    const bool blocked = route.is( Route::blocked );
+    if( route.is( Route::logged ) ) {
+        const std::scoped_lock hold( traffic_mutex_ );
+        if( traffic_.size() < most_traffic ) {
+            // Its text from 0, as a tap has it.
+            const ValueType type = telegram.type();
+            const bool with_data = type == ValueType::text || type == ValueType::uids;
+            const Telegram kept =
+                with_data ? Telegram::data( telegram.verb(), telegram.address(), type,
+                                            { 0, static_cast<std::uint32_t>( data.size() ) } )
+                                .with_correlation( telegram.correlation() )
+                          : telegram;
+            traffic_.push_back( { kept, { data.begin(), data.end() }, from, blocked } );
+        }
+    }
+    return !blocked;
+}
+
+Name Dispatcher::provider_of( const Service &service, std::string_view kind ) const noexcept
+{
+    for( const Name name : { service.kind( kind ).name, service.name() } ) {
+        const detail::Route route = directory_.find( name );
+        if( route.taker() != 0 || route.is( detail::Route::stage ) ) {
+            return name;
+        }
+    }
+    return {};
+}
+
+std::size_t Dispatcher::leave_with( unsigned stations, const Telegram &telegram,
+                                    std::span<const std::byte> data ) noexcept
+{
+    std::size_t reached = 0;
+    while( stations != 0 ) {
+        const auto at = static_cast<std::size_t>( std::countr_zero( stations ) );
+        stations &= stations - 1;
+        const detail::PostResult left = stations_[at].leave( telegram, data );
+        reached += left == detail::PostResult::sent ? 1 : 0;
+    }
+    return reached;
+}
+
+bool Dispatcher::express( Name name, bool on )
+{
+    directory_.make();
+    return directory_.mark( name, detail::Route::express, on );
+}
+
+bool Dispatcher::block( Name name )
+{
+    directory_.make();
+    return directory_.mark( name, detail::Route::blocked, true );
+}
+
+bool Dispatcher::allow( Name name )
+{
+    directory_.make();
+    return directory_.mark( name, detail::Route::blocked, false );
+}
+
+bool Dispatcher::log( Name name )
+{
+    directory_.make();
+    return directory_.mark( name, detail::Route::logged, true );
+}
+
+bool Dispatcher::quiet( Name name )
+{
+    directory_.make();
+    return directory_.mark( name, detail::Route::logged, false );
+}
+
+std::size_t Dispatcher::mark_all( const Tag &tag, std::uint64_t flag, bool on )
+{
+    const unsigned with = directory_.find( Name::from_id( tag.id ) ).hearers();
+    std::vector<Name> names;
+    directory_.each( [&]( Name name, detail::Route route ) {
+        if( route.taker() != 0 && ( with & ( 1U << route.taker() ) ) != 0 ) {
+            names.push_back( name );
+        }
+    } );
+    for( const Name name : names ) {
+        static_cast<void>( directory_.mark( name, flag, on ) );
+    }
+    return names.size();
+}
+
+std::size_t Dispatcher::block( const Tag &tag )
+{
+    return mark_all( tag, detail::Route::blocked, true );
+}
+
+std::size_t Dispatcher::allow( const Tag &tag )
+{
+    return mark_all( tag, detail::Route::blocked, false );
+}
+
+std::size_t Dispatcher::log( const Tag &tag )
+{
+    return mark_all( tag, detail::Route::logged, true );
+}
+
+std::size_t Dispatcher::quiet( const Tag &tag )
+{
+    return mark_all( tag, detail::Route::logged, false );
+}
+
+std::vector<Traffic> Dispatcher::take_traffic()
+{
+    const std::scoped_lock hold( traffic_mutex_ );
+    return std::exchange( traffic_, {} );
+}
+
+std::string_view Dispatcher::type_at( std::uint8_t place ) const noexcept
+{
+    if( place == 0 ) {
+        return "the stage";
+    }
+    return place < lanes_.size() && lanes_[place] != nullptr ? lanes_[place]->type
+                                                             : std::string_view{};
+}
+
+std::vector<std::string_view> Dispatcher::find( const Tag &tag ) const
+{
+    std::vector<std::string_view> types;
+    const unsigned with = directory_.find( Name::from_id( tag.id ) ).hearers();
+    for( std::uint8_t place = 1; place <= most_models; ++place ) {
+        if( ( with & ( 1U << place ) ) != 0 ) {
+            types.push_back( type_at( place ) );
+        }
+    }
+    return types;
+}
+
+std::vector<NameEntry> Dispatcher::dump() const
+{
+    std::vector<NameEntry> names;
+    directory_.each( [&]( Name name, detail::Route route ) {
+        const auto same = [&]( const Tag &tag ) { return tag.id == name.id; };
+        if( std::ranges::any_of( tags_, same ) || route.word == 0 ) {
+            return;
+        }
+        NameEntry entry;
+        entry.name = name;
+        if( route.taker() != 0 || route.is( detail::Route::stage ) ) {
+            entry.taker = type_at( route.taker() );
+        }
+        for( std::uint8_t place = 1; place <= most_models; ++place ) {
+            if( ( route.hearers() & ( 1U << place ) ) != 0 ) {
+                entry.hearers.push_back( type_at( place ) );
+            }
+        }
+        entry.express = route.is( detail::Route::express );
+        entry.blocked = route.is( detail::Route::blocked );
+        entry.logged = route.is( detail::Route::logged );
+        names.push_back( std::move( entry ) );
+    } );
+    return names;
+}
+
+std::vector<Provider> Dispatcher::providers() const
+{
+    std::vector<Provider> all;
+    all.reserve( provided_.size() );
+    for( const Provided &one : provided_ ) {
+        all.push_back( { one.what.service, one.what.kind, type_at( one.station ) } );
+    }
+    return all;
+}
+
+void Dispatcher::no_provider( const Service &service, std::string_view kind )
+{
+    {
+        const std::scoped_lock hold( traffic_mutex_ );
+        missing_kind_ = kind;
+        missing_.store( service.text().data(), std::memory_order_relaxed );
+    }
+    if( ui_sleeping_.exchange( false, std::memory_order_seq_cst ) ) {
+        ui_wake_.signal();
+    }
+}
+
+detail::Lane *Dispatcher::taker_of( detail::Route route ) noexcept
+{
+    std::uint8_t taker = route.taker();
     if( taker == 0 ) {
         taker = rest_.load( std::memory_order_relaxed );
     }
@@ -1090,7 +1526,8 @@ detail::Lane *Dispatcher::taker_of( Name name ) noexcept
 // ---- a line on its own ------------------------------------------------------------------------
 
 TelegraphLine::TelegraphLine()
-    : lane_( **dispatcher_.open( { .takes = {}, .hears = {}, .rest = true, .type = {} } ) )
+    : lane_( **dispatcher_.open(
+          { .takes = {}, .hears = {}, .rest = true, .provides = {}, .tags = {}, .type = {} } ) )
     , model_( dispatcher_, lane_ )
 {}
 
