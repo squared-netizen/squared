@@ -15,6 +15,25 @@ void name_this_thread( const char *name ) noexcept
     static_cast<void>( ::pthread_setname_np( ::pthread_self(), name ) );
 }
 
+void name_this_thread_after( std::string_view type ) noexcept
+{
+    // The first type a template names (Composite<sqide::Git, ...>: Git+).
+    const std::size_t inner =
+        type.rfind( '<' ) == std::string_view::npos ? 0 : type.find( '<' ) + 1;
+    const std::string_view first = type.substr( inner, type.find_first_of( ",>", inner ) - inner );
+    const std::size_t space = first.rfind( "::" );
+    const std::string_view bare =
+        space == std::string_view::npos ? first : first.substr( space + 2 );
+    std::array<char, 16> name{};
+    const std::size_t room = name.size() - 2; // a '+', and the end
+    const std::size_t length = std::min( bare.size(), room );
+    std::copy_n( bare.begin(), length, name.begin() );
+    if( inner != 0 ) {
+        name[length] = '+';
+    }
+    name_this_thread( name.data() );
+}
+
 int milliseconds_until( time::TimePoint at, time::TimePoint now ) noexcept
 {
     if( at <= now ) {

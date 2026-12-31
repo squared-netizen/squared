@@ -131,7 +131,7 @@ Judged by RAM first, then speed.
 void squared_main( sq::App &app )
 {
     app.launch<Terminal>( places );                       // a thread
-    app.launch<sq::Composite<Workspaces, Runner, Git>>(   // one more
+    app.launch<sq::messaging::Composite<Workspaces, Runner, Git>>(   // one more
         places, places, places );                         // for each part
 }
 ```
@@ -140,7 +140,7 @@ That is all of it. Moving `Git` to a thread of its own is one line, and
 nothing that talks to it changes:
 
 ```cpp
-    app.launch<sq::Composite<Workspaces, Runner>>( places, places );
+    app.launch<sq::messaging::Composite<Workspaces, Runner>>( places, places );
     app.launch<Git>( places );
 ```
 
@@ -152,8 +152,8 @@ nothing that talks to it changes:
 struct Git
 {
     // Orders, with one taker, then facts, for anyone.
-    static constexpr auto takes = sq::names( git_refresh, git_commit );
-    static constexpr auto hears = sq::names( workspace_opened );
+    static constexpr auto takes = sq::messaging::names_of( git_refresh, git_commit );
+    static constexpr auto hears = sq::messaging::names_of( workspace_opened );
     static constexpr auto tags = sq::tags( tag::tools );
 
     void receive( sq::Telegraph &t, const sq::Received &r );
@@ -409,16 +409,17 @@ Each ends with its tests, its docs in `docs/programmer/` and
 An app can launch more than one model, and they talk by name.
 Repos: squared, then squared-pg's templates.
 
-- [ ] The research's measuring program as `sqmake dispatch-bench`, run once on
-      Jesse's phone before anything else is built. If the ratios are not the
-      ones here, question 1 is asked again.
-- [ ] `Dispatcher`: the directory, stations, one shared cache for the UI.
-- [ ] `Harness`: the thread, its rings, its sleep, sizes for each.
-- [ ] `App::launch`; `run` on top of it; `takes`, `hears`, model to model.
-- [ ] `main_loop` and `next`.
-- [ ] No threads, for tests.
-- [ ] A saved state file for each launched model.
-- [ ] `sq::scratch()` for 16 threads, 8 today.
+- [ ] The measuring program as `sqmake dispatch-bench` (1.83.0), run once on
+      Jesse's phone. If the ratios are not the ones here, question 1 is asked
+      again.
+- [x] `Dispatcher`: the directory, stations, one shared cache for the UI.
+- [x] `Harness`: the thread, its rings, its sleep, sizes for each.
+- [x] `App::launch`; `run` on top of it; `takes`, `hears`, model to model.
+- [x] `main_loop` and `next`.
+- [x] No threads, for tests.
+- [x] A saved state file for each launched model, and for each part of a
+      Composite, so a part that moves keeps its values.
+- [x] `sq::scratch()` for 16 threads, 8 today.
 
 Done when: every app builds and passes unchanged. The same scene gives the
 same result as threads, as a Composite and with none. The thread sanitizer is

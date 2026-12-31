@@ -24,16 +24,16 @@ is linked only when something refers to it.
 | Object | Lives | Made by |
 |---|---|---|
 | `App` | the process (static storage in the platform layer) | the platform, on first use |
-| `TelegraphLine` | inside the App; made again after a quit | the App |
-| the model's runner | from `run` to the quit | `run`, one allocation |
+| the `Dispatcher` | inside the App; made again after a quit | the App |
+| each model's harness, and its line | from `launch` to the quit | `launch` |
 | `Stage` | inside the App | the App |
 | `Stage::Drawing` (skin pieces, batch, camera, painter, widgets) | a window: `attach` to `detach` | the Stage, one allocation |
 | the top screen's widgets | from shown to replaced | `instantiate`, on each navigation |
 | a pane's window and widgets | from opened to closed, or its screen left | `build_pane`, on each open |
 | what each screen and pane keeps (`Stage::Kept`) | inside the Stage, at its depth or in its pane slot | `keep_shown`, when it is left or loses its widgets |
 | the stack, for Android (`squared app 1`, then the Stage's lines) | Android's saved instance state, from its save to the activity it makes again | `App::save_state`, asked by the platform |
-| `squared/model.state` | the app's private files, from a save to the next | the model's thread (`detail::Saving`) |
-| the model's last save, read | from `run` to the model's `start` | `App::model_file` |
+| `squared/model.state`, `squared/model.<type>.state` | the app's private files, from a save to the next | the model's thread (`detail::Saving`) |
+| the model's last save, read | from `launch` to the model's `start` | `App::model_file` |
 
 **Three lifetimes, named (Dec 2026, `sq::Ending`).** The process (the App,
 its Stage object, the Stage's registries of added screens and custom
@@ -99,19 +99,19 @@ in `background` if the app was visible, then ends), the line is made again,
 the stack is cleared, `started_` and the flags reset. Then the next launch in
 the same process is a first start.
 
-**The line is made again** with `std::destroy_at` and `std::construct_at` in
-its own storage. A `TelegraphLine` serves one model: after its runner is gone
-it keeps that model's `quitting_` flag, its cached values and its rings, so a
-second runner would end at its first turn (found by the test: the threaded
-model looked answered only because the first model's last value was still
-cached). Making it again keeps the Stage's `TelegraphUi &` valid (same
-object storage, same type: transparently replaceable) and costs a zeroing of
-88 KB, once per quit. Rejected: a `reset()` on `TelegraphLine` in messaging,
-which would have to reset every member it ever gains.
+**The dispatcher is made again** with `std::destroy_at` and
+`std::construct_at` in its own storage: it keeps this launch's cached values,
+which the next would show as if a model had just said them (found by the test
+when the App had one line: the threaded model looked answered only because
+the first model's last value was still cached). Making it again keeps the
+Stage's `TelegraphUi &` valid (same object storage, same type: transparently
+replaceable) and costs a zeroing of 28 KB, once per quit. Rejected: a
+`reset()` in messaging, which would have to reset every member it ever
+gains.
 
 **Not exited.** The app model's "quit ends the process" is met in effect, not
 literally: after a quit the process stays cached by Android, but nothing of
-the last run is left in it (no model, a new line, an empty stack), so the
+the last run is left in it (no model, a new dispatcher, an empty stack), so the
 next launch starts clean. Calling `exit` from the glue's thread was not worth
 the risk.
 
@@ -135,18 +135,22 @@ copies them (63 bytes each, cut at a character). Chosen over the App keeping
 the strings (a `std::string` pair, 64 bytes of App and a heap block, for a
 notification the platform has already copied: priority 1).
 
-## `App::run` and `detail::ModelHolder`
+## `App::launch` and `detail::ModelHolder`
 
-`ModelRunner<M>` is a template on the model's type, which the App cannot
-name. `run<M>` keeps it in a `detail::ModelOf<M>`, behind
+`launch<M>` asks the dispatcher for a line (`place_for`: `Dispatcher::open`
+with the names `M` says, or the refusal put into words with the types that
+run), then keeps a `Harness<M>`, a template on the model's type, which the
+App cannot name, in a `detail::ModelOf<M>`, behind
 `detail::ModelHolder` (a virtual destructor and a virtual `turn()`): one heap
-allocation, once, holding the runner and the model inside it (the runner
-already holds the model in place). Decided in 7.1's choice 5 over a fixed
+allocation, once, holding the harness and the model inside it (the harness
+already holds the model in place), in a vector in the order they were
+launched. `end_models` tells every model to quit, then ends them, the last
+first: they save at the same time, not one after another. `run<M>` is
+`launch<M>` when nothing runs, with the save kept under its old name. Decided in 7.1's choice 5 over a fixed
 buffer in the App (no heap, but a make variable to raise as a model grows)
 and over `App<Model>` (a template every type would depend on). Cost: 8 bytes
-in the App, a vtable, and 16 bytes of heap bookkeeping; `turn()` is one
-virtual call a frame, inline models only. A second `run` is refused (the
-runner's own precondition is one to a line).
+in the App's vector, a vtable, and 16 bytes of heap bookkeeping; `turn()` is
+one virtual call a frame for each model.
 
 ## The Stage
 
@@ -167,9 +171,7 @@ through `detail::StageProbe`. Was 264 in 7.1 and 936 in
 7.2; the pane slots are 7.3's 168, the skin's pointer 7.4's 8; 7.5a's two
 flags fit in padding; 7.6's kept state is 2,960 (16 screens and 4 panes at
 148), the user's pick ("scrolls and typed text") over 520 for scrolls
-alone. In the App, with its two paths (7.6), line + 4,224 under libstdc++
-(`static_assert`ed as at most that: libc++'s strings are 8 bytes smaller,
-and the App is `TelegraphLine`-aligned, 64).
+alone. The App is the dispatcher and less than 6 KB more (`static_assert`ed).
 
 **The stack holds a layout or a C++ screen per entry**, nothing else (7.1's
 choice 7, 7.2's choice 3): `Shown` is a `const Layout *` and a
@@ -563,8 +565,17 @@ uids from a 1 KB `TelegramData`), frees it, then calls `M::start`.
 thread's stack, then `write_save` (atomic, as above); a full save or a
 failed write sets `save_failed_`, which `foreground` reports (the model's
 thread has no report). `run<M>` makes it with the tag first when it is
-`on_ui_thread` (`saving_on_ui_thread`), since `ModelRunner` takes the tag
-second.
+`on_ui_thread` (`saving_on_ui_thread`), since `Harness` takes the tag
+before the model's own arguments.
+
+**A file for each** (1.83.0). `detail::saved_as<M>()` gives the type's name,
+or each part's of a `Composite` (`part_types`), and `model_file` makes each a
+path: `squared/model.sqide_Git.state` (past 120 characters, the start and a
+hash of the whole). A part that is moved to another `Composite`, or launched
+alone, keeps its values, since its type is what it was. When a file is not
+there, `squared/model.state` is read first, so an app that goes from `run` to
+`launch` loses nothing; `Saving` gives a model only the names it takes, since
+that file holds the others' too.
 
 **`sq::Save`** writes each value as `write_telegram` does, with the key's
 own text registered in a one-name `NameTable` (256 bytes on the stack), so
@@ -799,7 +810,7 @@ drawable missing) is reported and shown.
 
 ## Standard library
 
-Kept: `std::unique_ptr` for the runner and the `Drawing` (single owners);
+Kept: `std::unique_ptr` for the harnesses and the `Drawing` (single owners);
 `std::array` for the stack, the queue, the registries, the pane slots, the scratch, the bound values and the lists; `std::string` and `std::vector`
 while a skin loads (once per window, in `attach`); a `std::vector` of the
 items kept per list (sized once, when the list is built, 4 bytes
@@ -808,7 +819,7 @@ a row asked for); `gui::FontPtr`
 platform's path of the model's save (once, at start; a fixed array would
 hold 256 bytes resident, the string about 50 on the heap); a `std::span`
 of what Android kept, during `create()` only; the
-`std::vector<std::byte>` of the model's last save, from `run` to the
+`std::vector<std::byte>` of the model's last save, from `launch` to the
 model's `start`; `std::atomic<bool>` for a failed save, written on the
 model's thread, read on the UI thread; `std::to_chars` and `std::from_chars`
 for the saved stack and the zoom's file; `std::hypot`, `std::lround` and
@@ -823,13 +834,14 @@ the screen is built; the others capture the Stage alone, and none. See
 
 | What | Where | When | Size |
 |---|---|---|---|
-| `App` | static storage (`.bss`) | first use | `TelegraphLine` (88,576 at the default knobs) + 4,288 (the Stage is 4,088, 2,960 of it what screens and panes keep; 92,864 in all, rounded to the line's 64) |
+| `App` | static storage (`.bss`) | first use | `Dispatcher` (28,488 at the default knobs) and about 5 KB, most of it the Stage |
 | the path | heap | first start | the platform's path of `squared/model.state` |
 | the saved stack | the platform's stack, then Android's | each save instance state | 8 KB on the glue thread's stack; a `malloc` copy of what was written (a line a screen, tens of bytes) that the glue hands Android |
 | a model's save | the model thread's stack, then the file | each background, after `background` | 8 KB (`Save::capacity`) |
-| the model's last save | heap | `run`, freed at the model's `start` | the file's size |
+| the model's last save | heap | `launch`, freed at the model's `start` | the file's size |
 | the default skin's files | read-only data, mapped from the `.so` | load time | 46,305 bytes, and its 128-byte table |
-| the model's runner | heap | `run` | the runner and the model |
+| a model's harness | heap | `launch` | the harness (144) and the model |
+| a model's line | heap | `launch` | `detail::Lane` (1,216) and its rings (32 KB, or what its `harness` settings say); [messaging.md](messaging.md#memory) |
 | `Stage::Drawing` | heap | each window | 23,976 (libc++, 64-bit), the scratch's 17,480, the bound values' 4,096, the lists' 640 and the pinch's fingers' 104 included, plus the skin's textures and tables |
 | the zoom's file | heap, briefly; the stack | read once a process; written as a pinch that changed it ends | its few bytes read into a vector, freed at once; written from 8 bytes on the stack |
 | a list shown | heap | each list built | its `gui::List` (400, libc++), a copy of its row's nodes (32 bytes each), the layout's words and numbers; its row tables and their widgets, for the rows on screen and one more, as it is first laid out; 4 bytes a row it asks for, once |

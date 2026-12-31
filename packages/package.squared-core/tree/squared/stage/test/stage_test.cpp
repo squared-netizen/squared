@@ -786,12 +786,65 @@ struct Prefs final
         bool sound_on_ = true;
 };
 
+// --- two models of one app, launched apart -------------------------------
+
+inline constexpr sq::messaging::Key<std::int64_t, sq::messaging::state | sq::messaging::set> tally{
+    "tally.count"
+};
+inline constexpr sq::messaging::Key<std::string_view, sq::messaging::state | sq::messaging::set>
+    scribed{ "scribe.text" };
+
+// Counts, on its own thread, and keeps the count.
+struct Tally final
+{
+        static constexpr auto takes = sq::messaging::names_of( tally );
+
+        void start( sq::messaging::Telegraph &t ) noexcept
+        {
+            static_cast<void>( t.state( tally, count_ ) );
+        }
+        void receive( sq::messaging::Telegraph &t, const sq::messaging::Received &r ) noexcept
+        {
+            count_ += r.telegram.as_integer();
+            static_cast<void>( t.state( tally, count_ ) );
+        }
+        void save( sq::Save &save ) noexcept { save.state( tally, count_ ); }
+
+    private:
+        std::int64_t count_ = 0;
+};
+
+// Hears the count, on the UI's thread, and keeps what it wrote.
+struct Scribe final
+{
+        static constexpr auto takes = sq::messaging::names_of( scribed );
+        static constexpr auto hears = sq::messaging::names_of( tally );
+
+        void start( sq::messaging::Telegraph &t ) noexcept
+        {
+            static_cast<void>( t.state( scribed, std::string_view( text_ ) ) );
+        }
+        void receive( sq::messaging::Telegraph &t, const sq::messaging::Received &r ) noexcept
+        {
+            text_ = r.telegram.verb() == sq::messaging::Verb::set
+                        ? std::string( r.as_text() )
+                        : "counted " + std::to_string( r.telegram.as_integer() );
+            static_cast<void>( t.state( scribed, std::string_view( text_ ) ) );
+        }
+        void save( sq::Save &save ) noexcept { save.state( scribed, std::string_view( text_ ) ); }
+
+    private:
+        std::string text_;
+};
+
 // --- squared_main, and how the test tells it what to do -------------------
 
 enum class Start : std::uint8_t {
     inline_model,
     threaded_model,
     no_model,
+    two_models,
+    one_composite,
     broken_layout,
 };
 
@@ -812,6 +865,16 @@ void squared_main( sq::App &app )
             break;
         case Start::threaded_model:
             CHECK( app.run<Prefs>( &counts ) );
+            break;
+        case Start::two_models:
+            CHECK( app.launch<Tally>() );
+            CHECK( app.launch<Scribe>( sq::messaging::on_ui_thread ) );
+            CHECK( app.models() == 2 );
+            CHECK( !app.launch<Tally>() ); // another takes its names
+            CHECK( !app.run<Prefs>( &counts ) );
+            break;
+        case Start::one_composite:
+            CHECK( ( app.launch<sq::messaging::Composite<Scribe, Tally>>() ) );
             break;
         case Start::no_model:
         case Start::broken_layout:
@@ -2546,6 +2609,74 @@ struct Clipboard final : sq::app::ClipboardService
 
 /// The platform's clipboard reaches the Stage (12.4), and goes with the
 /// activity that gave it: a custom widget must not reach a dead one.
+// Frames until the app's value of `key` is `value`.
+template<typename K, typename V>
+bool comes_to_be( Platform &platform, sq::App &app, const K &key, const V &value )
+{
+    for( int i = 0; i < 1000; ++i ) {
+        platform.frame( app );
+        if( app.telegraph().value( key ) == value ) {
+            return true;
+        }
+        std::this_thread::sleep_for( std::chrono::milliseconds( 2 ) );
+    }
+    return false;
+}
+
+void several_models()
+{
+    using namespace std::string_view_literals;
+    start = Start::two_models;
+    reports.clear();
+    const std::string local = private_files( "models" );
+    std::filesystem::create_directories( local + "/squared" );
+    // What the app kept when it ran one model: each takes its own values.
+    write_file( local + "/squared/model.state", "set tally.count 40\nset scribe.text \"old\"\n" );
+    Platform platform( assets_directory(), local );
+    sq::App &app = the_app;
+    platform.open( app );
+    const auto said = [&]( std::string_view words ) {
+        return std::ranges::any_of(
+            reports, [&]( const std::string &line ) { return line.contains( words ); } );
+    };
+    CHECK( said( "Tally: another model takes one of its names" ) && said( "Scribe" ) );
+    CHECK( said( "a model runs already; launch() starts another" ) );
+    CHECK( comes_to_be( platform, app, tally, 40 ) );
+    CHECK( app.idle_wait() == std::chrono::nanoseconds::zero() ); // Scribe's turns are here
+
+    CHECK( app.telegraph().set( tally, std::int64_t{ 2 } ) == sq::messaging::SendResult::sent );
+    CHECK( comes_to_be( platform, app, scribed, "counted 42"sv ) ); // it heard Tally
+    app.quit();
+    app.dispose(); // both save
+    CHECK( app.models() == 0 );
+    std::vector<std::string> files;
+    for( const auto &entry : std::filesystem::directory_iterator( local + "/squared" ) ) {
+        files.push_back( entry.path().filename().string() );
+        std::printf( "  kept: %s\n", files.back().c_str() );
+    }
+    CHECK( files.size() == 3 ); // one each, beside the old one
+
+    // The next launch, from their own.
+    platform.open( app );
+    CHECK( comes_to_be( platform, app, scribed, "counted 42"sv ) );
+    CHECK( app.telegraph().value( tally ) == 42 );
+    app.quit();
+    app.dispose();
+
+    // The two in one Composite: each part still has what it kept, and the
+    // same files, though the model is another.
+    start = Start::one_composite;
+    platform.open( app );
+    CHECK( comes_to_be( platform, app, tally, 42 ) );
+    CHECK( app.telegraph().value( scribed ) == "counted 42"sv && app.models() == 1 );
+    CHECK( app.telegraph().set( tally, std::int64_t{ 1 } ) == sq::messaging::SendResult::sent );
+    CHECK( comes_to_be( platform, app, scribed, "counted 43"sv ) );
+    app.quit();
+    app.dispose();
+    const auto directory = std::filesystem::directory_iterator( local + "/squared" );
+    CHECK( std::distance( begin( directory ), end( directory ) ) == 3 );
+}
+
 void the_clipboard_comes_and_goes()
 {
     start = Start::no_model;
@@ -3319,6 +3450,7 @@ int main()
     drawer_tags_stand_clear_of_gestures();
     kept_beneath_the_top();
     kept_after_the_process();
+    several_models();
     the_clipboard_comes_and_goes();
     a_new_activity_forgets_the_old_one();
     back_tap_at_the_root_goes_to_the_background();
@@ -3332,6 +3464,7 @@ int main()
     reduced_motion_reaches_the_skin();
     no_skin_draws_red();
     a_bad_layout_is_said();
-    std::printf( "stage_test: ok (%zu lines reported)\n", reports.size() );
+    std::printf( "stage_test: ok (%zu lines reported; sizeof(App) %zu)\n", reports.size(),
+                 sizeof( sq::App ) );
     return 0;
 }

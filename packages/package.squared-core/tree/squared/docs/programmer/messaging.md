@@ -3,8 +3,9 @@
 The Telegraph's parts: names and addresses, keys, the 32-byte telegram and its
 one line of text, the ring that carries telegrams from one thread to
 another, the latest-value cache, both ends of a virtualized list, and the
-Telegraph that joins them, with the runner that gives the model its own
-thread. This page grows with the Telegraph.
+Telegraph that joins them: several models, each on a thread of its own, and
+the harness that runs one. Launching them starts at
+[Several models](#several-models).
 
 Every type below lives in its own header. Include exactly the ones a
 translation unit names; `squared/messaging/module.cppm` pulls in all of them
@@ -124,10 +125,10 @@ identifier.
 
 | Verbs | Direction |
 |---|---|
-| `state` | model to UI: a value is now this |
-| `event` | model to UI: something happened |
-| `set` | UI to model: the user changed a value |
-| `do_` | UI to model: an intent (`do` in text) |
+| `state` | a model says it, to the UI and to every model that hears it: a value is now this |
+| `event` | the same: something happened |
+| `set` | the UI or a model, to the one model that takes it: change a value |
+| `do_` | the same: an intent (`do` in text) |
 
 Combine with `|`: `state | set` is a value both sides change, like a check
 box's.
@@ -311,9 +312,10 @@ cache.unbind( name );                                 // the label is gone: may 
 What a model sees: `sq::messaging::Telegraph` (`squared/messaging/telegraph.cppm`),
 its end of the line to the UI. It sends `state` and `event` by key, declares
 lists, and runs the model's side of a turn. The UI's end, `TelegraphUi`, is
-the Stage's; both live in one `TelegraphLine`, which the App owns
-([stage.md](stage.md): `app.run<Model>()`), and a `ModelRunner` runs the
-model, on its own thread or the UI's.
+the Stage's. They meet at the app's `Dispatcher`, which the App owns
+([stage.md](stage.md): `app.launch<Model>()`), and a `Harness` runs each
+model, on its own thread or the UI's. A `TelegraphLine` is a dispatcher with
+one model's line open, for a test.
 
 ```cpp
 namespace names {
@@ -334,8 +336,8 @@ struct Counter {
     void low_memory( Telegraph & ) {}            // optional, like background and foreground
 };
 
-auto line = std::make_unique<TelegraphLine>();  // about 86 KB, once
-ModelRunner<Counter> runner( *line );            // Counter on its own thread, named "model"
+auto line = std::make_unique<TelegraphLine>();
+Harness<Counter> counter( *line );               // on its own thread, named "Counter"
 
 TelegraphUi &ui = line->ui();                    // the Stage's end
 ui.set( names::sound, false );                   // wakes the model
@@ -344,8 +346,7 @@ ui.drain();                                      // each frame: into the cache
 std::optional<bool> sound = ui.value( names::sound );  // false, once the model has answered
 ```
 
-(The App, Sprint 7, does all but the struct for you; a model writes only its
-struct.)
+(The App does all but the struct for you: `app.launch<Counter>()`.)
 
 **The model's end, `Telegraph`:**
 
@@ -353,12 +354,14 @@ struct.)
 |---|---|
 | `state(key, value)`, `state(key, uid, value)` | `state` an address; when the ring is full, held back and coalesced (`pending`): only the latest value per address goes, when room frees |
 | `event(key)`, `event(key, value)`, `event(key, uid, value)` | `event`; never held back, and never ahead of states sent before it: `full` while any wait |
-| `answer(request, key[, value])` | an `event` answering a `do`, with its correlation |
+| `answer(request, key[, value])` | an `event` answering a `do`, with its correlation, to who asked alone |
+| `do_(key[, value])`, `set(key, value)` | ask the model that takes the key; `nobody` when none does. `do_` gives the correlation its answer will carry |
+| `next()`, `asked_to_end()` | for a [loop of its own](#a-loop-of-its-own) |
 | `list(rows, source)` | a virtualized list (see [Lists](#lists)); its count is sent at once |
 | `changed(rows)`, `changed(rows, uid)` | the list changed, or one item: what changed on screen is sent |
 | `tick_every(ms)` | ask for `tick(t, seconds)` every `ms` (0, the default: none); `seconds` is the time since the last, at most 0.25 |
 | `start(model)` | calls `model.start(t)`, once |
-| `deliver(model)` | one turn: lifecycle hooks, held-back states, then each telegram from the UI to `model.receive(t, telegram)` (a list's `view` goes to its list) |
+| `deliver(model)` | one turn: lifecycle hooks, held-back states, then each telegram from the UI to `model.receive(t, telegram)` (a list's `view` goes to its list), then those from other models |
 | `pending()`, `quitting()` | states waiting; whether quit was asked for |
 
 A model is any type with `receive(Telegraph&, const Received&)` (the
@@ -377,7 +380,9 @@ of the wrong type, a uid where the key takes none or none where it does.
 `set` or `do` from the UI at once; from the model, an `event`, or a state when
 the pending table is full too, after its thread waited up to
 `TELEGRAPH_WAIT_MS` for the UI to drain); `too_large` (over a quarter of the
-data ring, never sendable).
+data ring, never sendable); `nobody` (no model takes that name). The Stage
+reports a tap or an edit that went to nobody, and the Console's `telegraph`
+counts them.
 
 **The UI's end, `TelegraphUi`:** `set`, `do_` (returns the correlation), `view`
 (a list widget's rows), `drain` (states into the cache, then to a handler's
@@ -391,8 +396,10 @@ model.
 | `wake_fd()` | a descriptor that turns readable when the model sends while the UI sleeps: poll it with the others (the looper, an event loop); -1 if it could not be made |
 | `ready_to_sleep()` | before sleeping on it: `false` when the model has sent already (drain instead) |
 | `woke()` | after the sleep, woken or timed out |
-| `wait_stats()` | `waits` (times the model waited for room) and `full` (sends it had refused) |
-| `model_stats()` | the model's side as the UI may read it: `held` (states held back now), `highest_held`, `lists` declared |
+| `models()` | how many models run; the figures below take which one, from 0 |
+| `sent_to_nobody()` | telegrams no model takes |
+| `wait_stats(model)` | `waits` (times the model waited for room) and `full` (sends it had refused) |
+| `model_stats(model)` | the model's side as the UI may read it: its `type`, `held` (states held back now), `highest_held`, `lists` declared |
 | `cached_from(from)` | a walk over every value the cache holds: from 0, then from the last found's `entry` plus 1; each has its `address` and, unless only bound so far, its `value` (the Console's `telegraph state`) |
 | `set_names(table)`, `names()` | a name table for the text form (the dev tools' own): each key the UI uses (`set`, `do_`, `view`, `value`) is added the first time. nullptr, the default, keeps none |
 | `register_names(keys...)` | add these keys' names too: the ones only the model sends. Nothing without a table |
@@ -422,8 +429,8 @@ struct Showing {
 };
 ```
 
-A `Received` text's bytes are its `data`, all of it, from 0; the telegram's
-own `DataRef` is where it was in the ring, not in `data`.
+A `Received` text is `received.as_text()`: its `data`, all of it, from 0; the
+telegram's own `DataRef` is where it was in the ring, not in `data`.
 
 **Capacities** are compile-time knobs, set as make variables in a project
 (`-DSQUARED_TELEGRAPH_RING=512` in the build.lua flags; the framework and the app are built with the same
@@ -435,37 +442,134 @@ telegrams each way, `TELEGRAPH_DATA` 8 KB of text each way,
 `TELEGRAPH_NAMES` 8 KB of names for the dev tools (Console builds only: the
 table is theirs, not the line's), `TELEGRAPH_SNAPSHOTS` 4 snapshots (their
 buffers are not sized by a knob: they grow as the model needs),
-`TELEGRAPH_WATCHES` 4 watched descriptors.
+`TELEGRAPH_WATCHES` 4 watched descriptors, `TELEGRAPH_ROUTES` 256 names the
+dispatcher knows (three quarters of them usable), `TELEGRAPH_INBOX` 64
+telegrams from other models waiting at one. `RING` and `DATA` are each
+model's unless its `harness` settings say otherwise
+([below](#the-harness)).
 `RING`, `DATA`, `PENDING` and `CACHE` are powers of two; checked when the
 framework compiles. `make status` shows the ones set.
 
-## The model's thread
+## Several models
 
-`sq::messaging::ModelRunner<M>` (`squared/messaging/model_runner.cppm`) runs a
-model at the model's end of a line.
+An app launches each of its models, and each gets a thread:
 
 ```cpp
-ModelRunner<Shop> runner( *line, std::ref( database ) );   // its own thread
-ModelRunner<Shop> runner( *line, on_ui_thread );           // or the UI's: runner.turn() each frame
+void squared_main( sq::App &app )
+{
+    app.launch<Terminal>( places );
+    app.launch<sq::messaging::Composite<Workspaces, Git>>( places, places );
+    app.stage.push( layouts::landing );
+}
 ```
+
+Models know keys, never each other. Each says which names it goes by:
+
+```cpp
+struct Git {
+    static constexpr auto takes = sq::messaging::names_of( git_refresh, git_commit );
+    static constexpr auto hears = sq::messaging::names_of( workspace_opened );
+
+    void receive( Telegraph &t, const Received &r )
+    {
+        if( r.telegram.address().name == workspace_opened.name() ) {
+            t.do_( files_count );                     // asks whoever takes it
+        } else if( r.telegram.address().name == files_counted.name() ) {
+            t.state( git_changes, r.telegram.as_integer() ); // the answer, to this model alone
+        }
+    }
+};
+```
+
+| A model says | It means |
+|---|---|
+| `takes` | a `do` or a `set` of these names comes here, from the UI and from other models. One model to a name |
+| `hears` | an `event` or a `state` of these names comes here, from any other model. Any number may hear one |
+| neither | it takes whatever no other model does, as an app's one model always has. One such model to an app |
+
+| Sent by a model | Goes to |
+|---|---|
+| `t.state( key, value )`, `t.event( key, ... )` | the UI, and every model that hears the key. Never back to the model that said it |
+| `t.do_( key, ... )`, `t.set( key, value )` | the one model that takes it, or `nobody` |
+| `t.answer( received, key, ... )` | who asked, the UI or the model, and no one else. It comes to that model's `receive`, with `received.answer` true, whatever it says it hears |
+
+**A thread each, or shared.** A `Composite` is one model whose parts share a
+thread ([below](#models-that-share-a-thread)). To give `Git` a thread of its
+own, take it out of the `Composite` and launch it: the same names reach it,
+so nothing that talks to it changes, and what it saved is still found.
+
+**A model never waits for another.** Up to `TELEGRAPH_INBOX` (64) telegrams
+wait at a model; past that a sender is told `full` at once, so two models
+that ask each other cannot stop each other. A `state` is not refused then:
+its latest value waits (`pending`), up to 256 of them, and nothing the same
+model sends afterwards overtakes it.
+
+**Launching what cannot run** is refused, with a line in the report that
+names the model and why: another model takes one of its names, a second
+model has no `takes`, or 15 run already.
+
+Costs: each model, its thread's stack aside, about 34 KB (its two rings, 32
+of them), 10 KB more once another model sends to it; the dispatcher, once, 4 KB of names.
+A send looks the name up in a few nanoseconds, with no lock. `sqmake
+dispatch-bench` measures an ask and its answer on the device it runs on.
+
+### A loop of its own
+
+A model that has to run its own loop has `main_loop` in place of `receive`:
+
+```cpp
+struct Emulator {
+    void main_loop( Telegraph &t )
+    {
+        while( const auto received = t.next() ) { // asleep until there is one
+            step( *received );
+        }
+    }                                             // the app is ending: next() gave nothing
+};
+```
+
+Its other hooks (`background`, `tick`, `readable`, `due`) are called from
+inside `next()`, between two telegrams. A turn that computes for long looks
+at `t.asked_to_end()` now and then, and leaves early when it is true. A model
+with a `main_loop` has a thread of its own always: it cannot be a part of a
+`Composite`, nor run on the UI's thread. A model that saves needs `receive`
+too, for its values to come back to.
+
+## The harness
+
+`sq::messaging::Harness<M>` (`squared/messaging/harness.cppm`) runs one
+model. The App makes one for each `launch`; a test makes its own:
+
+```cpp
+Harness<Shop> shop( *line, std::ref( database ) );   // its own thread
+Harness<Shop> shop( *line, on_ui_thread );           // or the UI's: shop.turn() each frame
+```
+
+A model that needs less room, or more, says so:
+
+```cpp
+static constexpr sq::messaging::HarnessSettings harness{ .ring = 64, .data = 2048 };
+```
+
+`ring` telegrams each way between it and the UI, `data` bytes of their text,
+both powers of two; `TELEGRAPH_RING` and `TELEGRAPH_DATA` without it.
 
 | Call | Does |
 |---|---|
-| `ModelRunner<M>(line, args...)` | makes `M` from `args` on a new thread named `model` (the arguments are copied, as `std::thread` copies them: `std::ref` for a reference), calls `start`, then runs turns: `deliver`, then `tick` if due, then `due` if its time has come, then sleeps until the UI sends, a lifecycle signal, room for a held state, the next tick, or `wake_at()` |
-| `ModelRunner<M>(line, on_ui_thread, args...)` | makes `M` now, on the calling thread; nothing runs until `turn()` |
+| `Harness<M>(line, args...)` | makes `M` from `args` on a new thread named after its type (`Git`, 15 characters at most; a `Composite`'s first part and a `+`; the arguments are copied, as `std::thread` copies them: `std::ref` for a reference), calls `start`, then runs turns: `deliver`, then `tick` if due, then `due` if its time has come, then sleeps until the UI sends, a lifecycle signal, room for a held state, the next tick, or `wake_at()` |
+| `Harness<M>(line, on_ui_thread, args...)` | makes `M` now, on the calling thread; nothing runs until `turn()` |
 | `turn()` | inline only: one turn, on the UI thread (ticks and timers that are due run in it); the telegrams handled, 0 once the model has quit |
 | `threaded()` | whether the model has its own thread |
-| `~ModelRunner()` | asks the model to quit (it saves: `background` if the app was visible), wakes it, and waits for it to end; `M` is destroyed on the thread it lived on |
+| `~Harness()` | asks the model to quit (it saves: `background` if the app was visible), wakes it, and waits for it to end; `M` is destroyed on the thread it lived on |
 
 Each turn starts with the model's scratch (`sq::scratch()`, [memory.md](memory.md))
-taken back: on its own thread the runner gives the thread scratch of its own
+taken back: on its own thread the harness gives the thread scratch of its own
 (`sq::ScratchThread`), freed when the thread ends; inline, the model shares the
 frame's. What one turn formats to send goes there, and the send copies it.
 
-Preconditions: one runner to a line, and the line outlives the runner. A
-line serves one model: after its runner is gone it keeps that model's quit and
-values, so a second model needs a new line (the App makes one after a quit).
-The
+Preconditions: one harness to a line, and the line outlives it. A
+`TelegraphLine` serves one model: after its harness is gone it keeps that
+model's quit and values, so a second model needs a new one. The
 model's thread never touches the UI's end, nor the UI the model; on its own
 thread the model is not reachable from the UI at all. Failure modes: none
 returned; a thread the system cannot make ends the program at start.
@@ -474,8 +578,8 @@ returned; a thread the system cannot make ends the program at start.
 full, or whose `state` finds the pending table full too, waits up to
 `TELEGRAPH_WAIT_MS` (100 ms) for the UI to drain, then gets `full`. Inline,
 the UI cannot drain meanwhile, so `full` comes at once. A quit ends a wait at
-once. Both are counted in `wait_stats()`, which the `telegraph` Console
-command (6.7) will show.
+once. Both are counted in `wait_stats()`, which the Console's `telegraph`
+shows for each model.
 
 **Ticks** run on the model's thread at the interval `tick_every` asked for,
 measured by a `sq::time::Timepiece` (see [time.md](time.md)): `seconds` is
@@ -525,35 +629,37 @@ The model owns the descriptor: the Telegraph only polls it, beside its own
 wake. A descriptor that closed stays ready, so `readable` unwatches it (or
 the model is called every turn). On its own thread, a model the UI keeps busy
 still hears from its descriptors: each turn looks at them. Inline, `turn()`
-looks at them once each frame. The runner forgets every watch when it ends.
+looks at them once each frame. The harness forgets every watch when it ends.
 
-## A model made of parts
+## Models that share a thread
 
-An app runs one model (`App::run`). One that does several things, a shell,
-a list of workspaces, an editor, can be several parts, each a model of its
-own in its own file, put together as one: `sq::messaging::Composite<Parts...>`
-(`squared/messaging/composite.cppm`).
+A thread costs memory, so models that are never busy at the same time, or
+that go together, share one: `sq::messaging::Composite<Parts...>`
+(`squared/messaging/composite.cppm`). Each part is a model of its own in its
+own file, and the parts take their turns one after another; to the rest of
+the app the `Composite` is one model.
 
 ```cpp
 struct Shell {
-    static constexpr std::array takes{ term_input.name(), term_size.name() };
+    static constexpr auto takes = sq::messaging::names_of( term_input, term_size );
     explicit Shell( Places places );
     void start( Telegraph &t );
     void receive( Telegraph &t, const Received &r );
     void readable( Telegraph &t, int fd );
     bool watches( int fd ) const { return fd == pty_.fd(); }
 };
-struct Workspaces { static constexpr std::array takes{ ws_open.name(), ws_new.name() }; /* ... */ };
+struct Workspaces { static constexpr auto takes = names_of( ws_open, ws_new ); /* ... */ };
 struct Editor { /* no takes: every name no other part takes */ };
 
 using Model = sq::messaging::Composite<Shell, Workspaces, Editor>;
-app.run<Model>( places, sq::messaging::no_args, sq::messaging::no_args );
+app.launch<Model>( places, sq::messaging::no_args, sq::messaging::no_args );
 ```
 
 | A part has | What the composite does with it |
 |---|---|
 | `receive` (each part) | a telegram goes to the part whose `takes` holds its name; a saved value too |
 | `static constexpr` `takes`, an array of `Name`s | its names. At most one part has none: it has every name no other part takes, as a lone model does. Two parts taking one name does not compile |
+| `static constexpr` `hears` | an `event` or `state` of these names comes to it, from another model or another part, never from itself |
 | `start`, `tick`, `low_memory`, `background`, `foreground`, `save` | called on each part that has it, in the order the parts are named |
 | `wake_at()` and `due` | the composite wakes at the earliest of its parts' times, and calls `due` on each part whose time has come |
 | `readable` and `bool watches( int fd ) const` | a ready descriptor goes to the part that says it is its own; `watches` is needed when more than one part reads. One no part claims is unwatched, so it cannot wake the model for ever |
@@ -660,7 +766,7 @@ key, each as large as the largest snapshot written into it.
 
 ## Dependencies
 
-The standard library; `time` (the runner's `Timepiece` and clock); and POSIX
+The standard library; `time` (the harness's `Timepiece` and clock); and POSIX
 as Linux and Android both have it: `eventfd` and `poll` for the wakes,
-`pthread_setname_np` for the thread's name. An app that uses `ModelRunner`
+`pthread_setname_np` for the thread's name. An app that uses `Harness`
 links with `-pthread` (the project's make file does).

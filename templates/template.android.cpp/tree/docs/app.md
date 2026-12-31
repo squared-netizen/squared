@@ -20,7 +20,7 @@ the first window is up:
 ```cpp
 void squared_main(sq::App& app)
 {
-    app.run<Prefs>();                    // your model, on its own thread
+    app.launch<Prefs>();                 // a model, on its own thread; one line for each
     app.stage.push(layouts::landing);    // the first screen
 }
 ```

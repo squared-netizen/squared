@@ -22,6 +22,18 @@ struct Received
         Telegram telegram;
         /** The value's bytes, for `text` and `uids`, valid until `pop()`; otherwise empty. */
         std::span<const std::byte> data;
+        /** Who sent it: 0 for the stage, or another model's station (see `Telegraph::answer`). */
+        std::uint8_t from = 0;
+        /** Which part of a `Composite` said it, or asked for it. */
+        std::uint8_t part = 0;
+        /** Another model's answer to a `do` of this one's. */
+        bool answer = false;
+
+        /** @brief Its text, of a `text` telegram (`data` as characters; good for as long). */
+        [[nodiscard]] std::string_view as_text() const noexcept
+        {
+            return { reinterpret_cast<const char *>( data.data() ), data.size() };
+        }
 };
 
 /** @brief How full a ring has been, for sizing it (the Console's `telegraph` command). */

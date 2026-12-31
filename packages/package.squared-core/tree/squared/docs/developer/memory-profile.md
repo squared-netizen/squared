@@ -71,7 +71,8 @@ Regenerate with ``sqmake sizes``.
 | `messaging::ValueCache` | 88 | 8 |
 | `messaging::ModelList` | 96 | 8 |
 | `messaging::ListWindow` | 24 | 4 |
-| `messaging::TelegraphLine` | 88000 | 64 |
+| `messaging::Dispatcher` | 28488 | 8 |
+| `messaging::detail::Lane` | 1216 | 64 |
 | `messaging::Wake` | 4 | 4 |
 | `messaging::WaitStats` | 8 | 4 |
 | `time::Timepiece` | 24 | 8 |
@@ -139,9 +140,10 @@ to 80 bytes when its four-byte modifiers became the one-byte `app::KeyModifiers`
 | `Table::add` | every cell added | global `new`, `std::deque` chunk |
 | `Ui::show_pane` | per pane shown: its entry in the `Ui`'s list (16 bytes) | global `new`, the vector's growth |
 | compiled layouts (`sqgen`) | never: read-only data, 32 bytes a node plus text and numbers ([layouts.md](layouts.md#memory)) | none |
-| `sq::App` | never: static storage in the platform layer, the Telegraph line inside it (92,864 bytes at the default knobs, `static_assert`ed against the line as at most line + 4,288, which it meets exactly; the Stage's 4,088 hold 2,960 bytes of what screens and panes keep) ([stage.md](stage.md#memory-profile)) | none |
+| `sq::App` | never: static storage in the platform layer, the dispatcher inside it (28,488 bytes at the default knobs, and about 5 KB of the Stage and the rest, `static_assert`ed as at most 6 KB) ([stage.md](stage.md#memory-profile)) | none |
 | `App::create`, first start | the platform's path of the model's save | global `new`, one `std::string` |
-| `App::run` | once, at the model's start: its runner, the model inside; for a model with `save`, its last save, freed at its `start` | global `new`, one `unique_ptr`, one `std::vector` |
+| `App::launch` | once a model, as it starts: its harness, the model inside; its line (1,216 bytes) and its rings (32 KB at the default knobs); the dispatcher's 4 KB of names with the first; for a model with `save`, its last save, freed at its `start` | global `new`, `unique_ptr`s, one `std::vector` |
+| A model's line later (`messaging`) | when first needed: 17 KB for states held back, the first time the UI falls behind; 624 bytes and a window for each list; 10 KB of queue the first time another model sends to it | global `new`, `unique_ptr` |
 | `App::background` | a model's save, from 8 KB on its thread's stack; the write's paths | the stack; global `new` for the paths |
 | `App::save_state` (Android's save instance state) | the stack, written into the platform's 8 KB on the glue thread's stack; the template copies what was written with `malloc` for the glue, which hands it to Android and frees it | the stack; `malloc` in the template |
 | `Stage::attach` | each window: the skin's textures and tables, and one `Drawing` (23,976 bytes with libc++, 24,160 with libstdc++; the pinch's fingers, 104, among them since 12.6b; the C++ screens' 17,480-byte scratch, the 4,096-byte table of 128 bound values and 4 list slots of 160 among them); while it loads, each skin file copied once out of the compiled-in bytes (46 KB in all, freed when loaded) | global `new` |

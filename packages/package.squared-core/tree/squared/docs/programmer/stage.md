@@ -29,12 +29,13 @@ import squared;
 void squared_main( sq::App &app ) { app.stage.push( layouts::landing ); }
 ```
 
-With a model:
+With models, each on a thread of its own:
 
 ```cpp
 void squared_main( sq::App &app )
 {
-    app.run<Prefs>();
+    app.launch<Prefs>();
+    app.launch<Player>( places );
     app.stage.push( layouts::landing );
 }
 ```
@@ -50,7 +51,7 @@ void squared_main( sq::App &app );
 
 Yours to write, in the global namespace. Called **once**, when the first
 window is up and the skin is loaded: push the first screen here, and start
-the model. Called again only after a quit, when the app starts afresh.
+the models. Called again only after a quit, when the app starts afresh.
 
 ## `sq::App`
 
@@ -65,13 +66,14 @@ background ([Running in the background](#running-in-the-background)).
 | Member | Does |
 |---|---|
 | `stage` | the screens: `app.stage.push( layouts::landing )` |
-| `run<M>( args... )` | start the model `M`, made from `args` on its own thread (named "model"). One model to an app: a second is refused, reported, and returns false |
-| `run<M>( sq::messaging::on_ui_thread, args... )` | the same model on the UI thread, one turn a frame: for tests and debugging |
-| `running()` | whether a model runs |
-| `quit()` | quit: the model saves and stops, the platform closes the app |
+| `launch<M>( args... )` | launch the model `M`, made from `args` on a thread of its own. Once for each model ([messaging.md](messaging.md#several-models)). False, and reported, when it cannot run beside the others: another takes one of its names |
+| `launch<M>( sq::messaging::on_ui_thread, args... )` | the same model on the UI thread, one turn a frame: for tests and debugging |
+| `run<M>( args... )` | `launch`, for an app with one model: a second is refused, reported, and returns false |
+| `running()`, `models()` | whether a model runs; how many, a `Composite` counting as one |
+| `quit()` | quit: the models save and stop, the platform closes the app |
 | `keep_running({ .title, .text })` | keep running while off the screen, with a notification saying so (below); false where the platform cannot, or the app did not declare it |
 | `stop_running()`, `keeps_running()` | stop that; whether it runs |
-| `telegraph()` | the UI end of the Telegraph (`sq::messaging::TelegraphUi`): send to the model, read what it said |
+| `telegraph()` | the UI end of the Telegraph (`sq::messaging::TelegraphUi`): send to a model, read what they said |
 
 A model is a plain struct with `receive`, and optionally `start`, `tick`,
 `background`, `foreground`, `low_memory` (the model's page,
@@ -105,7 +107,7 @@ soon after it leaves the screen, and may end them.
 ```cpp
 void squared_main( sq::App &app )
 {
-    app.run<Shell>();
+    app.launch<Shell>();
     app.keep_running( { .title = "sqterm", .text = "1 session" } );
     app.stage.push<Terminal>();
 }
@@ -435,8 +437,11 @@ struct Hello {
 };
 ```
 
-Each is kept as a `set` line (`set settings.volume 5.0`) in
-`squared/model.state`. At the next start, before `start`, each comes back to
+Each is kept as a `set` line (`set settings.volume 5.0`) in a file of the
+model's own, `squared/model.<its type>.state`; each part of a `Composite` has
+its own too, so a part that is launched alone one day still finds what it
+kept. (`run`'s one model keeps `squared/model.state`, and a launched model
+that has no file yet reads its own values from there.) At the next start, before `start`, each comes back to
 `receive` as the UI's `set` would: what `receive` already does with the
 Settings screen's sets is all it takes to read them. A key must carry `set`
 to be saved (a key without it does not compile); a key with a uid takes it:
@@ -608,12 +613,16 @@ Nothing stops the app; each failure is one line to the platform's report
 | `stage: <screen>: not all of it was written: ...` | a C++ screen wrote past the scratch, or a call it made was refused; what fit is shown |
 | `stage: tap <line>: not a telegram` | a `set` or `do` line that does not read |
 | `stage: tap <line>: the Telegraph had no room; not sent` | the ring was full |
+| `stage: tap <line>: no model takes it; not sent` | no model's `takes` has that name, or no model runs |
 | `stage: push <layout>: a pane: open it` | `push` or `replace` of a pane |
 | `stage: open <layout>: a screen: push it` | `open` of a screen |
 | `stage: open <name>: 4 panes are open already` | `max_panes` |
 | `stage: tap close: this is a screen, not a pane` | a C++ screen's `close` tap |
 | `stage: push <layout>: the stack holds 16 screens` | `max_depth` |
-| `app: run: a model runs already; an app has one` | a second `run` |
+| `app: launch <model>: another model takes ...` | two models take one name: what is sent to it can go to one alone |
+| `app: launch <model>: it says no `takes`, ...` | another model has whatever no other takes already |
+| `app: launch <model>: 15 models run already`, `... the table of names is full` | the most there may be; `TELEGRAPH_ROUTES` raises the second |
+| `app: run: a model runs already; launch() starts another` | a second `run` |
 | `stage: <screen>: more than 128 bound values; the rest show their own text` | `max_bindings` |
 | `stage: <screen>: <list> is shown already; this one stays empty` | a second widget of one list |
 | `stage: <screen>: more than 4 lists; the rest stay empty` | `max_lists` |
@@ -621,25 +630,29 @@ Nothing stops the app; each failure is one line to the platform's report
 | `stage: a list shows N rows; the cache keeps M of them: raise TELEGRAPH_CACHE` | the rows on screen do not fit half the cache |
 | `stage: tap <line>: its row's item has not come yet; not sent` | a row's tap before the model said what the row shows |
 | `stage: an edit was not sent: the Telegraph had no room` | the ring was full when a widget sent `set` |
+| `stage: an edit was not sent: no model takes its name` | the same, for a widget's `set` |
 | `stage: an edit was not sent: more than 1024 bytes of text` | a text field's text was too long to send |
 | `stage: the screens are not kept: <name> is not found by its name ...` | in the background: a screen or pane on the stack is not a layout file or an added C++ screen |
 | `stage: the screens are not kept: more than 8192 bytes` | in the background: very long names |
 | `stage: the screens kept were not shown again: line N: ...` | at start: the saved stack names a screen there is no longer, or is not one; the stack is `squared_main`'s |
 | `app: the screens were not saved: ...` | the file could not be written |
 | `app: the model's save could not be written; the one before it stays` | when the app comes back: the model's thread could not write its save, or it was over 8 KB |
-| `app: the model's last save could not be read: ...` | at `run`: the model starts without it |
+| `app: the model's save <path> could not be read: ...` | at its launch: the model starts without it |
 | `app: nothing will be kept: ...` | at start: the app's private files could not be made |
 | `stage: squared/zoom holds no zoom: 100%` | at start: the kept zoom is not a number; the UI starts at 100% |
 | `stage: the zoom could not be kept: ...` | as a pinch ends, or at `set_zoom`: the file could not be written; the zoom stays for this run |
 
 ## Memory
 
-The App is made once, in static storage, not on the heap: the Telegraph line
-(88,576 bytes at the default sizes, which its knobs set) and 4,288 bytes more
-(the Stage is 4,088: its stack, the added screens and custom types, the pane
+The App is made once, in static storage, not on the heap: the dispatcher
+(28,488 bytes at the default sizes, most of it the UI's latest values) and
+about 5 KB more
+(the Stage's: its stack, the added screens and custom types, the pane
 slots, and 2,960 bytes of what 16 screens and 4 panes keep), and the two
 paths where it keeps things (allocated once, at start). The skin's files are 46 KB of read-only data in the program, mapped
-from its file, not the heap. A model's runner is one allocation, at `run`.
+from its file, not the heap. A model launched
+is three: its harness, its line (about 34 KB) and, once an app, the
+dispatcher's names (4 KB).
 Each window allocates the skin's textures and tables (reading them copies
 each file once, briefly) and one block of about 24 KB (on Android
 23,976 bytes: batch, camera, painter, widgets, the fingers a pinch follows,
@@ -663,7 +676,7 @@ few bytes, briefly) and written from the stack.
 
 Keeping: the background writes the stack from an 8 KB buffer on the stack;
 a model's save writes into one on its thread's stack; the model's last save
-is read into one allocation at `run` and freed once given back.
+is read into one allocation at its launch and freed once given back.
 
 ## Lua
 

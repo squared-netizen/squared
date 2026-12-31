@@ -36,6 +36,12 @@ import std;
 #ifndef SQUARED_TELEGRAPH_WATCHES
 #define SQUARED_TELEGRAPH_WATCHES 4 // descriptors a model may watch (a pty, a socket)
 #endif
+#ifndef SQUARED_TELEGRAPH_ROUTES
+#define SQUARED_TELEGRAPH_ROUTES 256 // the dispatcher's table of names: 16 bytes each
+#endif
+#ifndef SQUARED_TELEGRAPH_INBOX
+#define SQUARED_TELEGRAPH_INBOX 64 // telegrams from other models, waiting at one
+#endif
 #ifndef SQUARED_TELEGRAPH_NAMES
 #define SQUARED_TELEGRAPH_NAMES 8192 // the dev tools' name table, for the text form
 #endif
@@ -59,6 +65,8 @@ inline constexpr std::size_t list_view = SQUARED_TELEGRAPH_LIST_VIEW;
 inline constexpr int wait_ms = SQUARED_TELEGRAPH_WAIT_MS;
 inline constexpr std::size_t snapshots = SQUARED_TELEGRAPH_SNAPSHOTS;
 inline constexpr std::size_t watches = SQUARED_TELEGRAPH_WATCHES;
+inline constexpr std::size_t routes = SQUARED_TELEGRAPH_ROUTES;
+inline constexpr std::size_t inbox = SQUARED_TELEGRAPH_INBOX;
 // In the dev tools only (console::TelegraphTools), not in the line: a plain
 // build holds no name table. About 250 names at the default.
 inline constexpr std::size_t names = SQUARED_TELEGRAPH_NAMES;
@@ -80,6 +88,9 @@ static_assert( lists >= 1 && list_view >= 1, "TELEGRAPH_LISTS and TELEGRAPH_LIST
 static_assert( wait_ms >= 0, "TELEGRAPH_WAIT_MS: 0 or more (0: never wait)" );
 static_assert( snapshots >= 1 && snapshots <= 64, "TELEGRAPH_SNAPSHOTS: 1 to 64" );
 static_assert( watches >= 1 && watches <= 16, "TELEGRAPH_WATCHES: 1 to 16" );
+static_assert( power_of_two( routes ) && routes >= 16 && routes <= 65536,
+               "TELEGRAPH_ROUTES: a power of two, 16 to 65536" );
+static_assert( power_of_two( inbox ) && inbox >= 2, "TELEGRAPH_INBOX: a power of two, 2 or more" );
 static_assert( names >= 64 && names <= std::size_t{ 1 } << 24,
                "TELEGRAPH_NAMES: 64 bytes to 16 MB" );
 

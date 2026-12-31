@@ -86,8 +86,9 @@ namespace detail
 /** @brief Where a model's save is kept, and what the last one held: handed to the model. */
 struct ModelFile final
 {
-        /// The platform's path of the file; empty: nowhere to keep it, nothing is written.
-        std::string path;
+        /// The platform's path of the file, or of each part's (`saved_as`), empty
+        /// for a part that saves nothing; none: nowhere to keep it, nothing is written.
+        std::vector<std::string> paths;
         /// The last save's lines, given back before the model's `start`, then freed.
         std::vector<std::byte> saved;
         /// Set when a save could not be written: the App says so when the app comes back.
@@ -99,8 +100,23 @@ void give_back( std::span<const std::byte> saved,
                 void ( *deliver )( void *context, const messaging::Received &received ) noexcept,
                 void *context ) noexcept;
 
-/** @brief Write a save's lines to `file`'s path, whole or not at all; false when it cannot. */
-[[nodiscard]] bool write_save( const ModelFile &file, std::string_view text ) noexcept;
+/** @brief Write a save's lines to `path`, whole or not at all; false when it cannot. */
+[[nodiscard]] bool write_save( std::string_view path, std::string_view text ) noexcept;
+
+/**
+ * @brief What a launched model's saves are kept by: its type, or each part's
+ * of a `Composite`, empty for one that saves nothing. So a part launched on
+ * its own one day, or moved to another `Composite`, still finds what it kept.
+ */
+template<typename M>
+[[nodiscard]] constexpr auto saved_as() noexcept
+{
+    if constexpr( messaging::detail::has_parts<M> ) {
+        return M::part_types;
+    } else {
+        return std::array{ messaging::detail::type_text<M>() };
+    }
+}
 
 /**
  * @brief The model `M` as the App runs one that saves: the model's own hooks
@@ -110,7 +126,13 @@ void give_back( std::span<const std::byte> saved,
 template<SavingModel M>
 class Saving final
 {
+        static_assert( messaging::TelegraphModel<M>,
+                       "a model that saves has a receive: its last save's values come there" );
+
     public:
+        /** @brief The model inside, for what it says of itself (`takes`, `hears`, `harness`). */
+        using Model = M;
+
         template<typename... Args>
         explicit Saving( ModelFile file, Args &&...args ) noexcept
             : file_( std::move( file ) )
@@ -127,6 +149,13 @@ class Saving final
             Giving giving{ this, &telegraph };
             const auto deliver = []( void *context, const messaging::Received &received ) noexcept {
                 auto &to = *static_cast<Giving *>( context );
+                // The app's one save, from when it ran one model, holds the
+                // others' values too: each takes its own.
+                constexpr messaging::ModelNames names = messaging::detail::goes_by<M>();
+                const messaging::Name name = received.telegram.address().name;
+                if( !names.rest && !std::ranges::contains( names.takes, name ) ) {
+                    return;
+                }
                 to.self->model_.receive( *to.telegraph, received );
             };
             give_back( file_.saved, deliver, &giving );
@@ -138,8 +167,21 @@ class Saving final
 
         void receive( messaging::Telegraph &telegraph,
                       const messaging::Received &received ) noexcept
+            requires messaging::TelegraphModel<M>
         {
             model_.receive( telegraph, received );
+        }
+
+        void main_loop( messaging::Telegraph &telegraph ) noexcept
+            requires messaging::LoopModel<M>
+        {
+            model_.main_loop( telegraph );
+        }
+
+        void readable( messaging::Telegraph &telegraph, int fd ) noexcept
+            requires requires( M &model, messaging::Telegraph &line ) { model.readable( line, 0 ); }
+        {
+            model_.readable( telegraph, fd );
         }
 
         void background( messaging::Telegraph &telegraph ) noexcept
@@ -147,16 +189,16 @@ class Saving final
             if constexpr( requires { model_.background( telegraph ); } ) {
                 model_.background( telegraph );
             }
-            if( file_.path.empty() ) {
-                return;
-            }
-            std::array<char, Save::capacity> out{};
-            Save save( out );
-            model_.save( save );
-            if( save.full() || !write_save( file_, save.text() ) ) {
-                if( file_.failed != nullptr ) {
-                    file_.failed->store( true, std::memory_order_relaxed );
+            if constexpr( messaging::detail::has_parts<M> ) {
+                if( file_.paths.size() == M::part_count ) {
+                    model_.visit( [&]( auto &part, std::size_t number ) {
+                        write( part, file_.paths[number] );
+                    } );
+                    return;
                 }
+            }
+            if( !file_.paths.empty() ) {
+                write( model_, file_.paths.front() );
             }
         }
 
@@ -195,6 +237,21 @@ class Saving final
         }
 
     private:
+        // What `kept` saves (the model, or a part of it), to `path`.
+        template<typename P>
+        void write( P &kept, std::string_view path ) noexcept
+        {
+            if constexpr( SavingModel<P> ) {
+                std::array<char, Save::capacity> out{};
+                Save save( out );
+                kept.save( save );
+                const bool written = !save.full() && write_save( path, save.text() );
+                if( !written && file_.failed != nullptr ) {
+                    file_.failed->store( true, std::memory_order_relaxed );
+                }
+            }
+        }
+
         ModelFile file_;
         M model_;
 };

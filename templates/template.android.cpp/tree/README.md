@@ -104,7 +104,7 @@ work.
 `sq_app/src/main.cpp` and `sq/layouts/landing.json`: a screen that says
 Hello and has a Quit button. `squared_main` pushes it; the build compiles the
 layout file into `layouts::landing`. Add a screen by adding a layout file, a
-model with `app.run<YourModel>()`. `docs/app.md` has the rest.
+model with `app.launch<YourModel>()`. `docs/app.md` has the rest.
 
 Note what `sq_app/` does **not** include: no `<android/...>`, no EGL, no GLES.
 The platform layer runs your app through `sq::App`; the same code compiles

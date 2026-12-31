@@ -36,14 +36,23 @@ constexpr std::string_view state_header = "squared app 1\n";
 } // namespace
 
 App::App() noexcept
-    : stage( line_.ui() )
+    : stage( dispatcher_.ui() )
 {}
 
 App::~App()
 {
-    // The model first: it saves, and its thread is joined while the
-    // Telegraph it uses still exists.
-    model_.reset();
+    // The models first: they save, and their threads are joined while the
+    // dispatcher they use still exists.
+    end_models();
+}
+
+void App::end_models() noexcept
+{
+    // Each is asked before any is waited for, so they save at the same time.
+    dispatcher_.ui().quit();
+    while( !models_.empty() ) {
+        models_.pop_back(); // the last launched first
+    }
 }
 
 void App::set_text_input_service( app::TextInputService *service ) noexcept
@@ -156,20 +165,109 @@ void App::find_saves( files::FileSystem &files )
     static_cast<void>( files.remove( files::FileType::Local, old_screens_file ) );
 }
 
-detail::ModelFile App::model_file()
+messaging::detail::Lane *App::place_for( const messaging::ModelNames &names,
+                                         const messaging::HarnessSettings &settings )
+{
+    const auto lane = dispatcher_.open( names, settings );
+    if( lane.has_value() ) {
+        return *lane;
+    }
+    using Why = messaging::LaunchRefusal::Why;
+    std::string line = "app: launch " + std::string( names.type ) + ": ";
+    switch( lane.error().why ) {
+        case Why::name_taken: {
+            const messaging::NameTable *names_known = dispatcher_.ui().names();
+            const std::string_view text = names_known != nullptr
+                                              ? names_known->text( lane.error().name )
+                                              : std::string_view{};
+            line += "another model takes ";
+            line += text.empty() ? "one of its names" : text;
+            line += "; what is sent to it can go to one alone";
+            break;
+        }
+        case Why::rest_taken:
+            line += "it says no `takes`, and another model has what no other takes already";
+            break;
+        case Why::too_many_models:
+            line += std::to_string( messaging::Dispatcher::most_models ) + " models run already";
+            break;
+        case Why::too_many_names:
+            line += "the table of names is full: raise SQUARED_TELEGRAPH_ROUTES";
+            break;
+    }
+    line += " (running:";
+    for( std::size_t i = 0; i < dispatcher_.models(); ++i ) {
+        line += ' ';
+        line += dispatcher_.ui().model_stats( i ).type;
+    }
+    line += ')';
+    report_( line );
+    return nullptr;
+}
+
+namespace
+{
+
+/// squared/model.state for the type `sqide::Git`: squared/model.sqide_Git.state.
+std::string file_of( const std::string &one, std::string_view type )
+{
+    std::string name; // what is not a letter or a digit is one `_`
+    for( const char c : type ) {
+        const bool word =
+            ( c >= 'a' && c <= 'z' ) || ( c >= 'A' && c <= 'Z' ) || ( c >= '0' && c <= '9' );
+        if( word || ( !name.empty() && name.back() != '_' ) ) {
+            name += word ? c : '_';
+        }
+    }
+    constexpr std::size_t most = 120; // a file's name holds 255
+    if( name.size() > most ) {
+        // A template's: its start, and the whole text's hash.
+        const std::uint64_t whole = messaging::name_hash( type );
+        name = std::format( "{}_{:016x}", std::string_view( name ).substr( 0, most ), whole );
+    }
+    std::string path = one;
+    path.insert( path.size() - std::string_view( "state" ).size(), name + "." );
+    return path;
+}
+
+} // namespace
+
+detail::ModelFile App::model_file( std::span<const std::string_view> types )
 {
     detail::ModelFile file;
     file.failed = &save_failed_;
     if( model_path_.empty() ) {
         return file;
     }
-    file.path = model_path_;
-    files::FileReadResult read = paths_only().read( files::FileType::Absolute, model_path_ );
-    if( read.has_value() ) {
-        file.saved = std::move( *read );
-    } else if( read.error().code != files::FileErrorCode::NotFound ) {
-        report_( std::string( "app: the model's last save could not be read: " ) +
-                 read.error().what() );
+    const auto read = [&]( const std::string &path ) {
+        const files::FileReadResult got = paths_only().read( files::FileType::Absolute, path );
+        if( got.has_value() ) {
+            file.saved.insert( file.saved.end(), got->begin(), got->end() );
+            return true;
+        }
+        if( got.error().code != files::FileErrorCode::NotFound ) {
+            report_( "app: the model's save " + path +
+                     " could not be read: " + got.error().what() );
+        }
+        return false;
+    };
+    if( types.empty() ) {
+        file.paths.push_back( model_path_ );
+        read( model_path_ );
+        return file;
+    }
+    bool missed = false;
+    for( const std::string_view type : types ) {
+        file.paths.push_back( file_of( model_path_, type ) );
+        missed = !read( file.paths.back() ) || missed;
+    }
+    if( missed ) {
+        // The first launch since the app ran one model: what that one kept,
+        // before the rest, so a part's own save has the last word.
+        std::vector<std::byte> own = std::move( file.saved );
+        file.saved.clear();
+        read( model_path_ );
+        file.saved.insert( file.saved.end(), own.begin(), own.end() );
     }
     return file;
 }
@@ -210,10 +308,15 @@ void App::update( std::chrono::nanoseconds delta )
     // A frame starts: what the last one made in sq::scratch() is taken
     // back. A model on this thread shares it for its turn.
     reset_scratch();
-    if( model_ != nullptr ) {
-        static_cast<void>( model_->turn() );
-    }
+    turn_models();
     stage.update( delta );
+}
+
+void App::turn_models() noexcept
+{
+    for( const detail::HeldModel &model : models_ ) {
+        static_cast<void>( model->turn() );
+    }
 }
 
 void App::render( graphics::Context &graphics )
@@ -225,26 +328,27 @@ std::chrono::nanoseconds App::idle_wait() noexcept
 {
     using std::chrono::nanoseconds;
     // A model on this thread runs in the frames: no frame, no turn.
-    if( model_ != nullptr && model_->on_ui_thread() ) {
+    const auto here = []( const detail::HeldModel &model ) { return model->on_ui_thread(); };
+    if( std::ranges::any_of( models_, here ) ) {
         return nanoseconds::zero();
     }
     const nanoseconds wait = stage.idle_wait();
     if( wait <= nanoseconds::zero() ) {
         return nanoseconds::zero();
     }
-    // The model on its own thread wakes the UI when it sends; unless it has
+    // A model on its own thread wakes the UI when it sends; unless it has
     // sent already, then the next frame takes it.
-    return line_.ui().ready_to_sleep() ? wait : nanoseconds::zero();
+    return dispatcher_.ui().ready_to_sleep() ? wait : nanoseconds::zero();
 }
 
 int App::wake_fd() const noexcept
 {
-    return line_.ui().wake_fd();
+    return dispatcher_.ui().wake_fd();
 }
 
 void App::woke() noexcept
 {
-    line_.ui().woke();
+    dispatcher_.ui().woke();
 }
 
 void App::foreground()
@@ -255,7 +359,7 @@ void App::foreground()
     visible_ = true;
     const time::TimePoint away = time::since_boot() - left_at_;
     const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>( away );
-    line_.ui().foreground( static_cast<std::uint64_t>( milliseconds.count() ) );
+    dispatcher_.ui().foreground( static_cast<std::uint64_t>( milliseconds.count() ) );
     if( save_failed_.exchange( false, std::memory_order_relaxed ) ) {
         report_( "app: the model's save could not be written; the one before it stays" );
     }
@@ -270,12 +374,10 @@ void App::background()
     left_at_ = time::since_boot();
     // Off the screen: the scratch's pages go back at the next reset.
     trim_scratch();
-    line_.ui().background();
+    dispatcher_.ui().background();
     // A model on this thread takes its turn now, so it saves before the app
     // stops: it may not run again. On its own thread it wakes for it.
-    if( model_ != nullptr ) {
-        static_cast<void>( model_->turn() );
-    }
+    turn_models();
 }
 
 void App::low_memory()
@@ -284,7 +386,7 @@ void App::low_memory()
     // what it keeps warm, and the model hears of it.
     stage.low_memory();
     trim_scratch(); // every thread's scratch, at its next reset
-    line_.ui().low_memory();
+    dispatcher_.ui().low_memory();
 }
 
 void App::resize( int width, int height )
@@ -381,15 +483,15 @@ void App::shut_down() noexcept
     // What modules keep for a launch goes first, while its screens are there.
     tell_end( Ending::launch );
     stop_running(); // the notification goes with the model
-    model_.reset();
-    // The screens before the line: their bindings are in its cache, and what
+    end_models();
+    // The screens before the dispatcher: their bindings are in its cache, and what
     // their widgets say as they go is this launch's, not the next one's.
     stage.clear();
-    // A line is made for one model: it keeps that model's quit, its values
-    // and its rings. The next start gets a new one, in the same storage, so
-    // the Stage's reference to its UI end stays good.
-    std::destroy_at( &line_ );
-    std::construct_at( &line_ );
+    // The dispatcher keeps this launch's values and names. The next start gets
+    // a new one, in the same storage, so the Stage's reference to its
+    // telegraph stays good.
+    std::destroy_at( &dispatcher_ );
+    std::construct_at( &dispatcher_ );
     started_ = false;
     quit_ = false;
     to_background_ = false;

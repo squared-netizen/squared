@@ -5,7 +5,7 @@
 //
 // squared_main runs once, when the first window is up: push
 // the first screen here, and start your model with
-// app.run<YourModel>(). A screen is a layout file in
+// app.launch<YourModel>(). A screen is a layout file in
 // sq/layouts/, compiled by the build into layouts::<its
 // name>. Its buttons' taps are lines: `push settings`,
 // `back`, `quit`, or a telegram such as `set settings.sound

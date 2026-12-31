@@ -7,6 +7,8 @@ export import :model_list;
 export import :name_table;
 export import :snapshot_key;
 export import :snapshot_view;
+export import :src.directory;
+export import :src.lane;
 export import :src.pack;
 export import :src.snapshot_channel;
 export import :src.telegraph_config;
@@ -19,9 +21,12 @@ import std;
 export namespace sq::messaging
 {
 
+class Dispatcher;
 class TelegraphLine;
 template<typename M>
-class ModelRunner;
+class Harness;
+template<typename... Parts>
+class Composite;
 
 /** @brief What a send did. */
 enum class SendResult : std::uint8_t {
@@ -33,6 +38,8 @@ enum class SendResult : std::uint8_t {
     full,
     /** The text or uid list is over a quarter of the data ring: it can never be sent. */
     too_large,
+    /** No model takes that name; nothing was sent. */
+    nobody,
 };
 
 /**
@@ -53,6 +60,8 @@ struct WaitStats
  */
 struct ModelStats
 {
+        /** The model's type, as it was launched; empty for a line of its own (a test's). */
+        std::string_view type;
         std::uint32_t held = 0;
         std::uint32_t highest_held = 0;
         std::uint32_t lists = 0;
@@ -76,7 +85,7 @@ enum class TapDirection : std::uint8_t {
 using Tap = void ( * )( void *context, TapDirection direction, const Telegram &telegram,
                         std::span<const std::byte> data ) noexcept;
 
-/** @brief What `TelegraphUi::do_` did, and the correlation the answering `event` will carry. */
+/** @brief What a `do_` did, and the correlation the answering `event` will carry. */
 struct DoResult
 {
         SendResult result = SendResult::full;
@@ -98,10 +107,15 @@ using value_of = std::optional<typename key_type<K>::value_type>;
 /**
  * @brief The model's end of the Telegraph: what a model sees, on its thread.
  *
- * It sends `state` and `event` by key, declares virtualized lists, and runs
- * the model's side of a turn (`deliver`): lifecycle signals, held-back
- * states, then every telegram from the UI. A sending mistake (a wrong type,
- * a verb the key does not carry, a missing or extra uid) does not compile.
+ * It says what is so (`state`, `event`) to the UI and to every model that
+ * hears that name, asks the one model that takes a name (`do_`, `set`),
+ * declares virtualized lists, and runs the model's side of a turn
+ * (`deliver`): lifecycle signals, held-back states, then every telegram from
+ * the UI and from other models. A sending mistake (a wrong type, a verb the
+ * key does not carry, a missing or extra uid) does not compile.
+ *
+ * Models know keys, never each other. A model never waits for another: with
+ * no room there, `full` comes back at once.
  */
 class Telegraph final
 {
@@ -169,13 +183,15 @@ class Telegraph final
             return send_event( packed.telegram, packed.data );
         }
 
-        /** @brief `event <key>` answering `request` (a `do`): it carries the request's correlation. */
+        /**
+         * @brief `event <key>` answering `request` (a `do`): to who asked
+         * alone, the UI or a model, with the request's correlation.
+         */
         template<typename K>
             requires sendable<K, Verb::event, void> && ( !detail::key_type<K>::takes_uid )
         SendResult answer( const Received &request, const K &key ) noexcept
         {
-            const Telegram t = Telegram::empty( Verb::event, { key.name(), 0 } );
-            return send_event( t.with_correlation( request.telegram.correlation() ), {} );
+            return send_answer( request, Telegram::empty( Verb::event, { key.name(), 0 } ), {} );
         }
 
         /** @brief `event <key> <value>` answering `request`. */
@@ -185,8 +201,57 @@ class Telegraph final
         {
             using T = typename detail::key_type<K>::value_type;
             const auto packed = detail::pack<T>( Verb::event, { key.name(), 0 }, value );
-            const std::uint16_t correlation = request.telegram.correlation();
-            return send_event( packed.telegram.with_correlation( correlation ), packed.data );
+            return send_answer( request, packed.telegram, packed.data );
+        }
+
+        /**
+         * @brief `do <key>`: ask the model that takes it. Its `answer` comes
+         * back to this model's `receive` alone, with the correlation given
+         * here; `nobody` when no model takes the name.
+         */
+        template<typename K>
+            requires sendable<K, Verb::do_, void> && ( !detail::key_type<K>::takes_uid )
+        DoResult do_( const K &key ) noexcept
+        {
+            return ask( Telegram::empty( Verb::do_, { key.name(), 0 } ), {} );
+        }
+
+        /** @brief `do <key> <value>`, to the model that takes it. */
+        template<typename K, typename V>
+            requires sendable<K, Verb::do_, V> && ( !detail::key_type<K>::takes_uid )
+        DoResult do_( const K &key, const V &value ) noexcept
+        {
+            using T = typename detail::key_type<K>::value_type;
+            const auto packed = detail::pack<T>( Verb::do_, { key.name(), 0 }, value );
+            return ask( packed.telegram, packed.data );
+        }
+
+        /** @brief `do <key>[uid]`, to the model that takes it. */
+        template<typename K>
+            requires sendable<K, Verb::do_, void> && detail::key_type<K>::takes_uid
+        DoResult do_( const K &key, std::uint32_t uid ) noexcept
+        {
+            return ask( Telegram::empty( Verb::do_, { key.name(), uid } ), {} );
+        }
+
+        /** @brief `set <key> <value>`, to the model that takes it. */
+        template<typename K, typename V>
+            requires sendable<K, Verb::set, V> && ( !detail::key_type<K>::takes_uid )
+        SendResult set( const K &key, const V &value ) noexcept
+        {
+            using T = typename detail::key_type<K>::value_type;
+            const auto packed = detail::pack<T>( Verb::set, { key.name(), 0 }, value );
+            return ask( packed.telegram, packed.data ).result;
+        }
+
+        /** @brief `set <key>[uid] <value>`, to the model that takes it. */
+        template<typename K, typename V>
+            requires sendable<K, Verb::set, V> && detail::key_type<K>::takes_uid
+        SendResult set( const K &key, std::uint32_t uid, const V &value ) noexcept
+        {
+            using T = typename detail::key_type<K>::value_type;
+            const auto packed = detail::pack<T>( Verb::set, { key.name(), uid }, value );
+            return ask( packed.telegram, packed.data ).result;
         }
 
         /**
@@ -264,11 +329,29 @@ class Telegraph final
          * memory first; background and foreground in the order that ends
          * where the app is now; quit last, after a save), then the held-back
          * states, then each telegram from the UI: a list's `view` to its
-         * list, everything else to `model.receive(*this, telegram)`. The
-         * telegrams handled.
+         * list, everything else to `model.receive(*this, telegram)`; then
+         * those from other models. The telegrams handled.
          */
         template<typename M>
         std::uint32_t deliver( M &model ) noexcept;
+
+        /**
+         * @brief For a model with a `main_loop` of its own: the next telegram,
+         * asleep until there is one. Nothing once the app is quitting: the
+         * loop then ends. The telegram and its text are good until the next
+         * call. Between two of them the model's other hooks are called as
+         * they are for any model (`background`, `tick`, `readable`), and its
+         * scratch is taken back.
+         *
+         *     void main_loop( Telegraph &t ) { while( const auto r = t.next() ) { step( *r ); } }
+         */
+        [[nodiscard]] std::optional<Received> next() noexcept;
+
+        /**
+         * @brief Whether the app has asked the model to end: for a turn that
+         * computes for long, to look at now and then and leave early.
+         */
+        [[nodiscard]] bool asked_to_end() const noexcept;
 
         /**
          * @brief Calls `model.readable(*this, fd)` for each watched
@@ -287,9 +370,12 @@ class Telegraph final
     private:
         friend class TelegraphLine;
         template<typename M>
-        friend class ModelRunner;
-        explicit Telegraph( TelegraphLine &line ) noexcept
-            : line_( line )
+        friend class Harness;
+        template<typename... Parts>
+        friend class Composite;
+        Telegraph( Dispatcher &dispatcher, detail::Lane &lane ) noexcept
+            : dispatcher_( dispatcher )
+            , lane_( lane )
         {}
 
         struct Signals
@@ -305,8 +391,22 @@ class Telegraph final
         SendResult send_state( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
         SendResult try_state( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
         SendResult send_event( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
+        SendResult event_to_ui( const Telegram &telegram,
+                                std::span<const std::byte> data ) noexcept;
         SendResult try_event( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
         SendResult hold( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
+        SendResult send_answer( const Received &request, const Telegram &telegram,
+                                std::span<const std::byte> data ) noexcept;
+        DoResult ask( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
+        // To every model that hears the name: `sent`, or the worst that happened.
+        SendResult tell_models( const Telegram &telegram,
+                                std::span<const std::byte> data ) noexcept;
+        template<typename M>
+        void lifecycle( M &model ) noexcept;
+        // A Composite says which of its parts runs, so what that part says or
+        // asks is known as its own.
+        void as_part( std::size_t part ) noexcept;
+        [[nodiscard]] std::uint8_t station() const noexcept;
         RingResult push_to_ui( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
         bool flush() noexcept;
         // On the model's thread: wait for the UI to drain, `attempt` again
@@ -336,20 +436,33 @@ class Telegraph final
         [[nodiscard]] Signals take_signals() noexcept;
         [[nodiscard]] std::optional<Received> next_from_ui() const noexcept;
         void pop_from_ui() noexcept;
+        [[nodiscard]] detail::Station &here() const noexcept;
         void mark_quitting() noexcept;
 
-        TelegraphLine &line_;
+        // For next(): what the harness does between two telegrams (the hooks
+        // but receive; the milliseconds until the next of its timers), and
+        // which telegram the loop still holds.
+        using Between = int ( * )( void *harness, Telegraph &telegraph ) noexcept;
+        enum class Holding : std::uint8_t { nothing, from_ui, from_model };
+
+        Dispatcher &dispatcher_;
+        detail::Lane &lane_;
+        Between between_ = nullptr;
+        void *harness_ = nullptr;
+        std::vector<std::byte> late_text_; // of a state that waited (take_late)
+        Holding holding_ = Holding::nothing;
 };
 
 /**
  * @brief The UI's end of the Telegraph: the Stage's, on the UI thread. An
  * app reaches it through its screens, not directly.
  *
- * It sends `set` and `do`, asks lists for rows, takes what the model sent
- * into the latest-value cache (`drain`), reads values back, binds the ones
- * on screen, and passes Android's lifecycle to the model. It never waits: a
- * full ring is `full`. Each send wakes the model's thread if it sleeps; when
- * the UI sleeps itself, `wake_fd` wakes it for what the model sends.
+ * It sends `set` and `do` to the model that takes the name (`nobody` when
+ * none does), asks lists for rows, takes what the models sent into the
+ * latest-value cache (`drain`), reads values back, binds the ones on screen,
+ * and passes Android's lifecycle to every model. It never waits: a full ring
+ * is `full`. Each send wakes the model's thread if it sleeps; when the UI
+ * sleeps itself, `wake_fd` wakes it for what a model sends.
  */
 class TelegraphUi final
 {
@@ -436,11 +549,11 @@ class TelegraphUi final
         SendResult send( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
 
         /**
-         * @brief Take what the model sent: each `state` into the cache, then
+         * @brief Take what the models sent: each `state` into the cache, then
          * to `handler.state(received)` if it has one (what shows it is told
          * it changed); each `event` to `handler.event(received)` if it has
-         * one. At most a ring's worth, so one frame never takes more. The
-         * telegrams taken.
+         * one. At most a ring's worth from each, so one frame never takes
+         * more. The telegrams taken.
          */
         template<typename H>
         std::uint32_t drain( H &handler ) noexcept;
@@ -526,10 +639,16 @@ class TelegraphUi final
         void woke() noexcept;
 
         [[nodiscard]] CacheStats cache_stats() const noexcept;
-        [[nodiscard]] RingStats to_model_stats() const noexcept;
-        [[nodiscard]] RingStats to_ui_stats() const noexcept;
-        [[nodiscard]] WaitStats wait_stats() const noexcept;
-        [[nodiscard]] ModelStats model_stats() const noexcept;
+
+        /** @brief How many models run, and each one's figures: `model` counts from 0. */
+        [[nodiscard]] std::size_t models() const noexcept;
+        [[nodiscard]] RingStats to_model_stats( std::size_t model = 0 ) const noexcept;
+        [[nodiscard]] RingStats to_ui_stats( std::size_t model = 0 ) const noexcept;
+        [[nodiscard]] WaitStats wait_stats( std::size_t model = 0 ) const noexcept;
+        [[nodiscard]] ModelStats model_stats( std::size_t model = 0 ) const noexcept;
+
+        /** @brief Telegrams that no model takes, sent by the UI. */
+        [[nodiscard]] std::uint32_t sent_to_nobody() const noexcept;
 
         /**
          * @brief A walk over every value the cache holds, as
@@ -539,11 +658,16 @@ class TelegraphUi final
         [[nodiscard]] std::optional<BoundEntry> cached_from( std::uint32_t from ) const noexcept;
 
     private:
-        friend class TelegraphLine;
-        explicit TelegraphUi( TelegraphLine &line ) noexcept
-            : line_( line )
+        friend class Dispatcher;
+        explicit TelegraphUi( Dispatcher &dispatcher ) noexcept
+            : dispatcher_( dispatcher )
         {}
 
+        // To one model; and a list's view, to the model that has the list, or
+        // to each while none has said it does.
+        SendResult push_to( detail::Lane &lane, const Telegram &telegram,
+                            std::span<const std::byte> data ) noexcept;
+        SendResult push_view( const Telegram &telegram ) noexcept;
         SendResult push( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
         DoResult request( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
         DoResult request_packed( const detail::Packed &packed ) noexcept
@@ -561,32 +685,149 @@ class TelegraphUi final
         void note_name( Name name, std::string_view text ) const noexcept;
         // A list's names: the rows, `.view` and `.count`.
         void note_list( Name rows, std::string_view text ) const noexcept;
-        [[nodiscard]] std::optional<Received> next_from_model() const noexcept;
-        void pop_from_model() noexcept;
+        template<typename H>
+        std::uint32_t drain_from( detail::Lane &lane, H &handler ) noexcept;
         void take_state( const Received &received ) noexcept;
         void signal( std::uint32_t bit ) noexcept;
+        static void signal_to( detail::Lane &lane, std::uint32_t bit ) noexcept;
         // After the UI sent, signalled or drained: wake the model if it sleeps
         // (`sleeping`) or waits for room (`waiting`).
-        void wake_model( bool sleeping, bool waiting ) noexcept;
+        static void wake_model( detail::Lane &lane, bool sleeping, bool waiting ) noexcept;
+        [[nodiscard]] const detail::Lane *model_at( std::size_t model ) const noexcept;
 
         template<typename T>
         [[nodiscard]] static std::optional<T>
         read( const std::optional<CachedValue> &got ) noexcept;
 
-        TelegraphLine &line_;
+        Dispatcher &dispatcher_;
+};
+
+/** @brief The names a model goes by, as it is launched. Each list outlives the model. */
+struct ModelNames
+{
+        /** @brief What it takes: a `do` or a `set` goes to the one model that does. */
+        std::span<const Name> takes;
+        /** @brief What it hears: every `event` and `state` of these names, from any other model. */
+        std::span<const Name> hears;
+        /** @brief It takes what no other model does (a model that says no `takes`). */
+        bool rest = false;
+        /** @brief Its type, for the tools and a refusal. */
+        std::string_view type;
+};
+
+/** @brief Why a model was not launched. */
+struct LaunchRefusal
+{
+        enum class Why : std::uint8_t {
+            /** Another model takes this name. */
+            name_taken,
+            /** Another model takes what no other does already. */
+            rest_taken,
+            /** `Dispatcher::most_models` run already. */
+            too_many_models,
+            /** The table of names is full: raise `TELEGRAPH_ROUTES`. */
+            too_many_names,
+        };
+        Why why = Why::name_taken;
+        Name name{};
 };
 
 /**
- * @brief The Telegraph's storage and its two ends: the line between the UI
- * station and the model's. The App owns one, made once at start (about
- * 90 KB at the default knobs, every array inside it, and two `eventfd`s);
- * the model is handed `model()`, the Stage `ui()`, and neither can reach the
- * other's. A `ModelRunner` runs the model's end.
+ * @brief Where every telegraph of an app meets: it knows which model takes a
+ * name and which ones hear it. One for each app; the `App` has it.
+ *
+ * It has no thread. Who sends looks the name up in its table (a few
+ * nanoseconds, no lock) and leaves the telegram with who takes it. The
+ * stage's telegraph (`ui()`) is there from the start; each model's comes with
+ * its `Harness`, as the app launches it.
+ *
+ * Kept once: the UI's cache of latest values and the table (about 31 KB at
+ * the default knobs). For each model: its line to the UI (`detail::Lane`,
+ * about 33 KB), and 10 KB once another model sends to it.
+ */
+class Dispatcher final
+{
+    public:
+        /** @brief The most models an app runs at once, a `Composite` counting as one. */
+        static constexpr std::size_t most_models = 15;
+
+        Dispatcher() noexcept;
+        Dispatcher( const Dispatcher & ) = delete;
+        Dispatcher &operator=( const Dispatcher & ) = delete;
+        Dispatcher( Dispatcher && ) = delete;
+        Dispatcher &operator=( Dispatcher && ) = delete;
+        /** Every harness has ended. */
+        ~Dispatcher();
+
+        /** @brief The stage's telegraph. */
+        [[nodiscard]] TelegraphUi &ui() noexcept { return ui_; }
+        [[nodiscard]] const TelegraphUi &ui() const noexcept { return ui_; }
+
+        /**
+         * @brief Room for a model that goes by `names`, for its `Harness`;
+         * what is sent to it from now on waits for it. Refused, with nothing
+         * changed, when a name is taken. The UI's thread.
+         */
+        [[nodiscard]] std::expected<detail::Lane *, LaunchRefusal>
+        open( const ModelNames &names, const HarnessSettings &settings = {} );
+
+        /** @brief The model of `lane` has ended: its names are free. The UI's thread. */
+        void close( detail::Lane &lane ) noexcept;
+
+        /** @brief How many models run. */
+        [[nodiscard]] std::size_t models() const noexcept { return count_; }
+
+    private:
+        friend class Telegraph;
+        friend class TelegraphUi;
+        template<typename M>
+        friend class Harness;
+
+        void quit( detail::Lane &lane ) noexcept;
+        // Any thread: the model at `station` has a list whose view is `view`.
+        void has_list( Name view, std::uint8_t station ) noexcept;
+        // The UI's thread: the model that takes `name`; nullptr: none.
+        [[nodiscard]] detail::Lane *taker_of( Name name ) noexcept;
+
+        // Storage first: the cache below is made over it.
+        std::array<std::byte, telegraph_size::cache * 32> cache_entries_{};
+        std::array<std::byte, ValueCache::index_bytes( telegraph_size::cache )> cache_index_{};
+        std::array<std::byte, telegraph_size::cache_text> cache_text_{};
+        ValueCache cache_;
+
+        detail::Directory directory_;
+        // By station, 1 to 15; 0 is the stage. The lanes are the UI's thread's
+        // to look through; another model reaches one by its station alone.
+        std::array<std::unique_ptr<detail::Lane>, most_models + 1> lanes_;
+        std::array<detail::Station, most_models + 1> stations_;
+        // The model that takes what no other does; 0: none.
+        std::atomic<std::uint8_t> rest_{ 0 };
+        std::uint32_t count_ = 0;
+
+        // The app is off the screen or on it, for a model launched later.
+        bool visible_ = true;
+
+        std::atomic<bool> ui_sleeping_{ false }; // until a model sends
+        Wake ui_wake_;
+
+        // The UI's dev tools: a tap, and a name table. Both null in a plain build.
+        Tap tap_ = nullptr;
+        void *tap_context_ = nullptr;
+        NameTable *names_ = nullptr;
+        std::uint32_t nobody_ = 0;      // the UI's
+        std::uint16_t correlation_ = 0; // the UI's
+
+        TelegraphUi ui_;
+};
+
+/**
+ * @brief A dispatcher with one model's line open: the UI's end and the
+ * model's, for a test that runs both by hand, or a `Harness` that takes it.
  */
 class TelegraphLine final
 {
     public:
-        TelegraphLine() noexcept;
+        TelegraphLine();
         TelegraphLine( const TelegraphLine & ) = delete;
         TelegraphLine &operator=( const TelegraphLine & ) = delete;
         TelegraphLine( TelegraphLine && ) = delete;
@@ -594,88 +835,19 @@ class TelegraphLine final
         ~TelegraphLine() = default;
 
         [[nodiscard]] Telegraph &model() noexcept { return model_; }
-        [[nodiscard]] TelegraphUi &ui() noexcept { return ui_; }
-        [[nodiscard]] const TelegraphUi &ui() const noexcept { return ui_; }
+        [[nodiscard]] TelegraphUi &ui() noexcept { return dispatcher_.ui(); }
+        [[nodiscard]] const TelegraphUi &ui() const noexcept { return dispatcher_.ui(); }
 
     private:
-        friend class Telegraph;
-        friend class TelegraphUi;
         template<typename M>
-        friend class ModelRunner;
+        friend class Harness;
 
-        static constexpr std::uint32_t low_memory_bit = 1;
-        static constexpr std::uint32_t background_bit = 2;
-        static constexpr std::uint32_t foreground_bit = 4;
-        static constexpr std::uint32_t quit_bit = 8;
-
-        // Storage first: the rings and caches below are made over it.
-        std::array<std::byte, telegraph_size::ring * 32> to_model_slots_{};
-        std::array<std::byte, telegraph_size::data> to_model_data_{};
-        std::array<std::byte, telegraph_size::ring * 32> to_ui_slots_{};
-        std::array<std::byte, telegraph_size::data> to_ui_data_{};
-        std::array<std::byte, telegraph_size::cache * 32> cache_entries_{};
-        std::array<std::byte, ValueCache::index_bytes( telegraph_size::cache )> cache_index_{};
-        std::array<std::byte, telegraph_size::cache_text> cache_text_{};
-        std::array<std::byte, telegraph_size::pending * 32> pending_entries_{};
-        std::array<std::byte, ValueCache::index_bytes( telegraph_size::pending )> pending_index_{};
-        std::array<std::byte, telegraph_size::pending_text> pending_text_{};
-        std::array<std::array<std::uint32_t, telegraph_size::list_view>, telegraph_size::lists>
-            windows_{};
-        std::array<std::uint32_t, telegraph_size::list_view> scratch_{};
-        std::array<std::optional<ModelList>, telegraph_size::lists> lists_{};
-        std::array<Name, telegraph_size::lists> view_names_{};
-        // Snapshots: the model names them (snapshots_count_ published last,
-        // so the UI never reads a name half made); each channel's buffers
-        // are the heap's, grown by the model.
-        std::array<detail::SnapshotChannel, telegraph_size::snapshots> snapshot_channels_{};
-        std::array<Name, telegraph_size::snapshots> snapshot_names_{};
-        std::atomic<std::uint32_t> snapshots_count_{ 0 };
-
-        TelegramRing to_model_;
-        TelegramRing to_ui_;
-        ValueCache cache_;
-        ValueCache pending_;
-
-        // Signals, written by the UI and taken by the model.
-        std::atomic<std::uint32_t> signals_{ 0 };
-        std::atomic<std::uint64_t> elapsed_{ 0 };
-        std::atomic<bool> visible_{ true };
-
-        // Who sleeps, for the other to wake (see idle() and ready_to_sleep()).
-        std::atomic<bool> model_sleeping_{ false }; // until the UI sends or signals
-        std::atomic<bool> model_waiting_{ false };  // until the UI drains
-        std::atomic<bool> ui_sleeping_{ false };    // until the model sends
-        std::atomic<std::uint32_t> waits_{ 0 };     // the model's, read by the UI
-        std::atomic<std::uint32_t> full_{ 0 };      // the model's, read by the UI
-        std::atomic<std::uint32_t> held_{ 0 };      // pending_count_, published for the UI
-        std::atomic<std::uint32_t> held_highest_{ 0 };
-        std::atomic<std::uint32_t> lists_count_{ 0 };
-        // The UI's dev tools: a tap, and a name table. Both null in a plain build.
-        Tap tap_ = nullptr;
-        void *tap_context_ = nullptr;
-        NameTable *names_ = nullptr;
-        Wake model_wake_;
-        Wake ui_wake_;
-
-        // The model's watched descriptors, packed from the front, and
-        // which of them a sleep found ready.
-        std::array<int, telegraph_size::watches> watched_{};
-        std::array<bool, telegraph_size::watches> watched_ready_{};
-        std::uint32_t watched_count_ = 0; // the model's
-
-        std::uint32_t pending_count_ = 0; // the model's
-        std::uint32_t tick_ms_ = 0;       // the model's
-        bool quitting_ = false;           // the model's
-        bool threaded_ = false;           // set by a ModelRunner before its thread starts
-        bool has_runner_ = false;         // the runner's: one to a line
-        bool reads_ = false;              // the runner's: its model has readable()
-        std::uint16_t correlation_ = 0;   // the UI's
-
+        Dispatcher dispatcher_;
+        detail::Lane &lane_;
         Telegraph model_;
-        TelegraphUi ui_;
 };
 
-// ---- the templates, now that the line is complete --------------------------------------------
+// ---- the templates, now that the dispatcher is complete --------------------------------------
 
 template<typename M>
 void Telegraph::start( M &model ) noexcept
@@ -686,7 +858,7 @@ void Telegraph::start( M &model ) noexcept
 }
 
 template<typename M>
-std::uint32_t Telegraph::deliver( M &model ) noexcept
+void Telegraph::lifecycle( M &model ) noexcept
 {
     const Signals signals = take_signals();
     if( signals.low_memory ) {
@@ -724,10 +896,17 @@ std::uint32_t Telegraph::deliver( M &model ) noexcept
         }
         mark_quitting();
     }
+}
 
+template<typename M>
+std::uint32_t Telegraph::deliver( M &model ) noexcept
+{
+    lifecycle( model );
     flush();
+    // At most a queue's worth of each, so neither the UI nor another model
+    // keeps this one from its timers.
     std::uint32_t handled = 0;
-    while( handled < telegraph_size::ring ) {
+    while( handled < lane_.settings.ring ) {
         const auto received = next_from_ui();
         if( !received ) {
             break;
@@ -738,7 +917,27 @@ std::uint32_t Telegraph::deliver( M &model ) noexcept
         pop_from_ui();
         ++handled;
     }
-    return handled;
+    detail::Station &station = here();
+    std::uint32_t from_models = 0;
+    while( from_models < telegraph_size::inbox ) {
+        const auto received = station.front();
+        if( !received ) {
+            break;
+        }
+        model.receive( *this, *received );
+        station.pop();
+        ++from_models;
+    }
+    // Late ones once the queue is empty; bounded as well.
+    while( from_models < 2 * telegraph_size::inbox ) {
+        const auto received = station.take_late( late_text_ );
+        if( !received ) {
+            break;
+        }
+        model.receive( *this, *received );
+        ++from_models;
+    }
+    return handled + from_models;
 }
 
 template<typename M>
@@ -748,10 +947,10 @@ void Telegraph::read_watched( M &model ) noexcept
         // Copied first: `readable` may watch or unwatch, which reorders the table.
         std::array<int, telegraph_size::watches> ready{};
         std::size_t count = 0;
-        for( std::size_t i = 0; i < line_.watched_count_; ++i ) {
-            if( line_.watched_ready_[i] ) {
-                line_.watched_ready_[i] = false;
-                ready[count++] = line_.watched_[i];
+        for( std::size_t i = 0; i < lane_.watched_count; ++i ) {
+            if( lane_.watched_ready[i] ) {
+                lane_.watched_ready[i] = false;
+                ready[count++] = lane_.watched[i];
             }
         }
         for( std::size_t i = 0; i < count; ++i ) {
@@ -764,7 +963,7 @@ template<typename K>
     requires is_key<detail::key_type<K>> && detail::key_type<K>::takes_uid
 SendResult TelegraphUi::view( const K &rows, RowSpan span ) noexcept
 {
-    if( line_.names_ != nullptr ) {
+    if( dispatcher_.names_ != nullptr ) {
         note_list( rows.name(), rows.text() );
     }
     return send_view( rows.name(), span );
@@ -773,7 +972,7 @@ SendResult TelegraphUi::view( const K &rows, RowSpan span ) noexcept
 template<typename K>
 void TelegraphUi::note( const K &key ) const noexcept
 {
-    if( line_.names_ != nullptr ) {
+    if( dispatcher_.names_ != nullptr ) {
         note_name( key.name(), key.text() );
     }
 }
@@ -782,12 +981,24 @@ template<typename H>
 std::uint32_t TelegraphUi::drain( H &handler ) noexcept
 {
     std::uint32_t taken = 0;
-    while( taken < telegraph_size::ring ) {
-        const auto received = next_from_model();
+    for( const auto &lane : dispatcher_.lanes_ ) {
+        if( lane != nullptr ) {
+            taken += drain_from( *lane, handler );
+        }
+    }
+    return taken;
+}
+
+template<typename H>
+std::uint32_t TelegraphUi::drain_from( detail::Lane &lane, H &handler ) noexcept
+{
+    std::uint32_t taken = 0;
+    while( taken < lane.settings.ring ) {
+        const auto received = lane.to_ui.front();
         if( !received ) {
             break;
         }
-        if( line_.tap_ != nullptr ) {
+        if( dispatcher_.tap_ != nullptr ) {
             tapped( TapDirection::to_ui, received->telegram, received->data );
         }
         if( received->telegram.verb() == Verb::state ) {
@@ -800,11 +1011,11 @@ std::uint32_t TelegraphUi::drain( H &handler ) noexcept
                 handler.event( *received );
             }
         }
-        pop_from_model();
+        lane.to_ui.pop();
         ++taken;
     }
     if( taken != 0 ) {
-        wake_model( false, true ); // room, for a model waiting for it
+        wake_model( lane, false, true ); // room, for a model waiting for it
     }
     return taken;
 }

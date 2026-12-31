@@ -3380,6 +3380,8 @@ void Stage::set( const messaging::Telegram &telegram, std::span<const std::byte>
     const messaging::SendResult sent = telegraph_.send( telegram, data );
     if( sent == messaging::SendResult::full || sent == messaging::SendResult::too_large ) {
         say( "stage: an edit was not sent: the Telegraph had no room" );
+    } else if( sent == messaging::SendResult::nobody ) {
+        say( "stage: an edit was not sent: no model takes its name" );
     }
 }
 
@@ -3574,6 +3576,9 @@ void Stage::send( std::string_view line, std::uint32_t uid ) noexcept
     if( sent == messaging::SendResult::full || sent == messaging::SendResult::too_large ) {
         say( "stage: tap %.*s: the Telegraph had no room; not sent",
              static_cast<int>( line.size() ), line.data() );
+    } else if( sent == messaging::SendResult::nobody ) {
+        say( "stage: tap %.*s: no model takes it; not sent", static_cast<int>( line.size() ),
+             line.data() );
     }
 }
 
