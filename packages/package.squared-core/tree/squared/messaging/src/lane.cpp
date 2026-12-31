@@ -18,11 +18,6 @@ constexpr std::size_t most_late = 256;
 
 constexpr std::size_t slot_bytes = 32;
 
-[[nodiscard]] constexpr bool power_of_two( std::uint32_t n ) noexcept
-{
-    return n != 0 && ( n & ( n - 1 ) ) == 0;
-}
-
 [[nodiscard]] std::size_t ring_bytes( const HarnessSettings &settings ) noexcept
 {
     return ( std::size_t{ settings.ring } * slot_bytes ) + settings.data;
@@ -60,8 +55,9 @@ Lane::Lane( const HarnessSettings &with, std::uint8_t at )
     , to_ui( { storage.get() + ring_bytes( with ), with.ring * slot_bytes },
              { storage.get() + ring_bytes( with ) + ( with.ring * slot_bytes ), with.data } )
 {
-    assert( power_of_two( with.ring ) && with.ring >= 2 && power_of_two( with.data ) &&
-            with.data >= 16 && "HarnessSettings: powers of two, 2 telegrams and 16 bytes or more" );
+    assert( std::has_single_bit( with.ring ) && with.ring >= 2 &&
+            std::has_single_bit( with.data ) && with.data >= 16 &&
+            "HarnessSettings: powers of two, 2 telegrams and 16 bytes or more" );
 }
 
 // ---- where other models leave telegrams -----------------------------------------------------
