@@ -10,6 +10,11 @@ import std;
 export namespace sq::messaging
 {
 
+namespace detail
+{
+struct PostMark;
+} // namespace detail
+
 /**
  * @brief One message: 32 bytes, copied whole through the Telegraph's rings.
  *
@@ -82,6 +87,7 @@ class Telegram final
         std::array<std::byte, 16> value_{};
 
         friend struct TelegramBytes; // the tests and file readers see raw bytes
+        friend struct detail::PostMark;
 };
 
 static_assert( sizeof( Telegram ) == 32 );
@@ -96,5 +102,26 @@ struct TelegramBytes
         [[nodiscard]] static std::array<std::byte, 32> of( const Telegram &telegram ) noexcept;
         [[nodiscard]] static Telegram from( const std::array<std::byte, 32> &bytes ) noexcept;
 };
+
+namespace detail
+{
+
+/**
+ * @brief Who sent a telegram that goes from one model to another, in the ten
+ * bits of the envelope that are 0 everywhere else. Put on as it is sent and
+ * taken off before a model sees it.
+ */
+struct PostMark final
+{
+        std::uint8_t station = 0; ///< the sender's: 0 the stage, 1 to 15 a model
+        std::uint8_t part = 0;    ///< a Composite's part, 0 to 31: who said it, or who asked
+        bool answer = false;      ///< for the one who asked, whatever its name
+
+        [[nodiscard]] Telegram on( const Telegram &telegram ) const noexcept;
+        [[nodiscard]] static PostMark of( const Telegram &telegram ) noexcept;
+        [[nodiscard]] static Telegram without( const Telegram &telegram ) noexcept;
+};
+
+} // namespace detail
 
 } // namespace sq::messaging

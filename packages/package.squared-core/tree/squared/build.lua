@@ -191,6 +191,13 @@ local arena_bench = exe{name = "arena_bench", srcs = {root .. "/tools/bench/aren
 action{name = "arena-bench", needs = {arena_bench}, desc = "sq::Arena against new and std::pmr",
        cmd = {arena_bench}}
 
+-- Several models and their dispatcher, on this machine: `sqmake
+-- dispatch-bench` (docs/design/research/model-threads.md, Measured).
+local dispatch_bench = exe{name = "dispatch_bench", srcs = {root .. "/tools/bench/dispatch_bench.cpp"},
+                           deps = {squared.messaging}, flags = {warn, "-O2"}, default = false}
+action{name = "dispatch-bench", needs = {dispatch_bench}, desc = "what several models cost",
+       cmd = {dispatch_bench}}
+
 -- Every test: {module, name, deps (squared's libraries by name), and what
 -- else it compiles (its stubs, a source the host's library leaves out) or
 -- says}. The source is <module>/test/<name>.cpp unless `src` says.
@@ -259,6 +266,7 @@ local tests = {
 
   {"messaging", "address_test", {"messaging"}},
   {"messaging", "composite_test", {"messaging"}},
+  {"messaging", "dispatcher_test", {"messaging"}},
   {"messaging", "list_test", {"messaging"}},
   {"messaging", "snapshot_test", {"messaging"}},
   {"messaging", "telegram_ring_test", {"messaging"}},

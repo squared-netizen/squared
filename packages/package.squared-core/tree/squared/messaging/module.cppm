@@ -5,15 +5,17 @@ export module sq.messaging;
 
 export import :address;
 export import :composite;
+export import :harness;
 export import :key;
 export import :list_window;
 export import :model_list;
-export import :model_runner;
 export import :name;
 export import :name_table;
 export import :snapshot_key;
 export import :snapshot_view;
 export import :src.data_ref;
+export import :src.directory;
+export import :src.lane;
 export import :src.pack;
 export import :src.snapshot_channel;
 export import :src.telegraph_config;

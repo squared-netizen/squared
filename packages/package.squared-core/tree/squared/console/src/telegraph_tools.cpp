@@ -43,10 +43,32 @@ void print_ring( Console &console, const char *direction,
                     ring.highest_slots, ring.slots, ring.highest_data, ring.data_bytes );
 }
 
+// One model's line: its rings, what it holds back, its lists, its waits.
+void print_model( Console &console, const TelegraphUi &ui, std::size_t index ) noexcept
+{
+    const messaging::ModelStats model = ui.model_stats( index );
+    if( !model.type.empty() ) {
+        console.printf( Level::info, "%-13s %.*s", "model:", static_cast<int>( model.type.size() ),
+                        model.type.data() );
+    }
+    print_ring( console, "to the model:", ui.to_model_stats( index ) );
+    print_ring( console, "to the UI:", ui.to_ui_stats( index ) );
+    const auto pending = static_cast<unsigned>( messaging::telegraph_size::pending );
+    const auto lists = static_cast<unsigned>( messaging::telegraph_size::lists );
+    console.printf( Level::info, "%-13s %u now, %u at most, of %u", "held back:", model.held,
+                    model.highest_held, pending );
+    console.printf( Level::info, "%-13s %u of %u", "lists:", model.lists, lists );
+    const messaging::WaitStats waits = ui.wait_stats( index );
+    const Level level = waits.full != 0 ? Level::warning : Level::info;
+    console.printf( level, "%-13s waited %u times, refused %u (full)", "model sends:", waits.waits,
+                    waits.full );
+}
+
 void print_stats( Console &console, const TelegraphUi &ui ) noexcept
 {
-    print_ring( console, "to the model:", ui.to_model_stats() );
-    print_ring( console, "to the UI:", ui.to_ui_stats() );
+    for( std::size_t model = 0; model < ui.models(); ++model ) {
+        print_model( console, ui, model );
+    }
     const messaging::CacheStats cache = ui.cache_stats();
     console.printf( Level::info, "%-13s %u of %u entries, %u bound", "cache:", cache.used,
                     cache.entries, cache.bound );
@@ -54,16 +76,10 @@ void print_stats( Console &console, const TelegraphUi &ui ) noexcept
                     cache.text_bytes, cache.highest_text );
     console.printf( Level::info, "%-13s %u evicted for room, %u dropped", "", cache.evicted,
                     cache.dropped );
-    const messaging::ModelStats model = ui.model_stats();
-    const auto pending = static_cast<unsigned>( messaging::telegraph_size::pending );
-    const auto lists = static_cast<unsigned>( messaging::telegraph_size::lists );
-    console.printf( Level::info, "%-13s %u now, %u at most, of %u", "held back:", model.held,
-                    model.highest_held, pending );
-    console.printf( Level::info, "%-13s %u of %u", "lists:", model.lists, lists );
-    const messaging::WaitStats waits = ui.wait_stats();
-    const Level level = waits.full != 0 ? Level::warning : Level::info;
-    console.printf( level, "%-13s waited %u times, refused %u (full)", "model sends:", waits.waits,
-                    waits.full );
+    if( ui.sent_to_nobody() != 0 ) {
+        console.printf( Level::warning, "%-13s %u telegrams no model takes",
+                        "to nobody:", ui.sent_to_nobody() );
+    }
 }
 
 // The order `telegraph state` prints in: by name id, then uid. The same names

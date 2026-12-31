@@ -122,9 +122,9 @@ allocation; a full queue drops and reports. The demo's `ScreenStack` used a
 
 ## Type erasure &mdash; `detail::ModelHolder`
 
-The App holds a `ModelRunner<M>` without knowing `M`: `ModelOf<M>` derives
-from `ModelHolder` (a virtual destructor, a virtual `turn()`), made once by
-`run`. Cost: one allocation for the process's model, a vtable, and one
+The App holds a `Harness<M>` for each model without knowing `M`: `ModelOf<M>`
+derives from `ModelHolder` (a virtual destructor, a virtual `turn()`), made by
+`launch`. Cost: one allocation a model, a vtable, and one
 virtual call a frame for a model on the UI thread. Chosen over a fixed buffer
 in the App (a size knob users would hit) and over `App<Model>`.
 

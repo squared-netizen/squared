@@ -62,13 +62,13 @@ void give_back( std::span<const std::byte> saved,
     }
 }
 
-bool write_save( const ModelFile &file, std::string_view text ) noexcept
+bool write_save( std::string_view path, std::string_view text ) noexcept
 {
     // The platform's path, through a file system of the model's own: the
     // activity's may be gone by now. No roots: nothing but the absolute path.
     files::PosixFileSystem files( files::PosixFileSystemRoots{} );
     const auto *bytes = reinterpret_cast<const std::byte *>( text.data() );
-    return files.write_atomically( files::FileType::Absolute, file.path, { bytes, text.size() } )
+    return files.write_atomically( files::FileType::Absolute, path, { bytes, text.size() } )
         .has_value();
 }
 

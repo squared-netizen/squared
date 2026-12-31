@@ -11,18 +11,18 @@ detail::SnapshotChannel *Telegraph::snapshot_named( Name name, bool add ) noexce
 {
     // The model's thread is the only one that adds, so its own count needs
     // no ordering; the release below is for the UI.
-    const std::uint32_t count = line_.snapshots_count_.load( std::memory_order_relaxed );
+    const std::uint32_t count = lane_.snapshots_count.load( std::memory_order_relaxed );
     for( std::uint32_t i = 0; i < count; ++i ) {
-        if( line_.snapshot_names_[i] == name ) {
-            return &line_.snapshot_channels_[i];
+        if( lane_.snapshot_names[i] == name ) {
+            return &lane_.snapshot_channels[i];
         }
     }
     if( !add || count == telegraph_size::snapshots ) {
         return nullptr;
     }
-    line_.snapshot_names_[count] = name;
-    line_.snapshots_count_.store( count + 1, std::memory_order_release );
-    return &line_.snapshot_channels_[count];
+    lane_.snapshot_names[count] = name;
+    lane_.snapshots_count.store( count + 1, std::memory_order_release );
+    return &lane_.snapshot_channels[count];
 }
 
 std::span<std::byte> Telegraph::snapshot( const SnapshotKey &key, std::size_t bytes )
@@ -50,10 +50,15 @@ bool Telegraph::publish( const SnapshotKey &key, std::size_t bytes ) noexcept
 std::optional<SnapshotView> TelegraphUi::snapshot( const SnapshotKey &key ) noexcept
 {
     note( key );
-    const std::uint32_t count = line_.snapshots_count_.load( std::memory_order_acquire );
-    for( std::uint32_t i = 0; i < count; ++i ) {
-        if( line_.snapshot_names_[i] == key.name() ) {
-            return line_.snapshot_channels_[i].latest();
+    for( const auto &lane : dispatcher_.lanes_ ) {
+        if( lane == nullptr ) {
+            continue;
+        }
+        const std::uint32_t count = lane->snapshots_count.load( std::memory_order_acquire );
+        for( std::uint32_t i = 0; i < count; ++i ) {
+            if( lane->snapshot_names[i] == key.name() ) {
+                return lane->snapshot_channels[i].latest();
+            }
         }
     }
     return std::nullopt;

@@ -131,4 +131,4 @@ walk that repeats.
 | an entry | 16 plus the value, aligned: 24 for an `int` |
 
 Nothing allocates; each is resident where its owner is (a model's timers in
-the model, so in its `ModelRunner`).
+the model, so in its `Harness`).

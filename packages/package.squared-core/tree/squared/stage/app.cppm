@@ -14,7 +14,7 @@ export namespace sq
 namespace detail
 {
 
-/** @brief A model's runner, whatever the model's type: what `App::run` keeps. */
+/** @brief A model's harness, whatever the model's type: what `App::launch` keeps. */
 class ModelHolder
 {
     public:
@@ -32,44 +32,49 @@ class ModelHolder
         [[nodiscard]] virtual bool on_ui_thread() const noexcept = 0;
 };
 
+/** @brief Where a model runs: the app's dispatcher, and its line there. */
+struct ModelPlace final
+{
+        messaging::Dispatcher &dispatcher;
+        messaging::detail::Lane &lane;
+};
+
 template<typename M>
 class ModelOf final : public ModelHolder
 {
     public:
         template<typename... Args>
-        explicit ModelOf( messaging::TelegraphLine &line, Args &&...args ) noexcept
-            : runner_( line, std::forward<Args>( args )... )
+        explicit ModelOf( ModelPlace at, Args &&...args ) noexcept
+            : harness_( at.dispatcher, at.lane, std::forward<Args>( args )... )
         {}
 
-        std::uint32_t turn() noexcept override { return runner_.threaded() ? 0 : runner_.turn(); }
-        [[nodiscard]] bool on_ui_thread() const noexcept override { return !runner_.threaded(); }
+        std::uint32_t turn() noexcept override { return harness_.threaded() ? 0 : harness_.turn(); }
+        [[nodiscard]] bool on_ui_thread() const noexcept override { return !harness_.threaded(); }
 
     private:
-        messaging::ModelRunner<M> runner_;
+        messaging::Harness<M> harness_;
 };
 
-/** @brief The model's runner, as the App keeps it. */
+/** @brief A model's harness, as the App keeps it. */
 using HeldModel = std::unique_ptr<ModelHolder>;
 
-/** @brief A model that saves, run on the UI thread: the tag first, as `ModelRunner` takes it. */
+/** @brief A model that saves, run on the UI thread: the tag first, as `Harness` takes it. */
 template<typename S, typename... Rest>
-[[nodiscard]] HeldModel saving_on_ui_thread( messaging::TelegraphLine &line, ModelFile file,
+[[nodiscard]] HeldModel saving_on_ui_thread( ModelPlace at, ModelFile file,
                                              messaging::OnUiThread tag, Rest &&...rest )
 {
-    return std::make_unique<ModelOf<S>>( line, tag, std::move( file ),
+    return std::make_unique<ModelOf<S>>( at, tag, std::move( file ),
                                          std::forward<Rest>( rest )... );
 }
 
 /** @brief A model that saves (`S`, a `Saving`), made with where its save is kept. */
 template<typename S, typename... Args>
-[[nodiscard]] HeldModel saving_model( messaging::TelegraphLine &line, ModelFile file,
-                                      Args &&...args )
+[[nodiscard]] HeldModel saving_model( ModelPlace at, ModelFile file, Args &&...args )
 {
     if constexpr( messaging::detail::starts_on_ui_thread<Args...> ) {
-        return saving_on_ui_thread<S>( line, std::move( file ), std::forward<Args>( args )... );
+        return saving_on_ui_thread<S>( at, std::move( file ), std::forward<Args>( args )... );
     } else {
-        return std::make_unique<ModelOf<S>>( line, std::move( file ),
-                                             std::forward<Args>( args )... );
+        return std::make_unique<ModelOf<S>>( at, std::move( file ), std::forward<Args>( args )... );
     }
 }
 
@@ -117,15 +122,15 @@ enum class Ending : std::uint8_t {
 using EndHook = void ( * )( void *context, Ending ending ) noexcept;
 
 /**
- * @brief The app: the Telegraph, the model at its far end, and the Stage at
- * its near one. One for the whole process.
+ * @brief The app: its dispatcher, the models it launches, and the Stage. One
+ * for the whole process.
  *
  * The platform makes it once and keeps it while the process lives, so an
  * activity Android recreates reattaches to the same App and the model keeps
  * running. It calls `squared_main` once, when the first window is there and
  * the skin is loaded; the app pushes its first screen there and starts its
- * model with `run`. Quitting (`quit()`, a `quit` tap) stops the model, after
- * it saves, and empties the stack: the next launch in the same process starts
+ * models with `launch`. Quitting (`quit()`, a `quit` tap) stops the models,
+ * after they save, and empties the stack: the next launch in the same process starts
  * afresh. Back at the root screen sends the app to the background instead.
  *
  * It is the platform's `sq::app::Application`: an app does not call those
@@ -135,7 +140,8 @@ using EndHook = void ( * )( void *context, Ending ending ) noexcept;
  * saved instance state, 7.8), shown again only when Android brings the app
  * back after ending its process; a swipe from the recent apps or a quit
  * starts it fresh. And a model's own save (`sq::Save`), in the app's private
- * files (`squared/model.state`), written on the model's thread after each
+ * files (`squared/model.state`; for a launched model a file of its own, and for
+ * each part of a `Composite`, `squared/model.<its type>.state`), written on the model's thread after each
  * `background` and given back to it before its next `start`, whatever ended
  * the last run.
  */
@@ -143,7 +149,7 @@ class App final : public app::Application
 {
         // First, so it is made before the Stage, which holds its UI end, and
         // destroyed after the model, which holds the other.
-        messaging::TelegraphLine line_;
+        messaging::Dispatcher dispatcher_;
 
     public:
         /** @brief The screens: `app.stage.push( layouts::landing )`. */
@@ -157,40 +163,60 @@ class App final : public app::Application
         App &operator=( App && ) = delete;
 
         /**
-         * @brief Start the model `M` at the far end of the Telegraph, made
-         * from `args` on its own thread (named "model"), or on this one with
-         * `messaging::on_ui_thread` first, one turn a frame. One model to an
-         * app: false, and reported, for a second.
+         * @brief Launch the model `M` on a thread of its own, made there from
+         * `args`; or on this one with `messaging::on_ui_thread` first, one
+         * turn a frame. Call it for each model:
+         *
+         * @code
+         * app.launch<Terminal>( places );
+         * app.launch<sq::messaging::Composite<Workspaces, Git>>( places, places );
+         * @endcode
+         *
+         * Models that share a thread are the parts of a `Composite`, which is
+         * one model here. Moving one in or out of it changes no code that
+         * talks to it: every model is reached by the names it takes and
+         * hears, wherever it runs.
+         *
+         * False, and reported, when it cannot be: another model takes one of
+         * its names (both cannot be sent the same `do`), a second one takes
+         * whatever no other does, or `Dispatcher::most_models` run.
          *
          * A model with `save( sq::Save & )` keeps what it writes there: it
          * is called after each `background`, and the last save's values come
          * back to its `receive`, as `set`s, before its `start`.
          *
-         * Allocates the runner, the model inside it, once; and a model that
-         * saves, its last save, read here and freed once given back.
+         * Allocates the harness, the model inside it, and its line, once; and
+         * a model that saves, its last save, read here and freed once given
+         * back.
+         */
+        template<typename M, typename... Args>
+        bool launch( Args &&...args )
+        {
+            static constexpr auto types = detail::saved_as<M>();
+            return start_model<M>( types, std::forward<Args>( args )... );
+        }
+
+        /**
+         * @brief `launch`, for an app with one model: false, and reported,
+         * when one runs already.
          */
         template<typename M, typename... Args>
         bool run( Args &&...args )
         {
-            if( model_ != nullptr ) {
-                report_( "app: run: a model runs already; an app has one" );
+            if( !models_.empty() ) {
+                report_( "app: run: a model runs already; launch() starts another" );
                 return false;
             }
-            if constexpr( SavingModel<M> ) {
-                using Saved = detail::Saving<M>;
-                model_ = detail::saving_model<Saved>( line_, model_file(),
-                                                      std::forward<Args>( args )... );
-            } else {
-                using Held = detail::ModelOf<M>;
-                model_ = std::make_unique<Held>( line_, std::forward<Args>( args )... );
-            }
-            return true;
+            return start_model<M>( {}, std::forward<Args>( args )... );
         }
 
         /** @brief Whether a model runs. */
-        [[nodiscard]] bool running() const noexcept { return model_ != nullptr; }
+        [[nodiscard]] bool running() const noexcept { return !models_.empty(); }
 
-        /** @brief Quit: the model saves and stops, and the platform closes the app. */
+        /** @brief How many models run, a `Composite` counting as one. */
+        [[nodiscard]] std::size_t models() const noexcept { return models_.size(); }
+
+        /** @brief Quit: the models save and stop, and the platform closes the app. */
         void quit() noexcept { quit_ = true; }
 
         /**
@@ -233,8 +259,8 @@ class App final : public app::Application
         /** @brief How many `at_end` hooks an App holds. */
         static constexpr std::size_t max_end_hooks = 8;
 
-        /** @brief The UI end of the Telegraph (the Stage's). */
-        [[nodiscard]] messaging::TelegraphUi &telegraph() noexcept { return line_.ui(); }
+        /** @brief The UI's telegraph (the Stage's). */
+        [[nodiscard]] messaging::TelegraphUi &telegraph() noexcept { return dispatcher_.ui(); }
 
         // sq::app::Application, for the platform.
         void set_text_input_service( app::TextInputService *service ) noexcept override;
@@ -274,18 +300,45 @@ class App final : public app::Application
         void tell_end( Ending ending ) noexcept;
         void shut_down() noexcept;
         void find_saves( files::FileSystem &files );
-        [[nodiscard]] detail::ModelFile model_file();
+        // The saves of a launched model, by `detail::saved_as`; none: run()'s one.
+        [[nodiscard]] detail::ModelFile model_file( std::span<const std::string_view> types );
+        // Room at the dispatcher for a model of these names, or why not, said.
+        [[nodiscard]] messaging::detail::Lane *
+        place_for( const messaging::ModelNames &names, const messaging::HarnessSettings &settings );
+        void turn_models() noexcept;
+        void end_models() noexcept;
+
+        // `types`: what its saves are kept by (model_file).
+        template<typename M, typename... Args>
+        bool start_model( std::span<const std::string_view> types, Args &&...args )
+        {
+            messaging::detail::Lane *lane =
+                place_for( messaging::detail::goes_by<M>(), messaging::detail::settings_of<M>() );
+            if( lane == nullptr ) {
+                return false;
+            }
+            const detail::ModelPlace at{ dispatcher_, *lane };
+            if constexpr( SavingModel<M> ) {
+                models_.push_back( detail::saving_model<detail::Saving<M>>(
+                    at, model_file( types ), std::forward<Args>( args )... ) );
+            } else {
+                models_.push_back(
+                    std::make_unique<detail::ModelOf<M>>( at, std::forward<Args>( args )... ) );
+            }
+            return true;
+        }
         void restore_screens( std::string_view saved );
 
-        detail::HeldModel model_;
+        /// The models, in the order they were launched.
+        std::vector<detail::HeldModel> models_;
         app::Report report_{};
         time::TimePoint left_at_{};
         /// What the platform kept for the activity being made: until create() returns.
         std::span<const std::byte> saved_{};
-        /// Where the model's save is kept: the platform's path, found when
-        /// the process first starts; empty: not kept.
+        /// Where the models' saves are kept: the platform's path of the one
+        /// model's, found when the process first starts; empty: not kept.
         std::string model_path_;
-        /// The model's thread could not write its save: said when the app comes back.
+        /// A model's thread could not write its save: said when the app comes back.
         std::atomic<bool> save_failed_{ false };
         /// at_end's hooks, for the process.
         std::array<EndAt, max_end_hooks> ends_{};
@@ -299,23 +352,20 @@ class App final : public app::Application
         bool to_background_ = false;
 };
 
-// The Telegraph line (88,576 bytes at the default knobs, which size it), then
-// the Stage (4,152 bytes, 2,960 of them what screens and panes keep), the
-// model's runner, the path, the saved state's view, and the App's own few
-// bytes, rounded to the line's 64: 92,864 since 12.4 (the Stage's clipboard
-// pointer crossed a 64-byte step); 92,928 since 1.21.0 (the system gestures
-// and the drawer tags kept clear of them crossed the next); 1,536 more since
-// the Stage holds 64 added screens and 64 custom types, not 16 each; three
-// 64-byte steps more for at_end's eight hooks (Dec 2026, 129 bytes); one more
-// for the Stage's four told a later window's files (Dec 2026, 64 bytes).
-static_assert( sizeof( App ) <= sizeof( messaging::TelegraphLine ) + 6144 );
+// The dispatcher (28,560 bytes at the default knobs, which size it: the UI's
+// cache of latest values, most of it), then the Stage (4,152 bytes when it
+// was first counted, 2,960 of them what screens and panes keep; its 64 added
+// screens and 64 custom types since), the models' list, the path, the saved
+// state's view, at_end's eight hooks, and the App's own few bytes. Each
+// model's line is made as it is launched (messaging's detail::Lane).
+static_assert( sizeof( App ) <= sizeof( messaging::Dispatcher ) + 6144 );
 
 } // namespace sq
 
 /**
  * @brief The app's own start: written by the app, called once by the App when
- * the first window is up. Push the first screen, and start the model:
+ * the first window is up. Push the first screen, and launch the models:
  *
- *     void squared_main( sq::App &app ) { app.run<Prefs>(); app.stage.push( layouts::landing ); }
+ *     void squared_main( sq::App &app ) { app.launch<Prefs>(); app.stage.push( layouts::landing ); }
  */
 export extern "C++" void squared_main( sq::App &app );

@@ -533,7 +533,7 @@ void lifecycle_and_quit()
     CHECK( shared.saves.load() == saves + 1 );
     CHECK( shared.made_on == shared.destroyed_on );
     CHECK( shared.made_on != std::this_thread::get_id() );
-    CHECK( shared.thread_name == "model" );
+    CHECK( shared.thread_name == "Model" );
 }
 
 // Quit ends a wait for room at once: a model flooding a UI that is going.
