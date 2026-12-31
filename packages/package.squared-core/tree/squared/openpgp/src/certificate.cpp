@@ -266,9 +266,6 @@ std::string_view Certificate::name( std::uint32_t now ) const
             best_rank = rank;
         }
     }
-    if( best.data() == nullptr && !names.empty() ) {
-        return names.front().text;
-    }
     return best;
 }
 

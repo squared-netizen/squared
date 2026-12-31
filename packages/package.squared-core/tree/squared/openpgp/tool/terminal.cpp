@@ -203,6 +203,11 @@ std::string why( const PgpError &error )
         case PgpErrorCode::UnknownVersion:
             return std::format( "{} ({}{})", error.what(), error.system,
                                 error.system == 5 ? ", GnuPG's own" : "" );
+        case PgpErrorCode::NotUsable:
+            return error.system == 0
+                       ? std::string( error.what() )
+                       : std::format( "a key of its kind with {} bits is too short to be safe",
+                                      error.system );
         default:
             return error.what();
     }

@@ -214,7 +214,9 @@ local monocypher = library{name = "squared_monocypher",
                            srcs = {mono .. "/monocypher.c", mono .. "/optional/monocypher-ed25519.c"},
                            flags = {c, "-I" .. mono, "-I" .. mono .. "/optional"},
                            public = {flags = {"-I" .. mono, "-I" .. mono .. "/optional"}}}
-module("crypto", {"errors", monocypher})
+-- Optimised in a debug build too: it is ten times slower without, and what
+-- keeps its timing even is to be tested as it ships.
+module("crypto", {"errors", monocypher}, {}, {flags = {"-O2"}})
 -- Keys, signatures and messages as gpg has them (docs/developer/openpgp.md):
 -- what sqgpg is made of. `import sq.openpgp;` (not in the umbrella).
 module("openpgp", {"errors", "crypto", "function"})

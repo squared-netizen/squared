@@ -3,6 +3,7 @@ module;
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -258,6 +259,7 @@ PgpResult<std::vector<Certificate>> KeyFolder::find( std::string_view text ) con
     const std::string digits = as_digits( text );
     const std::string wanted = lowered( text );
     const std::string mail = lowered( mail_of( text ) );
+    const auto now = static_cast<std::uint32_t>( std::time( nullptr ) );
     auto r = each( [&]( Certificate &&c ) -> PgpResult<bool> {
         if( !digits.empty() ) {
             for( std::size_t i = 0; i < c.keys(); ++i ) {
@@ -271,13 +273,17 @@ PgpResult<std::vector<Certificate>> KeyFolder::find( std::string_view text ) con
             }
         }
         bool within = false;
-        for( const UserName &name : c.names ) {
-            const std::string own = lowered( name.text );
-            if( own == wanted || mail_of( own ) == mail ) {
-                exact.push_back( std::move( c ) );
-                return true;
+        for( std::size_t i = 0; i < c.names.size(); ++i ) {
+            const std::string own = lowered( c.names[i].text );
+            const bool all = own == wanted || mail_of( own ) == mail;
+            // Anyone can write a name on a key; the key's own word makes it its.
+            if( ( all || own.contains( wanted ) ) && c.name_holds( i, now ) ) {
+                if( all ) {
+                    exact.push_back( std::move( c ) );
+                    return true;
+                }
+                within = true;
             }
-            within = within || own.contains( wanted );
         }
         if( within && !wanted.empty() ) {
             part.push_back( std::move( c ) );

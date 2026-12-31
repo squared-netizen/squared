@@ -207,7 +207,7 @@ void passwords()
          { "", "--cipher-algo AES", "--cipher-algo AES192 -z 0", "--s2k-mode 1", "--s2k-mode 0",
            "--s2k-digest-algo SHA512", "--rfc4880 --s2k-digest-algo SHA1 --cipher-algo AES256", "--force-ocb",
            "--force-ocb --chunk-size 6" } ) {
-        good( gpg( "secret word" ) + how + " -c -o theirs big" );
+        good( gpg( "secret word" ) + "--s2k-count 65536 " + how + " -c -o theirs big" );
         good( sqgpg( "them", "secret word" ) + "-d theirs -o back && cmp back big" );
     }
     want( 1, "rm -f back; " + sqgpg( "them", "wrong" ) + "-d theirs -o back" );
@@ -216,7 +216,7 @@ void passwords()
     want( 1, sqgpg( "them", "secret word" ) + "-d theirs", "Twofish" );
     // One byte changed, anywhere: nothing comes out.
     for( const char *how : { "--rfc4880 --cipher-algo AES256", "--force-ocb" } ) {
-        good( gpg( "secret word" ) + how + " -c -z 0 -o theirs big" );
+        good( gpg( "secret word" ) + "--s2k-count 65536 " + how + " -c -z 0 -o theirs big" );
         good( "cp theirs changed && printf X | dd of=changed bs=1 seek=300000 conv=notrunc" );
         want( 1, "rm -f back; " + sqgpg( "them", "secret word" ) + "-d changed -o back" );
         want( 1, sqgpg( "them", "secret word" ) + "-d changed | wc -c && false", "\n0" );
@@ -360,7 +360,8 @@ int main( int argc, char **argv )
     ::setenv( "TZ", "UTC", 1 );
     ::setenv( "GIT_CONFIG_GLOBAL", "/dev/null", 1 );
     ::setenv( "GIT_CONFIG_SYSTEM", "/dev/null", 1 );
-    good( "mkdir -m 700 g" );
+    // What a passphrase costs to try is gpg's to test: here it is little.
+    good( "mkdir -m 700 g && echo 's2k-count 65536' >g/gpg-agent.conf" );
     good( "printf 'one line \\t \\n- two\\n-----BEGIN three\\n\\nfour, and no more' >text; printf "
           "'something else' >text2; printf 'a\\r\\nb\\nc\\r\\n' >crlf; : >empty; head -c 1500000 "
           "/dev/urandom >big; seq 60000 >>big" );

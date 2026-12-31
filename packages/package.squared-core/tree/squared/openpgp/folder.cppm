@@ -38,8 +38,8 @@ class KeyFolder final
         /** @brief The key with this fingerprint, with its secret part if that is here. */
         [[nodiscard]] PgpResult<std::optional<Certificate>> load( const Fingerprint &name ) const;
         /**
-         * @brief The keys `text` could mean: a fingerprint or its last 16
-         * digits (a subkey's too), a mail address, or part of a name.
+         * @brief The keys `text` could mean: a fingerprint or the 16 digits
+         * it is called by for short (a subkey's too), a mail address, or part of a name.
          */
         [[nodiscard]] PgpResult<std::vector<Certificate>> find( std::string_view text ) const;
         /** @brief The keys a signature's names fit. */

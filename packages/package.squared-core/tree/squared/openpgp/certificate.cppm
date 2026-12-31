@@ -88,7 +88,7 @@ struct Certificate
 
         /** @brief How one of its keys stands at `now`, every signature that says so checked. */
         [[nodiscard]] Standing standing( std::size_t which, std::uint32_t now ) const;
-        /** @brief The name to show: the one marked, or the newest, of those that hold at `now`. */
+        /** @brief The name to show: the one marked, or the newest, of those that hold at `now`; empty if none does. */
         [[nodiscard]] std::string_view name( std::uint32_t now ) const;
         /** @brief Whether a name holds at `now`: the key signed it and did not take it back. */
         [[nodiscard]] bool name_holds( std::size_t which, std::uint32_t now ) const;
