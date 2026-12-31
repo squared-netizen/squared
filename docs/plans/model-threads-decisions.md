@@ -9,8 +9,8 @@ answered, and what is his to answer, one question at a time. Nothing is built
 before the questions a sprint waits on are answered. Priorities, in order:
 RAM, speed, developer ergonomics, extensibility.
 
-**Where it stands (2026-12-31):** six questions for Jesse, none answered yet.
-Question 1 is with him.
+**Where it stands (2026-12-31):** six questions for Jesse, one answered.
+Question 2 is with him.
 
 ## Part 1. Settled with Jesse, 2026-12-30
 
@@ -98,7 +98,10 @@ What the app's code looks like is the same in both.
 **Pick: 1.** Half the wait and less RAM. What it gives up: with 2 there is one
 place that sees every telegram in one order, which makes a log simpler. With
 1 each telegram in a log carries its time instead.
-**His answer:** waiting.
+**His answer** (2026-12-31, 8:50 AM): "No thread". So option 1. An app then has
+two threads by default, UI and app, a third with the terminal, and the
+workbench's only while it has work. Reopen if the phone's own measurement, the
+first task of Sprint 1, does not show the same.
 
 ### 2. Who writes the loop?
 
@@ -110,7 +113,7 @@ the main_loop method?"
 2. **Every model writes `main_loop`.** It shows what happens, and each can
    get sleeping and ending wrong.
 
-**Pick: 1.** **His answer:** not asked yet.
+**Pick: 1.** **His answer:** waiting.
 
 ### 3. How many jobs does the workbench do at once?
 
