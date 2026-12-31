@@ -223,7 +223,7 @@ Tasks
 
 | What | Result |
 |---|---|
-| `gnupg_test` | 882 checks with GnuPG 2.4.4 and git, 12 kinds of key: all pass; the AArch64 build under qemu too (382 of them) |
+| `gnupg_test` | 873 checks with GnuPG 2.4.4 and git, 12 kinds of key: all pass; the AArch64 build under qemu too (382 of them) |
 | `openpgp_test` | RFC 9580's keys and messages; each byte changed, each length cut; 48,000 random damages: none came out good, none crashed (30,000 more under the sanitizers) |
 | other programs, by hand | Sequoia sq 0.33, RNP 0.17, ProtonMail's go-crypto 1.5.2: both ways |
 | a 300 MB file | signed 0.9 s, encrypted 18.6 s, decrypted 8.8 s. A desktop without ARMv8's instructions is the slow case: AES by logic alone |
