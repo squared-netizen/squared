@@ -519,6 +519,10 @@ PgpResult<SecretNumbers> unlock( const Key &key, Bytes passphrase )
     }
     Secret data( how->data );
     if( how->usage == 253 ) {
+        const auto mode = aead_of( how->aead );
+        if( !mode.has_value() ) {
+            return failed( PgpErrorCode::UnknownCipher, how->cipher );
+        }
         const auto tag = static_cast<std::uint8_t>(
             0xc0U | static_cast<unsigned>( key.subkey ? Tag::SecretSubkey : Tag::SecretKey ) );
         const std::array<std::uint8_t, 4> info{ tag, key.version, how->cipher, how->aead };
@@ -530,7 +534,7 @@ PgpResult<SecretNumbers> unlock( const Key &key, Bytes passphrase )
             return failed( PgpErrorCode::Truncated );
         }
         const std::size_t size = data.size() - crypto::aes_tag;
-        const crypto::Aead aead( *aead_of( how->aead ), own.bytes() );
+        const crypto::Aead aead( *mode, own.bytes() );
         if( !aead.open( how->start, extra, data.bytes().first( size ),
                         how->data.subspan( size ) ) ) {
             return failed( PgpErrorCode::WrongPassphrase );
