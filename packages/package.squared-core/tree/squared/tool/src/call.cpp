@@ -394,7 +394,7 @@ const ToolCommand *ToolDescription::find( std::string_view name ) const noexcept
 ToolResult<ToolDescription> describe_tool( const ToolDescribe &describe )
 {
     auto ran = run( describe.program, "describe", {}, describe.most_bytes,
-                    std::chrono::steady_clock::now() + describe.most_time );
+                    std::chrono::steady_clock::now() + describe.most_time, describe.stop );
     if( !ran.has_value() ) {
         return std::unexpected( ran.error() );
     }

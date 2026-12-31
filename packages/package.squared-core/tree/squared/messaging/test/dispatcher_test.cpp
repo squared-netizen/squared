@@ -277,6 +277,55 @@ void one_taker_for_a_name()
     std::puts( "one taker for a name; a refusal changes nothing; nobody is said" );
 }
 
+// --- an answer of text ------------------------------------------------------
+
+// Text travels beside its telegram, and who sent it goes with it all the same.
+inline constexpr Key<std::string_view, do_> look_up{ "test.look_up" };
+inline constexpr Key<std::string_view, event> found{ "test.found" };
+struct Finder
+{
+        static constexpr auto takes = names_of( look_up );
+        void receive( Telegraph &t, const Received &received ) noexcept
+        {
+            CHECK( received.from != 0 );
+            CHECK( t.answer( received, found, received.as_text() ) == SendResult::sent );
+        }
+};
+struct Looks
+{
+        static constexpr auto takes = names_of( names::go );
+        explicit Looks( std::string *answer ) noexcept
+            : answer_( answer )
+        {}
+        void receive( Telegraph &t, const Received &received )
+        {
+            if( received.answer ) {
+                CHECK( received.telegram.correlation() == ticket_ );
+                *answer_ += received.as_text();
+                return;
+            }
+            const DoResult sent = t.do_( look_up, std::string_view( "a/long/path/to/look.up" ) );
+            CHECK( sent.result == SendResult::sent );
+            ticket_ = sent.correlation;
+        }
+
+    private:
+        std::string *answer_;
+        std::uint16_t ticket_ = 0;
+};
+
+void an_answer_of_text()
+{
+    const auto dispatcher = std::make_unique<Dispatcher>();
+    std::string answer;
+    const auto finder = launch<Finder>( *dispatcher, on_ui_thread );
+    const auto looks = launch<Looks>( *dispatcher, on_ui_thread, &answer );
+    CHECK( dispatcher->ui().do_( names::go, std::int64_t{ 1 } ).result == SendResult::sent );
+    while( finder->turn() + looks->turn() != 0 ) {
+    }
+    CHECK( answer == "a/long/path/to/look.up" );
+}
+
 // --- a full queue -----------------------------------------------------------
 
 // On `go n`: says n levels, each to a uid of its own, twice; and a mark.
@@ -647,6 +696,7 @@ int main()
     std::setvbuf( stdout, nullptr, _IONBF, 0 );
     the_scene_four_ways();
     one_taker_for_a_name();
+    an_answer_of_text();
     a_full_queue();
     a_slow_model_holds_up_itself();
     many_senders();

@@ -49,7 +49,7 @@ void reset_scratch() noexcept;
 void trim_scratch() noexcept;
 
 /** @brief How many threads of their own may have scratch at once (`ScratchThread`). */
-inline constexpr std::size_t scratch_threads = 16;
+inline constexpr std::size_t scratch_threads = 24;
 
 /**
  * @brief Scratch of its own for the thread that makes it, for as long as it

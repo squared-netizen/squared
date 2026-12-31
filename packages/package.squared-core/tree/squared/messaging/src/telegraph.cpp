@@ -472,6 +472,38 @@ detail::Station &Telegraph::here() const noexcept
     return dispatcher_.stations_[lane_.station];
 }
 
+// ---- jobs ---------------------------------------------------------------------------------------
+
+detail::Helpers &Telegraph::start_work( const std::shared_ptr<detail::Task> &task ) noexcept
+{
+    task->part = lane_.part;
+    task->launch = here().launch();
+    task->address = &here();
+    task->leave = []( void *address, std::shared_ptr<detail::Task> done ) noexcept {
+        static_cast<detail::Station *>( address )->leave( std::move( done ) );
+    };
+    if( lane_.settings.helpers != 0 && lane_.helpers == nullptr ) {
+        lane_.helpers = std::make_unique<detail::Helpers>( "helper", lane_.settings.helpers );
+    }
+    detail::Helpers &helpers = lane_.helpers != nullptr ? *lane_.helpers : dispatcher_.workbench_;
+    helpers.add( task );
+    return helpers;
+}
+
+std::uint32_t Telegraph::tell_done() noexcept
+{
+    std::uint32_t told = 0;
+    while( const std::shared_ptr<detail::Task> task = here().take_done() ) {
+        // Over before it is told: `told` may ask for the next in its place.
+        if( !task->over.exchange( true, std::memory_order_acq_rel ) ) {
+            lane_.part = task->part;
+            task->tell( *this );
+            ++told;
+        }
+    }
+    return told;
+}
+
 // ---- a loop of the model's own ------------------------------------------------------------------
 
 bool Telegraph::asked_to_end() const noexcept
@@ -495,6 +527,7 @@ std::optional<Received> Telegraph::next() noexcept
             return std::nullopt;
         }
         flush();
+        tell_done();
         while( const auto received = next_from_ui() ) {
             if( !answer_view( *received ) ) {
                 holding_ = Holding::from_ui;
@@ -908,6 +941,11 @@ const detail::Lane *TelegraphUi::model_at( std::size_t model ) const noexcept
 std::size_t TelegraphUi::models() const noexcept
 {
     return dispatcher_.count_;
+}
+
+WorkStats TelegraphUi::work_stats() const noexcept
+{
+    return dispatcher_.workbench_.stats();
 }
 
 std::uint32_t TelegraphUi::sent_to_nobody() const noexcept

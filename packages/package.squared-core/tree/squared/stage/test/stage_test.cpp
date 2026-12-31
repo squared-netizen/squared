@@ -2659,7 +2659,7 @@ void several_models()
     // The next launch, from their own.
     platform.open( app );
     CHECK( comes_to_be( platform, app, scribed, "counted 42"sv ) );
-    CHECK( app.telegraph().value( tally ) == 42 );
+    CHECK( comes_to_be( platform, app, tally, 42 ) ); // Tally's thread may start after Scribe
     app.quit();
     app.dispose();
 

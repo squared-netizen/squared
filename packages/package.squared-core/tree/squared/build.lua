@@ -275,6 +275,7 @@ local tests = {
   {"messaging", "telegraph_thread_test", {"messaging"}},
   {"messaging", "value_cache_test", {"messaging"}},
   {"messaging", "watch_test", {"messaging"}},
+  {"messaging", "workbench_test", {"messaging", "term"}},
 
   {"data", "zstd_test", {"data"}},
   {"data", "json_test", {"data"}},
@@ -413,8 +414,27 @@ for _, r in ipairs(runs) do
   if r.needs then for _, n in ipairs(r.needs) do programs[#programs + 1] = n end end
 end
 
+-- What stops an app's build at a thread of its own (squared.no_threads):
+-- each source, and what in it starts one, on which line.
+local thread_cases = {
+  {"int main() {}\nstd::jthread worker;", "std::jthread", 2},
+  {"/* a\n b */ std::thread( [] {} ).detach();", "std::thread", 2},
+  {"auto f = std::async( work );", "std::async", 1},
+  {"pthread_create( &t, nullptr, run, nullptr );", "pthread_create", 1},
+  {"// std::thread is not for an app\nlog( \"std::thread\" ); /* std::jthread */", nil},
+  {"std::this_thread::sleep_for( 1ms ); std::thread::id me; std::threadlike x;", nil},
+}
+
 verb("test", {needs = {programs, dexgen, dexgen_self_test}, call = function()
   local failed = {}
+  print("  test build/no_threads")
+  for i, case in ipairs(thread_cases) do
+    local what, line = squared.starts_thread(case[1])
+    if what ~= case[2] or line ~= case[3] then
+      print("    case " .. i .. ": " .. tostring(what) .. " on line " .. tostring(line))
+      failed[#failed + 1] = "build/no_threads"
+    end
+  end
   for _, r in ipairs(runs) do
     if sanitize.on and r.unsanitized then
       print("  not under the sanitizers: " .. r.mod .. "/" .. r.name .. " (" .. r.unsanitized .. ")")

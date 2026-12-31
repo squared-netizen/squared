@@ -1,5 +1,6 @@
 export module sq.messaging:src.lane;
 
+export import :job;
 export import :model_list;
 export import :name;
 export import :src.snapshot_channel;
@@ -25,6 +26,13 @@ struct HarnessSettings
         std::uint32_t ring = telegraph_size::ring;
         /** @brief Bytes of text and uid lists each way: a power of two. A quarter is the longest text. */
         std::uint32_t data = telegraph_size::data;
+        /**
+         * @brief Threads of the model's own for its `Telegraph::work`, at most
+         * this many at once. 0, the default: its work goes to the app's
+         * workbench. They have no address and never see the model: they are
+         * given a job, and hand back its answer.
+         */
+        std::uint32_t helpers = 0;
 };
 
 namespace detail
@@ -72,7 +80,9 @@ struct Lane final
         };
 
         const HarnessSettings settings;
-        std::string_view type;      ///< the model's, for the tools
+        std::string_view type; ///< the model's, for the tools
+        /// The model's own, when its settings ask for them; else the workbench's.
+        std::unique_ptr<Helpers> helpers;
         const std::uint8_t station; ///< its number at the dispatcher, 1 to 15
 
         // Storage first: the rings below are made over it.
@@ -171,7 +181,19 @@ class Station final
 
         [[nodiscard]] bool empty() const noexcept;
 
+        // ---- answers to its jobs ----
+
+        /** @brief Which model has this address, by count: a job remembers it. The model's thread. */
+        [[nodiscard]] std::uint32_t launch() const noexcept { return launch_; }
+        /** @brief Any thread: leave a job done for the model that asked, and wake it. */
+        void leave( std::shared_ptr<Task> task ) noexcept;
+        /** @brief The model's thread: the oldest job done; nothing when there is none. */
+        [[nodiscard]] std::shared_ptr<Task> take_done() noexcept;
+
     private:
+        // `senders_` held: the model wakes, if it sleeps.
+        void wake() noexcept;
+
         // The queue is made when the first model sends here: most models
         // hear from the UI alone.
         struct Inbox final
@@ -193,6 +215,9 @@ class Station final
         std::atomic<Inbox *> inbox_{ nullptr };
         std::vector<Late> late_; // senders_ held
         std::atomic<bool> any_late_{ false };
+        std::vector<std::shared_ptr<Task>> done_; // senders_ held
+        std::atomic<bool> any_done_{ false };
+        std::uint32_t launch_ = 0; // changed only while no model is here
 };
 
 } // namespace detail

@@ -122,6 +122,14 @@ void runs_to_end()
     CHECK( slept.has_value() && slept->cut_short && slept->exit.signal != 0 );
     CHECK( std::chrono::steady_clock::now() - started < std::chrono::seconds( 2 ) );
 
+    // Asked to stop: ended at once, not at its limit.
+    std::stop_source stop;
+    stop.request_stop();
+    const auto from = std::chrono::steady_clock::now();
+    const auto stopped = sq::term::run_to_end( config, {}, stop.get_token() );
+    CHECK( stopped.has_value() && stopped->cut_short );
+    CHECK( std::chrono::steady_clock::now() - from < std::chrono::seconds( 5 ) );
+
     const std::array<std::string_view, 2> loud{ "-c", "yes | head -c 100000" };
     config.program = "sh";
     config.arguments = loud;

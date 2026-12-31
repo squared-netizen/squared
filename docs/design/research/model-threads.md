@@ -193,6 +193,36 @@ and the times will not, so Sprint 1 of the plan starts by running this on it.
 | A thread started | 27 µs, 99 in 100 within 736 |
 | Finding who provides a service: an exact kind, only a general one, no one | 6, 8, 11 ns |
 
+On Jesse's phone, 2026-12-31 (8 cores, 1.83.0, `sqmake dispatch-bench`,
+release), beside the build machine's:
+
+| What | Phone | Nine in ten under | Build machine |
+|---|---|---|---|
+| Two rings, no dispatcher | 81.3 µs | 292.7 µs | 24.7 µs |
+| The UI asks a model, through the dispatcher | 76.1 µs | 82.8 µs | 25.4 µs |
+| A model asks a model | 28.3 µs | 59.3 µs | 19.7 µs |
+| A burst from model to model | 202 ns each | | 370 ns |
+
+The dispatcher adds nothing that shows beside a wake, as here. On a thread of
+its own it would add two more wakes to each ask, so question 1's answer
+stands: "No thread".
+
+Memory of an app with one model, on the build machine, the same way for both
+(what a program's first thread costs, about 16 KB, left out):
+
+| | Bytes it holds | Real memory |
+|---|---|---|
+| 1.82.0: one `TelegraphLine` | 88,576 | 88 to 100 KB |
+| 1.83.0: `Dispatcher`, a lane, its rings, the names | 28,488 + 1,216 + 32,768 + 4,096 = 66,568 | 76 to 88 KB |
+| Each more model, its thread's stack included | 33,984 | 36 to 48 KB |
+
+26 KB of the dispatcher's 28 is the UI's cache of latest values, which each
+line had inside it before: it is once for the app now. It got smaller because
+the room for held-back states (17 KB) is made when a model first needs it.
+The bench said 152 KB for the first model on the phone because it counted what
+any program pays for its first thread and allocations too; since 1.84.0 it
+says that apart.
+
 What a sleeping thread keeps in memory, plus 16 KB of the kernel's for each:
 
 | | Kept |

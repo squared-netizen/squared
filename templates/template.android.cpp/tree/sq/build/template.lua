@@ -195,6 +195,7 @@ end
 add(glob("sq_app/modules/**/*.cppm"))
 add(glob("sq_app/src/**/*.cppm"))
 add(glob("sq_app/src/**/*.cpp"))
+if squared.no_threads then squared.no_threads(srcs) end -- squared before 1.84.0
 add(glob("sq_android/*.cpp"))
 -- How the app meets Android: squared's platform layer, compiled with the
 -- app's flags (its Console's port is the app's). A project with an entry.cpp

@@ -70,17 +70,55 @@ void Station::open( Lane &lane ) noexcept
 {
     const std::scoped_lock hold( senders_ );
     lane_ = &lane;
+    ++launch_;
 }
 
 void Station::close() noexcept
 {
-    // The model has ended: its thread reads here no more.
+    // The model has ended: its thread reads here no more. What its jobs
+    // answered goes once the lock is let go of.
+    std::vector<std::shared_ptr<Task>> untold;
     const std::scoped_lock hold( senders_ );
     lane_ = nullptr;
     inbox_.store( nullptr, std::memory_order_relaxed );
     made_.reset();
     std::vector<Late>().swap( late_ );
     any_late_.store( false, std::memory_order_relaxed );
+    untold.swap( done_ );
+    any_done_.store( false, std::memory_order_relaxed );
+}
+
+void Station::leave( std::shared_ptr<Task> task ) noexcept
+{
+    const std::scoped_lock hold( senders_ );
+    if( lane_ == nullptr || task->launch != launch_ ) {
+        return; // the model that asked has ended
+    }
+    done_.push_back( std::move( task ) );
+    any_done_.store( true, std::memory_order_relaxed );
+    wake();
+}
+
+std::shared_ptr<Task> Station::take_done() noexcept
+{
+    if( !any_done_.load( std::memory_order_acquire ) ) {
+        return nullptr;
+    }
+    const std::scoped_lock hold( senders_ );
+    std::shared_ptr<Task> task = std::move( done_.front() );
+    done_.erase( done_.begin() );
+    any_done_.store( !done_.empty(), std::memory_order_relaxed );
+    return task;
+}
+
+void Station::wake() noexcept
+{
+    // As the UI wakes a model (telegraph.cpp): one of the two sees the other.
+    std::atomic_thread_fence( std::memory_order_seq_cst );
+    if( lane_->model_sleeping.load( std::memory_order_relaxed ) &&
+        lane_->model_sleeping.exchange( false, std::memory_order_relaxed ) ) {
+        lane_->model_wake.signal();
+    }
 }
 
 PostResult Station::leave( const Telegram &telegram, std::span<const std::byte> data ) noexcept
@@ -127,12 +165,7 @@ PostResult Station::leave( const Telegram &telegram, std::span<const std::byte> 
                 break;
         }
     }
-    // As the UI wakes a model (telegraph.cpp): one of the two sees the other.
-    std::atomic_thread_fence( std::memory_order_seq_cst );
-    if( lane_->model_sleeping.load( std::memory_order_relaxed ) &&
-        lane_->model_sleeping.exchange( false, std::memory_order_relaxed ) ) {
-        lane_->model_wake.signal();
-    }
+    wake();
     return result;
 }
 
@@ -172,7 +205,8 @@ bool Station::empty() const noexcept
 {
     const Inbox *inbox = inbox_.load( std::memory_order_acquire );
     return ( inbox == nullptr || !inbox->ring.front().has_value() ) &&
-           !any_late_.load( std::memory_order_acquire );
+           !any_late_.load( std::memory_order_acquire ) &&
+           !any_done_.load( std::memory_order_acquire );
 }
 
 } // namespace sq::messaging::detail

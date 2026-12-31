@@ -220,6 +220,8 @@ struct ToolDescribe
         std::size_t most_bytes = std::size_t{ 1 } << 20;
         /// The longest it may take; past it the program is stopped (TimedOut).
         std::chrono::milliseconds most_time = std::chrono::seconds{ 10 };
+        /// Asked to stop (`Telegraph::work`'s token): the program is stopped, and it is Cancelled.
+        std::stop_token stop{};
 };
 
 /** @brief One argument a command takes: its name, JSON type, whether it must be given. */

@@ -83,23 +83,24 @@ struct RunOutput
         ProcessExit exit;
         std::string output; ///< its stdout
         std::string errors; ///< its stderr
-        /** It passed a limit and was ended: `output` and `errors` are what came before. */
+        /** It passed a limit, or was asked to stop, and was ended: `output` and `errors` are what came before. */
         bool cut_short = false;
 };
 
 /**
  * @brief Runs a program on pipes to its end, its stdin closed: a short
  * command whose output is read whole (`git status`, `git log`). Blocks the
- * calling thread, so a model's or a worker's, never the UI's.
+ * calling thread: a model asks for it with `Telegraph::work`, and the
+ * program is ended within a tenth of a second when the job is dropped.
  *
  * @code
  * const std::array<std::string_view, 2> args{ "status", "--porcelain=v2" };
  * const auto ran = sq::term::run_to_end( { .program = "git", .arguments = args,
- *                                          .directory = workspace } );
+ *                                          .directory = workspace }, {}, stop );
  * if( ran && ran->exit.code == 0 ) { read( ran->output ); }
  * @endcode
  */
-[[nodiscard]] errors::Result<RunOutput, PtyErrorCode> run_to_end( const PtyConfig &config,
-                                                                  RunLimits limits = {} );
+[[nodiscard]] errors::Result<RunOutput, PtyErrorCode>
+run_to_end( const PtyConfig &config, RunLimits limits = {}, const std::stop_token &stop = {} );
 
 } // namespace sq::term

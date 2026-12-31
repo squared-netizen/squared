@@ -53,6 +53,9 @@ class Telegram final
         /** @brief The same telegram, to `uid` of its address: a list row's item. */
         [[nodiscard]] Telegram with_uid( std::uint32_t uid ) const noexcept;
 
+        /** @brief The same telegram, its text or uid list `where` it was moved to. */
+        [[nodiscard]] Telegram with_data( DataRef where ) const noexcept;
+
         [[nodiscard]] Verb verb() const noexcept;
         [[nodiscard]] ValueType type() const noexcept;
         [[nodiscard]] Address address() const noexcept { return { name_, uid_ }; }

@@ -273,6 +273,13 @@ int main()
         describe_tool( { .program = slow, .most_time = std::chrono::milliseconds{ 200 } } );
     check( !describe_slow.has_value() && describe_slow.error().code == ToolErrorCode::TimedOut,
            "describe past most_time: TimedOut" );
+    std::stop_source stop_describing;
+    stop_describing.request_stop();
+    auto describe_stopped =
+        describe_tool( { .program = slow, .stop = stop_describing.get_token() } );
+    check( !describe_stopped.has_value() &&
+               describe_stopped.error().code == ToolErrorCode::Cancelled,
+           "describe, asked to stop: Cancelled" );
 
     std::error_code ec;
     std::filesystem::remove_all( dir, ec );

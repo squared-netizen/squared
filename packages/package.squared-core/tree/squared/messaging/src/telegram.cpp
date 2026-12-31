@@ -113,6 +113,15 @@ Telegram Telegram::data( Verb verb, Address to, ValueType type, DataRef where ) 
     return telegram;
 }
 
+Telegram Telegram::with_data( DataRef where ) const noexcept
+{
+    assert( ( type() == ValueType::text || type() == ValueType::uids ) && "text or uids" );
+    assert( ( type() != ValueType::uids || where.length % 4 == 0 ) && "4 bytes a uid" );
+    Telegram copy = *this;
+    store( copy.value_, where );
+    return copy;
+}
+
 Telegram Telegram::with_correlation( std::uint16_t correlation ) const noexcept
 {
     Telegram copy = *this;

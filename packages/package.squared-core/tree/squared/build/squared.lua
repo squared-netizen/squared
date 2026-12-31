@@ -298,6 +298,44 @@ if platform == "android" then module("android", {"errors", "data"}) end
 libs.modules = listed
 libs.add_module = function(name, dir, deps) return module(name, deps, {}, {dir = dir}) end
 
+-- What in a C++ source starts a thread, and its line; nil: nothing does. Its
+-- comments and its text in quotes do not count, nor std::thread::id and the
+-- like, nor std::this_thread.
+libs.starts_thread = function(text)
+  local bare = text:gsub("//[^\n]*", ""):gsub('"[^"\n]*"', '""')
+  bare = bare:gsub("/%*.-%*/", function(comment) return (comment:gsub("[^\n]", "")) end)
+  for _, what in ipairs{"std::jthread", "std::thread", "std::async", "pthread_create"} do
+    local at = 1
+    while true do
+      local first, last = bare:find(what, at, true)
+      if not first then break end
+      local before, after = bare:sub(first - 1, first - 1), bare:sub(last + 1, last + 2)
+      if not before:match("[%w_:]") and not after:match("^[%w_]") and after ~= "::" then
+        return what, select(2, bare:sub(1, first):gsub("\n", "")) + 1
+      end
+      at = last + 1
+    end
+  end
+end
+
+-- An app has no thread of its own making: squared gives each model one, and
+-- does what takes long on the workbench (Telegraph::work), where a job can be
+-- stopped and its answer comes back to the model with no lock. A thread made
+-- beside them shares the model's things with no rule. So the build stops at
+-- one (docs/programmer/messaging.md, Work that takes long):
+--
+--   squared.no_threads(glob("sq_app/src/**/*.cpp"))
+libs.no_threads = function(files)
+  if not read_file then return end -- sqmake before 0.13
+  for _, file in ipairs(files) do
+    local what, line = libs.starts_thread(read_file(file) or "")
+    if what then
+      error(file .. ":" .. line .. ": " .. what .. ": an app starts no thread. Launch a model (app.launch), " ..
+            "or have it done with Telegraph::work (squared/docs/programmer/messaging.md)", 0)
+    end
+  end
+end
+
 -- A plugin library (docs/programmer/plugin.md): the author's own sources and
 -- the function that makes its object, named as `plugin = "sqtile::make"`.
 -- squared writes the library's one exported C function, sq_plugin_entry,
