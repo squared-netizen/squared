@@ -452,30 +452,13 @@ reaches the screen no later than now on the phone. Waits on: Sprint 3.
 
 ## 7. Questions for Jesse
 
-One at a time, in this order. Each has a pick, so none holds up another.
+One at a time, each with its options, a pick and his answer, in
+[model-threads-decisions.md](model-threads-decisions.md). It also logs what
+is settled already and what a measurement answered.
 
-1. **Does the dispatcher have a thread of its own?**
-   1. *No, senders look the address up in its table* (the pick). The same
-      code to write. An ask and its answer take 29 µs here.
-   2. *Yes.* 61 µs, and 35 KB or more. One place that sees every telegram in
-      one order.
-2. **Who writes the loop?**
-   1. *squared, and a model may bring its own `main_loop`* (the pick).
-   2. *Every model writes `main_loop`.* More visible, more to get wrong.
-3. **How many jobs does the workbench do at once?**
-   1. *Four, and an app can set it* (the pick). A quick job waited 0.7 s behind
-      a clone and its queue.
-   2. *One*, the plainest. It waited 4.4 s.
-4. **Can a command go to a widget?**
-   1. *Yes, to one that takes a name* (the pick).
-   2. *To any widget in a layout, by its path.* Nothing to declare, and a
-      renamed widget breaks a model without a word.
-   3. *To screens only.*
-5. **Who may block or reroute while the app runs?**
-   1. *The app's code and the Console, never a plugin, and never the words
-      that pause or end the app* (the pick).
-   2. *Anyone.*
-6. **After `app stop`, do the models go on?**
-   1. *Yes, until `models stop`* (the pick), as he described.
-   2. *Only those that say so.* Less kept in memory, and one more thing to
-      know.
+1. Does the dispatcher have a thread of its own?
+2. Who writes the loop?
+3. How many jobs does the workbench do at once?
+4. Can a command go to a widget?
+5. Who may block or reroute while the app runs?
+6. After `app stop`, do the models go on?
