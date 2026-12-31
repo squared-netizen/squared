@@ -55,6 +55,8 @@ documentation is in [../programmer/README.md](../programmer/README.md).
 - [code](code.md) &mdash; `sq.code`: `MappedText` (files of any size, lines found by a thread of its own), `CodeGlyphs`, `CodeView` (gutter, current line, indent guides, scroll and fling), the build steps of sqIDE's Code screen
 - [font](font.md) &mdash; FreeType pinned and configured from outside, what is compiled and what it costs, `Face`, `FontSet` and its fallbacks, `GlyphAtlas`'s table and shelves, tests (Sprint 12.3a and b)
 - [function](function.md) &mdash; `sq.function`: `Callback`'s two words, what it holds in place and what it shares, and why a call holds what it calls
+- [openpgp](openpgp.md) &mdash; `sq.openpgp` and `sqgpg`: a message as a stack of sources, what is believed and what never is, and the tests against GnuPG
+- [crypto](crypto.md) &mdash; `sq.crypto`: hashes, AES, RSA and the curves, how their timing is kept even, and what they were checked against
 - [gles](gles.md)
 - [graphics](graphics.md) &mdash; includes the former `graphics2d`
 - [gui](gui.md) &mdash; includes the former `scene2d`

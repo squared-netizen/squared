@@ -34,7 +34,8 @@ class KeyFolder final
         [[nodiscard]] const std::string &path() const noexcept { return path_; }
 
         /** @brief Every key, one in memory at a time, in the order of their fingerprints. */
-        [[nodiscard]] PgpResult<void> each( FunctionRef<PgpResult<bool>( Certificate && )> visit ) const;
+        [[nodiscard]] PgpResult<void>
+        each( FunctionRef<PgpResult<bool>( Certificate && )> visit ) const;
         /** @brief The key with this fingerprint, with its secret part if that is here. */
         [[nodiscard]] PgpResult<std::optional<Certificate>> load( const Fingerprint &name ) const;
         /**
@@ -58,7 +59,9 @@ class KeyFolder final
         [[nodiscard]] PgpResult<void> set_trusted( const Fingerprint &name, bool trusted ) const;
 
     private:
-        explicit KeyFolder( std::string path ) noexcept : path_( std::move( path ) ) {}
+        explicit KeyFolder( std::string path ) noexcept
+            : path_( std::move( path ) )
+        {}
 
         std::string path_;
 };

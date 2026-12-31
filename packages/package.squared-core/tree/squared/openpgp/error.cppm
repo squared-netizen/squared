@@ -126,8 +126,8 @@ using PgpResult = errors::Result<T, PgpErrorCode>;
 [[nodiscard]] inline std::unexpected<PgpError> failed( PgpErrorCode code, std::int64_t system = 0,
                                                        std::uint64_t at = 0 ) noexcept
 {
-    return std::unexpected( PgpError{ code, static_cast<std::int32_t>( system ),
-                                      static_cast<std::uint32_t>( at ) } );
+    return std::unexpected(
+        PgpError{ code, static_cast<std::int32_t>( system ), static_cast<std::uint32_t>( at ) } );
 }
 
 } // namespace sq::openpgp

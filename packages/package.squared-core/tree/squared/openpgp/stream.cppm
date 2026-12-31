@@ -13,7 +13,7 @@ export namespace sq::openpgp
 
 using crypto::Bytes;
 using crypto::MutableBytes;
-using crypto::Secret;
+using crypto::Secret; // NOLINT(misc-unused-using-decls): for its importers
 
 /** @brief Bytes to read, in order, once. */
 class Source
@@ -48,7 +48,9 @@ class Sink
 class MemorySource final : public Source
 {
     public:
-        explicit MemorySource( Bytes bytes ) noexcept : left_( bytes ) {}
+        explicit MemorySource( Bytes bytes ) noexcept
+            : left_( bytes )
+        {}
         explicit MemorySource( std::string_view text ) noexcept
             : left_( reinterpret_cast<const std::uint8_t *>( text.data() ), text.size() )
         {}
@@ -62,7 +64,9 @@ class MemorySource final : public Source
 class FileSource final : public Source
 {
     public:
-        explicit FileSource( int descriptor ) noexcept : descriptor_( descriptor ) {}
+        explicit FileSource( int descriptor ) noexcept
+            : descriptor_( descriptor )
+        {}
         [[nodiscard]] PgpResult<std::size_t> read( MutableBytes out ) override;
 
     private:
@@ -90,7 +94,9 @@ class MemorySink final : public Sink
 class FileSink final : public Sink
 {
     public:
-        explicit FileSink( int descriptor ) noexcept : descriptor_( descriptor ) {}
+        explicit FileSink( int descriptor ) noexcept
+            : descriptor_( descriptor )
+        {}
         [[nodiscard]] PgpResult<void> write( Bytes bytes ) override;
 
     private:

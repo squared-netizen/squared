@@ -34,8 +34,9 @@ struct FreeMemory
 {
         void operator()( void *at ) const noexcept
         {
+            // NOLINTNEXTLINE(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory)
             std::free( at );
-        } // NOLINT(cppcoreguidelines-no-malloc)
+        }
 };
 
 } // namespace
@@ -69,6 +70,7 @@ CryptoResult<void> argon2id( Bytes passphrase, Bytes salt, Argon2Cost cost, Muta
     }
     // malloc, not a vector: a vector would write every page before Argon2 does.
     const std::size_t size = std::size_t{ cost.kibibytes } * 1024;
+    // NOLINTNEXTLINE(clang-analyzer-unix.Malloc): FreeMemory frees it
     const std::unique_ptr<void, FreeMemory> work(
         cost.kibibytes < available_kibibytes()
             ? std::malloc( size ) // NOLINT(cppcoreguidelines-no-malloc)

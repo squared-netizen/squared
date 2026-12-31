@@ -156,8 +156,8 @@ and the usual advice is the opposite: do not write your own. Both can be met
 better than it sounds.
 
 - **The secret parts of a key `sqgpg` makes are handled by Monocypher**,
-  which squared already carries and which was audited: Ed25519 signing and
-  X25519. Nothing new is vendored.
+  which squared already carries: Ed25519 signing and X25519. (It is said to
+  have been audited in 2020; that was not checked here.) Nothing new is vendored.
 - **What is written here** is SHA-1/2/3, AES and its modes, inflate, and the
   arithmetic for RSA and the NIST and Brainpool curves. Checking a signature
   uses no secret at all: there the only risk is a wrong answer, which test

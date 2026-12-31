@@ -181,9 +181,9 @@ PgpResult<SessionKey> open_session( const EncryptedKey &from, const Key &key,
         case KeyAlgorithm::RsaEncryptOnly: {
             const Bytes locked = in.integer();
             const auto n = numbers.each( key.algorithm );
-            const auto opened = crypto::rsa_decrypt(
-                { .n = key.number( 0 ), .e = key.number( 1 ) },
-                { .d = n[0], .p = n[1], .q = n[2], .u = n[3] }, locked );
+            const auto opened =
+                crypto::rsa_decrypt( { .n = key.number( 0 ), .e = key.number( 1 ) },
+                                     { .d = n[0], .p = n[1], .q = n[2], .u = n[3] }, locked );
             return opened.has_value() && !in.bad() ? without_sum( opened->bytes(), v2 )
                                                    : failed( PgpErrorCode::Altered );
         }
@@ -266,9 +266,8 @@ PgpResult<std::vector<std::uint8_t>> give_session( const SessionKey &session, co
     switch( key.algorithm ) {
         case KeyAlgorithm::Rsa:
         case KeyAlgorithm::RsaEncryptOnly: {
-            const auto locked =
-                crypto::rsa_encrypt( { .n = key.number( 0 ), .e = key.number( 1 ) },
-                                     with_sum( session, v2 ).bytes() );
+            const auto locked = crypto::rsa_encrypt( { .n = key.number( 0 ), .e = key.number( 1 ) },
+                                                     with_sum( session, v2 ).bytes() );
             if( !locked.has_value() ) {
                 return failed( PgpErrorCode::Crypto );
             }
@@ -413,7 +412,9 @@ class CfbSource final : public Source
 {
     public:
         CfbSource( Source &under, Bytes key )
-            : under_( under ), cipher_( key ), held_( stream_buffer + check_size )
+            : under_( under )
+            , cipher_( key )
+            , held_( stream_buffer + check_size )
         {}
         ~CfbSource() override { crypto::wipe( held_ ); }
         CfbSource( const CfbSource & ) = delete;
@@ -496,7 +497,10 @@ class CfbSource final : public Source
 class CfbSink final : public ProtectedSink
 {
     public:
-        CfbSink( Sink &under, Bytes key ) : packet_( under, Tag::Protected ), cipher_( key ) {}
+        CfbSink( Sink &under, Bytes key )
+            : packet_( under, Tag::Protected )
+            , cipher_( key )
+        {}
 
         [[nodiscard]] PgpResult<void> begin()
         {
@@ -561,9 +565,10 @@ class Chunks final
 {
     public:
         Chunks( crypto::AeadKind kind, Bytes key, Bytes head, Bytes start, bool libre )
-            : aead_( kind, key ), extra_( head.begin(), head.end() ), nonce_( start.begin(),
-                                                                             start.end() ),
-              libre_( libre )
+            : aead_( kind, key )
+            , extra_( head.begin(), head.end() )
+            , nonce_( start.begin(), start.end() )
+            , libre_( libre )
         {
             nonce_.resize( crypto::aead_nonce( kind ) );
         }
@@ -629,7 +634,9 @@ class ChunkSource final : public Source
 {
     public:
         ChunkSource( Source &under, Chunks chunks, std::size_t chunk )
-            : under_( under ), chunks_( std::move( chunks ) ), chunk_( chunk )
+            : under_( under )
+            , chunks_( std::move( chunks ) )
+            , chunk_( chunk )
         {}
         ~ChunkSource() override { crypto::wipe( held_ ); }
         ChunkSource( const ChunkSource & ) = delete;
@@ -727,7 +734,8 @@ class ChunkSink final : public ProtectedSink
 {
     public:
         ChunkSink( Sink &under, Chunks chunks )
-            : packet_( under, Tag::Protected ), chunks_( std::move( chunks ) )
+            : packet_( under, Tag::Protected )
+            , chunks_( std::move( chunks ) )
         {
             held_.reserve( stream_buffer );
         }
@@ -788,8 +796,9 @@ class ChunkSink final : public ProtectedSink
 Chunks v2_chunks( Bytes key, std::uint8_t cipher, std::uint8_t mode, std::uint8_t chunk,
                   Bytes salt )
 {
+    // Whoever calls has asked aead_of already: a mode not known is their error.
     const std::array<std::uint8_t, 5> info{ 0xd2, 2, cipher, mode, chunk };
-    const crypto::AeadKind kind = *aead_of( mode );
+    const crypto::AeadKind kind = aead_of( mode ).value_or( crypto::AeadKind::Ocb );
     Secret made( cipher_key( cipher ) + crypto::aead_nonce( kind ) - 8 );
     crypto::hkdf( crypto::HashKind::Sha256, key, salt, info, made.bytes() );
     return Chunks( kind, made.bytes().first( cipher_key( cipher ) ), info,
@@ -874,9 +883,9 @@ PgpResult<std::unique_ptr<ProtectedSink>> protect( Sink &out, const SessionKey &
     if( !crypto::random( MutableBytes( head ).subspan( 4 ) ).has_value() ) {
         return failed( PgpErrorCode::Crypto );
     }
-    auto made = std::make_unique<ChunkSink>(
-        out, v2_chunks( session.key.bytes(), session.cipher, ocb, sink_chunk,
-                        Bytes( head ).subspan( 4 ) ) );
+    auto made =
+        std::make_unique<ChunkSink>( out, v2_chunks( session.key.bytes(), session.cipher, ocb,
+                                                     sink_chunk, Bytes( head ).subspan( 4 ) ) );
     if( auto r = made->begin( head ); !r.has_value() ) {
         return std::unexpected( r.error() );
     }

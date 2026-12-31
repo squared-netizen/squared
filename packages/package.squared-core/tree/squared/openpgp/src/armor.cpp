@@ -356,10 +356,10 @@ PgpResult<void> ArmorSink::line()
         };
         const std::uint32_t three = ( at( 0 ) << 16U ) | ( at( 1 ) << 8U ) | at( 2 );
         for( std::size_t k = 0; k < 4; ++k ) {
-            text[size++] = i + k > held_size_
-                               ? std::uint8_t{ '=' }
-                               : static_cast<std::uint8_t>(
-                                     alphabet[( three >> ( 18 - ( 6 * k ) ) ) & 63U] );
+            text[size++] =
+                i + k > held_size_
+                    ? std::uint8_t{ '=' }
+                    : static_cast<std::uint8_t>( alphabet[( three >> ( 18 - ( 6 * k ) ) ) & 63U] );
         }
     }
     text[size++] = '\n';

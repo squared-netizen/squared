@@ -1,12 +1,13 @@
 module;
 
+#include <fcntl.h>
+#include <termios.h>
+#include <unistd.h>
+
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
-#include <fcntl.h>
-#include <termios.h>
-#include <unistd.h>
 
 module sqgpg.terminal;
 
@@ -27,7 +28,9 @@ namespace
 class Terminal final
 {
     public:
-        Terminal() noexcept : descriptor_( ::open( "/dev/tty", O_RDWR | O_CLOEXEC | O_NOCTTY ) ) {}
+        Terminal() noexcept
+            : descriptor_( ::open( "/dev/tty", O_RDWR | O_CLOEXEC | O_NOCTTY ) )
+        {}
         Terminal( const Terminal & ) = delete;
         Terminal &operator=( const Terminal & ) = delete;
         Terminal( Terminal && ) = delete;

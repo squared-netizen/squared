@@ -1,7 +1,8 @@
 module;
 
-#include <cerrno>
 #include <unistd.h>
+
+#include <cerrno>
 
 module sq.openpgp;
 

@@ -148,8 +148,8 @@ struct NewKey
 
 /** @brief The primary key's word, not yet part of the certificate, that it is not to be used. */
 [[nodiscard]] PgpResult<Signature> make_revocation( const Certificate &certificate,
-                                                    const SecretNumbers &primary,
-                                                    std::uint32_t now, RevocationReason reason,
+                                                    const SecretNumbers &primary, std::uint32_t now,
+                                                    RevocationReason reason,
                                                     std::string_view words );
 /** @brief The same as packets, to be kept apart from its key. */
 [[nodiscard]] PgpResult<void> write_revocation( Sink &out, const Signature &revocation );

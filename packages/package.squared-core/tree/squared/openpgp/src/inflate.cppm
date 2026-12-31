@@ -15,7 +15,10 @@ export namespace sq::openpgp::detail
 class InflateSource final : public Source
 {
     public:
-        InflateSource( Source &under, bool zlib ) : in_( under ), window_( window_size ), zlib_( zlib )
+        InflateSource( Source &under, bool zlib )
+            : in_( under )
+            , window_( window_size )
+            , zlib_( zlib )
         {}
 
         [[nodiscard]] PgpResult<std::size_t> read( MutableBytes out ) override;

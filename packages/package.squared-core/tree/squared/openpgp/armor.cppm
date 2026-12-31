@@ -31,7 +31,10 @@ enum class ArmorKind : std::uint8_t {
 class ArmorSource final : public Source
 {
     public:
-        explicit ArmorSource( Source &under ) : under_( under ), held_( stream_buffer ) {}
+        explicit ArmorSource( Source &under )
+            : under_( under )
+            , held_( stream_buffer )
+        {}
 
         /** @brief Finds the data. NotOpenPgp when there is none. */
         [[nodiscard]] PgpResult<ArmorKind> start();
@@ -73,7 +76,10 @@ class ArmorSource final : public Source
 class ArmorSink final : public Sink
 {
     public:
-        ArmorSink( Sink &under, ArmorKind kind ) noexcept : under_( under ), kind_( kind ) {}
+        ArmorSink( Sink &under, ArmorKind kind ) noexcept
+            : under_( under )
+            , kind_( kind )
+        {}
 
         [[nodiscard]] PgpResult<void> write( Bytes bytes ) override;
         [[nodiscard]] PgpResult<void> finish();

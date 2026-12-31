@@ -36,7 +36,10 @@ enum class Tag : std::uint8_t {
 class Buffered final
 {
     public:
-        explicit Buffered( Source &under ) : under_( under ), held_( stream_buffer ) {}
+        explicit Buffered( Source &under )
+            : under_( under )
+            , held_( stream_buffer )
+        {}
 
         /** @brief The next byte, or -1 at the end. */
         [[nodiscard]] PgpResult<int> get();
@@ -57,7 +60,9 @@ class Buffered final
 class PacketReader final : public Source
 {
     public:
-        explicit PacketReader( Source &under ) : in_( under ) {}
+        explicit PacketReader( Source &under )
+            : in_( under )
+        {}
 
         /** @brief Goes to the next packet (past what is left of this one). None at the end. */
         [[nodiscard]] PgpResult<Tag> next();
@@ -83,7 +88,9 @@ class PacketReader final : public Source
 class Fields final
 {
     public:
-        explicit Fields( Bytes bytes ) noexcept : left_( bytes ) {}
+        explicit Fields( Bytes bytes ) noexcept
+            : left_( bytes )
+        {}
 
         [[nodiscard]] bool bad() const noexcept { return bad_; }
         [[nodiscard]] bool empty() const noexcept { return left_.empty(); }
@@ -135,7 +142,9 @@ void put_integer( Secret &out, Bytes number );
 class PartsSink final : public Sink
 {
     public:
-        PartsSink( Sink &under, Tag tag ) : under_( under ), tag_( tag )
+        PartsSink( Sink &under, Tag tag )
+            : under_( under )
+            , tag_( tag )
         {
             held_.reserve( stream_buffer );
         }

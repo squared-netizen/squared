@@ -100,7 +100,8 @@ struct GivenWord
 };
 constexpr auto given_words = std::to_array<GivenWord>( {
     { "verbose", {} },
-    { "keyid-format", { "long", "0xlong", "short", "0xshort", "none" } }, // always the whole fingerprint
+    { "keyid-format",
+      { "long", "0xlong", "short", "0xshort", "none" } }, // always the whole fingerprint
     { "with-fingerprint", {} },
     { "pinentry-mode", { "loopback" } },
     { "trust-model", { "always" } },
@@ -112,7 +113,9 @@ constexpr auto given_words = std::to_array<GivenWord>( {
 class Reader final
 {
     public:
-        explicit Reader( std::span<const char *const> arguments ) noexcept : left_( arguments ) {}
+        explicit Reader( std::span<const char *const> arguments ) noexcept
+            : left_( arguments )
+        {}
 
         [[nodiscard]] std::expected<Options, std::string> read()
         {
@@ -194,8 +197,7 @@ class Reader final
                 ( out_.*option.list ).emplace_back( value );
             } else {
                 int number = 0;
-                const auto r =
-                    std::from_chars( value.data(), value.data() + value.size(), number );
+                const auto r = std::from_chars( value.data(), value.data() + value.size(), number );
                 if( r.ec != std::errc{} || r.ptr != value.data() + value.size() || number < 0 ) {
                     return std::format( "--{} takes a file descriptor's number, not \"{}\"",
                                         option.word, value );
@@ -257,7 +259,8 @@ class Reader final
                 if( letter == 'v' ) {
                     continue;
                 }
-                if( const auto found = std::ranges::find( command_words, letter, &CommandWord::letter );
+                if( const auto found =
+                        std::ranges::find( command_words, letter, &CommandWord::letter );
                     letter != 0 && found != command_words.end() ) {
                     if( std::string wrong = command( *found ); !wrong.empty() ) {
                         return wrong;

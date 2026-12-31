@@ -1,12 +1,13 @@
 module;
 
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 module sq.openpgp;
 
@@ -23,7 +24,9 @@ namespace
 class Descriptor final
 {
     public:
-        explicit Descriptor( int descriptor ) noexcept : descriptor_( descriptor ) {}
+        explicit Descriptor( int descriptor ) noexcept
+            : descriptor_( descriptor )
+        {}
         Descriptor( const Descriptor & ) = delete;
         Descriptor &operator=( const Descriptor & ) = delete;
         Descriptor( Descriptor && ) = delete;
@@ -205,13 +208,12 @@ PgpResult<std::optional<Certificate>> KeyFolder::load( const Fingerprint &name )
     return found;
 }
 
-PgpResult<void>
-KeyFolder::each( FunctionRef<PgpResult<bool>( Certificate && )> visit ) const
+PgpResult<void> KeyFolder::each( FunctionRef<PgpResult<bool>( Certificate && )> visit ) const
 {
     std::vector<Fingerprint> names;
     std::error_code error;
-    for( std::filesystem::directory_iterator at( path_ + "/keys", error ), end;
-         !error && at != end; at.increment( error ) ) {
+    for( std::filesystem::directory_iterator at( path_ + "/keys", error ), end; !error && at != end;
+         at.increment( error ) ) {
         const std::string file = at->path().filename().string();
         if( !file.ends_with( ".pgp" ) || ( file.size() != 44 && file.size() != 68 ) ) {
             continue;
@@ -265,8 +267,7 @@ PgpResult<std::vector<Certificate>> KeyFolder::find( std::string_view text ) con
             for( std::size_t i = 0; i < c.keys(); ++i ) {
                 const Fingerprint &name = c.key( i ).fingerprint;
                 if( name.text() == digits ||
-                    ( digits.size() == 16 &&
-                      std::format( "{:016X}", name.key_id() ) == digits ) ) {
+                    ( digits.size() == 16 && std::format( "{:016X}", name.key_id() ) == digits ) ) {
                     exact.push_back( std::move( c ) );
                     return true;
                 }
@@ -333,9 +334,9 @@ PgpResult<void> KeyFolder::replace( const Certificate &certificate ) const
     }
     if( any_secret ) {
         // First the one that can't be got again.
-        if( auto r = write_private_file( path_ + "/secret/" + file, true, [&]( Sink &out ) {
-                return write_certificate( out, certificate, true );
-            } );
+        if( auto r = write_private_file(
+                path_ + "/secret/" + file, true,
+                [&]( Sink &out ) { return write_certificate( out, certificate, true ); } );
             !r.has_value() ) {
             return r;
         }

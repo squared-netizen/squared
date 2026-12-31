@@ -135,7 +135,9 @@ class Signing final
 
     private:
         Signing( const Key &key, const SecretNumbers &numbers, crypto::HashKind kind ) noexcept
-            : key_( &key ), numbers_( &numbers ), hash_( kind )
+            : key_( &key )
+            , numbers_( &numbers )
+            , hash_( kind )
         {}
 
         const Key *key_;

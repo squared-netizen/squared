@@ -271,7 +271,8 @@ PgpResult<void> PartsSink::write( Bytes bytes )
         if( held_.size() == stream_buffer && !bytes.empty() ) {
             std::vector<std::uint8_t> head;
             if( !begun_ ) {
-                head.push_back( static_cast<std::uint8_t>( 0xc0U | static_cast<unsigned>( tag_ ) ) );
+                head.push_back(
+                    static_cast<std::uint8_t>( 0xc0U | static_cast<unsigned>( tag_ ) ) );
                 begun_ = true;
             }
             head.push_back( static_cast<std::uint8_t>( 224 + std::countr_zero( stream_buffer ) ) );

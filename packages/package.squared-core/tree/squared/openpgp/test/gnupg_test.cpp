@@ -40,8 +40,7 @@ Ran run( const std::string &command )
         return ran;
     }
     std::array<char, 4096> buffer{};
-    for( std::size_t got = 0;
-         ( got = std::fread( buffer.data(), 1, buffer.size(), pipe ) ) > 0; ) {
+    for( std::size_t got = 0; ( got = std::fread( buffer.data(), 1, buffer.size(), pipe ) ) > 0; ) {
         ran.out.append( buffer.data(), got );
     }
     const int status = ::pclose( pipe );
@@ -190,7 +189,8 @@ void encryption( const Kind &k )
         }
     }
     // Signed and encrypted.
-    good( sqgpg( "us", k.passphrase ) + std::format( "-s -e -r {0} -u {0} -o ours text", mail( k ) ) );
+    good( sqgpg( "us", k.passphrase ) +
+          std::format( "-s -e -r {0} -u {0} -o ours text", mail( k ) ) );
     good( gpg( k.passphrase ) + "-o back -d ours && cmp back text", "Good signature" );
     good( gpg( k.passphrase ) + std::format( "-se -r {0} -u {0} -o theirs text", mail( k ) ) );
     good( sqgpg( "us", k.passphrase ) + "-d theirs -o back && cmp back text", "GOOD" );
@@ -205,8 +205,8 @@ void passwords()
     want( 2, gpg( "wrong" ) + "-o back -d ours" );
     for( const char *how :
          { "", "--cipher-algo AES", "--cipher-algo AES192 -z 0", "--s2k-mode 1", "--s2k-mode 0",
-           "--s2k-digest-algo SHA512", "--rfc4880 --s2k-digest-algo SHA1 --cipher-algo AES256", "--force-ocb",
-           "--force-ocb --chunk-size 6" } ) {
+           "--s2k-digest-algo SHA512", "--rfc4880 --s2k-digest-algo SHA1 --cipher-algo AES256",
+           "--force-ocb", "--force-ocb --chunk-size 6" } ) {
         good( gpg( "secret word" ) + "--s2k-count 65536 " + how + " -c -o theirs big" );
         good( sqgpg( "them", "secret word" ) + "-d theirs -o back && cmp back big" );
     }
@@ -319,21 +319,25 @@ void git()
     good( "cd repo && " + with + ours + "verify-commit HEAD", "GOOD signature" );
     good( "cd repo && " + with + ours + "log -1 --format='%G? %GF %GS'", "U " );
     good( SQGPG_PATH " --homedir us --yes trust git@example.org", "trusted" );
-    good( "cd repo && " + with + ours + "log -1 --format='%G? %GF %GS'",
-          " Git <git@example.org>" );
+    good( "cd repo && " + with + ours + "log -1 --format='%G? %GF %GS'", " Git <git@example.org>" );
     good( "cd repo && " + with + ours + "log -1 --format='%G?'", "G" );
     good( "cd repo && " + with + ours + "tag -s v1 -m 'a tag'" );
     good( "cd repo && " + with + "verify-tag v1", "Good signature" );
     good( "cd repo && " + with + ours + "verify-tag v1", "GOOD signature" );
-    good( "cd repo && " + with + "-c gpg.program=$PWD/../gpg.sh commit -q --allow-empty -S -m 'by "
+    good( "cd repo && " + with +
+          "-c gpg.program=$PWD/../gpg.sh commit -q --allow-empty -S -m 'by "
           "gpg'" );
     good( "cd repo && " + with + ours + "verify-commit HEAD", "GOOD signature" );
     // A commit changed after it was signed.
-    want( 1, "cd repo && c=$(git cat-file commit HEAD | sed 's/by gpg/by me/' | git hash-object "
-             "-t commit -w --stdin) && " + with + ours + "verify-commit $c",
+    want( 1,
+          "cd repo && c=$(git cat-file commit HEAD | sed 's/by gpg/by me/' | git hash-object "
+          "-t commit -w --stdin) && " +
+              with + ours + "verify-commit $c",
           "BAD signature" );
-    want( 128, "cd repo && " + with + ours + "-c user.signingkey=nobody commit -q --allow-empty -S "
-             "-m x",
+    want( 128,
+          "cd repo && " + with + ours +
+              "-c user.signingkey=nobody commit -q --allow-empty -S "
+              "-m x",
           "no secret key here is \"nobody\"" );
 }
 

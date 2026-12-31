@@ -58,3 +58,4 @@ now we have enough to do".
 | One kind of callback: `sq::Callback` | [callbacks.md](callbacks.md) | decided 2026-12-30 by Claude at Jesse's ask, logged; built |
 | No exceptions: a `Result` for what a file gets wrong, an assert for what we do | [exceptions.md](exceptions.md) | decided 2026-12-30 by Claude at Jesse's ask, logged; built |
 | A scroll and a letter typed allocate nothing | [scroll-and-typing.md](scroll-and-typing.md) | decided 2026-12-30 by Claude at Jesse's ask, logged; built |
+| OpenPGP and `sqgpg`: keys, signatures and encrypted files, with everyone else's | [openpgp.md](openpgp.md) (research: [openpgp.md](../design/research/openpgp.md)) | decided 2026-12-30 by Claude, logged; built 2026-12-31, not yet run on the phone |

@@ -348,8 +348,7 @@ std::optional<std::size_t> Certificate::signing_key( std::uint32_t now ) const
         if( const Standing s = standing( which, now ); !s.good() || !s.use.sign ) {
             continue;
         }
-        if( !best.has_value() ||
-            ( which != 0 && key( which ).created > key( *best ).created ) ) {
+        if( !best.has_value() || ( which != 0 && key( which ).created > key( *best ).created ) ) {
             best = which;
         }
     }
@@ -472,9 +471,8 @@ PgpResult<ReadNotes> read_certificates( Source &in,
                         break;
                     }
                     if( now->names.size() < most_of_each ) {
-                        now->names.push_back(
-                            { .text = std::string( body->begin(), body->end() ),
-                              .signatures = {} } );
+                        now->names.push_back( { .text = std::string( body->begin(), body->end() ),
+                                                .signatures = {} } );
                         place = &now->names.back().signatures;
                     }
                     break;
@@ -532,8 +530,9 @@ PgpResult<ReadNotes> read_certificates( Source &in,
             if( more.error().code != PgpErrorCode::NotOpenPgp ) {
                 return std::unexpected( more.error() );
             }
-            return found == 0 && notes.skipped == 0 && notes.revocations.empty() ? failed( PgpErrorCode::NotOpenPgp )
-                                                    : PgpResult<ReadNotes>( notes );
+            return found == 0 && notes.skipped == 0 && notes.revocations.empty()
+                       ? failed( PgpErrorCode::NotOpenPgp )
+                       : PgpResult<ReadNotes>( notes );
         }
     }
 }
@@ -601,8 +600,8 @@ bool merge( Certificate &into, const Certificate &more )
     const auto add_secret = [&changed]( Key &to, const Key &from ) {
         const SecretState now = to.secret_state();
         if( !from.secret.empty() &&
-            ( now == SecretState::None ||
-              ( now == SecretState::Elsewhere && from.secret_state() != SecretState::Elsewhere ) ) ) {
+            ( now == SecretState::None || ( now == SecretState::Elsewhere &&
+                                            from.secret_state() != SecretState::Elsewhere ) ) ) {
             to.secret = from.secret.copy();
             changed = true;
         }
@@ -679,9 +678,9 @@ PgpResult<Signature> sign_subkey( const Certificate &c, const SecretNumbers &num
         if( !own.has_value() ) {
             return std::unexpected( own.error() );
         }
-        auto made = sign_over(
-            subkey.key, *own, c.primary,
-            { .kind = SignatureKind::PrimaryBySubkey, .created = words.created }, over );
+        auto made =
+            sign_over( subkey.key, *own, c.primary,
+                       { .kind = SignatureKind::PrimaryBySubkey, .created = words.created }, over );
         if( !made.has_value() ) {
             return made;
         }
@@ -810,8 +809,8 @@ PgpResult<void> set_expiry( Certificate &certificate, const SecretNumbers &prima
         const Signature *old = newest(
             subkey.signatures, now, []( SignatureKind k ) { return k == SignatureKind::Subkey; },
             checks );
-        if( old == nullptr || revocation( subkey.signatures, SignatureKind::SubkeyRevoked,
-                                          checks ) != nullptr ) {
+        if( old == nullptr ||
+            revocation( subkey.signatures, SignatureKind::SubkeyRevoked, checks ) != nullptr ) {
             continue;
         }
         auto word = sign_subkey( c, primary, subkey,

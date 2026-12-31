@@ -1,6 +1,6 @@
 # Plan: OpenPGP in squared, and sqgpg
 
-Status: **building** (2026-12-30). The choices are Claude's, each logged in
+Status: **built** (2026-12-31); the check on the phone is to come. The choices are Claude's, each logged in
 section 7, as Jesse asked for the frame memory work (2026-12-28: "instead of
 questions this time answer them yourself and put a log of it in the docs").
 Research:
@@ -81,7 +81,7 @@ an app that never names them carries nothing), and a program:
 | `sq.openpgp` (`openpgp/`) | armor, packets, keys, signatures, messages, the key folder |
 | `sqgpg` (`openpgp/tool/sqgpg.cpp`) | the command |
 
-`sq.data` gains `Inflate`, since zlib's format is everybody's.
+`sq.openpgp` reads zlib and deflate itself, since zlib's format is everybody's.
 
 Memory: a message is a stack of readers, each asked for the next bytes by the
 one above (file, armor, encryption, compression, text), so a file's size
@@ -111,24 +111,25 @@ Keys live in `~/.local/share/sqgpg/` (`$SQGPG_HOME` moves it): `keys/` and
 
 Each is done when its tests pass on this machine and in CI.
 
-- [ ] **Sprint 1: the cryptography.** `sq.crypto` and `Inflate`, against the
+- [x] **Sprint 1: the cryptography.** `sq.crypto`, against the
   published vectors (FIPS 180/202, SP 800-38A, RFC 3394, 7253, 5869, 6979,
-  9106, NIST's CAVP) and, value for value, against OpenSSL on random input.
-- [ ] **Sprint 2: keys and signatures.** Armor, packets, certificates and
+  9106, NIST's CAVP) and, value for value, against OpenSSL on random input:
+  49,968 cases, none different.
+- [x] **Sprint 2: keys and signatures.** Armor, packets, certificates and
   their rules, signing and checking. RFC 9580 Appendix A's keys and
   signatures. Damaged, expired, revoked and future ones refused.
-- [ ] **Sprint 3: messages.** Encrypt and decrypt, every container in the
+- [x] **Sprint 3: messages.** Encrypt and decrypt, every container in the
   research page; Appendix A's messages; nothing written before the check.
-- [ ] **Sprint 4: `sqgpg`.** The key folder, the command, git.
-- [ ] **Sprint 5: other programs.** A test that drives real GnuPG both ways
+- [x] **Sprint 4: `sqgpg`.** The key folder, the command, git.
+- [x] **Sprint 5: other programs.** A test that drives real GnuPG both ways
   over every key type, and git. In CI, where GnuPG is required; on a machine
   without it the test says it was skipped.
-- [ ] **Sprint 6: the phone.** sqterm's package, `pkg install sqgpg`.
+- [ ] **Sprint 6: the phone.** sqterm's bundle, `pkg install sqgpg`.
 
 Tasks
 
-- [ ] `docs/programmer/openpgp.md`, `docs/developer/openpgp.md`, `crypto.md`.
-- [ ] `build/modules.json`, the version.
+- [x] `docs/programmer/openpgp.md`, `docs/developer/openpgp.md`, `crypto.md`.
+- [x] `build/modules.json`, the version.
 
 ## 6. What is left out, and what the tool says
 
@@ -188,8 +189,12 @@ Tasks
     expired since still vouches for what it signed before, as gpg has it.
 12. **SHA-1 only inside a key's own bindings,** where forging needs more than
     a collision and old keys have nothing else.
-13. **Decrypted text goes to a file that has no name until the check has
-    passed,** then where it was asked to go. gpg writes first and warns after.
+13. **Decrypted text is held until the check has passed,** then goes where
+    it was asked to go: a file under another name beside its place, readable
+    by nobody else and removed if the program is stopped; for standard
+    output, memory and past 4 MB a file with no name in the key folder. gpg
+    writes first and warns after. When a signature inside is bad, the text
+    is not given out at all.
 14. **Nothing is compressed on the way out.** It leaks lengths, saves little
     on what people encrypt, and every reader takes uncompressed.
 15. **Private keys rest in the form gpg exports** (AES-256, the passphrase
@@ -197,3 +202,32 @@ Tasks
     is. Argon2 would be stronger, and GnuPG could not read it.
 16. **No agent.** The passphrase is asked for on the terminal each time,
     `/dev/tty` itself, so git and pipes do not get in the way.
+17. **A key brought in with its secret part is not trusted for that.** Anyone
+    can make a key with your name and send it whole. `new` marks its own; an
+    imported one waits for `sqgpg trust`.
+18. **A name counts only if the key signed it,** also for finding a key: a
+    name added by somebody else can't make their key answer to yours.
+19. **Encrypting to a key not marked as trusted goes ahead, and says so.** gpg
+    asks, and refuses in a script; people learn to answer yes. The name was
+    typed by the person who wants to write to it.
+20. **Several signatures: one good, none bad.** One that can't be checked (a
+    key not here, a kind not known) neither helps nor harms, so a file signed
+    in an old way and a new can be checked by the one that is known.
+21. **Files are not written over** without `--yes`; gpg's prompt is left out.
+22. **`-O2` for `sq.crypto` in debug builds,** and SHA-256 by the phone's own
+    instructions: opening a key hashes 65 million bytes.
+
+## 8. Measured
+
+2026-12-31, on the build machine (x86-64, no AES instructions used):
+
+| What | Result |
+|---|---|
+| `gnupg_test` | 882 checks with GnuPG 2.4.4 and git, 12 kinds of key: all pass; the AArch64 build under qemu too (382 of them) |
+| `openpgp_test` | RFC 9580's keys and messages; each byte changed, each length cut; 48,000 random damages: none came out good, none crashed (30,000 more under the sanitizers) |
+| other programs, by hand | Sequoia sq 0.33, RNP 0.17, ProtonMail's go-crypto 1.5.2: both ways |
+| a 300 MB file | signed 0.9 s, encrypted 18.6 s, decrypted 8.8 s. A desktop without ARMv8's instructions is the slow case: AES by logic alone |
+| memory for it | 3.6 MB, 0.4 of it its own; 7.9 MB when what is decrypted goes to standard output and is held |
+| `sqgpg`, stripped | 580 KB |
+
+Not measured yet: the phone.

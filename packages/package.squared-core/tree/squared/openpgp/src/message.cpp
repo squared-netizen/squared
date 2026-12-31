@@ -24,7 +24,10 @@ constexpr std::size_t most_recipients = 256;
 class DataHash final
 {
     public:
-        DataHash( crypto::Hash hash, bool text ) noexcept : hash_( hash ), text_( text ) {}
+        DataHash( crypto::Hash hash, bool text ) noexcept
+            : hash_( hash )
+            , text_( text )
+        {}
 
         void update( Bytes bytes ) noexcept
         {
@@ -115,8 +118,8 @@ SignatureReport judge_with( const Signature &s, const crypto::Hash &hash, const 
     return say( standing.good() ? Good : GoodKeyExpired );
 }
 
-SignatureReport judge( const Signature &s, const std::optional<crypto::Hash> &hash,
-                       FindSigner find, std::uint32_t now )
+SignatureReport judge( const Signature &s, const std::optional<crypto::Hash> &hash, FindSigner find,
+                       std::uint32_t now )
 {
     SignatureReport out{ .verdict = SignatureReport::Verdict::NoKey,
                          .signer = s.signer,
@@ -238,8 +241,9 @@ PgpResult<std::vector<Signature>> read_signatures( Source &in, std::vector<PgpEr
         out.push_back( std::move( *s ) );
     }
     if( out.empty() ) {
-        return unread.empty() ? failed( PgpErrorCode::NotOpenPgp )
-                              : PgpResult<std::vector<Signature>>( std::unexpected( unread.back() ) );
+        return unread.empty()
+                   ? failed( PgpErrorCode::NotOpenPgp )
+                   : PgpResult<std::vector<Signature>>( std::unexpected( unread.back() ) );
     }
     return out;
 }
@@ -258,7 +262,10 @@ void report_unread( std::vector<SignatureReport> &to, const std::vector<PgpError
 class Opening final
 {
     public:
-        Opening( const OpenWith &with, Sink &out ) noexcept : with_( &with ), out_( &out ) {}
+        Opening( const OpenWith &with, Sink &out ) noexcept
+            : with_( &with )
+            , out_( &out )
+        {}
 
         [[nodiscard]] PgpResult<void> read( Source &in, int depth );
         [[nodiscard]] MessageReport &report() noexcept { return report_; }
@@ -313,8 +320,7 @@ PgpResult<void> Opening::one_pass( PacketReader &packets )
     const std::size_t place = checking_.count();
     // A version not known here: its signature will not be read either.
     const bool known = version == 3 || version == 6;
-    checking_.expect( known ? begin_hash( stand_in ) : std::nullopt, kind,
-                      !stand_in.salt.empty() );
+    checking_.expect( known ? begin_hash( stand_in ) : std::nullopt, kind, !stand_in.salt.empty() );
     waiting_.push_back( place );
     salts_.push_back( std::move( stand_in.salt ) );
     return {};
@@ -416,8 +422,7 @@ PgpResult<void> Opening::compressed( PacketReader &packets, int depth )
     std::uint8_t how = 0;
     const auto got = packets.read( MutableBytes( &how, 1 ) );
     if( !got.has_value() || *got == 0 ) {
-        return got.has_value() ? failed( PgpErrorCode::Truncated )
-                               : std::unexpected( got.error() );
+        return got.has_value() ? failed( PgpErrorCode::Truncated ) : std::unexpected( got.error() );
     }
     if( how == 0 ) {
         return read( packets, depth + 1 );
@@ -531,7 +536,8 @@ PgpResult<void> Opening::read( Source &in, int depth )
         switch( *tag ) {
             case Tag::None:
                 if( !done ) {
-                    return failed( depth == 0 ? PgpErrorCode::NotOpenPgp : PgpErrorCode::Truncated );
+                    return failed( depth == 0 ? PgpErrorCode::NotOpenPgp
+                                              : PgpErrorCode::Truncated );
                 }
                 return waiting_.size() == outside ? PgpResult<void>()
                                                   : failed( PgpErrorCode::Truncated );
@@ -609,7 +615,10 @@ PgpResult<void> Opening::read( Source &in, int depth )
 class Tee final : public Source
 {
     public:
-        Tee( Source &under, crypto::Hash &hash ) noexcept : under_( under ), hash_( hash ) {}
+        Tee( Source &under, crypto::Hash &hash ) noexcept
+            : under_( under )
+            , hash_( hash )
+        {}
         [[nodiscard]] PgpResult<std::size_t> read( MutableBytes out ) override
         {
             auto got = under_.read( out );
@@ -687,8 +696,7 @@ PgpResult<void> write_text( Source &in, const SealWith &with, Sink &out )
         return r;
     }
     if( signing.has_value() ) {
-        const auto body =
-            signing->finish( { .kind = SignatureKind::Binary, .created = with.now } );
+        const auto body = signing->finish( { .kind = SignatureKind::Binary, .created = with.now } );
         if( !body.has_value() ) {
             return std::unexpected( body.error() );
         }
@@ -764,7 +772,7 @@ PgpResult<MessageReport> open_message( Source &in, const OpenWith &with, Sink &o
             return std::unexpected( text.error() );
         }
         std::vector<PgpError> unread;
-    const auto found = read_signatures( armor, unread );
+        const auto found = read_signatures( armor, unread );
         if( !found.has_value() ) {
             return std::unexpected( found.error() );
         }

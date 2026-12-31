@@ -446,9 +446,9 @@ PgpResult<std::vector<std::uint8_t>> Signing::finish( const SignatureWords &word
         case KeyAlgorithm::Rsa:
         case KeyAlgorithm::RsaSignOnly: {
             const auto n = numbers_->each( key.algorithm );
-            const auto made = crypto::rsa_sign( { .n = key.number( 0 ), .e = key.number( 1 ) },
-                                                { .d = n[0], .p = n[1], .q = n[2], .u = n[3] },
-                                                kind, hashed );
+            const auto made =
+                crypto::rsa_sign( { .n = key.number( 0 ), .e = key.number( 1 ) },
+                                  { .d = n[0], .p = n[1], .q = n[2], .u = n[3] }, kind, hashed );
             if( !made.has_value() ) {
                 return refused();
             }

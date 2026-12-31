@@ -645,7 +645,7 @@ Aes::Aes( Bytes key ) noexcept
     auto *const bytes = reinterpret_cast<std::uint8_t *>( keys_.data() );
     std::ranges::copy( key, bytes );
     std::uint8_t round = 1;
-    for( std::size_t i = words; i < 4U * ( rounds_ + 1U ); ++i ) {
+    for( std::size_t i = words; i < std::size_t{ 4 } * ( rounds_ + 1U ); ++i ) {
         std::array<std::uint8_t, 4> t{};
         std::memcpy( t.data(), bytes + ( 4 * ( i - 1 ) ), 4 );
         if( i % words == 0 ) {

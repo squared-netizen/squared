@@ -152,8 +152,8 @@ bool belongs( const Key &key, const SecretNumbers &numbers )
     const Secret own = curve_secret( key, numbers );
     switch( key.curve ) {
         case KeyCurve::Ed25519:
-            return own.size() == 32 && crypto::same( crypto::ed25519_public( own.bytes() ),
-                                                     point_bytes( key ) );
+            return own.size() == 32 &&
+                   crypto::same( crypto::ed25519_public( own.bytes() ), point_bytes( key ) );
         case KeyCurve::Curve25519:
             return own.size() == 32 &&
                    crypto::same( crypto::x25519_public( own.bytes() ), point_bytes( key ) );
@@ -319,8 +319,7 @@ PgpError Key::trouble() const noexcept
         case KeyAlgorithm::Rsa:
         case KeyAlgorithm::RsaEncryptOnly:
         case KeyAlgorithm::RsaSignOnly:
-            return bits() <= crypto::max_rsa_bits ? PgpError{}
-                                                  : PgpError{ PgpErrorCode::TooLarge };
+            return bits() <= crypto::max_rsa_bits ? PgpError{} : PgpError{ PgpErrorCode::TooLarge };
         case KeyAlgorithm::Dsa:
         case KeyAlgorithm::Ed25519:
         case KeyAlgorithm::X25519:
@@ -616,8 +615,7 @@ PgpResult<Key> make_key( bool encryption, std::uint32_t created )
         secret.data()[0] &= 0xf8;
         secret.data()[31] = static_cast<std::uint8_t>( ( secret.data()[31] & 0x7fU ) | 0x40U );
     }
-    const CurveName &curve =
-        *find_curve( encryption ? KeyCurve::Curve25519 : KeyCurve::Ed25519 );
+    const CurveName &curve = *find_curve( encryption ? KeyCurve::Curve25519 : KeyCurve::Ed25519 );
     std::vector<std::uint8_t> body{ 4 };
     put_number( body, created, 4 );
     body.push_back(

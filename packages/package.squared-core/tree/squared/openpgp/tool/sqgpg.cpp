@@ -20,9 +20,10 @@ import sqgpg.options;
 import sqgpg.terminal;
 import std;
 
+#include <unistd.h>
+
 #include <cstdio>
 #include <ctime>
-#include <unistd.h>
 
 namespace
 {
@@ -176,7 +177,8 @@ class Sqgpg final
 {
     public:
         Sqgpg( Options options, KeyFolder folder ) noexcept
-            : options_( std::move( options ) ), folder_( std::move( folder ) )
+            : options_( std::move( options ) )
+            , folder_( std::move( folder ) )
         {
             status_.to( options_.status_fd );
         }
@@ -415,8 +417,7 @@ PgpResult<OpenKey> Sqgpg::open_key( const Certificate &certificate, std::size_t 
             return std::unexpected( r.error() );
         }
     }
-    const std::string question =
-        std::format( "Passphrase for {}", title( certificate ) );
+    const std::string question = std::format( "Passphrase for {}", title( certificate ) );
     const bool given = options_.passphrase_fd >= 0 || !options_.passphrase_file.empty();
     for( int tries = 0; tries < 3; ++tries ) {
         auto typed = passphrase( question );
@@ -449,8 +450,8 @@ std::optional<Certificate> Sqgpg::one( std::string_view who, bool secret )
         std::erase_if( *found, []( const Certificate &c ) { return !c.has_secret(); } );
     }
     if( found->empty() ) {
-        static_cast<void>( fail( std::format( "no {}key here is \"{}\"", secret ? "secret " : "",
-                                              shown( who ) ) ) );
+        static_cast<void>( fail(
+            std::format( "no {}key here is \"{}\"", secret ? "secret " : "", shown( who ) ) ) );
         return std::nullopt;
     }
     if( found->size() > 1 ) {
@@ -464,8 +465,8 @@ std::optional<Certificate> Sqgpg::one( std::string_view who, bool secret )
         if( live.size() == 1 ) {
             return std::move( ( *found )[live.front()] );
         }
-        static_cast<void>( fail(
-            std::format( "\"{}\" could be any of these; say which by its fingerprint:", shown( who ) ) ) );
+        static_cast<void>( fail( std::format(
+            "\"{}\" could be any of these; say which by its fingerprint:", shown( who ) ) ) );
         for( const Certificate &c : *found ) {
             std::fprintf( stderr, "  %s  %s\n", c.fingerprint().text().c_str(),
                           title( c ).c_str() );
@@ -519,8 +520,9 @@ void Sqgpg::show( const Certificate &c, std::string_view mark )
     out += std::format( "  {}\n", c.fingerprint().text() );
     for( std::size_t i = 0; i < c.names.size(); ++i ) {
         if( c.names[i].text != c.name( now_ ) ) {
-            out += std::format( "  {} {}\n", c.name_holds( i, now_ ) ? "also" : "not, or no longer:",
-                                shown( c.names[i].text ) );
+            out += std::format(
+                "  {} {}\n",
+                c.name_holds( i, now_ ) ? "also" : "not, or no longer:", shown( c.names[i].text ) );
         }
     }
     for( std::size_t i = 0; i < c.keys(); ++i ) {
@@ -674,40 +676,38 @@ int Sqgpg::import_keys()
             continue;
         }
         std::size_t found = 0;
-        const auto notes =
-            read_certificates( in, [&]( Certificate &&c ) -> PgpResult<bool> {
-                ++found;
-                const std::string name = title( c );
-                const Standing s = c.standing( 0, now_ );
-                const auto here = folder_.load( c.fingerprint() );
-                if( s.kind == Standing::Kind::Unproven &&
-                    ( !here.has_value() || !here->has_value() ) ) {
-                    result = fail( std::format( "{}: left out, nothing its key signed is with it",
-                                                c.fingerprint().text() ) );
-                    return true;
-                }
-                const auto added = folder_.add( c );
-                if( !added.has_value() ) {
-                    return std::unexpected( added.error() );
-                }
-                status_( "IMPORT_OK {} {}",
-                         *added == KeyFolder::Added::New    ? 1
-                         : *added == KeyFolder::Added::More ? 4
-                                                            : 0,
-                         c.fingerprint().text() );
-                tell( std::format( "{}{}: {}\n       {}{}",
-                                   *added == KeyFolder::Added::New    ? "new"
-                                   : *added == KeyFolder::Added::More ? "more about"
-                                                                      : "nothing new about",
-                                   c.has_secret() ? ", with its secret part" : "", name,
-                                   c.fingerprint().text(),
-                                   s.good() ? std::string() : ", " + how_it_stands( s ) ) );
-                if( c.has_secret() && !folder_.trusted( c.fingerprint() ) ) {
-                    tell( std::format( "if this key is yours: sqgpg trust {}",
-                                       short_name( c ) ) );
-                }
+        const auto notes = read_certificates( in, [&]( Certificate &&c ) -> PgpResult<bool> {
+            ++found;
+            const std::string name = title( c );
+            const Standing s = c.standing( 0, now_ );
+            const auto here = folder_.load( c.fingerprint() );
+            if( s.kind == Standing::Kind::Unproven &&
+                ( !here.has_value() || !here->has_value() ) ) {
+                result = fail( std::format( "{}: left out, nothing its key signed is with it",
+                                            c.fingerprint().text() ) );
                 return true;
-            } );
+            }
+            const auto added = folder_.add( c );
+            if( !added.has_value() ) {
+                return std::unexpected( added.error() );
+            }
+            status_( "IMPORT_OK {} {}",
+                     *added == KeyFolder::Added::New    ? 1
+                     : *added == KeyFolder::Added::More ? 4
+                                                        : 0,
+                     c.fingerprint().text() );
+            tell( std::format( "{}{}: {}\n       {}{}",
+                               *added == KeyFolder::Added::New    ? "new"
+                               : *added == KeyFolder::Added::More ? "more about"
+                                                                  : "nothing new about",
+                               c.has_secret() ? ", with its secret part" : "", name,
+                               c.fingerprint().text(),
+                               s.good() ? std::string() : ", " + how_it_stands( s ) ) );
+            if( c.has_secret() && !folder_.trusted( c.fingerprint() ) ) {
+                tell( std::format( "if this key is yours: sqgpg trust {}", short_name( c ) ) );
+            }
+            return true;
+        } );
         if( !notes.has_value() ) {
             status_( "NODATA 1" );
             result = fail( file, notes.error() );
@@ -730,12 +730,11 @@ int Sqgpg::import_keys()
                     return fail( folder_.path(), r.error() );
                 }
                 taken = true;
-                tell( std::format( "revoked: {}\n       {}", title( c ),
-                                   c.fingerprint().text() ) );
+                tell( std::format( "revoked: {}\n       {}", title( c ), c.fingerprint().text() ) );
             }
             if( !taken ) {
-                result = fail( std::format( "{}: a revocation of a key that is not here",
-                                            shown( file ) ) );
+                result = fail(
+                    std::format( "{}: a revocation of a key that is not here", shown( file ) ) );
             }
         }
     }
@@ -810,7 +809,7 @@ int Sqgpg::trust( bool trusted )
     }
     if( trusted ) {
         show( *c, "" );
-            if( !sure( "Is this fingerprint the one they gave you themselves?" ) ) {
+        if( !sure( "Is this fingerprint the one they gave you themselves?" ) ) {
             return fail( "not marked" );
         }
     }
@@ -920,7 +919,7 @@ int Sqgpg::revoke( bool now )
     }
     if( now ) {
         show( *c, "" );
-            if( !sure( "Revoke this key for good?" ) ) {
+        if( !sure( "Revoke this key for good?" ) ) {
             return fail( "not revoked" );
         }
     }
@@ -973,8 +972,9 @@ int Sqgpg::remove( bool secret_only )
         return fail( "this key is your own: delete-secret-keys first" );
     }
     show( *c, "" );
-    if( !sure( secret_only ? "Delete its secret part? What was encrypted to it can't be opened again."
-                           : "Delete this key?" ) ) {
+    if( !sure( secret_only
+                   ? "Delete its secret part? What was encrypted to it can't be opened again."
+                   : "Delete this key?" ) ) {
         return fail( "not deleted" );
     }
     if( const auto r = folder_.remove( c->fingerprint(), secret_only ); !r.has_value() ) {
@@ -992,8 +992,8 @@ std::optional<OpenKey> Sqgpg::signer()
     std::optional<std::size_t> which;
     if( !options_.signer.empty() ) {
         const bool exactly = options_.signer.ends_with( '!' ); // that key itself, as gpg has it
-        const std::string_view who =
-            std::string_view( options_.signer ).substr( 0, options_.signer.size() - ( exactly ? 1 : 0 ) );
+        const std::string_view who = std::string_view( options_.signer )
+                                         .substr( 0, options_.signer.size() - ( exactly ? 1 : 0 ) );
         c = one( who, true );
         if( !c.has_value() ) {
             status_( "INV_SGNR 9 {}", Status::name( who ) );
@@ -1003,10 +1003,9 @@ std::optional<OpenKey> Sqgpg::signer()
             const std::string own = c->key( i ).fingerprint.text();
             const std::string id = std::format( "{:016X}", c->key( i ).fingerprint.key_id() );
             const auto alike = [&who]( std::string_view with ) {
-                return std::ranges::equal( who.starts_with( "0x" ) ? who.substr( 2 ) : who, with,
-                                           []( char a, char b ) {
-                                               return a == b || ( a >= 'a' && a - 'a' + 'A' == b );
-                                           } );
+                return std::ranges::equal(
+                    who.starts_with( "0x" ) ? who.substr( 2 ) : who, with,
+                    []( char a, char b ) { return a == b || ( a >= 'a' && a - 'a' + 'A' == b ); } );
             };
             const Standing s = c->standing( i, now_ );
             if( ( alike( own ) || alike( id ) ) && s.good() && s.use.sign ) {
@@ -1018,9 +1017,8 @@ std::optional<OpenKey> Sqgpg::signer()
         }
     } else {
         std::vector<Certificate> own = folder_.secret_keys( 0 );
-        std::erase_if( own, [this]( const Certificate &k ) {
-            return !k.signing_key( now_ ).has_value();
-        } );
+        std::erase_if(
+            own, [this]( const Certificate &k ) { return !k.signing_key( now_ ).has_value(); } );
         if( own.empty() ) {
             static_cast<void>( fail( "you have no key to sign with: sqgpg new \"Name <mail>\"" ) );
             return std::nullopt;
@@ -1057,8 +1055,7 @@ std::optional<OpenKey> Sqgpg::signer()
 void Sqgpg::signed_by( char kind, const OpenKey &key, SignatureKind as )
 {
     const auto how = Signing::begin( key.key, key.numbers );
-    status_( "SIG_CREATED {} {} {} {:02x} {} {}", kind,
-             static_cast<unsigned>( key.key.algorithm ),
+    status_( "SIG_CREATED {} {} {} {:02x} {} {}", kind, static_cast<unsigned>( key.key.algorithm ),
              how.has_value() ? static_cast<unsigned>( how->hash_number() ) : 0U,
              static_cast<unsigned>( as ), now_, key.key.fingerprint.text() );
 }
@@ -1085,8 +1082,7 @@ int Sqgpg::seal()
             const Standing s = c->standing( 0, now_ );
             status_( "INV_RECP {} {}", s.kind == Standing::Kind::Revoked ? 4 : 0,
                      Status::name( who ) );
-            return fail( std::format( "nothing can be encrypted to {}: {}",
-                                      title( *c ),
+            return fail( std::format( "nothing can be encrypted to {}: {}", title( *c ),
                                       s.good() ? "it has no key for that that can be used now"
                                                : how_it_stands( s ) ) );
         }
@@ -1206,8 +1202,7 @@ int Sqgpg::sign_apart( bool readable )
     if( !r.has_value() ) {
         return fail( input_name(), r.error() );
     }
-    signed_by( readable ? 'C' : 'D', *by,
-               readable ? SignatureKind::Text : SignatureKind::Binary );
+    signed_by( readable ? 'C' : 'D', *by, readable ? SignatureKind::Text : SignatureKind::Binary );
     if( name != "-" ) {
         tell( std::format( "wrote {}", shown( name ) ) );
     }
@@ -1299,11 +1294,10 @@ bool Sqgpg::report( std::span<const SignatureReport> reports )
                                                      : r.signer.text() );
                 break;
             case Verdict::KeyRevoked:
-                line = std::format( "NOT GOOD: the key of {} was revoked {}{}", name,
-                                    day( r.standing.since ),
-                                    r.standing.reason_text.empty()
-                                        ? std::string()
-                                        : ": " + shown( r.standing.reason_text ) );
+                line = std::format(
+                    "NOT GOOD: the key of {} was revoked {}{}", name, day( r.standing.since ),
+                    r.standing.reason_text.empty() ? std::string()
+                                                   : ": " + shown( r.standing.reason_text ) );
                 break;
             case Verdict::KeyExpired:
                 line = std::format( "NOT GOOD: made {}, after the key of {} expired", made, name );
@@ -1472,8 +1466,8 @@ int Sqgpg::decrypt()
     if( std::ranges::any_of( m->signatures, []( const SignatureReport &r ) {
             return r.verdict == SignatureReport::Verdict::Bad;
         } ) ) {
-        return fail( std::format( "{}: its text is not given out, as somebody changed it",
-                                  shown( from ) ) );
+        return fail(
+            std::format( "{}: its text is not given out, as somebody changed it", shown( from ) ) );
     }
     if( const auto r = out.finish(); !r.has_value() ) {
         return fail( name, r.error() );
@@ -1534,7 +1528,8 @@ int Sqgpg::run()
 
 int main( int argc, char **argv )
 {
-    auto options = read_options( { argv + 1, static_cast<std::size_t>( argc > 0 ? argc - 1 : 0 ) } );
+    auto options =
+        read_options( { argv + 1, static_cast<std::size_t>( argc > 0 ? argc - 1 : 0 ) } );
     if( !options.has_value() ) {
         say( shown( options.error() ) );
         std::fputs( "       sqgpg help lists what it does\n", stderr );

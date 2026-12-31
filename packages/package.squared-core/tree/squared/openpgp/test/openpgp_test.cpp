@@ -5,10 +5,11 @@
 
 #include "openpgp_fixtures.hpp"
 
+#include <unistd.h>
+
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
 
 import std;
 import sq.crypto;
@@ -79,8 +80,8 @@ struct Person
 
 Person make( std::string_view name, std::uint32_t expires_after = 0 )
 {
-    auto c = make_certificate(
-        { .name = name, .created = start, .expires_after = expires_after }, {} );
+    auto c =
+        make_certificate( { .name = name, .created = start, .expires_after = expires_after }, {} );
     assert( c.has_value() );
     return { .certificate = std::move( *c ) };
 }
@@ -118,8 +119,8 @@ Opened open( Bytes message, const Person *owner, std::vector<const Certificate *
     Opened out;
     MemorySource in( message );
     MemorySink to;
-    out.report = open_message(
-        in, { .signer = signer, .secret = secret, .password = ask, .now = now }, to );
+    out.report =
+        open_message( in, { .signer = signer, .secret = secret, .password = ask, .now = now }, to );
     out.text = to.text();
     return out;
 }
@@ -209,7 +210,8 @@ void the_standards_own()
         assert( o.report.has_value() && all_good( o.report->signatures ) );
         assert( o.text.starts_with( text ) );
         std::string changed( message );
-        char &letter = changed[changed.size() / 2]; // of the text in one, of the signature's in the other
+        char &letter =
+            changed[changed.size() / 2]; // of the text in one, of the signature's in the other
         letter = letter == 'x' ? 'y' : 'x';
         const Opened bad = open( as_bytes( changed ), nullptr, { &known }, {}, now );
         assert( !bad.report.has_value() || !all_good( bad.report->signatures ) );
@@ -237,8 +239,7 @@ void the_standards_own()
         o = open( from_hex( message ), nullptr, {}, "password", now );
         assert( o.report.has_value() && o.report->by_password && o.text == says );
         o = open( from_hex( message ), nullptr, {}, "Password", now );
-        assert( !o.report.has_value() &&
-                o.report.error().code == PgpErrorCode::WrongPassphrase );
+        assert( !o.report.has_value() && o.report.error().code == PgpErrorCode::WrongPassphrase );
     }
 
     // Written to such a key it is in the new form, and signed by one too.
@@ -265,7 +266,8 @@ void a_key_over_time()
     const auto early = sign( "text", ada, start + day );
     assert( verdict( early, "text", c, start + 2 * day ) == Verdict::Good );
     assert( verdict( early, "Text", c, start + 2 * day ) == Verdict::Bad );
-    assert( verdict( early, "text", c, start + day - 60 ) == Verdict::Good ); // a clock a minute off
+    assert( verdict( early, "text", c, start + day - 60 ) ==
+            Verdict::Good ); // a clock a minute off
     assert( verdict( early, "text", c, start + day - 3600 ) == Verdict::WrongTime );
     assert( verdict( early, "text", c, start + 11 * day ) == Verdict::GoodKeyExpired );
     {
@@ -526,12 +528,12 @@ void armor()
     }
     assert( one( mailed ).fingerprint() == c.fingerprint() );
     assert( read( as_bytes( mailed + "\n" + mailed ) ).size() == 2 );
-    for( const std::string_view bad :
-         { "", "just text\n", "-----BEGIN PGP MESSAGE-----\n", "-----BEGIN PGP PUBLIC KEY BLOCK-----"
-                                                              "\n\n!!!!\n" } ) {
+    for( const std::string_view bad : { "", "just text\n", "-----BEGIN PGP MESSAGE-----\n",
+                                        "-----BEGIN PGP PUBLIC KEY BLOCK-----"
+                                        "\n\n!!!!\n" } ) {
         MemorySource in( bad );
-        const auto r = read_certificates(
-            in, []( Certificate && ) -> PgpResult<bool> { return true; } );
+        const auto r =
+            read_certificates( in, []( Certificate && ) -> PgpResult<bool> { return true; } );
         assert( !r.has_value() );
     }
 }
@@ -571,8 +573,9 @@ void noise( int rounds, unsigned seed )
     }
     // A packet that says it is four gigabytes long, and isn't.
     for( const int tag : { 2, 6, 13, 11, 18 } ) {
-        const std::vector<std::uint8_t> huge{ static_cast<std::uint8_t>( 0xc0 | tag ), 255, 255,
-                                              255, 255, 255, 1, 2, 3 };
+        const std::vector<std::uint8_t> huge{
+            static_cast<std::uint8_t>( 0xc0 | tag ), 255, 255, 255, 255, 255, 1, 2, 3
+        };
         assert( !open( huge, &ada, {} ).report.has_value() );
     }
 }
@@ -588,8 +591,8 @@ void passphrases()
     assert( unlock( key, {} ).error().code == PgpErrorCode::WrongPassphrase );
     const Key back = read( written( ada.certificate, true ) )[0].primary.copy();
     const auto numbers = unlock( back, as_bytes( "p\xc3\xa4ss" ) );
-    assert( numbers.has_value() && sq::crypto::same( numbers->packed.bytes(),
-                                                     open_key.numbers.packed.bytes() ) );
+    assert( numbers.has_value() &&
+            sq::crypto::same( numbers->packed.bytes(), open_key.numbers.packed.bytes() ) );
     // A secret part changed to fit no public one: such a key would leak
     // itself in what it signs.
     Person eve = make( "Eve <eve@example.org>" );
@@ -636,8 +639,8 @@ void the_folder()
 
     namespace fs = std::filesystem;
     for( const auto &entry : fs::recursive_directory_iterator( path + "/a/b" ) ) {
-        assert( ( entry.status().permissions() & ( fs::perms::group_all | fs::perms::others_all ) ) ==
-                fs::perms::none );
+        assert( ( entry.status().permissions() &
+                  ( fs::perms::group_all | fs::perms::others_all ) ) == fs::perms::none );
     }
     fs::remove_all( path );
 }
