@@ -201,11 +201,10 @@ bool over_data( SignatureKind kind ) noexcept
     return kind == SignatureKind::Binary || kind == SignatureKind::Text;
 }
 
-PgpResult<std::vector<Signature>> read_signatures( Source &in )
+PgpResult<std::vector<Signature>> read_signatures( Source &in, std::vector<PgpError> &unread )
 {
     std::vector<Signature> out;
     PacketReader packets( in );
-    PgpError unread{};
     for( ;; ) {
         const auto tag = packets.next();
         if( !tag.has_value() ) {
@@ -226,7 +225,9 @@ PgpResult<std::vector<Signature>> read_signatures( Source &in )
         }
         auto s = read_signature( *body );
         if( !s.has_value() ) {
-            unread = s.error();
+            if( unread.size() < most_signatures ) {
+                unread.push_back( s.error() );
+            }
             continue;
         }
         if( !over_data( s->kind ) ) {
@@ -238,11 +239,20 @@ PgpResult<std::vector<Signature>> read_signatures( Source &in )
         out.push_back( std::move( *s ) );
     }
     if( out.empty() ) {
-        return unread.code != PgpErrorCode::None
-                   ? PgpResult<std::vector<Signature>>( std::unexpected( unread ) )
-                   : failed( PgpErrorCode::NotOpenPgp );
+        return unread.empty() ? failed( PgpErrorCode::NotOpenPgp )
+                              : PgpResult<std::vector<Signature>>( std::unexpected( unread.back() ) );
     }
     return out;
+}
+
+/** @brief The signatures that could not be read, reported as such: they don't count, and are not hidden. */
+void report_unread( std::vector<SignatureReport> &to, const std::vector<PgpError> &unread )
+{
+    for( const PgpError &error : unread ) {
+        SignatureReport r{ .verdict = SignatureReport::Verdict::NotDone };
+        r.trouble = error;
+        to.push_back( std::move( r ) );
+    }
 }
 
 /** @brief A message's packets, whichever layers they are in, and what is known of it so far. */
@@ -331,9 +341,7 @@ PgpResult<void> Opening::signature( PacketReader &packets, bool before, std::siz
     }
     report_.is_signed = true;
     if( !s.has_value() ) {
-        SignatureReport unread{ .verdict = SignatureReport::Verdict::NotDone };
-        unread.trouble = s.error();
-        report_.signatures.push_back( std::move( unread ) );
+        report_unread( report_.signatures, { s.error() } );
         return {};
     }
     if( !over_data( s->kind ) ) {
@@ -698,7 +706,8 @@ bool all_good( std::span<const SignatureReport> reports ) noexcept
     for( const SignatureReport &r : reports ) {
         if( r.good() ) {
             good = true;
-        } else if( r.verdict != SignatureReport::Verdict::NoKey ) {
+        } else if( r.verdict != SignatureReport::Verdict::NoKey &&
+                   r.verdict != SignatureReport::Verdict::NotDone ) {
             return false;
         }
     }
@@ -714,7 +723,8 @@ PgpResult<std::vector<SignatureReport>> verify_beside( Source &signatures, Sourc
     } else if( *r == ArmorKind::SignedText ) {
         return failed( PgpErrorCode::WrongKind );
     }
-    const auto found = read_signatures( armor );
+    std::vector<PgpError> unread;
+    const auto found = read_signatures( armor, unread );
     if( !found.has_value() ) {
         return std::unexpected( found.error() );
     }
@@ -737,6 +747,7 @@ PgpResult<std::vector<SignatureReport>> verify_beside( Source &signatures, Sourc
     for( std::size_t i = 0; i < found->size(); ++i ) {
         out.push_back( judge( ( *found )[i], checking.hash( i ), find, now ) );
     }
+    report_unread( out, unread );
     return out;
 }
 
@@ -753,7 +764,8 @@ PgpResult<MessageReport> open_message( Source &in, const OpenWith &with, Sink &o
         if( !text.has_value() ) {
             return std::unexpected( text.error() );
         }
-        const auto found = read_signatures( armor );
+        std::vector<PgpError> unread;
+    const auto found = read_signatures( armor, unread );
         if( !found.has_value() ) {
             return std::unexpected( found.error() );
         }
@@ -765,6 +777,7 @@ PgpResult<MessageReport> open_message( Source &in, const OpenWith &with, Sink &o
             }
             report.signatures.push_back( judge( s, hash, with.signer, with.now ) );
         }
+        report_unread( report.signatures, unread );
         std::vector<std::uint8_t> shown;
         shown.reserve( text->size() + 1 );
         for( std::size_t i = 0; i < text->size(); ++i ) {

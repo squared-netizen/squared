@@ -394,10 +394,13 @@ PgpResult<OpenKey> Sqgpg::open_key( const Certificate &certificate, std::size_t 
     if( key.secret_state() == SecretState::None || key.secret_state() == SecretState::Elsewhere ) {
         return failed( PgpErrorCode::PublicOnly );
     }
-    if( auto r = unlock( key, last_.bytes() ); r.has_value() ) {
-        return OpenKey{ key.copy(), std::move( *r ) };
-    } else if( r.error().code != PgpErrorCode::WrongPassphrase ) {
-        return std::unexpected( r.error() );
+    // Trying one costs a third of a second, on purpose: not for nothing.
+    if( key.secret_state() == SecretState::Unlocked || !last_.empty() ) {
+        if( auto r = unlock( key, last_.bytes() ); r.has_value() ) {
+            return OpenKey{ key.copy(), std::move( *r ) };
+        } else if( r.error().code != PgpErrorCode::WrongPassphrase ) {
+            return std::unexpected( r.error() );
+        }
     }
     const std::string question =
         std::format( "Passphrase for {}", shown( certificate.name( now_ ) ) );

@@ -62,7 +62,11 @@ struct SignatureReport
         }
 };
 
-/** @brief Whether at least one signature is good and none is bad or suspect: a missing key alone is let by. */
+/**
+ * @brief Whether at least one signature is good and none is bad or suspect.
+ * One that could not be checked (its key is not here, or it is of a kind not
+ * done here) neither helps nor harms: some sign twice, in an old way and a new.
+ */
 [[nodiscard]] bool all_good( std::span<const SignatureReport> reports ) noexcept;
 
 /** @brief Asked for the certificates a signature's names fit. Two keys may share a short name. */
