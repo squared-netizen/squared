@@ -554,7 +554,7 @@ std::unique_ptr<Stage::Drawing::Bake> Stage::Drawing::start_bake( files::FileSys
     }
     const float wanted = static_cast<float>( font_size ) * pixels_per_unit;
     return std::make_unique<Bake>(
-        std::move( ttf ).value(),
+        *std::move( ttf ),
         static_cast<std::uint16_t>( std::clamp( std::lround( wanted ), 6L, 256L ) ),
         pixels_per_unit );
 }
