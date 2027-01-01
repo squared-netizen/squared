@@ -42,8 +42,11 @@ class PipedProcess final
             return write( std::as_bytes( std::span{ text } ), timeout_ms );
         }
 
-        /** Waits up to `timeout_ms` for stdout or stderr to have something (or to end); true when one has. */
-        [[nodiscard]] bool wait_readable( int timeout_ms ) const noexcept;
+        /**
+         * Waits up to `timeout_ms` for stdout or stderr to have something (or to end); true when
+         * one has. `or_room`: or for its stdin to take more, for a large `write` between reads.
+         */
+        [[nodiscard]] bool wait_readable( int timeout_ms, bool or_room = false ) const noexcept;
         /** How it ended, once it has; nothing while it runs. */
         [[nodiscard]] std::optional<ProcessExit> poll_exit() noexcept;
         /** Its stdout has ended: nothing more will be read (and our end is closed). */

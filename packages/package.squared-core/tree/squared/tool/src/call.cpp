@@ -1,24 +1,17 @@
-// sq.tool's call and describe: the program spawned with two pipes, the
+// sq.tool's call and describe: the program started on pipes (sq.term), the
 // request written while the response is read (a tool that answers before it
 // has read all of a large request cannot stall it), then its response, or
 // its description, read as JSON.
 
 module;
 
-#include <fcntl.h>
-#include <poll.h>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <unistd.h>
-
 #include <cerrno>
 #include <csignal>
 
 module sq.tool;
 
+import sq.term;
 import std;
-
-extern "C" char **environ;
 
 namespace sq::tool
 {
@@ -27,38 +20,6 @@ namespace
 {
 
 using data::JsonValue;
-
-/// A file descriptor, closed when it goes.
-class Fd
-{
-    public:
-        Fd() noexcept = default;
-        explicit Fd( int fd ) noexcept
-            : fd_( fd )
-        {}
-        Fd( const Fd & ) = delete;
-        Fd &operator=( const Fd & ) = delete;
-        Fd( Fd &&other ) noexcept
-            : fd_( std::exchange( other.fd_, -1 ) )
-        {}
-        Fd &operator=( Fd &&other ) noexcept
-        {
-            reset( std::exchange( other.fd_, -1 ) );
-            return *this;
-        }
-        ~Fd() { reset(); }
-        [[nodiscard]] int get() const noexcept { return fd_; }
-        void reset( int fd = -1 ) noexcept
-        {
-            if( fd_ >= 0 ) {
-                ::close( fd_ );
-            }
-            fd_ = fd;
-        }
-
-    private:
-        int fd_ = -1;
-};
 
 /// SIGPIPE held back on this thread while the request is written, so a tool
 /// that exits early gives EPIPE rather than ending the caller.
@@ -108,45 +69,6 @@ bool speaks_one( const JsonValue *version ) noexcept
     const std::uint64_t *v = version != nullptr ? version->unsigned_integer_if() : nullptr;
     const std::int64_t *sv = version != nullptr ? version->signed_integer_if() : nullptr;
     return ( v != nullptr && *v == 1 ) || ( sv != nullptr && *sv == 1 );
-}
-
-bool make_pipe( Fd &read_end, Fd &write_end ) noexcept
-{
-    std::array<int, 2> fds{};
-    if( ::pipe2( fds.data(), O_CLOEXEC ) != 0 ) {
-        return false;
-    }
-    read_end.reset( fds[0] );
-    write_end.reset( fds[1] );
-    return true;
-}
-
-/// The child's exit status once it has exited, waiting until `deadline`
-/// (then stopped); -1 when it ended by a signal.
-int reap( pid_t child, std::chrono::steady_clock::time_point deadline, bool stop ) noexcept
-{
-    if( stop ) {
-        ::kill( child, SIGKILL );
-    }
-    int status = 0;
-    for( ;; ) {
-        const pid_t got = ::waitpid( child, &status, stop ? 0 : WNOHANG );
-        if( got == child ) {
-            break;
-        }
-        if( got < 0 && errno != EINTR ) {
-            return -1;
-        }
-        if( got == 0 ) {
-            if( std::chrono::steady_clock::now() >= deadline ) {
-                ::kill( child, SIGKILL );
-                stop = true;
-            } else {
-                std::this_thread::sleep_for( std::chrono::milliseconds{ 2 } );
-            }
-        }
-    }
-    return WIFEXITED( status ) ? WEXITSTATUS( status ) : -1;
 }
 
 ToolResult<ToolResponse> response_of( std::string_view text, int status )
@@ -205,110 +127,64 @@ ToolResult<Ran> run( const std::string &program, const char *verb, std::string_v
                      std::size_t most_bytes, std::chrono::steady_clock::time_point deadline,
                      const std::stop_token &stopped = {} )
 {
-    Fd in_read, in_write, out_read, out_write;
-    if( !make_pipe( in_read, in_write ) || !make_pipe( out_read, out_write ) ) {
-        return std::unexpected( fail( ToolErrorCode::Spawn, errno ) );
+    // As every program squared starts (sq.term's start_child): with a fork of
+    // its own, bionic's posix_spawn among them, a child can be born waiting for a
+    // lock another thread held.
+    term::PipedProcess process;
+    const std::array<std::string_view, 1> arguments{ verb };
+    if( const auto started = process.spawn( { .program = program, .arguments = arguments } );
+        !started.has_value() ) {
+        return std::unexpected( fail( ToolErrorCode::Spawn, started.error().system ) );
     }
-    posix_spawn_file_actions_t actions{};
-    posix_spawnattr_t attributes{};
-    posix_spawn_file_actions_init( &actions );
-    posix_spawnattr_init( &attributes );
-    posix_spawn_file_actions_adddup2( &actions, in_read.get(), STDIN_FILENO );
-    posix_spawn_file_actions_adddup2( &actions, out_write.get(), STDOUT_FILENO );
-    posix_spawn_file_actions_addopen( &actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0 );
-    // The child starts with no signal held and SIGPIPE as the default, whatever the caller holds.
-    sigset_t none{};
-    sigemptyset( &none );
-    sigset_t pipe_signal{};
-    sigemptyset( &pipe_signal );
-    sigaddset( &pipe_signal, SIGPIPE );
-    posix_spawnattr_setsigmask( &attributes, &none );
-    posix_spawnattr_setsigdefault( &attributes, &pipe_signal );
-    posix_spawnattr_setflags( &attributes, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF );
-    std::array<char *, 3> argv{ const_cast<char *>( program.c_str() ), const_cast<char *>( verb ),
-                                nullptr };
-    pid_t child = -1;
-    const int spawned =
-        ::posix_spawnp( &child, program.c_str(), &actions, &attributes, argv.data(), environ );
-    posix_spawn_file_actions_destroy( &actions );
-    posix_spawnattr_destroy( &attributes );
-    if( spawned != 0 ) {
-        return std::unexpected( fail( spawned == ENOENT || spawned == EACCES || spawned == ENOEXEC
-                                          ? ToolErrorCode::NotFound
-                                          : ToolErrorCode::Spawn,
-                                      spawned ) );
-    }
-    in_read.reset();
-    out_write.reset();
-    ::fcntl( in_write.get(), F_SETFL, ::fcntl( in_write.get(), F_GETFL ) | O_NONBLOCK );
-    ::fcntl( out_read.get(), F_SETFL, ::fcntl( out_read.get(), F_GETFL ) | O_NONBLOCK );
-
     std::string output;
-    std::size_t sent = 0;
-    bool stop = false;
     ToolErrorCode why = ToolErrorCode::None;
     {
         const HoldSigpipe hold;
-        if( input.empty() ) {
-            in_write.reset();
-        }
-        std::array<char, 16384> buffer{};
-        while( out_read.get() >= 0 ) {
+        std::array<std::byte, 16384> buffer{};
+        while( !process.closed() ) {
             const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
                 deadline - std::chrono::steady_clock::now() );
             if( left.count() <= 0 ) {
                 why = ToolErrorCode::TimedOut;
-                stop = true;
                 break;
             }
             if( stopped.stop_requested() ) {
                 why = ToolErrorCode::Cancelled;
-                stop = true;
                 break;
             }
-            std::array<pollfd, 2> fds{
-                { { .fd = out_read.get(), .events = POLLIN, .revents = 0 },
-                  { .fd = in_write.get(), .events = POLLOUT, .revents = 0 } }
-            };
-            const nfds_t count = in_write.get() >= 0 ? 2 : 1;
-            const int ready = ::poll( fds.data(), count,
-                                      // A call that can be stopped looks every tenth of a second.
-                                      static_cast<int>( std::min<std::int64_t>(
-                                          left.count(), stopped.stop_possible() ? 100 : 1000 ) ) );
-            if( ready < 0 && errno != EINTR ) {
-                why = ToolErrorCode::Spawn;
-                stop = true;
+            input.remove_prefix( process.write( input, 0 ) );
+            if( input.empty() ) {
+                process.close_input();
+            }
+            // A call that can be stopped looks every tenth of a second.
+            static_cast<void>(
+                process.wait_readable( static_cast<int>( std::min<std::int64_t>(
+                                           left.count(), stopped.stop_possible() ? 100 : 1000 ) ),
+                                       true ) );
+            while( process.read_errors( buffer ) > 0 ) {
+            } // its own log: not the answer
+            while( const std::size_t got = process.read( buffer ) ) {
+                if( output.size() + got > most_bytes ) {
+                    why = ToolErrorCode::TooLarge;
+                    break;
+                }
+                output.append( reinterpret_cast<const char *>( buffer.data() ), got );
+            }
+            if( why != ToolErrorCode::None ) {
                 break;
-            }
-            if( count == 2 && fds[1].revents != 0 ) {
-                const ssize_t n =
-                    ::write( in_write.get(), input.data() + sent, input.size() - sent );
-                if( n > 0 ) {
-                    sent += static_cast<std::size_t>( n );
-                }
-                // All sent, or the tool stopped reading (EPIPE): its standard input ends.
-                if( sent == input.size() || ( n < 0 && errno != EAGAIN && errno != EINTR ) ) {
-                    in_write.reset();
-                }
-            }
-            if( fds[0].revents != 0 ) {
-                const ssize_t n = ::read( out_read.get(), buffer.data(), buffer.size() );
-                if( n > 0 ) {
-                    if( output.size() + static_cast<std::size_t>( n ) > most_bytes ) {
-                        why = ToolErrorCode::TooLarge;
-                        stop = true;
-                        break;
-                    }
-                    output.append( buffer.data(), static_cast<std::size_t>( n ) );
-                } else if( n == 0 || ( errno != EAGAIN && errno != EINTR ) ) {
-                    out_read.reset();
-                }
             }
         }
-        in_write.reset();
     }
-    out_read.reset();
-    const int status = reap( child, deadline, stop );
+    // Its output ended: it is ending. Waited for, as long as the time allows.
+    while( why == ToolErrorCode::None && !process.poll_exit() &&
+           std::chrono::steady_clock::now() < deadline ) {
+        std::this_thread::sleep_for( std::chrono::milliseconds{ 2 } );
+    }
+    if( !process.poll_exit() ) {
+        process.end();
+    }
+    const auto exit = process.poll_exit();
+    const int status = exit && exit->signal == 0 ? exit->code : -1;
     if( why != ToolErrorCode::None ) {
         return std::unexpected( fail( why ) );
     }

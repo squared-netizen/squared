@@ -229,7 +229,8 @@ child uses the parent's memory and only the calling thread waits, until the
 child, which resets them and clears its own mask. A program being written just
 now (ETXTBSY) is told through a flag in the shared memory; the child is reaped
 and a forked one does the waiting, up to 3 s, so a model's thread never does.
-Not `posix_spawn`: API 28, and it has no `chdir` or controlling terminal.
+Not `posix_spawn`: API 28, it has no `chdir` or controlling terminal, and
+bionic's may `fork`. So `sq.tool` starts its programs here too (1.89.0).
 
 **The child** (`run_child`) calls only what is async-signal-safe, since the
 parent has threads (an app always does): `setsid`; `ioctl(TIOCSCTTY)`;

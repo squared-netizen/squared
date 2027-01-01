@@ -191,8 +191,6 @@ module("version", {})
 -- Text: UTF-8, a place in a text, and patterns (sqedit's engine): sq.errors alone,
 -- so a tool that only reads text takes it without JSON or zstd.
 module("text", {"errors"})
--- The SDK's tools called (docs/developer/sdk-tools.md): sq.data for the JSON.
-module("tool", {"errors", "data"})
 -- What cartridges declare (a plugin's commands, its settings), merged by
 -- kind and id: sq.data for the JSON (docs/plans/extensions.md, Sprint 1).
 module("declare", {"errors", "data"})
@@ -243,6 +241,9 @@ module("gui", {"errors", "app", "graphics", "math", "data", "dev", "files", "mes
 module("console", {"app", "dev", "graphics", "messaging", "time", "version"},
        glob(root .. "/console/src/" .. (graphics == "gles" and "gles" or "null") .. "/*.cpp"))
 module("term", {"errors", "keys"})
+-- The SDK's tools called (docs/developer/sdk-tools.md): sq.data for the JSON,
+-- sq.term to start them.
+module("tool", {"errors", "data", "term"})
 module("font", {"errors", freetype}, {}, {flags = freetype_includes})
 -- The stage bakes its skin's font (default.ttf) with sq.font.
 module("stage", {"app", "gui", "graphics", "assets", "dev", "files", "messaging", "data", "time", "math",
