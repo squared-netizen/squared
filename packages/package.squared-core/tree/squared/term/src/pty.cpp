@@ -746,7 +746,9 @@ std::size_t PipedProcess::write( std::span<const std::byte> bytes, int timeout_m
             continue;
         }
         if( wrote < 0 && errno != EAGAIN ) {
-            break; // EPIPE: it is gone (SIGPIPE is the app's to ignore)
+            // EPIPE: it is gone, or reads no more (SIGPIPE is the app's to ignore).
+            close_fd( in_ );
+            break;
         }
         const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
             deadline - std::chrono::steady_clock::now() );
@@ -761,9 +763,10 @@ std::size_t PipedProcess::write( std::span<const std::byte> bytes, int timeout_m
     return done;
 }
 
-bool PipedProcess::wait_readable( int timeout_ms ) const noexcept
+bool PipedProcess::wait_readable( int timeout_ms, bool or_room ) const noexcept
 {
-    std::array<pollfd, 2> waiting{ pollfd{ out_, POLLIN, 0 }, pollfd{ err_, POLLIN, 0 } };
+    std::array<pollfd, 3> waiting{ pollfd{ out_, POLLIN, 0 }, pollfd{ err_, POLLIN, 0 },
+                                   pollfd{ or_room ? in_ : -1, POLLOUT, 0 } };
     if( out_ < 0 && err_ < 0 ) {
         return false;
     }
