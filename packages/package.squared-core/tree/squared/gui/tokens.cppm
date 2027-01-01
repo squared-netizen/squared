@@ -13,7 +13,8 @@ export namespace sq::gui
  * @brief What a look is made of: its colours and its measures. A skin is
  * drawn from them (`apply_tokens`): every style, new widgets' too, from the
  * same few values, so none is ever without art. A look cartridge carries
- * them (look.json); `dark_tokens()` is the default, sqterm's palette.
+ * them (look.json). A Tokens left alone is the dark look's; the look an app
+ * starts in is `default_look()`'s.
  */
 struct Tokens final
 {
@@ -86,7 +87,7 @@ struct Tokens final
         std::optional<graphics::Color> code_ghost;
 };
 
-/** @brief The default look's tokens: sqterm's dark palette. */
+/** @brief Dark's tokens (look.dark): a deep purple ground, rounded corners, flat. */
 [[nodiscard]] Tokens dark_tokens() noexcept;
 
 /**
@@ -122,12 +123,20 @@ struct BuiltInLook final
 };
 
 /**
- * @brief The looks squared has built in, the default first: Dark
- * (`look.dark`), Motif light (`look.motif-light`), Motif dark
- * (`look.motif-dark`), Bunker (`look.bunker`). Each is a cartridge in the SDK's `assets/` too, with
+ * @brief The looks squared has built in, the default first: Motif light
+ * (`look.motif-light`), Motif dark (`look.motif-dark`), Dark (`look.dark`),
+ * Bunker (`look.bunker`). Each is a cartridge in the SDK's `assets/` too, with
  * the same tokens (1.68.0).
  */
 [[nodiscard]] std::span<const BuiltInLook> built_in_looks() noexcept;
+
+/**
+ * @brief The look every squared app starts in, until the person chooses
+ * another in Settings: the first of `built_in_looks()`, Motif light
+ * (1.90.0; docs/plans/shared-settings.md). The one place that says so: the
+ * Stage draws in it before any look is set, and Settings falls back to it.
+ */
+[[nodiscard]] const BuiltInLook &default_look() noexcept;
 
 /** @brief The built-in look with cartridge id `id`; null when there is none. */
 [[nodiscard]] const BuiltInLook *find_built_in_look( std::string_view id ) noexcept;

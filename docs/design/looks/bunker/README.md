@@ -84,5 +84,5 @@ greens and blues"; the green is ours until he picks green or blue).
   shows it), with `tokens_test` holding it to the audit's contrast rules.
 - The cartridge `assets/look.bunker/` (its `look.json` the same tokens; a
   test keeps them equal).
-- sqgame starts in it (`set_default_look("look.bunker")`), Motif dark
+- sqgame starts in it (`game_look`, once `set_default_look("look.bunker")`), Motif dark
   before.

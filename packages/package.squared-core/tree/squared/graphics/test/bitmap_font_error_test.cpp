@@ -116,6 +116,56 @@ int main()
     // Every failure above left the font as it was.
     assert( font.valid() && font.glyphs().size() == glyphs );
 
+    // The same font from its numbers: what a font made at run time gives
+    // (font::BakedFont). In any order, each code found, and none that is not
+    // there; what does not hold is refused, and leaves the font as it was.
+    {
+        sq::graphics::BitmapFontParts parts{ .info = font.info(),
+                                             .line_height = font.line_height(),
+                                             .baseline = font.baseline(),
+                                             .page_width = font.page_width(),
+                                             .page_height = font.page_height() };
+        parts.pages.assign( font.pages().begin(), font.pages().end() );
+        parts.glyphs.assign( font.glyphs().rbegin(), font.glyphs().rend() );
+        BitmapFont made;
+        assert( made.set( parts ).has_value() && made.valid() );
+        for( char32_t code = 0; code < 200; ++code ) {
+            const auto *read = font.glyph( code );
+            const auto *given = made.glyph( code );
+            assert( ( read != nullptr ) ==
+                    ( code == 32 || code == 63 || code == 65 || code == 66 ) );
+            assert( ( read != nullptr ) == ( given != nullptr ) );
+            assert( given == nullptr || ( given->codepoint == code && given->x == read->x &&
+                                          given->x_advance == read->x_advance ) );
+        }
+        assert( font.kerning( 65, 66 ) == -1 && font.kerning( 66, 65 ) == 0 );
+        assert( made.kerning( 65, 66 ) == 0 );
+
+        const auto refused = [&]( sq::graphics::BitmapFontParts wrong ) {
+            const BitmapFontResult set = made.set( std::move( wrong ) );
+            assert( !set.has_value() && made.glyphs().size() == glyphs );
+            return set.error().code;
+        };
+        sq::graphics::BitmapFontParts wrong = parts;
+        wrong.glyphs[1].codepoint = wrong.glyphs[2].codepoint;
+        assert( refused( wrong ) == BitmapFontErrorCode::duplicate_glyph );
+        wrong = parts;
+        wrong.glyphs[0].x = font.page_width();
+        assert( refused( wrong ) == BitmapFontErrorCode::bad_glyph );
+        wrong = parts;
+        wrong.glyphs[0].page = 1;
+        assert( refused( wrong ) == BitmapFontErrorCode::undeclared_page );
+        wrong = parts;
+        wrong.glyphs.clear();
+        assert( refused( wrong ) == BitmapFontErrorCode::missing_records );
+        wrong = parts;
+        wrong.pages[0].id = 3;
+        assert( refused( wrong ) == BitmapFontErrorCode::page_ids_not_contiguous );
+        wrong = parts;
+        wrong.line_height = 0;
+        assert( refused( wrong ) == BitmapFontErrorCode::common_metrics_not_positive );
+    }
+
     // Every kind of descriptor failure says something.
     for( const std::string &text :
          { with( "pages=1", "pages=2" ), with( "page id=0", "page id=-1" ),

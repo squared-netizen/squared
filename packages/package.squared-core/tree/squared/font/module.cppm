@@ -7,6 +7,7 @@ export import :atlas_glyph;
 export import :baked_font;
 export import :face;
 export import :face_error;
+export import :font_baker;
 export import :font_metrics;
 export import :font_set;
 export import :glyph_atlas;

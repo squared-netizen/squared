@@ -9,6 +9,19 @@ namespace sq::graphics
 // original single translation unit; they are shared now.
 using namespace detail;
 
+namespace
+{
+
+/// Whether `glyph` is whole on a page of that size, and moves the pen on.
+[[nodiscard]] bool fits_page( const BitmapGlyph &glyph, int page_width, int page_height ) noexcept
+{
+    return glyph.x >= 0 && glyph.y >= 0 && glyph.width >= 0 && glyph.height >= 0 &&
+           glyph.x_advance >= 0 && glyph.x <= page_width - glyph.width &&
+           glyph.y <= page_height - glyph.height;
+}
+
+} // namespace
+
 std::uint64_t BitmapFont::kerning_key( char32_t first, char32_t second ) noexcept
 {
     return ( static_cast<std::uint64_t>( first ) << 32U ) | static_cast<std::uint32_t>( second );
@@ -172,10 +185,8 @@ BitmapFontResult BitmapFont::load( std::string_view descriptor,
                 return std::unexpected( error );
             }
             glyph.codepoint = static_cast<char32_t>( id );
-            if( id < 0 || !valid_scalar( glyph.codepoint ) || page < 0 || glyph.x < 0 ||
-                glyph.y < 0 || glyph.width < 0 || glyph.height < 0 || glyph.x_advance < 0 ||
-                glyph.x > candidate.page_width_ - glyph.width ||
-                glyph.y > candidate.page_height_ - glyph.height ) {
+            if( id < 0 || !valid_scalar( glyph.codepoint ) || page < 0 ||
+                !fits_page( glyph, candidate.page_width_, candidate.page_height_ ) ) {
                 fail( error, BitmapFontErrorCode::bad_glyph, line_number );
                 return std::unexpected( error );
             }
@@ -275,14 +286,56 @@ BitmapFontResult BitmapFont::load( std::string_view descriptor,
         return BitmapFont::kerning_key( left.first, left.second ) <
                BitmapFont::kerning_key( right.first, right.second );
     } );
-    for( std::size_t index = 0; index < candidate.glyphs_.size(); ++index ) {
-        candidate.glyph_indices_.emplace( candidate.glyphs_[index].codepoint, index );
-    }
-    for( const auto &kerning : candidate.kernings_ ) {
-        candidate.kerning_amounts_.emplace( kerning_key( kerning.first, kerning.second ),
-                                            kerning.amount );
-    }
     *this = std::move( candidate );
+    return {};
+}
+
+BitmapFontResult BitmapFont::set( BitmapFontParts parts ) noexcept
+{
+    BitmapFontError error;
+    if( parts.line_height <= 0 || parts.baseline < 0 || parts.page_width <= 0 ||
+        parts.page_height <= 0 ) {
+        fail( error, BitmapFontErrorCode::common_metrics_not_positive, 0 );
+        return std::unexpected( error );
+    }
+    if( parts.pages.empty() || parts.glyphs.empty() ) {
+        fail( error, BitmapFontErrorCode::missing_records, 0 );
+        return std::unexpected( error );
+    }
+    for( std::size_t index = 0; index < parts.pages.size(); ++index ) {
+        if( parts.pages[index].id != index ) {
+            fail( error, BitmapFontErrorCode::page_ids_not_contiguous, index );
+            return std::unexpected( error );
+        }
+    }
+    for( std::size_t index = 0; index < parts.glyphs.size(); ++index ) {
+        const BitmapGlyph &glyph = parts.glyphs[index];
+        if( !valid_scalar( glyph.codepoint ) ||
+            !fits_page( glyph, parts.page_width, parts.page_height ) ) {
+            fail( error, BitmapFontErrorCode::bad_glyph, index );
+            return std::unexpected( error );
+        }
+        if( glyph.page >= parts.pages.size() ) {
+            fail( error, BitmapFontErrorCode::undeclared_page, index );
+            return std::unexpected( error );
+        }
+    }
+    std::ranges::sort( parts.glyphs, {}, &BitmapGlyph::codepoint );
+    const auto twice = std::ranges::adjacent_find( parts.glyphs, {}, &BitmapGlyph::codepoint );
+    if( twice != parts.glyphs.end() ) {
+        fail( error, BitmapFontErrorCode::duplicate_glyph,
+              static_cast<std::size_t>( twice - parts.glyphs.begin() ) );
+        return std::unexpected( error );
+    }
+    BitmapFont made;
+    made.info_ = std::move( parts.info );
+    made.line_height_ = parts.line_height;
+    made.baseline_ = parts.baseline;
+    made.page_width_ = parts.page_width;
+    made.page_height_ = parts.page_height;
+    made.pages_ = std::move( parts.pages );
+    made.glyphs_ = std::move( parts.glyphs );
+    *this = std::move( made );
     return {};
 }
 
@@ -299,14 +352,32 @@ bool BitmapFont::valid() const noexcept
 
 const BitmapGlyph *BitmapFont::glyph( char32_t codepoint ) const noexcept
 {
-    const auto found = glyph_indices_.find( codepoint );
-    return found == glyph_indices_.end() ? nullptr : &glyphs_[found->second];
+    if( glyphs_.empty() || codepoint < glyphs_.front().codepoint ) {
+        return nullptr;
+    }
+    // A font starts with ASCII, whole and in order: such a glyph is as far
+    // in as its code is from the first's. What is further on is looked for.
+    const std::size_t straight = codepoint - glyphs_.front().codepoint;
+    if( straight < glyphs_.size() && glyphs_[straight].codepoint == codepoint ) {
+        return &glyphs_[straight];
+    }
+    const auto found = std::ranges::lower_bound( glyphs_, codepoint, {}, &BitmapGlyph::codepoint );
+    return found != glyphs_.end() && found->codepoint == codepoint ? &*found : nullptr;
 }
 
 int BitmapFont::kerning( char32_t first, char32_t second ) const noexcept
 {
-    const auto found = kerning_amounts_.find( kerning_key( first, second ) );
-    return found == kerning_amounts_.end() ? 0 : found->second;
+    if( kernings_.empty() ) {
+        return 0; // as most have none
+    }
+    const std::uint64_t pair = kerning_key( first, second );
+    const auto found =
+        std::ranges::lower_bound( kernings_, pair, {}, []( const BitmapKerning &one ) {
+            return kerning_key( one.first, one.second );
+        } );
+    return found != kernings_.end() && kerning_key( found->first, found->second ) == pair
+               ? found->amount
+               : 0;
 }
 
 } // namespace sq::graphics

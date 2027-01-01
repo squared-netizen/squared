@@ -8,6 +8,7 @@
 import sq.function;
 import sq.icons;
 import sq.gui;
+import sq.files;
 import sq.graphics;
 import std;
 
@@ -110,6 +111,25 @@ void font()
     CHECK( r.height <= 40.0F && r.width <= 100.0F );
     CHECK( std::abs( ( r.x + ( r.width * 0.5F ) ) - 60.0F ) < 0.01F );
     CHECK( std::abs( ( r.y + ( r.height * 0.5F ) ) - 30.0F ) < 0.01F );
+
+    // From the file itself, its bytes read in place, in a small atlas: the
+    // same glyph, and more icons than fit start it again, each still drawn.
+    IconFont small( 256 );
+    CHECK( small
+               .open( sq::files::MappedFile( std::span<const std::byte>( ttf ), true, nullptr,
+                                             nullptr ) )
+               .has_value() &&
+           small.ready() );
+    const auto same = small.region( *icon_code( "md-pencil" ) );
+    CHECK( same && same->width() == pencil->width() && same->height() == pencil->height() );
+    for( char32_t code = *icon_code( "md-pencil" ); code < *icon_code( "md-pencil" ) + 40;
+         ++code ) {
+        CHECK( small.region( code ).has_value() == icons.region( code ).has_value() );
+    }
+
+    // The next app of the process: its texture made again, the glyphs kept.
+    small.forget_texture();
+    CHECK( small.region( *icon_code( "md-pencil" ) ).has_value() );
 
     // Not a name: no drawable; a codepoint the font has not: nothing drawn.
     CHECK( icons.icon( "md-no_such_icon" ) == nullptr );

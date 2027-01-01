@@ -34,22 +34,22 @@ box, the keys they are kept under, and the order to build the rest.
 
 ## 1. What every app gets
 
-`sq::start_settings( stage, app_id )` gives these, in this order; an app
-turns any off with `StandardSettings`, and adds its own after them, or
-before Look, Zoom and Input with `Settings::set_app_first( true )` (a game's
-own settings first; Jesse, 2026-12-24). `Settings::set_actions( entries )`
+`sq::start_settings( stage, app_id )` gives these, in this order, after the
+app's own cards. Since 1.90.0 they are every app's, the same: none is turned
+off, moved or changed
+([../plans/shared-settings.md](../plans/shared-settings.md)).
+`Settings::set_actions( entries )`
 puts the place the screen is opened from's buttons first, under Back: a
 game's Quit to title while it is opened from play, cleared when play ends.
 
 | Card | Entries | Key | Default | Applied by |
 |---|---|---|---|---|
-| Look | Look: the looks squared has, then the ones installed | `ui.look` | `look.dark` | `Settings::apply` → `Stage::set_look` |
+| Look | Look: the looks squared has, then the ones installed | `ui.look` | `look.motif-light` | `Settings::apply` → `Stage::set_look` |
 | Text | Size | `ui.font.size` | the look's | later: the Stage bakes the font again |
 | Zoom | Zoom, Pinch to zoom, Least, Most | the Stage's own, `ui.zoom.pinch`, `ui.zoom.least`, `ui.zoom.most` | 100%, on, 50%, 300% | `Settings::apply` (built) |
 | Look | Reduce motion | `ui.motion.reduce` | off | `Settings::apply` → `Stage::set_reduce_motion` → the skin's `reduce_motion`, read by the drawer and the code view at layout (built 2026-12-16) |
-| Input | Keyboard on start | `input.keyboard_on_start` | off | the app, at its start (built) |
 | Preferences | Export..., Import..., Reset all | none | | built |
-| Plugins (an app asks for it) | each plugin's Remove, Import a plugin... | none (kept as `tree/plugins/<id>/`) | | `Settings::import_plugin`, `forget_plugin` (built 2026-12-16; [preferences.md](preferences.md)) |
+| Plugins (in an app that runs them) | each plugin's Remove, Import a plugin... | none (kept as `tree/plugins/<id>/`) | | `Settings::import_plugin`, `forget_plugin` (built 2026-12-16; [preferences.md](preferences.md)) |
 
 Rules for the keys:
 
@@ -65,9 +65,9 @@ Rules for the keys:
 
 ## 2. Looks: built in, then from cartridges
 
-- **Built in** (compiled, no file read, an app always has them): Dark,
-  Motif light, Motif dark, Bunker. Each is also a cartridge in `assets/`
-  (`look.dark`, `look.motif-light`, `look.motif-dark`, `look.bunker`) with the same values,
+- **Built in** (compiled, no file read, an app always has them): Motif
+  light, Motif dark, Dark, Bunker. Each is also a cartridge in `assets/`
+  (`look.motif-light`, `look.motif-dark`, `look.dark`, `look.bunker`) with the same values,
   which a test keeps equal, so a cartridge is the pattern for a look of
   someone's own.
 - **From cartridges** (built 2026-12-16): Import a look... (the Look
@@ -110,9 +110,7 @@ a frame without cost.
 ## 5. sqIDE and sqterm
 
 - **sqIDE** drops its own Look section and `apply_look` (its check on
-  every layout) and passes `StandardSettings::all`; its default look stays
-  Motif light by setting the default before the first start
-  (`Settings::set_default_look`).
+  every layout); its default look, Motif light, is every app's since 1.90.0.
 - **sqterm** gets the Look section with nothing to change but its squared.
 
 ## 6. Sharing a look between squared apps (after the above)

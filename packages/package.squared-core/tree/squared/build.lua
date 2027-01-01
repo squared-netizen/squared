@@ -334,11 +334,11 @@ local tests = {
   {"gui", "audit_test", {"gui"}},
   {"gui", "layout_book_test", {"gui"}},
   {"gui", "scroll_claim_test", {"gui"}},
-  {"icons", "icons_test", {"icons"},
+  {"icons", "icons_test", {"icons", "files"},
    flags = {"-DICON_FONT=" .. quoted("../../../../assets/look.dark/tree/fonts/SymbolsNerdFontMono-Regular.ttf")}},
   {"gui", "layout_file_test", {"gui"}, flags = {"-DLAYOUT_FILE_CASES=" .. quoted("gui/test/layout_file_cases.txt")}},
 
-  {"font", "font_test", {"font"},
+  {"font", "font_test", {"font", "dev"},
    flags = {"-I" .. root .. "/font/src/freetype", "-I" .. root .. "/third_party/freetype/include"}},
 
   -- gles_test and console's gl_command_test are the gles backend's: an

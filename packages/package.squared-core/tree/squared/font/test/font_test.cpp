@@ -12,6 +12,7 @@
 
 #include <stdio.h>
 
+import sq.dev;
 import sq.font;
 
 import std;
@@ -368,32 +369,64 @@ void baked()
     CHECK( fonts.add( std::move( face ) ).has_value() );
     // ASCII and a code point the face lacks (a CJK one): the second left out.
     const std::array<CodeRange, 2> codes{ { { U' ', U'~' }, { 0x4E2D, 0x4E2D } } };
-    const std::optional<BakedFont> font = bake( fonts, codes, 32, "page.png" );
+    const std::optional<BakedFont> font = bake( fonts, codes, 32 );
     CHECK( font.has_value() );
     if( !font ) {
         return;
     }
-    CHECK( font->glyphs == 95 );
+    CHECK( font->glyphs.size() == 95 && font->pixels == 32 );
     // The smallest page: a power of two, square or twice as wide.
     CHECK( std::has_single_bit( font->width ) && std::has_single_bit( font->height ) );
     CHECK( font->width == font->height || font->width == 2 * font->height );
     CHECK( font->coverage.size() == std::size_t{ font->width } * font->height );
-    CHECK( font->descriptor.starts_with( "info face=\"baked\" size=32 " ) );
-    CHECK( font->descriptor.contains( "page id=0 file=\"page.png\"\n" ) );
-    CHECK( font->descriptor.contains( "chars count=95\n" ) );
-    CHECK( font->descriptor.contains( "\nchar id=77 " ) );     // M
-    CHECK( !font->descriptor.contains( "\nchar id=20013 " ) ); // not the CJK one
+    // By code point, the CJK one left out.
+    CHECK( font->glyphs.front().code == U' ' && font->glyphs.back().code == U'~' );
+    CHECK( std::ranges::is_sorted( font->glyphs, {}, &BakedGlyph::code ) );
     // The base is the face's ascender at the size; the line its height.
     const FontMetrics metrics = fonts.metrics();
-    CHECK( font->descriptor.contains(
-        std::format( "common lineHeight={} base={} ", metrics.cell_height, metrics.ascender ) ) );
-    // Something drawn: coverage on the page.
-    CHECK( std::ranges::any_of( font->coverage, []( std::uint8_t v ) { return v > 128; } ) );
+    CHECK( font->line_height == metrics.cell_height && font->base == metrics.ascender );
+    // Each glyph is where its face draws it, and its pixels are the face's.
+    for( const BakedGlyph &glyph : font->glyphs ) {
+        const std::optional<GlyphBitmap> drawn = fonts.render( glyph.code, {} );
+        CHECK( drawn && drawn->width == glyph.width && drawn->height == glyph.height );
+        CHECK( drawn && glyph.x_offset == drawn->left &&
+               glyph.y_offset == metrics.ascender - drawn->top && glyph.advance == drawn->advance );
+        for( std::uint16_t row = 0; drawn && row < glyph.height; ++row ) {
+            const auto on_page =
+                std::span( font->coverage )
+                    .subspan( ( ( std::size_t{ glyph.y } + row ) * font->width ) + glyph.x,
+                              glyph.width );
+            CHECK( std::ranges::equal( on_page, drawn->row( row ) ) );
+        }
+    }
     // Too big for the page allowed: none. No face, or no size: none.
-    CHECK( !bake( fonts, codes, 32, "page.png", 64 ) );
+    CHECK( !bake( fonts, codes, 32, 64 ) );
     FontSet empty;
-    CHECK( !bake( empty, codes, 32, "page.png" ) );
-    CHECK( !bake( fonts, codes, 0, "page.png" ) );
+    CHECK( !bake( empty, codes, 32 ) );
+    CHECK( !bake( fonts, codes, 0 ) );
+
+    // In parts, a glyph at a time here: the same font, and none before the end.
+    FontBaker baker( fonts, codes, 32 );
+    int steps = 1;
+    while( !baker.step( std::chrono::nanoseconds{ 0 } ) ) {
+        ++steps;
+    }
+    CHECK( steps == 96 ); // the CJK one was asked for too
+    const std::optional<BakedFont> parts = baker.take();
+    CHECK( parts && parts->coverage == font->coverage && parts->width == font->width );
+    CHECK( !baker.take() ); // taken
+    FontBaker early( fonts, codes, 32 );
+    CHECK( !early.step( std::chrono::nanoseconds{ 0 } ) && !early.take() );
+
+    // The whole interface's font allocates for its lists and pages, never a
+    // glyph: each counted allocation costs a debug build a walk of the stack.
+    FontBaker all( fonts, interface_codes(), 26 );
+    sq::dev::frame_begin();
+    CHECK( all.step( std::chrono::nanoseconds::max() ) );
+    const std::optional<BakedFont> whole = all.take();
+    const sq::dev::FrameAllocations cost = sq::dev::frame_end();
+    CHECK( whole && whole->glyphs.size() > 500 );
+    CHECK( cost.count < 40 );
     // The interface's codes start with ASCII.
     CHECK( !interface_codes().empty() && interface_codes().front().first == U' ' );
 }

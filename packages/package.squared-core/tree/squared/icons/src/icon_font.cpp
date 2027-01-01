@@ -47,17 +47,28 @@ class IconDrawable final : public gui::Drawable
 
 } // namespace
 
-IconFont::IconFont()
-    : atlas_( 1024, 1024, 1024 )
+IconFont::IconFont( std::uint16_t side )
+    : atlas_( side, side, side )
 {}
 
 IconFont::~IconFont() = default;
 
+font::FaceResult IconFont::open( files::MappedFile file )
+{
+    file_ = std::move( file );
+    return read( file_.bytes() );
+}
+
 font::FaceResult IconFont::open( std::span<const std::byte> ttf )
 {
     bytes_.assign( ttf.begin(), ttf.end() );
+    return read( bytes_ );
+}
+
+font::FaceResult IconFont::read( std::span<const std::byte> ttf )
+{
     font::Face face;
-    if( font::FaceResult opened = face.open_memory( bytes_ ); !opened.has_value() ) {
+    if( font::FaceResult opened = face.open_memory( ttf ); !opened.has_value() ) {
         return opened;
     }
     if( font::FaceResult added = fonts_.add( std::move( face ) ); !added.has_value() ) {
@@ -97,7 +108,7 @@ std::optional<graphics::TextureRegion> IconFont::region( char32_t code ) noexcep
     if( !texture_made_ || atlas_.generation() != uploaded_generation_ ) {
         texture_made_ = texture_.create_alpha(
             atlas_.width(), atlas_.height(), atlas_.pixels().data(),
-            { graphics::TextureRecoveryPolicy::RetainPixels, nullptr, nullptr } );
+            graphics::TextureRecoveryOptions::regenerate( &IconFont::regenerate, this ) );
         texture_.set_filter( graphics::TextureFilter::Linear, graphics::TextureFilter::Linear );
         uploaded_generation_ = atlas_.generation();
         atlas_.clear_dirty();
@@ -112,6 +123,19 @@ std::optional<graphics::TextureRegion> IconFont::region( char32_t code ) noexcep
         return std::nullopt;
     }
     return graphics::TextureRegion( texture_, g->x, g->y, g->width, g->height );
+}
+
+bool IconFont::regenerate( void *icons, graphics::TextureRecoveryTarget &target ) noexcept
+{
+    // The atlas is the pixels: none kept beside it for a lost context.
+    const font::GlyphAtlas &atlas = static_cast<const IconFont *>( icons )->atlas_;
+    return target.upload_alpha( atlas.width(), atlas.height(), atlas.pixels().data() );
+}
+
+void IconFont::forget_texture() noexcept
+{
+    texture_.invalidate();
+    texture_made_ = false;
 }
 
 bool IconFont::restore( const graphics::Context &graphics ) noexcept

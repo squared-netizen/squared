@@ -16,6 +16,7 @@ export import :src.bitmap_font_error_code;
 export import :src.bitmap_font_info;
 export import :src.bitmap_font_page;
 export import :src.bitmap_font_parse_limits;
+export import :src.bitmap_font_parts;
 export import :src.bitmap_glyph;
 export import :src.bitmap_kerning;
 export import :src.context_config;

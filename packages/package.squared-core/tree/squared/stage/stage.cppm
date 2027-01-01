@@ -536,7 +536,7 @@ class Stage final
          * @brief The look the interface is drawn in: a look's tokens
          * (gui::parse_look reads a look.json; gui::built_in_looks lists
          * the compiled ones: dark, Motif light and Motif dark). Applied now when a window is up, its every style made again;
-         * else when one comes. gui::dark_tokens() until set (1.59.0).
+         * else when one comes. gui::default_look() until set.
          */
         void set_look( const gui::Tokens &tokens );
 
@@ -549,7 +549,7 @@ class Stage final
         [[nodiscard]] bool reduces_motion() const noexcept { return reduce_motion_; }
         [[nodiscard]] gui::Tokens look() const noexcept
         {
-            return look_ != nullptr ? *look_ : gui::dark_tokens();
+            return look_ != nullptr ? *look_ : gui::default_look().tokens();
         }
 
         /**
@@ -849,6 +849,8 @@ class Stage final
         [[nodiscard]] bool pinched( const app::Event &event ) noexcept;
         void end_pinch() noexcept;
         void bake_font_again() noexcept;
+        /// The font's new size is not the last one yet: a finger is changing it.
+        [[nodiscard]] bool font_waits() const noexcept;
         /// The pixels to a unit the font was last baked at (0: never); a test's.
         [[nodiscard]] float font_baked_at() const noexcept;
         void zoom_to( int step ) noexcept;

@@ -1,7 +1,5 @@
 export module sq.font:baked_font;
 
-export import :font_set;
-
 import std;
 
 export namespace sq::font
@@ -26,41 +24,38 @@ struct CodeRange
  */
 [[nodiscard]] std::span<const CodeRange> interface_codes() noexcept;
 
+/** @brief A glyph on a baked page: where it is, and how it is placed, in the page's pixels. */
+struct BakedGlyph
+{
+        char32_t code = 0;
+        std::uint16_t x = 0;
+        std::uint16_t y = 0;
+        std::uint16_t width = 0;
+        std::uint16_t height = 0;
+        std::int16_t x_offset = 0; ///< from the pen to its left edge
+        std::int16_t y_offset = 0; ///< from the line's top down to its top edge
+        std::int16_t advance = 0;
+};
+
 /**
  * @brief A font rendered once, at one size, into one page: what a bitmap
- * font is (graphics::BitmapFont loads `descriptor`), but made at run time
- * from a font file.
+ * font is (`graphics::BitmapFont::set` takes these), but made at run time
+ * from a font file. Numbers, not a descriptor's text: writing one and
+ * reading it back was most of a bake's time, and of its allocations
+ * (docs/plans/shared-settings.md).
  */
 struct BakedFont
 {
-        /// BMFont's text format: info, common, one page (`page_file`), and a
-        /// char line each, in pixels of the page.
-        std::string descriptor{};
+        /// What the page has, by code point.
+        std::vector<BakedGlyph> glyphs{};
         /// The page: one byte a texel (coverage), `width` * `height`, rows
         /// top first.
         std::vector<std::uint8_t> coverage{};
         std::uint16_t width = 0;
         std::uint16_t height = 0;
-        /// The code points the page has.
-        std::size_t glyphs = 0;
+        std::uint16_t pixels = 0;      ///< the em, as asked for
+        std::uint16_t line_height = 0; ///< the first face's: ascender less descender
+        std::int16_t base = 0;         ///< a line's top down to its baseline: its ascender
 };
-
-/**
- * @brief Render every code point of `codes` the fonts have, at `pixels`
- * (the em, as FontSet::set_pixel_size takes it), into one page.
- *
- * Each code point comes from the first face that has it (FontSet::choose);
- * one none has is left out. The page is the smallest power-of-two square,
- * or twice as wide as tall, that holds them all with a texel between, up
- * to `largest` a side. The line height and base are the first face's
- * (ascender less descender, and its ascender).
- *
- * @param page_file What the descriptor's page line names.
- * @return The font, or nothing when no face is open, `pixels` is zero, or
- * the glyphs do not fit in a page of `largest`.
- */
-[[nodiscard]] std::optional<BakedFont> bake( FontSet &fonts, std::span<const CodeRange> codes,
-                                             std::uint16_t pixels, std::string_view page_file,
-                                             std::uint16_t largest = 2048 );
 
 } // namespace sq::font

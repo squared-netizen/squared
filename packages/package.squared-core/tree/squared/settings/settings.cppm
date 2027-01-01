@@ -108,51 +108,7 @@ struct FileKindOwner final
 };
 
 /**
- * @brief The sections squared gives every app; an app keeps the ones it
- * wants (a game's canvas, which never zooms, leaves Zoom out).
- *
- * - **Look** (1.69.0): the look the interface is drawn in, applied at once
- *   (`ui.look`, kept by its cartridge id): one of the built-in looks
- *   (`look.dark`, `look.motif-light`, `look.motif-dark`, `look.bunker`), then the look
- *   cartridges the person imported (Import a look..., kept in the
- *   preferences' `tree/looks/<id>/`, since 2026-12-16); and Reduce motion
- *   (`ui.motion.reduce`): drawers open at once, scrolls do not fling.
- * - **Zoom**: the UI's zoom (the Stage's, kept as a pinch keeps it), Pinch
- *   to zoom (`ui.zoom.pinch`), and the range a pinch and the slider keep to,
- *   Least and Most (`ui.zoom.least`, `ui.zoom.most`).
- * - **Input**: Keyboard on start (`input.keyboard_on_start`, for the app to
- *   read at its start).
- * - **Preferences**: Reset all.
- * - **Plugins** (not in `all`: an app that runs plugins asks for it): the
- *   plugin cartridges the person imported (Import a plugin..., kept in the
- *   preferences' `tree/plugins/<id>/`), each with a Remove; one that
- *   carries a library (PluginName::library) says that its library stays in
- *   the app until the app starts again (sq.plugin never unloads one).
- */
-enum class StandardSettings : std::uint8_t {
-    none = 0,
-    zoom = 1U << 0U,
-    input = 1U << 1U,
-    preferences = 1U << 2U,
-    look = 1U << 3U,
-    plugins = 1U << 4U,
-    all = 0x0F,
-};
-
-[[nodiscard]] constexpr StandardSettings operator|( StandardSettings a,
-                                                    StandardSettings b ) noexcept
-{
-    return static_cast<StandardSettings>( static_cast<std::uint8_t>( a ) |
-                                          static_cast<std::uint8_t>( b ) );
-}
-
-[[nodiscard]] constexpr bool has( StandardSettings set, StandardSettings one ) noexcept
-{
-    return ( static_cast<std::uint8_t>( set ) & static_cast<std::uint8_t>( one ) ) != 0;
-}
-
-/**
- * @brief An app's settings: its preferences, shown as sections on the
+ * @brief An app's settings: its preferences, shown as cards on the
  * Settings screen, each change written at once (no Save) and applied live.
  * One an app, on the UI thread, made after its preferences are open and
  * living as long as the Stage shows the screen:
@@ -163,6 +119,27 @@ enum class StandardSettings : std::uint8_t {
  * settings.apply();                       // at each start
  * // a drawer's item, a button: push settings
  * ```
+ *
+ * The app's own cards come first, then squared's. Every app has squared's,
+ * and has them the same: they are not an app's to leave out, to order or to
+ * change (docs/plans/shared-settings.md).
+ *
+ * - **Look** (1.69.0): the look the interface is drawn in, applied at once
+ *   (`ui.look`, kept by its cartridge id): one of the built-in looks
+ *   (`look.motif-light`, `look.motif-dark`, `look.dark`, `look.bunker`),
+ *   then the look cartridges the person imported (Import a look..., kept in
+ *   the preferences' `tree/looks/<id>/`, since 2026-12-16). Until they
+ *   choose, squared's own (`gui::default_look`). And Reduce motion
+ *   (`ui.motion.reduce`): drawers open at once, scrolls do not fling.
+ * - **Zoom**: the UI's zoom (the Stage's, kept as a pinch keeps it), Pinch
+ *   to zoom (`ui.zoom.pinch`), and the range a pinch and the slider keep to,
+ *   Least and Most (`ui.zoom.least`, `ui.zoom.most`).
+ * - **Plugins**, in an app that runs them (one `set_plugins_changed` tells):
+ *   the plugin cartridges the person imported (Import a plugin..., kept in
+ *   the preferences' `tree/plugins/<id>/`), each with a Remove; one that
+ *   carries a library (PluginName::library) says that its library stays in
+ *   the app until the app starts again (sq.plugin never unloads one).
+ * - **Preferences**: Export, Import and Reset all.
  *
  * The screen is `SettingsScreen` (`push settings`), a custom node the
  * Settings registers (`settings_view`).
@@ -183,7 +160,6 @@ class Settings final
         static constexpr std::string_view zoom_pinch = "ui.zoom.pinch";
         static constexpr std::string_view zoom_least = "ui.zoom.least";
         static constexpr std::string_view zoom_most = "ui.zoom.most";
-        static constexpr std::string_view keyboard_on_start = "input.keyboard_on_start";
         static constexpr std::string_view look_key = "ui.look";
         static constexpr std::string_view reduce_motion_key = "ui.motion.reduce";
         /** @brief The version of the app's settings the preferences were last kept by. */
@@ -200,12 +176,12 @@ class Settings final
         static constexpr std::string_view removed_kinds_file = "plugins-removed.json";
 
         /**
-         * @brief The settings of `stage`'s app, kept in `preferences`, with
-         * squared's `standard` sections; registers the screen's view with
-         * the Stage. One at a time: a second replaces the first's view.
+         * @brief The settings of `stage`'s app, kept in `preferences`;
+         * registers the screen's view with the Stage. One at a time: a second
+         * replaces the first's view. An app calls `start_settings`, which
+         * makes it.
          */
-        Settings( Stage &stage, preferences::Preferences &preferences,
-                  StandardSettings standard = StandardSettings::all ) noexcept;
+        Settings( Stage &stage, preferences::Preferences &preferences ) noexcept;
 
         /** @brief The tag of a preview's constructor. */
         struct Preview final
@@ -215,7 +191,7 @@ class Settings final
         /**
          * @brief A preview: sections shown and changed as the app's would be,
          * in `preferences` (a scratch store, not the app's), with none of
-         * squared's sections. It is not `current()` and registers no screen,
+         * squared's cards. It is not `current()` and registers no screen,
          * so the app's own Settings stays the one its screen shows (a GUI
          * editor previewing another app's settings.json).
          */
@@ -268,8 +244,7 @@ class Settings final
 
         /**
          * @brief Apply the preferences squared's sections keep to the Stage:
-         * the look, the zoom's range, pinch to zoom, each for its section
-         * the app keeps. At each start, and after an import (the Settings
+         * the look, the zoom's range, pinch to zoom. At each start, and after an import (the Settings
          * does it after its own changes). Nothing is done when the
          * preferences are as they were at the last apply (their generation)
          * and the default look is the same, so an app may call it at every
@@ -289,11 +264,13 @@ class Settings final
         void register_view() noexcept;
 
         /**
-         * @brief The look an app has before the person chooses one (sqIDE's
-         * is Motif light): a built-in look's id; false, and unchanged
-         * (`look.dark`), when there is none by that id. Before `apply`.
+         * @brief A game's look, until the person chooses one: a built-in
+         * look's id, for a game whose own screens are drawn in that look's
+         * colours (sqgame's `look.bunker`). Any other app has squared's
+         * (`gui::default_look`), as every app beside it does. False, and
+         * unchanged, when there is none by that id. Before `apply`.
          */
-        bool set_default_look( std::string_view id ) noexcept;
+        bool set_game_look( std::string_view id ) noexcept;
 
         /**
          * @brief The look kept in `ui.look`: a built-in look, or one
@@ -402,7 +379,6 @@ class Settings final
          */
         void set_plugins_changed( PluginsChanged changed = {} ) noexcept;
 
-        [[nodiscard]] StandardSettings standard() const noexcept { return standard_; }
         [[nodiscard]] std::span<const SettingSection> sections() const noexcept
         {
             return sections_;
@@ -453,15 +429,6 @@ class Settings final
         void set_actions( std::span<const SettingEntry> actions ) noexcept;
         [[nodiscard]] std::span<const SettingEntry> actions() const noexcept { return actions_; }
 
-        /**
-         * @brief The app's sections before squared's Look, Zoom and Input
-         * (Jesse, 2026-12-24: "when one goes to settings in the game it should
-         * go first to the apps settings"), as every app's are since the cards
-         * screen ("The app's first", 2026-12-23); false puts squared's first.
-         */
-        void set_app_first( bool first ) noexcept;
-        [[nodiscard]] bool app_first() const noexcept { return app_first_; }
-
         /** @brief The name Export... starts with in `folder`: the day's, the first not there. */
         [[nodiscard]] std::string export_name( std::string_view folder ) const;
 
@@ -469,7 +436,7 @@ class Settings final
          * @name The cards screen (docs/plans/settings-cards.md, Sprint 2)
          *
          * The screen is a column of cards, one by purpose: the app's first,
-         * then squared's Look, Zoom, Input, Plugins and Preferences. A card
+         * then squared's Look, Zoom, Plugins and Preferences. A card
          * shows its title, the names of its settings, and a dot when one of
          * them is changed. A tap opens it in place, under itself, and closes
          * the one open before: only the open card's rows exist. Back closes
@@ -505,7 +472,6 @@ class Settings final
                     app,
                     look,
                     zoom,
-                    input,
                     plugins,
                     preferences,
                 };
@@ -524,7 +490,7 @@ class Settings final
         [[nodiscard]] bool card_changed( CardRef card ) const;
         /// How many of its rows are in its Advanced fold (`SettingEntry::advanced`).
         [[nodiscard]] std::size_t card_advanced( CardRef card ) const;
-        /// Whether it has a Reset of its own (an app's card, or Look, Zoom or Input).
+        /// Whether it has a Reset of its own (an app's card, or Look or Zoom).
         [[nodiscard]] bool card_resets( CardRef card ) const;
         /// Its settings back to their defaults; the others kept.
         void reset_card( CardRef card );
@@ -574,10 +540,9 @@ class Settings final
 
         Stage &stage_;
         preferences::Preferences &preferences_;
-        StandardSettings standard_;
+        bool preview_ = false; ///< none of squared's cards
         std::vector<SettingSection> sections_{};
         std::span<const SettingEntry> actions_;
-        bool app_first_ = true;
         /// The open card, by its place in `cards()`: kept while the screen is built again.
         std::size_t open_card_ = no_card;
         /// The screen's view while it is shown; null when it is not.

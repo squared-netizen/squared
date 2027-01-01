@@ -75,6 +75,7 @@ glyphs.update( dirty.x, dirty.y, dirty.width, dirty.height,
 | `BitmapFontInfo` | `squared/graphics/src/bitmap_font_info.cppm` | Portable BMFont face metadata |
 | `BitmapFontPage` | `squared/graphics/src/bitmap_font_page.cppm` | One texture-page dependency declared by a BMFont |
 | `BitmapFontParseLimits` | `squared/graphics/src/bitmap_font_parse_limits.cppm` | Explicit resource limits for one text BMFont descriptor |
+| `BitmapFontParts` | `squared/graphics/src/bitmap_font_parts.cppm` | A font made at run time, as numbers (`BitmapFont::set`) |
 | `BitmapFontError`, `BitmapFontResult` | `squared/graphics/src/bitmap_font_error.cppm` | Why `BitmapFont::load` or `GlyphLayout::set_text` failed; what they return, true when they worked |
 | `BitmapFontErrorCode`, `BitmapFontErrorKind` | `squared/graphics/src/bitmap_font_error_code.cppm` | Exactly what failed, and its broad kind |
 | `BitmapGlyph` | `squared/graphics/src/bitmap_glyph.cppm` | One Unicode scalar's source rectangle and layout metrics |
