@@ -1,3 +1,7 @@
+module;
+
+#include <signal.h>
+
 module sq.walk;
 
 import sq.app;
@@ -37,6 +41,9 @@ struct Headless::Parts final
 Headless::Headless( const Options &options )
     : parts_( std::make_unique<Parts>( options ) )
 {
+    // As Android's runtime has it in every app: writing to a program that has
+    // gone is an error to read, not the app's end.
+    static_cast<void>( ::signal( SIGPIPE, SIG_IGN ) );
     graphics::ContextConfig config;
     config.logical_width = options.pixel_width;
     config.logical_height = options.pixel_height;
