@@ -217,6 +217,19 @@ class Station final
         /** @brief The model's thread: the oldest job done; nothing when there is none. */
         [[nodiscard]] std::shared_ptr<Task> take_done() noexcept;
 
+        // ---- parcels, which the dispatcher keeps ----
+
+        /** @brief Any thread: there may be one for the model here, which wakes to look. */
+        void look_for_parcels() noexcept;
+        /** @brief The model's thread: one was found, so there may be another. */
+        void more_parcels() noexcept { any_parcels_.store( true, std::memory_order_release ); }
+        /** @brief The model's thread: whether to look, from now on no longer. */
+        [[nodiscard]] bool parcels() noexcept
+        {
+            return any_parcels_.load( std::memory_order_relaxed ) &&
+                   any_parcels_.exchange( false, std::memory_order_acq_rel );
+        }
+
     private:
         // `senders_` held: the model wakes, if it sleeps.
         void wake() noexcept;
@@ -255,6 +268,7 @@ class Station final
         std::atomic<bool> any_late_{ false };
         std::vector<std::shared_ptr<Task>> done_; // senders_ held
         std::atomic<bool> any_done_{ false };
+        std::atomic<bool> any_parcels_{ false };
         std::uint32_t launch_ = 0; // changed only while no model is here
 };
 

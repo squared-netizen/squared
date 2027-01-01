@@ -12,6 +12,7 @@ export import :list_window;
 export import :model_list;
 export import :name;
 export import :name_table;
+export import :parcel;
 export import :service;
 export import :snapshot_key;
 export import :snapshot_view;

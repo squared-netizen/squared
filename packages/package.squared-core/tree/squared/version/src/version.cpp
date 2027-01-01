@@ -175,11 +175,13 @@ std::string_view line( std::size_t index, std::span<char> out ) noexcept
             length( id ), id.data() );
     } else if( index == 0 ) {
         const std::string_view commit = first( s.app_commit, 7 );
+        // An app whose manifest names no stage has none to say: not a "?".
+        const std::string_view stage = s.stage == "?" ? std::string_view() : s.stage;
         written = std::snprintf(
-            out.data(), out.size(), "version: %.*s %.*s %.*s, %.*s, commit %.*s, build %.*s",
+            out.data(), out.size(), "version: %.*s %.*s%s%.*s, %.*s, commit %.*s, build %.*s",
             length( s.app ), s.app.data(), length( s.app_version ), s.app_version.data(),
-            length( s.stage ), s.stage.data(), length( s.mode ), s.mode.data(), length( commit ),
-            commit.data(), length( id ), id.data() );
+            stage.empty() ? "" : " ", length( stage ), stage.data(), length( s.mode ),
+            s.mode.data(), length( commit ), commit.data(), length( id ), id.data() );
     } else {
         const std::string_view commit = first( s.squared_commit, 7 );
         written = std::snprintf(

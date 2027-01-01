@@ -573,6 +573,11 @@ private:
 };
 ```
 
+A [parcel](messaging.md#parcels-whole-objects) (`ParcelKey`) is taken the same
+way, and is handed over whole; one sent before the widget was there comes at
+the next frame. What an app takes for as long as it runs, `squared_main` takes
+and keeps: `stage.take( key, told ).keep()`.
+
 The function is called on the UI's thread with the key's value, or with
 nothing, or with the whole `Received` to answer it. It may navigate: the
 screen goes after the call. Empty (`if( flash_ )`) when a model or another

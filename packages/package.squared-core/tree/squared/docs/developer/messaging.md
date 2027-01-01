@@ -765,6 +765,33 @@ are in `model-threads-decisions.md` beside it.
   UndefinedBehaviorSanitizer; with the senders' mutex taken out on purpose
   the first reports it and the test fails.
 
+### Parcels (1.87.0)
+
+`parcel.cppm`, `Dispatcher::post` and `parcel_for`. Made for sqIDE's move onto
+the workbench (`docs/plans/model-threads.md`, Sprint 3): a job hands its model
+an answer of any type, but what the model had for the screen was 2 KB of text
+or a snapshot, of which the newest wins, so two answers could be one.
+
+- **One list for the app**, under its own mutex: a `unique_ptr` each, the
+  taker found by name when it looks. Parcels are an answer now and then, so a
+  list per station would be 16 empty ones. Who takes the name is called as
+  for a telegram (`call_taker`), and looks only when told there may be one (a
+  flag each), so a model or a frame with none pays one relaxed load.
+- **The type is checked** by the address of a variable of its own
+  (`parcel_type<T>`), no RTTI: two keys of one name and two types give
+  nothing, never the wrong object.
+- **Kept until taken**, 32 of a name: a screen that is not there is the
+  common case, not the odd one. Chosen over telling the sender `nobody`,
+  which each of sqIDE's parts would have had to keep and try again. Taking a
+  name looks for what waits for it.
+- **After the telegrams** in a turn, and at most 32 a turn, so a flood of them
+  cannot hold up the line.
+- **Tested** (`test/parcel_test.cpp`, `stage_test.cpp`): moved and not
+  copied, both ways and between models; kept for a taker to come, in order,
+  the 33rd refused and given back; a `Composite`'s parts; a loop model; a
+  widget made after them; 2,000 of 100 KB while the taker comes and goes, each
+  once and in order. Under ThreadSanitizer too.
+
 ### Tags, services, and what the dispatcher is told (1.85.0)
 
 `tag.cppm`, `service.cppm`, and more bits in the directory's word.

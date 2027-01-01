@@ -547,6 +547,7 @@ bool Telegraph::take_name( Name name )
         return false;
     }
     lane_.taken.push_back( { name, lane_.part } );
+    here().look_for_parcels(); // one may wait for who takes it
     return true;
 }
 
@@ -670,6 +671,99 @@ std::uint32_t Telegraph::tell_done() noexcept
     return told;
 }
 
+// ---- parcels --------------------------------------------------------------------------------
+
+SendResult Dispatcher::post( std::unique_ptr<detail::Parcel> &parcel ) noexcept
+{
+    const Name name = parcel->name;
+    const std::uint8_t from = parcel->from;
+    if( !lets( directory_.find( name ), from, Telegram::empty( Verb::do_, { name, 0 } ), {} ) ) {
+        return SendResult::blocked;
+    }
+    {
+        const std::scoped_lock hold( parcels_mutex_ );
+        const auto same = [&]( const auto &other ) { return other->name == name; };
+        if( std::cmp_greater_equal( std::ranges::count_if( parcels_, same ), most_parcels ) ) {
+            return SendResult::full;
+        }
+        parcels_.push_back( std::move( parcel ) );
+    }
+    // Who takes the name is looked up with the parcel there already: one that
+    // takes it meanwhile finds it.
+    return call_taker( name, from ) ? SendResult::sent : SendResult::pending;
+}
+
+bool Dispatcher::call_taker( Name name, std::uint8_t from ) noexcept
+{
+    const detail::Route route = directory_.find( name );
+    if( route.is( detail::Route::stage ) ) {
+        call_stage();
+        return true;
+    }
+    std::uint8_t taker = route.taker();
+    if( taker == 0 ) {
+        // The model that takes the rest, but never its own.
+        taker = rest_.load( std::memory_order_relaxed );
+        taker = taker == from ? std::uint8_t{ 0 } : taker;
+    }
+    if( taker == 0 ) {
+        return false;
+    }
+    stations_[taker].look_for_parcels();
+    return true;
+}
+
+void Dispatcher::call_stage() noexcept
+{
+    stage_parcels_.store( true, std::memory_order_release );
+    std::atomic_thread_fence( std::memory_order_seq_cst );
+    if( ui_sleeping_.load( std::memory_order_relaxed ) &&
+        ui_sleeping_.exchange( false, std::memory_order_relaxed ) ) {
+        ui_wake_.signal();
+    }
+}
+
+std::unique_ptr<detail::Parcel> Dispatcher::parcel_for( std::uint8_t station ) noexcept
+{
+    // Said before the look, so one that comes during it is looked for again.
+    const bool look = station == 0 ? stage_parcels_.load( std::memory_order_relaxed ) &&
+                                         stage_parcels_.exchange( false, std::memory_order_acq_rel )
+                                   : stations_[station].parcels();
+    if( !look ) {
+        return nullptr;
+    }
+    const std::scoped_lock hold( parcels_mutex_ );
+    const auto mine = [&]( const std::unique_ptr<detail::Parcel> &parcel ) {
+        const detail::Route route = directory_.find( parcel->name );
+        if( route.is( detail::Route::stage ) ) {
+            return station == 0;
+        }
+        if( route.taker() != 0 ) {
+            return route.taker() == station;
+        }
+        return station != 0 && station != parcel->from &&
+               station == rest_.load( std::memory_order_relaxed );
+    };
+    const auto at = std::ranges::find_if( parcels_, mine );
+    if( at == parcels_.end() ) {
+        return nullptr;
+    }
+    std::unique_ptr<detail::Parcel> parcel = std::move( *at );
+    parcels_.erase( at );
+    // There may be more: looked for at the next call.
+    if( station == 0 ) {
+        stage_parcels_.store( true, std::memory_order_release );
+    } else {
+        stations_[station].more_parcels();
+    }
+    return parcel;
+}
+
+std::unique_ptr<detail::Parcel> Telegraph::next_parcel() noexcept
+{
+    return dispatcher_.parcel_for( lane_.station );
+}
+
 // ---- a loop of the model's own ------------------------------------------------------------------
 
 bool Telegraph::asked_to_end() const noexcept
@@ -689,6 +783,7 @@ std::optional<Received> Telegraph::next() noexcept
         here().pop_express();
     }
     holding_ = Holding::nothing;
+    parcel_.reset();
     lane_.person = false;
     for( ;; ) {
         const int timeout_ms = between_( harness_, *this );
@@ -720,6 +815,12 @@ std::optional<Received> Telegraph::next() noexcept
         }
         if( const auto received = here().take_late( late_text_ ) ) {
             return received;
+        }
+        parcel_ = next_parcel();
+        if( parcel_ != nullptr ) {
+            holding_ = Holding::parcel;
+            lane_.person = parcel_->from == 0;
+            return detail::received_of( *parcel_ );
         }
         idle( timeout_ms );
     }
@@ -1066,7 +1167,11 @@ int TelegraphUi::wake_fd() const noexcept
 bool TelegraphUi::take( Name name )
 {
     dispatcher_.directory_.make();
-    return dispatcher_.directory_.take_for_stage( name );
+    if( !dispatcher_.directory_.take_for_stage( name ) ) {
+        return false;
+    }
+    dispatcher_.call_stage(); // a parcel may wait for who takes it
+    return true;
 }
 
 void TelegraphUi::drop( Name name ) noexcept
@@ -1141,7 +1246,8 @@ bool TelegraphUi::ready_to_sleep() noexcept
     }
     dispatcher_.ui_sleeping_.store( true, std::memory_order_relaxed );
     std::atomic_thread_fence( std::memory_order_seq_cst );
-    if( dispatcher_.missing_.load( std::memory_order_relaxed ) != nullptr ) {
+    if( dispatcher_.missing_.load( std::memory_order_relaxed ) != nullptr ||
+        dispatcher_.stage_parcels_.load( std::memory_order_relaxed ) ) {
         dispatcher_.ui_sleeping_.store( false, std::memory_order_relaxed );
         return false;
     }
@@ -1339,6 +1445,7 @@ std::expected<detail::Lane *, LaunchRefusal> Dispatcher::open( const ModelNames 
     if( names.rest ) {
         rest_.store( station, std::memory_order_relaxed );
     }
+    stations_[station].look_for_parcels(); // some may wait for who takes them
     ++count_;
     return free->get();
 }

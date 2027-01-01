@@ -444,13 +444,17 @@ job. Waits on: Sprint 1.
 
 No app has a thread of its own. Repos: sqIDE, sqgame, sqterm if needed.
 
-- [ ] sqIDE's ten places, by the table in section 5.
-- [ ] sqgame's `Background`.
-- [ ] sqIDE's terminal on a thread of its own, apart from the rest.
+- [x] sqIDE's ten places, by the table in section 5.
+- [ ] sqgame's `Background`: no app starts one yet, so it moves when the
+  player saves ([decisions](model-threads-decisions.md), part 6, 10).
+- [x] sqIDE's terminal on a thread of its own, apart from the rest.
+- [x] Parcels (squared 1.87.0): a whole object between a model and a screen,
+  found missing on the way.
 
-Done when: all of sqIDE's `test/known/work_test.cpp` passes, where 9 checks
-fail today. No frame over 100 ms in it. `grep` finds no `std::thread` in an app. On his phone, the
-terminal goes on during a `git clone`. Waits on: Sprint 2.
+Done when: all of sqIDE's `test/work_test.cpp` passes, where 9 checks failed
+(it does, and waits nowhere for more than 100 ms). `grep` finds no
+`std::thread` in an app (it finds none). **Left:** on his phone, the terminal goes
+on during a `git clone`. Waits on: Sprint 2.
 
 ### Sprint 4: the directory and the meta words
 

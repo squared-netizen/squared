@@ -514,6 +514,33 @@ of them), 10 KB more once another model sends to it; the dispatcher, once, 4 KB 
 A send looks the name up in a few nanoseconds, with no lock. `sqmake
 dispatch-bench` measures an ask and its answer on the device it runs on.
 
+### Parcels: whole objects
+
+A telegram's text is at most a quarter of its ring, 2 KB by default, and says
+only what text can. A **parcel** is a struct of the app's own, moved whole: a
+plan of a thousand edits, an open connection.
+
+```cpp
+struct Plan { std::vector<FileEdits> files; std::string failed; };
+inline constexpr sq::messaging::ParcelKey<Plan> planned{ "refactor.planned" };
+
+t.send( planned, std::move( plan ) );                     // a model, or stage.telegraph()
+
+planned_ = stage.take( planned, [this]( Plan plan ) { show( std::move( plan ) ); } ); // a screen
+if( auto plan = unpack( received, planned ) ) { ... }     // a model, with the name in its `takes`
+```
+
+- **It waits for its taker.** Sent while no one takes the name (Android is
+  making the window again, another screen is shown), it is kept, 32 of a name
+  at most, and goes to who takes it next: `send` says `pending`. So an answer
+  asked for by a screen that has gone is there when the screen is back, and
+  the taker looks whether it still wants it.
+- Each is opened once. Those of one name come in the order they were sent;
+  beside telegrams, and between names, there is no order.
+- `full` (32 wait) or `blocked`: what was sent is as it was, still yours.
+- One allocation each: for answers and asks, not for what changes each frame.
+  What only the newest of counts is a `state` or a [snapshot](#snapshots).
+
 ### Tags: all of a kind
 
 A model or a part says what it is, beside the names it takes, and anyone can
@@ -662,7 +689,9 @@ static constexpr sq::messaging::HarnessSettings harness{ .helpers = 1 };
 ```
 
 Screens have no `work`: they come and go with Android's window, and the
-model stays. A screen asks its model.
+model stays. A screen asks its model, and is answered with a
+[parcel](#parcels-whole-objects), which waits if the screen is being made
+again.
 
 **An app starts no thread itself.** The Android template's build stops at a
 `std::thread`, `std::jthread`, `std::async` or `pthread_create` in the app's

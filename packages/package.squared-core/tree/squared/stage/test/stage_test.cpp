@@ -2707,6 +2707,14 @@ inline constexpr sq::messaging::Service page{ "test.page" };
 inline constexpr sq::messaging::Key<std::string_view, sq::messaging::event> paged{ "test.paged" };
 std::string flashed;
 
+// A parcel: what no text says, here something that can only be moved.
+struct Plan
+{
+        std::unique_ptr<std::string> text;
+};
+inline constexpr sq::messaging::ParcelKey<Plan> planned{ "code.planned" };
+std::string plans;
+
 class Flasher final : public sq::gui::Widget
 {
     public:
@@ -2721,6 +2729,8 @@ class Flasher final : public sq::gui::Widget
         {
             CHECK( flash_ );
             CHECK( !stage.take( flash, [] {} ) ); // it has it
+            plan_ = stage.take( planned, []( Plan plan ) { plans += *plan.text + '.'; } );
+            CHECK( plan_ );
         }
 
         [[nodiscard]] sq::gui::Size preferred_size( sq::gui::Painter & /*painter*/,
@@ -2731,6 +2741,7 @@ class Flasher final : public sq::gui::Widget
 
     private:
         sq::Taken flash_;
+        sq::Taken plan_;
 };
 
 struct Flashing final
@@ -2756,6 +2767,9 @@ struct Asker final
                     break;
                 case 2:
                     result = t.do_( flash, std::string_view( "leave" ) ).result;
+                    break;
+                case 4:
+                    result = t.send( planned, Plan{ std::make_unique<std::string>( "plan" ) } );
                     break;
                 default:
                     result = t.request( page, ".md", "/a" ).result;
@@ -2787,7 +2801,13 @@ void names_of_screens_and_services()
     };
     platform.frame( app );
     CHECK( ask( 1 ) == SendResult::nobody ); // no such widget yet
+    // A parcel waits for the widget: twice while it is not there, then at once.
+    CHECK( ask( 4 ) == SendResult::pending && ask( 4 ) == SendResult::pending && plans.empty() );
     CHECK( app.stage.push<Flashing>() );
+    platform.frame( app );
+    platform.frame( app );
+    CHECK( plans == "plan.plan." );
+    CHECK( ask( 4 ) == SendResult::sent && plans == "plan.plan.plan." );
     CHECK( ask( 1 ) == SendResult::sent && flashed == "hello." );
     CHECK( ask( 2 ) == SendResult::sent && flashed == "leave." );
     CHECK( app.stage.top_name() == "landing" );
