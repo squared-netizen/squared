@@ -253,6 +253,24 @@ with these fields:
   latency budget (key to pixel) and memory budget, measures both on the
   phone, and records the numbers in its plan.
 
+- **A change to an interface is paid for by what uses it.** Everything that
+  imports a `.cppm` can see it, and through an `export import`, everything that
+  imports that. sqmake (0.15.0) compiles again, in a debug build, only the
+  sources that use what changed, and every interface above it
+  ([rebuild-size.md](../plans/rebuild-size.md)). So:
+  - a function's body belongs in a `.cpp`. In the interface, a repair to it is
+    a change to everyone who calls it;
+  - lines added at the top of an interface move every line under them, and the
+    debugger's lines with them: everything that uses those is compiled again.
+    A new declaration goes at the end when its place does not matter;
+  - `export import` passes a module on to everyone. Without it, only the file
+    that says `import` sees it;
+  - a size or a switch one module reads is that module's flag alone, not every
+    command's;
+  - `sqmake --debug --explain` says why each file would be compiled, by file
+    and line, before a build; `sqmake reach` says how many files see each
+    interface.
+
 ## 9. The person stays in control
 
 From the Motif research and [gui.md](gui.md), section 8:
@@ -296,5 +314,6 @@ From the Motif research and [gui.md](gui.md), section 8:
 - [ ] Back, Escape and Cancel close one thing and tell its owner (7.3).
 - [ ] New or changed widgets have their contract written (7.5).
 - [ ] Idle is asleep, events wake it, nothing allocates per frame (8).
+- [ ] A repair's `sqmake --debug --explain` names the files you expect (8).
 - [ ] Latency and memory were measured on the phone against a target (8).
 - [ ] The screen passes [gui.md](gui.md)'s checklist.
