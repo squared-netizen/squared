@@ -1,7 +1,6 @@
 # A small change rebuilds only the files that use it
 
-Jan 1, 2027. **Status: draft. Nothing is built until Jesse has answered the
-questions below.** Research and measurements:
+Jan 1, 2027. **Status: agreed, being built.** Research and measurements:
 [../design/research/rebuild-size.md](../design/research/rebuild-size.md).
 
 ## The problem
@@ -60,10 +59,13 @@ rearranged for it.
 
 ### Q2. May the debugger's line numbers be out of date in a file left alone?
 
-Asked after Q1. Lines added above an inline function move it. A file that has
+**Answered by Jesse, Jan 1, 2027: "Yes, rebuild it".** A file whose line
+numbers would go stale is compiled.
+
+Lines added above an inline function move it. A file that has
 that function in it, and was left alone, would give the debugger the old line.
 
-1. **No: compile it (the pick).** An incremental build is then the same as a
+1. **No: compile it (chosen).** An incremental build is then the same as a
    clean one. Of 26 real changes, 22 cost at most three files more, and the
    worst 22 more.
 2. **Yes.** Fewer files still, and lldb can point at the wrong line until the
@@ -71,7 +73,8 @@ that function in it, and was left alone, would give the debugger the old line.
 
 ### Q3. Does CI refuse a change that makes an interface reach too far?
 
-Asked after Q2: refuse, say so, or nothing.
+**Answered by Jesse, Jan 1, 2027: "Warn".** The check says it on the pull
+request, and the merge still goes through.
 
 ## Decided while planning, Jesse's to change
 
@@ -112,6 +115,12 @@ then whether any of them is worth splitting.
 - [ ] The shared cache's limit: the phone pruned 1,252 entries after one
       build (his log, Dec 24). See whether 512 MB holds squared, sqterm,
       sqIDE and sqgame's debug builds, and say so when it does not.
+- [ ] One line of build progress in place of a line a file, in the same sqmake
+      release. Jesse, Jan 1, 2027: "Yes, add it", and "i still want the
+      verbose output it has now", "but as an option". In a terminal: one line
+      that updates in place and never wraps, warnings and errors in full.
+      `--verbose`: today's output. To a file or another program (sqIDE reads
+      the `[3/109]` lines): today's output, always.
 - [ ] Guidelines: what an interface change costs, and how to see it
       (`sqmake --explain`).
 - [ ] sqmake's spec: 2.2, when a target is out of date.

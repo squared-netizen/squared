@@ -60,4 +60,4 @@ now we have enough to do".
 | A scroll and a letter typed allocate nothing | [scroll-and-typing.md](scroll-and-typing.md) | decided 2026-12-30 by Claude at Jesse's ask, logged; built |
 | Every app the same Settings, and a zoom with no stop | [shared-settings.md](shared-settings.md) | agreed 2027-01-01; built (1.90.0), not yet run on the phone |
 | OpenPGP and `sqgpg`: keys, signatures and encrypted files, with everyone else's | [openpgp.md](openpgp.md) (research: [openpgp.md](../design/research/openpgp.md)) | decided 2026-12-30 by Claude, logged; built 2026-12-31, not yet run on the phone |
-| A small change rebuilds only the files that use it | [rebuild-size.md](rebuild-size.md) (research: [../design/research/rebuild-size.md](../design/research/rebuild-size.md)) | draft 2027-01-01; question 1 answered (in sqmake), question 2 is with Jesse |
+| A small change rebuilds only the files that use it | [rebuild-size.md](rebuild-size.md) (research: [../design/research/rebuild-size.md](../design/research/rebuild-size.md)) | agreed 2027-01-01 (in sqmake); being built |
