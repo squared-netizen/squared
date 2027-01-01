@@ -9,6 +9,7 @@ import sq.app;
 import sq.dialogs;
 import sq.function;
 import sq.gui;
+import sq.messaging;
 import sq.stage;
 
 import std;
@@ -55,6 +56,29 @@ struct Under final
 {
         static constexpr std::string_view name = "under";
         static void build( sq::gui::LayoutWriter & /*root*/ ) {}
+};
+
+/// Asks for a .sq file when told to, by the service alone.
+inline constexpr sq::messaging::Key<void, sq::messaging::do_> ask_for{ "test.ask" };
+struct Asks final
+{
+        static constexpr auto takes = sq::messaging::names_of( ask_for );
+        explicit Asks( std::string folder )
+            : folder_( std::move( folder ) )
+        {}
+        void receive( sq::messaging::Telegraph &t, const sq::messaging::Received &received )
+        {
+            if( received.answer ) {
+                answers.emplace_back( received.as_text() );
+                return;
+            }
+            CHECK( t.request( sq::messaging::service::file_open, ".sq", folder_ ).result ==
+                   sq::messaging::SendResult::sent );
+        }
+        static inline std::vector<std::string> answers;
+
+    private:
+        std::string folder_;
 };
 
 void squared_main( sq::App & /*app*/ )
@@ -241,6 +265,54 @@ int main()
         CHECK( the_app.stage.back() );
         CHECK( sq::FileDialog::show( the_app.stage, options ) );
         CHECK( sq::FileDialog::current() != nullptr );
+        CHECK( the_app.stage.back() );
+    }
+
+    // Back is an answer: cancelled, once. A choice is told once too.
+    {
+        std::vector<std::string> answers;
+        sq::FileDialogOptions options;
+        options.folder = dir.string() + "/";
+        options.chosen = [&]( std::string_view path ) { answers.emplace_back( path ); };
+        CHECK( sq::FileDialog::show( the_app.stage, options ) );
+        CHECK( the_app.stage.back() );
+        CHECK( ( answers == std::vector<std::string>{ "" } ) );
+        CHECK( sq::FileDialog::current() == nullptr );
+        CHECK( sq::FileDialog::show( the_app.stage, options ) );
+        sq::FileDialog::current()->set_name( "b.sq" );
+        CHECK( sq::FileDialog::current()->finish( the_app.stage, true ) );
+        CHECK( answers.size() == 2 && answers.back().ends_with( "/b.sq" ) );
+        CHECK( !the_app.stage.pane_open( sq::FileDialogPane::name ) );
+    }
+
+    // A model asks for a file and knows no dialog: provided for the app.
+    {
+        namespace service = sq::messaging::service;
+        using sq::messaging::SendResult;
+        CHECK( sq::FileDialog::provide( the_app.stage ) );
+        CHECK( the_app.dispatcher().providers().size() == 3 );
+        CHECK( the_app.launch<Asks>( sq::messaging::on_ui_thread, dir.string() ) );
+        const auto frames = [] {
+            for( int i = 0; i < 3; ++i ) {
+                the_app.update( std::chrono::milliseconds( 16 ) );
+            }
+        };
+        CHECK( the_app.telegraph().do_( ask_for ).result == SendResult::sent );
+        frames();
+        sq::FileDialog *dialog = sq::FileDialog::current();
+        CHECK( dialog != nullptr &&
+               dialog->options().extensions == std::vector<std::string>{ ".sq" } );
+        CHECK( std::filesystem::equivalent( dialog->folder(), dir ) );
+        // Asked again while it shows: cancelled at once, and no second one.
+        CHECK( the_app.telegraph().do_( ask_for ).result == SendResult::sent );
+        frames();
+        CHECK( ( Asks::answers == std::vector<std::string>{ "" } ) );
+        CHECK( sq::FileDialog::current() == dialog && the_app.stage.panes() == 1 );
+        dialog->set_name( "b.sq" );
+        CHECK( dialog->finish( the_app.stage, true ) );
+        frames();
+        CHECK( Asks::answers.size() == 2 && Asks::answers.back().ends_with( "/b.sq" ) );
+        CHECK( the_app.stage.panes() == 0 );
     }
 
     std::filesystem::remove_all( base );

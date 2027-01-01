@@ -1,6 +1,7 @@
 export module sq.dialogs:file_dialog;
 
 import sq.function;
+import sq.messaging;
 import std;
 export import :files_view;
 import sq.gui;
@@ -92,6 +93,20 @@ class FileDialog final
          */
         static bool show( Stage &stage, FileDialogOptions options );
 
+        /**
+         * @brief Provide the services `file.open`, `file.save` and
+         * `folder.open` (`sq::messaging::service`) with this dialog, for as
+         * long as the Stage is there: a model asks for a file, and need not
+         * know what shows one.
+         *
+         *     sq::FileDialog::provide( app.stage );            // once, in squared_main
+         *     t.request( service::file_open, ".sq", folder );  // any model
+         *
+         * One at a time: asked while one shows, the answer is "cancelled" at
+         * once. False, and reported, when something else provides one.
+         */
+        static bool provide( Stage &stage );
+
         /** @brief The dialog showing, or nullptr. */
         [[nodiscard]] static FileDialog *current() noexcept;
 
@@ -175,6 +190,8 @@ struct FileDialogPane final
         static constexpr gui::PanePlace place = gui::PanePlace::center;
         static constexpr bool modal = true;
         static void build( gui::LayoutWriter &root );
+        /** Closed with no answer (Back, the screen beneath gone): cancelled. */
+        static void closed( Stage &stage );
 };
 
 } // namespace sq

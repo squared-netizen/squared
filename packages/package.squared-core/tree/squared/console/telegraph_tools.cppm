@@ -21,6 +21,18 @@ export namespace sq::console
  * | `telegraph record [file] \| record stop` | what the UI sends, each line with the milliseconds since the start, to `file` (`replay.txt`) in the files directory |
  * | `telegraph replay [file] [fast] \| replay stop` | send a recording again, at its pace or as fast as the ring takes it (`update` paces it) |
  *
+ * And, given the app's dispatcher, its words (names and tags as they are
+ * written in code; a tag as `tag:tools`):
+ *
+ * | Word | What it does |
+ * |---|---|
+ * | `dispatcher` | the models, and the services and who provides each |
+ * | `dispatcher dump` | every name: who takes it, who hears it, what it was told of it |
+ * | `dispatcher find <tag>` | the models with that tag |
+ * | `dispatcher log <name \| tag:t>`, `quiet` | what is sent with it, a line each, or no longer |
+ * | `dispatcher block <name \| tag:t>`, `allow` | nothing is sent with it, or again |
+ * | `dispatcher express <name> [off]` | it passes what waits at its model |
+ *
  * For Console builds: about 15 KB inline (the name table, `TELEGRAPH_NAMES`,
  * most of it), nothing allocated. One to a line, on the UI thread; it must
  * outlive the line's use of it, and it detaches itself when it goes.
@@ -37,19 +49,27 @@ class TelegraphTools final
          * app's `files/` directory. nullptr: neither is offered.
          */
         TelegraphTools( messaging::TelegraphUi &ui, const char *directory ) noexcept;
+        /** @brief The tools for the whole app: its UI's telegraph, and the `dispatcher` words. */
+        TelegraphTools( messaging::Dispatcher &dispatcher, const char *directory ) noexcept;
         ~TelegraphTools();
         TelegraphTools( const TelegraphTools & ) = delete;
         TelegraphTools &operator=( const TelegraphTools & ) = delete;
         TelegraphTools( TelegraphTools && ) = delete;
         TelegraphTools &operator=( TelegraphTools && ) = delete;
 
-        /** @brief `telegraph`, and the groups `telegraph` and `state`. How many did not fit. */
+        /** @brief Again, to an app made again in the same place (the Console's `app stop`). */
+        void attach() noexcept;
+
+        /**
+         * @brief `telegraph`, `dispatcher` (given one), and the groups
+         * `telegraph` and `state`. How many did not fit.
+         */
         [[nodiscard]] std::size_t add_commands( Console &console ) noexcept;
 
         /** @brief Where the tap's lines go; nullptr (the default): the Console's scrollback. */
         void set_sink( Sink sink, void *context ) noexcept;
 
-        /** @brief Once a frame: the replay's next telegrams, as their time comes. */
+        /** @brief Once a frame: what was logged, and the replay's next telegrams, as their time comes. */
         void update( time::TimePoint now ) noexcept;
 
         /** @brief Turn the tap on or off. */
@@ -66,6 +86,10 @@ class TelegraphTools final
 
         [[nodiscard]] const messaging::NameTable &names() const noexcept { return names_; }
         [[nodiscard]] const messaging::TelegraphUi &ui() const noexcept { return ui_; }
+        /** @brief The app's dispatcher; nullptr: the tools of one line alone. */
+        [[nodiscard]] messaging::Dispatcher *dispatcher() const noexcept { return dispatcher_; }
+        /** @brief Have `name` shown as it is written, not as a number. */
+        void note( std::string_view name ) noexcept;
         [[nodiscard]] bool tapping() const noexcept { return tapping_; }
         [[nodiscard]] bool recording() const noexcept { return record_fd_ >= 0; }
         [[nodiscard]] bool replaying() const noexcept { return replay_fd_ >= 0; }
@@ -79,7 +103,9 @@ class TelegraphTools final
         [[nodiscard]] bool path_of( std::string_view file ) noexcept;
         [[nodiscard]] bool next_line( std::string_view &line ) noexcept;
         void finish_replay() noexcept;
+        void show_traffic() noexcept;
 
+        messaging::Dispatcher *dispatcher_ = nullptr;
         messaging::TelegraphUi &ui_;
         const char *directory_;
         Console *console_ = nullptr;

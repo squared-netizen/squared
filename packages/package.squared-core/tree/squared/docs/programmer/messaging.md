@@ -514,6 +514,88 @@ of them), 10 KB more once another model sends to it; the dispatcher, once, 4 KB 
 A send looks the name up in a few nanoseconds, with no lock. `sqmake
 dispatch-bench` measures an ask and its answer on the device it runs on.
 
+### Tags: all of a kind
+
+A model or a part says what it is, beside the names it takes, and anyone can
+send to all that are, or see whether there is one:
+
+```cpp
+inline constexpr sq::messaging::Tag caches{ "caches" };
+
+struct Thumbnails {
+    static constexpr auto takes = names_of( thumbnail_make );
+    static constexpr auto tags = sq::messaging::tags_of( caches );
+};
+
+t.to_all( caches, memory_short ); // an event, to each; how many it reached
+t.find( caches );                 // how many models have it now
+```
+
+It comes to `receive` as any event does, whether the model hears it or not.
+
+### Taking a name while running
+
+`t.take( git_refresh )` takes a name from now on, `t.drop( git_refresh )`
+gives it back, and `t.taken( git_refresh )` says whether anyone has it.
+`take` is false when another has. What a model takes always is said in
+`takes`, where a mistake is found at launch.
+
+A **screen or a widget** takes one while it is there, and is called with its
+value: `Stage::take` ([stage](stage.md#names-a-screen-takes)).
+
+### Asking for a service
+
+When a model knows what it wants done and not who does it:
+
+```cpp
+inline constexpr sq::messaging::Service show_page{ "page.show" };
+
+// Who can: for one kind of thing, or (services( show_page )) for any.
+static constexpr auto provides = sq::messaging::services( show_page.kind( ".md" ) );
+void receive( Telegraph &t, const Received &r )
+{
+    if( const auto asked = request_of( r, show_page ) ) { // asked->kind, asked->what
+        show( asked->what );
+        t.answer( r, page_shown );
+    }
+}
+
+// Who asks. It names no one.
+t.request( show_page, ".md", path ); // nobody, when no one provides it
+```
+
+- **One provider answers**: the one for that very kind, else the one for any.
+- **A second for the same is refused**, as a second model that takes a name:
+  a plugin cannot take over what an app provides.
+- **The answer** is an event, as for a `do`, now or later: keep
+  `r.to_answer()` to answer when the work is done.
+- **No one provides it**: `request` says `nobody`. When a person's tap led to
+  it, the stage shows a pane that says so, so nothing fails in silence.
+
+squared's own are in `sq::messaging::service`: `file_open`, `file_save` and
+`folder_open`, answered with `file_chosen` and the path (empty: cancelled).
+`sq::FileDialog::provide( app.stage )` makes the file dialog do them
+([dialogs](dialogs.md#a-model-asks-for-a-file)):
+
+```cpp
+t.request( service::file_open, ".sq", folder );
+```
+
+### What the app may tell the dispatcher
+
+With `app.dispatcher()`, and from the Console, never from a model (one could
+stop another):
+
+| | |
+|---|---|
+| `express( key.name() )` | what is sent to it passes what waits at its model: for a key press or a stop, not for a stream. After 16 in a row another gets its turn, and 32 wait at most |
+| `block( name )`, `allow( name )` | nothing is sent with it (`SendResult::blocked`), or again |
+| `log( name )`, `quiet( name )` | keep what is sent with it for `take_traffic()`, or no longer |
+| `dump()`, `providers()`, `find( tag )` | every name with who takes and hears it; every service with who provides it; the models with a tag |
+
+`block`, `allow`, `log` and `quiet` take a tag too: every name its models
+take. A name none of this was said of costs a send nothing more.
+
 ### A loop of its own
 
 A model that has to run its own loop has `main_loop` in place of `receive`:

@@ -834,7 +834,7 @@ the screen is built; the others capture the Stage alone, and none. See
 
 | What | Where | When | Size |
 |---|---|---|---|
-| `App` | static storage (`.bss`) | first use | `Dispatcher` (29,016 at the default knobs) and about 5 KB, most of it the Stage |
+| `App` | static storage (`.bss`) | first use | `Dispatcher` (29,440 at the default knobs) and about 5 KB, most of it the Stage |
 | the path | heap | first start | the platform's path of `squared/model.state` |
 | the saved stack | the platform's stack, then Android's | each save instance state | 8 KB on the glue thread's stack; a `malloc` copy of what was written (a line a screen, tens of bytes) that the glue hands Android |
 | a model's save | the model thread's stack, then the file | each background, after `background` | 8 KB (`Save::capacity`) |

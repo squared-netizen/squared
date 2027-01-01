@@ -6,6 +6,7 @@ export import :key;
 export import :list_window;
 export import :model_list;
 export import :name_table;
+export import :service;
 export import :snapshot_key;
 export import :snapshot_view;
 export import :src.directory;
@@ -14,6 +15,7 @@ export import :src.pack;
 export import :src.snapshot_channel;
 export import :src.telegraph_config;
 export import :src.wake;
+export import :tag;
 export import :telegram;
 export import :telegram_ring;
 export import :value_cache;
@@ -41,6 +43,8 @@ enum class SendResult : std::uint8_t {
     too_large,
     /** No model takes that name; nothing was sent. */
     nobody,
+    /** The dispatcher was told to let it through no more (`Dispatcher::block`). */
+    blocked,
 };
 
 /**
@@ -272,6 +276,65 @@ class Telegraph final
         }
 
         /**
+         * @brief `event <key>` to every model and part that has `tag`, whatever
+         * it hears; not to the stage, and not to this one. How many it reached.
+         */
+        template<typename K>
+            requires sendable<K, Verb::event, void> && ( !detail::key_type<K>::takes_uid )
+        std::size_t to_all( const Tag &tag, const K &key ) noexcept
+        {
+            return send_to_all( tag, Telegram::empty( Verb::event, { key.name(), 0 } ), {} );
+        }
+
+        /** @brief `event <key> <value>` to every one that has `tag`. */
+        template<typename K, typename V>
+            requires sendable<K, Verb::event, V> && ( !detail::key_type<K>::takes_uid )
+        std::size_t to_all( const Tag &tag, const K &key, const V &value ) noexcept
+        {
+            using T = typename detail::key_type<K>::value_type;
+            const auto packed = detail::pack<T>( Verb::event, { key.name(), 0 }, value );
+            return send_to_all( tag, packed.telegram, packed.data );
+        }
+
+        /** @brief How many models have `tag`, a `Composite` counting as one. */
+        [[nodiscard]] std::size_t find( const Tag &tag ) const noexcept;
+
+        /**
+         * @brief Take `key` from now on, beside the `takes` this model was
+         * launched with. False when another takes it, a screen included.
+         */
+        template<typename K>
+            requires is_key<detail::key_type<K>>
+        [[nodiscard]] bool take( const K &key )
+        {
+            return take_name( key.name() );
+        }
+
+        /** @brief Take `key` no longer: another may. For one that `take` gave. */
+        template<typename K>
+            requires is_key<detail::key_type<K>>
+        void drop( const K &key ) noexcept
+        {
+            drop_name( key.name() );
+        }
+
+        /** @brief Whether a model, a screen or a widget takes `key` now. */
+        template<typename K>
+            requires is_key<detail::key_type<K>>
+        [[nodiscard]] bool taken( const K &key ) const noexcept
+        {
+            return is_taken( key.name() );
+        }
+
+        /**
+         * @brief Ask for `service`, for a thing of `kind`, with `what`: to the
+         * one who provides it for that kind, else to the one who does for any.
+         * `nobody` when no one does. The answer is an event, as a `do`'s is.
+         */
+        DoResult request( const Service &service, std::string_view kind,
+                          std::string_view what = {} );
+
+        /**
          * @brief Have something long done off the model's thread, on the
          * app's workbench (or on the model's own `helpers`): a program run to
          * its end, a folder searched. `job` runs there, with a stop token or
@@ -436,8 +499,15 @@ class Telegraph final
                                 std::span<const std::byte> data ) noexcept;
         DoResult ask( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
         // To every model that hears the name: `sent`, or the worst that happened.
-        SendResult tell_models( const Telegram &telegram,
+        SendResult tell_models( detail::Route route, const Telegram &telegram,
                                 std::span<const std::byte> data ) noexcept;
+        std::size_t send_to_all( const Tag &tag, const Telegram &telegram,
+                                 std::span<const std::byte> data ) noexcept;
+        bool take_name( Name name );
+        void drop_name( Name name ) noexcept;
+        [[nodiscard]] bool is_taken( Name name ) const noexcept;
+        // The Composite's part that took `name` while running; none: -1.
+        [[nodiscard]] int part_taking( Name name ) const noexcept;
         template<typename M>
         void lifecycle( M &model ) noexcept;
         // A Composite says which of its parts runs, so what that part says or
@@ -484,7 +554,7 @@ class Telegraph final
         // but receive; the milliseconds until the next of its timers), and
         // which telegram the loop still holds.
         using Between = int ( * )( void *harness, Telegraph &telegraph ) noexcept;
-        enum class Holding : std::uint8_t { nothing, from_ui, from_model };
+        enum class Holding : std::uint8_t { nothing, from_ui, from_model, express };
 
         Dispatcher &dispatcher_;
         detail::Lane &lane_;
@@ -492,6 +562,7 @@ class Telegraph final
         void *harness_ = nullptr;
         std::vector<std::byte> late_text_; // of a state that waited (take_late)
         Holding holding_ = Holding::nothing;
+        std::uint8_t express_run_ = 0; // taken one after another, by next()
 };
 
 /**
@@ -542,7 +613,7 @@ class TelegraphUi final
         DoResult do_( const K &key ) noexcept
         {
             note( key );
-            return request( Telegram::empty( Verb::do_, { key.name(), 0 } ), {} );
+            return send_request( Telegram::empty( Verb::do_, { key.name(), 0 } ), {} );
         }
 
         /** @brief `do <key> <value>`. */
@@ -561,7 +632,7 @@ class TelegraphUi final
         DoResult do_( const K &key, std::uint32_t uid ) noexcept
         {
             note( key );
-            return request( Telegram::empty( Verb::do_, { key.name(), uid } ), {} );
+            return send_request( Telegram::empty( Verb::do_, { key.name(), uid } ), {} );
         }
 
         /** @brief `do <list>.view (first last)`: the rows a list widget shows (`ListWindow`). */
@@ -582,6 +653,69 @@ class TelegraphUi final
          */
         SendResult reset_view( Name rows, std::string_view text ) noexcept;
 
+        /** @brief `event <key>` to every model and part that has `tag`. How many it reached. */
+        template<typename K>
+            requires sendable<K, Verb::event, void> && ( !detail::key_type<K>::takes_uid )
+        std::size_t to_all( const Tag &tag, const K &key ) noexcept
+        {
+            return send_to_all( tag, Telegram::empty( Verb::event, { key.name(), 0 } ), {} );
+        }
+
+        /** @brief `event <key> <value>` to every one that has `tag`. */
+        template<typename K, typename V>
+            requires sendable<K, Verb::event, V> && ( !detail::key_type<K>::takes_uid )
+        std::size_t to_all( const Tag &tag, const K &key, const V &value ) noexcept
+        {
+            using T = typename detail::key_type<K>::value_type;
+            const auto packed = detail::pack<T>( Verb::event, { key.name(), 0 }, value );
+            return send_to_all( tag, packed.telegram, packed.data );
+        }
+
+        /**
+         * @brief Ask for `service`, for a thing of `kind`, with `what`: to the
+         * one who provides it for that kind, else to the one who does for any.
+         * `nobody` when no one does. The answer is an event, as a `do`'s is.
+         */
+        DoResult request( const Service &service, std::string_view kind,
+                          std::string_view what = {} );
+
+        /**
+         * @brief The stage takes `name` from now on, for a screen or a widget
+         * (`Stage::take`): what is sent to it comes to `drain`'s handler, its
+         * `asked( received )`. False when a model or another widget does.
+         */
+        [[nodiscard]] bool take( Name name );
+        void drop( Name name ) noexcept;
+        /** @brief The stage provides `service` from now on, until its name is dropped. */
+        [[nodiscard]] bool provide( const ServiceKind &service );
+
+        /** @brief A service that a person's tap led to and no one provides. */
+        struct Missing final
+        {
+                std::string_view service;
+                std::string kind;
+        };
+        /** @brief One, since the last time: for the stage to say so. */
+        [[nodiscard]] std::optional<Missing> take_missing() noexcept;
+
+        /** @brief `event <key>` to who asked `request`, a model, and to it alone. */
+        template<typename K>
+            requires sendable<K, Verb::event, void> && ( !detail::key_type<K>::takes_uid )
+        SendResult answer( const Received &request, const K &key ) noexcept
+        {
+            return send_answer( request, Telegram::empty( Verb::event, { key.name(), 0 } ), {} );
+        }
+
+        /** @brief `event <key> <value>` to who asked `request`. */
+        template<typename K, typename V>
+            requires sendable<K, Verb::event, V> && ( !detail::key_type<K>::takes_uid )
+        SendResult answer( const Received &request, const K &key, const V &value ) noexcept
+        {
+            using T = typename detail::key_type<K>::value_type;
+            const auto packed = detail::pack<T>( Verb::event, { key.name(), 0 }, value );
+            return send_answer( request, packed.telegram, packed.data );
+        }
+
         /**
          * @brief Send a telegram as it is, read from its text (a replay): its
          * text or uid list is in `data`, as `read_telegram` left it. Meant
@@ -593,8 +727,9 @@ class TelegraphUi final
          * @brief Take what the models sent: each `state` into the cache, then
          * to `handler.state(received)` if it has one (what shows it is told
          * it changed); each `event` to `handler.event(received)` if it has
-         * one. At most a ring's worth from each, so one frame never takes
-         * more. The telegrams taken.
+         * one; each `do` or `set` of a name the stage takes to
+         * `handler.asked(received)`. At most a ring's worth from each, so one
+         * frame never takes more. The telegrams taken.
          */
         template<typename H>
         std::uint32_t drain( H &handler ) noexcept;
@@ -712,11 +847,18 @@ class TelegraphUi final
         SendResult push_to( detail::Lane &lane, const Telegram &telegram,
                             std::span<const std::byte> data ) noexcept;
         SendResult push_view( const Telegram &telegram ) noexcept;
+        std::size_t send_to_all( const Tag &tag, const Telegram &telegram,
+                                 std::span<const std::byte> data ) noexcept;
+        SendResult send_answer( const Received &request, const Telegram &telegram,
+                                std::span<const std::byte> data ) noexcept;
+        // One telegram for the stage to the handler.
+        template<typename H>
+        void hand( const Received &received, H &handler ) noexcept;
         SendResult push( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
-        DoResult request( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
+        DoResult send_request( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
         DoResult request_packed( const detail::Packed &packed ) noexcept
         {
-            return request( packed.telegram, packed.data );
+            return send_request( packed.telegram, packed.data );
         }
         SendResult send_view( Name rows, RowSpan span ) noexcept;
         void tapped( TapDirection direction, const Telegram &telegram,
@@ -755,6 +897,10 @@ struct ModelNames
         std::span<const Name> hears;
         /** @brief It takes what no other model does (a model that says no `takes`). */
         bool rest = false;
+        /** @brief The services it provides, for any kind or for one: names it takes too. */
+        std::span<const ServiceKind> provides;
+        /** @brief What it is: it gets what is sent to all with one of these. */
+        std::span<const Tag> tags;
         /** @brief Its type, for the tools and a refusal. */
         std::string_view type;
 };
@@ -774,6 +920,34 @@ struct LaunchRefusal
         };
         Why why = Why::name_taken;
         Name name{};
+};
+
+/** @brief A telegram the dispatcher was told to log (`Dispatcher::log`). */
+struct Traffic
+{
+        Telegram telegram;
+        std::vector<std::byte> data; ///< its text or uid list, from 0
+        std::uint8_t from = 0;       ///< who sent it: 0 the stage, or a model, by its place
+        bool blocked = false;        ///< it went no further
+};
+
+/** @brief A name the dispatcher knows, for the tools (`Dispatcher::dump`). */
+struct NameEntry
+{
+        Name name;
+        std::string_view taker;                ///< the model's type; "the stage"; empty: none
+        std::vector<std::string_view> hearers; ///< the models' types
+        bool express = false;
+        bool blocked = false;
+        bool logged = false;
+};
+
+/** @brief Who provides a service (`Dispatcher::providers`). */
+struct Provider
+{
+        std::string_view service;
+        std::string_view kind; ///< empty: any
+        std::string_view by;   ///< the model's type, or "the stage"
 };
 
 /**
@@ -828,17 +1002,67 @@ class Dispatcher final
          */
         void workbench( std::uint32_t at_once ) noexcept { workbench_.at_once( at_once ); }
 
+        // What it may be told, by the app and the Console alone, on the UI's
+        // thread: with these, one model could stop another.
+
+        /**
+         * @brief What is sent to `name` (`do`, `set`) passes what waits at its
+         * model: for a key, a stop, not for a stream of them. After 16 in a
+         * row one of the others gets its turn. False when the table is full.
+         */
+        bool express( Name name, bool on = true );
+
+        /** @brief Nothing is sent to `name`, or said by it, until `allow`: `SendResult::blocked`. */
+        bool block( Name name );
+        bool allow( Name name );
+        /** @brief The same for every name that a model with `tag` takes. How many names. */
+        std::size_t block( const Tag &tag );
+        std::size_t allow( const Tag &tag );
+
+        /** @brief Keep what is sent with `name` for `take_traffic`, until `quiet`. */
+        bool log( Name name );
+        bool quiet( Name name );
+        std::size_t log( const Tag &tag );
+        std::size_t quiet( const Tag &tag );
+
+        /** @brief What was logged since the last time, the oldest first: at most 256, the later ones lost. */
+        [[nodiscard]] std::vector<Traffic> take_traffic();
+
+        /** @brief The types of the models with `tag`. */
+        [[nodiscard]] std::vector<std::string_view> find( const Tag &tag ) const;
+
+        /** @brief Every name it knows, the tags left out. */
+        [[nodiscard]] std::vector<NameEntry> dump() const;
+
+        /** @brief The services this app has, and who provides each. */
+        [[nodiscard]] std::vector<Provider> providers() const;
+
+        /** @brief The model at `place` (`Traffic::from`): its type; the stage for 0. */
+        [[nodiscard]] std::string_view type_at( std::uint8_t place ) const noexcept;
+
     private:
         friend class Telegraph;
         friend class TelegraphUi;
         template<typename M>
         friend class Harness;
 
+        // Any thread: whether `route` lets the telegram through; logged if it says so.
+        [[nodiscard]] bool lets( detail::Route route, std::uint8_t from, const Telegram &telegram,
+                                 std::span<const std::byte> data ) noexcept;
+        // Any thread: who provides `service` for `kind`; no name: no one.
+        [[nodiscard]] Name provider_of( const Service &service,
+                                        std::string_view kind ) const noexcept;
+        // Any thread: the person asked for `service` and no one provides it.
+        void no_provider( const Service &service, std::string_view kind );
+        std::size_t mark_all( const Tag &tag, std::uint64_t flag, bool on );
+        // Any thread: to each of `stations`, a bit each; how many it reached.
+        std::size_t leave_with( unsigned stations, const Telegram &telegram,
+                                std::span<const std::byte> data ) noexcept;
         void quit( detail::Lane &lane ) noexcept;
         // Any thread: the model at `station` has a list whose view is `view`.
         void has_list( Name view, std::uint8_t station ) noexcept;
-        // The UI's thread: the model that takes `name`; nullptr: none.
-        [[nodiscard]] detail::Lane *taker_of( Name name ) noexcept;
+        // The UI's thread: the model that `route` leads to; nullptr: none.
+        [[nodiscard]] detail::Lane *taker_of( detail::Route route ) noexcept;
 
         // Storage first: the cache below is made over it.
         std::array<std::byte, telegraph_size::cache * 32> cache_entries_{};
@@ -867,6 +1091,26 @@ class Dispatcher final
         NameTable *names_ = nullptr;
         std::uint32_t nobody_ = 0;      // the UI's
         std::uint16_t correlation_ = 0; // the UI's
+
+        // What the stage sent to a name it takes itself: told at its next drain.
+        struct Own final
+        {
+                Telegram telegram;
+                std::vector<std::byte> data;
+        };
+        std::vector<Own> own_;
+
+        std::mutex traffic_mutex_;
+        std::vector<Traffic> traffic_; // traffic_mutex_ held
+        std::string missing_kind_;     // the same: no_provider's, until the stage says so
+        std::atomic<const char *> missing_{ nullptr }; // and its service, a literal
+        struct Provided final
+        {
+                ServiceKind what;
+                std::uint8_t station = 0; // 0: the stage
+        };
+        std::vector<Provided> provided_; // the UI's thread's
+        std::vector<Tag> tags_;          // every tag a model has had, for dump
 
         TelegraphUi ui_;
         // Last, so first to go: its threads leave answers at the stations.
@@ -959,25 +1203,44 @@ std::uint32_t Telegraph::deliver( M &model ) noexcept
     // At most a queue's worth of each, so neither the UI nor another model
     // keeps this one from its timers.
     std::uint32_t handled = 0;
+    detail::Station &station = here();
+    const auto give = [&]( const Received &received ) {
+        lane_.person = received.from == 0;
+        model.receive( *this, received );
+        lane_.person = false;
+    };
+    // Before each of the others, what came by the express line: at most 16.
+    const auto express = [&] {
+        for( int i = 0; i < 16; ++i ) {
+            const auto received = station.front_express();
+            if( !received ) {
+                break;
+            }
+            give( *received );
+            station.pop_express();
+            ++handled;
+        }
+    };
     while( handled < lane_.settings.ring ) {
+        express();
         const auto received = next_from_ui();
         if( !received ) {
             break;
         }
         if( !answer_view( *received ) ) {
-            model.receive( *this, *received );
+            give( *received );
         }
         pop_from_ui();
         ++handled;
     }
-    detail::Station &station = here();
     std::uint32_t from_models = 0;
     while( from_models < telegraph_size::inbox ) {
+        express();
         const auto received = station.front();
         if( !received ) {
             break;
         }
-        model.receive( *this, *received );
+        give( *received );
         station.pop();
         ++from_models;
     }
@@ -987,7 +1250,7 @@ std::uint32_t Telegraph::deliver( M &model ) noexcept
         if( !received ) {
             break;
         }
-        model.receive( *this, *received );
+        give( *received );
         ++from_models;
     }
     return handled + from_models + tell_done();
@@ -1115,9 +1378,25 @@ void TelegraphUi::note( const K &key ) const noexcept
 }
 
 template<typename H>
+void TelegraphUi::hand( const Received &received, H &handler ) noexcept
+{
+    if( received.telegram.verb() == Verb::event ) {
+        if constexpr( requires { handler.event( received ); } ) {
+            handler.event( received );
+        }
+    } else if constexpr( requires { handler.asked( received ); } ) {
+        handler.asked( received );
+    }
+}
+
+template<typename H>
 std::uint32_t TelegraphUi::drain( H &handler ) noexcept
 {
     std::uint32_t taken = 0;
+    for( const Dispatcher::Own &own : std::exchange( dispatcher_.own_, {} ) ) {
+        hand( { .telegram = own.telegram, .data = own.data }, handler );
+        ++taken;
+    }
     for( const auto &lane : dispatcher_.lanes_ ) {
         if( lane != nullptr ) {
             taken += drain_from( *lane, handler );
@@ -1143,10 +1422,8 @@ std::uint32_t TelegraphUi::drain_from( detail::Lane &lane, H &handler ) noexcept
             if constexpr( requires { handler.state( *received ); } ) {
                 handler.state( *received );
             }
-        } else if constexpr( requires { handler.event( *received ); } ) {
-            if( received->telegram.verb() == Verb::event ) {
-                handler.event( *received );
-            }
+        } else {
+            hand( lane.asked( *received ), handler );
         }
         lane.to_ui.pop();
         ++taken;
@@ -1160,37 +1437,10 @@ std::uint32_t TelegraphUi::drain_from( detail::Lane &lane, H &handler ) noexcept
 template<typename T>
 std::optional<T> TelegraphUi::read( const std::optional<CachedValue> &got ) noexcept
 {
-    using Uids = std::span<const std::uint32_t>;
-    static_assert( !std::is_same_v<T, Uids>, "a uid list is read with find(), 4 bytes a uid" );
-    static_assert( !std::is_same_v<T, void>, "a key with no value has nothing to read" );
     if( !got ) {
         return std::nullopt;
     }
-    const Telegram &t = got->telegram;
-    if constexpr( std::is_same_v<T, bool> ) {
-        return t.type() == ValueType::boolean ? std::optional<T>( t.as_boolean() ) : std::nullopt;
-    } else if constexpr( std::is_same_v<T, std::int64_t> ) {
-        return t.type() == ValueType::integer ? std::optional<T>( t.as_integer() ) : std::nullopt;
-    } else if constexpr( std::is_same_v<T, double> ) {
-        return t.type() == ValueType::number ? std::optional<T>( t.as_number() ) : std::nullopt;
-    } else if constexpr( std::is_same_v<T, std::string_view> ) {
-        if( t.type() != ValueType::text ) {
-            return std::nullopt;
-        }
-        const auto *chars = reinterpret_cast<const char *>( got->data.data() );
-        return std::string_view( chars, got->data.size() );
-    } else {
-        constexpr std::size_t n = std::tuple_size_v<T>; // std::array<float, 2..4>
-        if( float_count( t.type() ) != n ) {
-            return std::nullopt;
-        }
-        const std::array<float, 4> all = t.as_floats();
-        T floats{};
-        for( std::size_t i = 0; i < n; ++i ) {
-            floats[i] = all[i];
-        }
-        return floats;
-    }
+    return value_of<T>( got->telegram, got->data );
 }
 
 } // namespace sq::messaging

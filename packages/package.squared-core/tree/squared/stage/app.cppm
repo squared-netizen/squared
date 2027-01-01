@@ -265,6 +265,13 @@ class App final : public app::Application
         /** @brief How many `at_end` hooks an App holds. */
         static constexpr std::size_t max_end_hooks = 8;
 
+        /**
+         * @brief Where the app's telegraphs meet, for what only the app and
+         * the Console may tell it: `app.dispatcher().express( code_input )`,
+         * `block`, `log`, `dump`.
+         */
+        [[nodiscard]] messaging::Dispatcher &dispatcher() noexcept { return dispatcher_; }
+
         /** @brief The UI's telegraph (the Stage's). */
         [[nodiscard]] messaging::TelegraphUi &telegraph() noexcept { return dispatcher_.ui(); }
 
@@ -358,7 +365,7 @@ class App final : public app::Application
         bool to_background_ = false;
 };
 
-// The dispatcher (29,016 bytes at the default knobs, which size it: the UI's
+// The dispatcher (29,440 bytes at the default knobs, which size it: the UI's
 // cache of latest values, most of it), then the Stage (4,152 bytes when it
 // was first counted, 2,960 of them what screens and panes keep; its 64 added
 // screens and 64 custom types since), the models' list, the path, the saved

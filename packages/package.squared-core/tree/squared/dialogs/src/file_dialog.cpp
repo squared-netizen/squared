@@ -6,6 +6,7 @@ import sq.function;
 import std;
 import sq.files;
 import sq.gui;
+import sq.messaging;
 import sq.stage;
 
 namespace sq
@@ -16,6 +17,8 @@ namespace
 
 /// The dialog showing: one at a time.
 std::optional<FileDialog> the_dialog;
+/// Its pane is closing, and what it chose is told already (FileDialogPane::closed).
+bool answered = false;
 
 constexpr float padding = 14.0F;
 constexpr float spacing = 8.0F;
@@ -400,13 +403,15 @@ void keep_last_folder( Stage &stage, const std::string &purpose, const std::stri
 
 bool FileDialog::show( Stage &stage, FileDialogOptions options )
 {
-    // One at a time. A dialog whose pane went without an answer (Back, the
-    // pane's close button, or its launch ended) is forgotten here: until
-    // December 2026 it stayed, and every later show was refused.
+    // One at a time. One whose pane closes once this event is over (Back,
+    // then this) was cancelled: told now, and not again as it closes.
     if( the_dialog.has_value() && stage.pane_open( FileDialogPane::name ) ) {
         return false;
     }
-    the_dialog.reset();
+    if( the_dialog.has_value() ) {
+        FileDialogPane::closed( stage );
+        answered = true;
+    }
     if( options.places.empty() ) {
         options.places = places_of( stage );
     }
@@ -423,6 +428,59 @@ bool FileDialog::show( Stage &stage, FileDialogOptions options )
         return false;
     }
     return true;
+}
+
+namespace
+{
+
+/// A dialog for what a model asked for, and its answer once there is one.
+void requested( Stage &stage, const messaging::Service &service,
+                const messaging::Received &received, const messaging::ServiceRequest &request )
+{
+    namespace services = messaging::service;
+    FileDialogOptions options;
+    options.purpose = service.text();
+    const std::filesystem::path what( request.what );
+    if( service.text() == services::file_save.text() ) {
+        options.mode = FileDialogMode::save;
+        options.title = "Save as";
+        options.name = what.filename().string();
+        options.folder = what.parent_path().string();
+    } else {
+        const bool folder = service.text() == services::folder_open.text();
+        options.mode = folder ? FileDialogMode::folder : FileDialogMode::open;
+        options.title = folder ? "Choose a folder" : "Open a file";
+        options.folder = what.string();
+    }
+    if( !request.kind.empty() ) {
+        options.extensions.emplace_back( request.kind );
+    }
+    const FileChosen answer = [&stage, asker = received.to_answer()]( std::string_view path ) {
+        static_cast<void>( stage.telegraph().answer( asker, services::file_chosen, path ) );
+    };
+    options.chosen = answer;
+    if( !FileDialog::show( stage, std::move( options ) ) ) {
+        answer( {} ); // one shows already, or it cannot
+    }
+}
+
+} // namespace
+
+bool FileDialog::provide( Stage &stage )
+{
+    bool all = true;
+    for( const messaging::Service &service :
+         { messaging::service::file_open, messaging::service::file_save,
+           messaging::service::folder_open } ) {
+        Taken taken = stage.provide( service, {},
+                                     [&stage, service]( const messaging::Received &received,
+                                                        const messaging::ServiceRequest &request ) {
+                                         requested( stage, service, received, request );
+                                     } );
+        all = all && taken;
+        taken.keep();
+    }
+    return all;
 }
 
 FileDialog *FileDialog::current() noexcept
@@ -670,13 +728,28 @@ bool FileDialog::finish( Stage &stage, bool accept )
     }
     const FileChosen tell = options_.chosen;
     if( the_dialog.has_value() && &*the_dialog == this ) {
-        static_cast<void>( stage.close() );
+        answered = true; // the pane's closing, now or after this event, tells nothing
+        if( !stage.close() ) {
+            answered = false;
+        }
         the_dialog.reset(); // `this` is gone: only the copies above from here
     }
     if( tell ) {
         tell( *chosen ); // after: the app may show another
     }
     return true;
+}
+
+void FileDialogPane::closed( Stage & /*stage*/ )
+{
+    if( std::exchange( answered, false ) || !the_dialog.has_value() ) {
+        return;
+    }
+    const FileChosen tell = the_dialog->options().chosen;
+    the_dialog.reset();
+    if( tell ) {
+        tell( {} );
+    }
 }
 
 void FileDialogPane::build( gui::LayoutWriter &root )

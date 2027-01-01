@@ -35,6 +35,10 @@ class Stage;
  *     static constexpr sq::gui::PanePlace place = sq::gui::PanePlace::bottom;
  *     static constexpr bool modal = true;
  * ```
+ *
+ * `static void closed( sq::Stage & )`, if it has one, is called once its pane
+ * has closed, by a button, Back or the screen beneath going; not when only the
+ * window goes, since the pane comes back with it.
  */
 template<typename S>
 concept ScreenType = requires( gui::LayoutWriter &root ) {
@@ -70,6 +74,62 @@ using FrameHook = sq::Callback<void()>;
  */
 using BackHook = sq::Callback<bool()>;
 
+/** @brief What a name a screen took is told with (`Stage::take`). */
+using Asked = sq::Callback<void( const messaging::Received & )>;
+
+/** @brief What a service a screen provides is asked with (`Stage::provide`). */
+using Provides =
+    sq::Callback<void( const messaging::Received &, const messaging::ServiceRequest & )>;
+
+/**
+ * @brief A name a screen or widget took (`Stage::take`), given back as this
+ * goes. Empty (`if( taken )`): it was not. It goes before the Stage does, as
+ * a widget's does.
+ */
+class Taken final
+{
+    public:
+        Taken() noexcept = default;
+        Taken( Taken &&other ) noexcept
+            : stage_( std::exchange( other.stage_, nullptr ) )
+            , name_( other.name_ )
+            , turn_( other.turn_ )
+        {}
+        Taken &operator=( Taken &&other ) noexcept
+        {
+            if( this != &other ) {
+                give_back();
+                stage_ = std::exchange( other.stage_, nullptr );
+                name_ = other.name_;
+                turn_ = other.turn_;
+            }
+            return *this;
+        }
+        Taken( const Taken & ) = delete;
+        Taken &operator=( const Taken & ) = delete;
+        ~Taken() { give_back(); }
+
+        [[nodiscard]] explicit operator bool() const noexcept { return stage_ != nullptr; }
+
+        /** @brief Give the name back now. */
+        void give_back() noexcept;
+
+        /** @brief Taken until the launch ends, whatever happens to this: what `squared_main` takes. */
+        void keep() noexcept { stage_ = nullptr; }
+
+    private:
+        friend class Stage;
+        Taken( Stage &stage, messaging::Name name, std::uint32_t turn ) noexcept
+            : stage_( &stage )
+            , name_( name )
+            , turn_( turn )
+        {}
+
+        Stage *stage_ = nullptr;
+        messaging::Name name_;
+        std::uint32_t turn_ = 0; // which taking of it: the name may be another's by now
+};
+
 /**
  * @brief Where a layout's icons come from (a button's `"icon": "md-pencil"`):
  * the drawable for a name, or nullptr for one it has none of. An app with
@@ -87,6 +147,7 @@ struct ScreenEntry final
         void ( *build )( gui::LayoutWriter &root ) = nullptr;
         gui::PaneShape pane{};
         std::string_view title; ///< its pane's title bar's words; empty: none
+        void ( *closed )( Stage &stage ) = nullptr;
 };
 
 /** @brief How the screen type `S` shows as a pane: its `place`, `modal`, `fit` and `close`, if it has them. */
@@ -120,6 +181,17 @@ template<typename S>
     }
 }
 
+/** @brief What the screen type `S` is told once its pane has closed: its `closed`, if it has one. */
+template<typename S>
+[[nodiscard]] consteval auto closed_of() noexcept -> void ( * )( Stage & )
+{
+    if constexpr( requires( Stage &stage ) { S::closed( stage ); } ) {
+        return &S::closed;
+    } else {
+        return nullptr;
+    }
+}
+
 /** @brief A test's way in: defined by a test, never by the framework. The
  * global module's (extern "C++"): the test that defines it is not in sq.stage. */
 extern "C++" struct StageProbe;
@@ -127,7 +199,7 @@ extern "C++" struct StageProbe;
 /** @brief The one entry of the screen type `S`. */
 template<ScreenType S>
 inline constexpr ScreenEntry screen_entry{ std::string_view( S::name ), &S::build, shape_of<S>(),
-                                           title_of<S>() };
+                                           title_of<S>(), closed_of<S>() };
 
 } // namespace detail
 
@@ -242,6 +314,45 @@ class Stage final
          * (kept in its Drawing). Empty for none.
          */
         void take_back( BackHook hook ) noexcept;
+
+        /**
+         * @brief A screen or widget takes `key` while it is there: a model's
+         * `do` or `set` of it calls `told`, on this thread, with its value
+         * (or nothing, or the whole `messaging::Received` to answer it).
+         * What the widget keeps gives the name back as it goes:
+         *
+         * ```cpp
+         * flash_ = stage.take( names::code_flash, [this]( std::string_view text ) { flash( text ); } );
+         * ```
+         *
+         * For what matters only now. What a model wants shown it states, and
+         * a screen opened later has it. Empty when a model or another widget
+         * takes the name already.
+         */
+        template<typename K, typename F>
+        [[nodiscard]] Taken take( const K &key, F told )
+        {
+            using V = typename K::value_type;
+            return take_name(
+                key.name(), [told = std::move( told )]( const messaging::Received &received ) {
+                    if constexpr( std::invocable<const F &, const messaging::Received &> ) {
+                        told( received );
+                    } else if constexpr( std::invocable<const F &> ) {
+                        told();
+                    } else if( const auto value = messaging::value_of<V>( received ) ) {
+                        told( *value );
+                    }
+                } );
+        }
+
+        /**
+         * @brief A screen or widget provides `service` while it is there, for
+         * `kind` or (empty) for any: `told` is called with each request.
+         * Answer with `telegraph().answer( received, key, value )`, now or
+         * later (`received.to_answer()`). Empty when someone does already.
+         */
+        [[nodiscard]] Taken provide( const messaging::Service &service, std::string_view kind,
+                                     Provides told );
 
         /**
          * @brief Open the pane `layout` over the screen shown: its file's
@@ -784,6 +895,12 @@ class Stage final
         void unbind_all() noexcept;
         void unbind_owner( std::uint8_t owner ) noexcept;
         void changed( const messaging::Received &received ) noexcept;
+        [[nodiscard]] Taken take_name( messaging::Name name, Asked told );
+        friend class Taken;
+        [[nodiscard]] Taken took( messaging::Name name, Asked told );
+        void give_back( messaging::Name name, std::uint32_t turn ) noexcept;
+        void asked( const messaging::Received &received ) noexcept;
+        void say_missing() noexcept;
         void show( Binding &binding, const messaging::Telegram &telegram,
                    std::span<const std::byte> data ) noexcept;
         void blank( Binding &binding ) noexcept;
@@ -859,6 +976,10 @@ class Stage final
         SurfaceHook surface_hook_;
         FrameHook frame_hook_;
         IconSource icon_source_;
+        /// The names screens and widgets took, made with the first: before
+        /// the drawing, whose widgets give theirs back as they go.
+        struct Takes;
+        std::unique_ptr<Takes> takes_;
         std::unique_ptr<Drawing> drawing_;
         std::unique_ptr<gui::Tokens> look_;
         std::array<Shown, max_depth> screens_{};
@@ -917,9 +1038,9 @@ class Stage final
 // two-finger tap's hook and its context (1.33.0, 16); the look set, kept for
 // the next window (1.59.0, 8: made only when one is set); reduce motion in
 // the flags' spare bit; who is told a later window's files (Dec 2026, 64: four
-// hooks and their contexts). The bindings, and
+// hooks and their contexts); the names screens took (1.85.0, 8). The bindings, and
 // the fingers a pinch follows, are the window's, in its Drawing (with what
 // the screen shown takes Back for, plugin Sprint 6b).
-static_assert( sizeof( Stage ) == 5792 );
+static_assert( sizeof( Stage ) == 5800 );
 
 } // namespace sq

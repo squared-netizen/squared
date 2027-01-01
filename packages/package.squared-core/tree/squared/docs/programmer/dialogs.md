@@ -47,8 +47,8 @@ and never closes and opens the pane again.
   that start with a dot are left out unless `options.hidden`. A folder that
   cannot be read says why; past 2,000 entries the rest are counted, not shown.
 - **What the app is told**: `chosen( path )` once, as the dialog
-  closes, on the UI thread: the whole path, or empty for Cancel. A callback
-  may show another dialog.
+  closes, on the UI thread: the whole path, or empty for Cancel, and for Back
+  (1.85.0; before, Back told nothing). A callback may show another dialog.
 - **One at a time**: `show` is false when one is showing.
 
 It reads real paths with `std::filesystem` (the app's own folders and shared
@@ -58,6 +58,30 @@ watch one.
 Its state is a `FileDialog` (`go`, `enter`, `up`, `set_name`, `choice`,
 `replaces`, `finish`), which the pane shows and a test can drive without a
 window (`dialogs/test/file_dialog_test.cpp`).
+
+### A model asks for a file
+
+A model has no Stage, and needs none. In `squared_main`, once:
+
+```cpp
+sq::FileDialog::provide( app.stage );
+```
+
+Then any model asks for the service ([messaging](messaging.md#asking-for-a-service)),
+and the answer comes to it alone:
+
+```cpp
+t.request( service::file_open, ".sq", folder );        // the files that end so, from there
+t.request( service::file_save, ".sq", folder + "/new.sq" ); // the folder and a name to start with
+t.request( service::folder_open, "", folder );
+
+if( received.answer && is( received, service::file_chosen ) ) {
+    open( received.as_text() ); // empty: cancelled
+}
+```
+
+One dialog shows at a time: a request while one is up is answered
+"cancelled" at once.
 
 ### New: what a file dialog makes
 

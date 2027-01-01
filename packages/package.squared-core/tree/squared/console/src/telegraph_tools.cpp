@@ -23,6 +23,8 @@ using messaging::write_telegram;
 
 constexpr const char *telegraph_help =
     "telegraph [state | tap | record | replay]: figures, values, and the dev tools";
+constexpr const char *dispatcher_help =
+    "dispatcher [dump | find | log | block | express ...]: who takes and hears what";
 constexpr std::string_view default_file = "replay.txt";
 // At most this many replayed telegrams a frame, however many are due.
 constexpr int replay_per_update = 64;
@@ -248,7 +250,178 @@ void telegraph( Console &console, const Args &args, void *context ) noexcept
     }
 }
 
+void print_dispatcher_usage( Console &console ) noexcept
+{
+    console.print( "dispatcher: the models and the services", Level::error );
+    console.print( "dispatcher dump: every name, who takes it and who hears it", Level::error );
+    console.print( "dispatcher find <tag>: the models with it", Level::error );
+    console.print( "dispatcher log | quiet <name | tag:t>: what is sent, a line each",
+                   Level::error );
+    console.print( "dispatcher block | allow <name | tag:t>: nothing is sent, or again",
+                   Level::error );
+    console.print( "dispatcher express <name> [off]: it passes what waits", Level::error );
+}
+
+void print_models( Console &console, const messaging::Dispatcher &dispatcher )
+{
+    console.printf( Level::info, "dispatcher: %zu models, %zu names", dispatcher.models(),
+                    dispatcher.dump().size() );
+    for( std::uint8_t place = 1; place <= messaging::Dispatcher::most_models; ++place ) {
+        const std::string_view type = dispatcher.type_at( place );
+        if( !type.empty() ) {
+            console.printf( Level::info, "  %u %.*s", static_cast<unsigned>( place ),
+                            static_cast<int>( type.size() ), type.data() );
+        }
+    }
+    for( const messaging::Provider &provider : dispatcher.providers() ) {
+        const std::string kind( provider.kind.empty() ? "anything" : provider.kind );
+        console.printf( Level::info, "  service %.*s for %s: %.*s",
+                        static_cast<int>( provider.service.size() ), provider.service.data(),
+                        kind.c_str(), static_cast<int>( provider.by.size() ), provider.by.data() );
+    }
+}
+
+void print_names( Console &console, const TelegraphTools &tools )
+{
+    std::array<char, 256> text{};
+    std::vector<std::string> lines;
+    for( const messaging::NameEntry &entry : tools.dispatcher()->dump() ) {
+        const std::size_t length = tools.names().format( { entry.name, 0 }, text );
+        std::string line( text.data(), length );
+        line += entry.taker.empty() ? std::string( ": no one takes it" )
+                                    : ": " + std::string( entry.taker );
+        for( const std::string_view hearer : entry.hearers ) {
+            line += &hearer == entry.hearers.data() ? "; heard by " : ", ";
+            line += hearer;
+        }
+        line += entry.express ? "; express" : "";
+        line += entry.blocked ? "; blocked" : "";
+        line += entry.logged ? "; logged" : "";
+        lines.push_back( std::move( line ) );
+    }
+    std::ranges::sort( lines );
+    for( const std::string &line : lines ) {
+        console.print( line );
+    }
+}
+
+void print_found( Console &console, const messaging::Dispatcher &dispatcher, std::string_view tag )
+{
+    const std::vector<std::string_view> found = dispatcher.find( messaging::Tag::of( tag ) );
+    for( const std::string_view type : found ) {
+        console.print( type );
+    }
+    if( found.empty() ) {
+        console.printf( Level::warning, "dispatcher: no model has the tag %.*s",
+                        static_cast<int>( tag.size() ), tag.data() );
+    }
+}
+
+/// `log`, `quiet`, `block` or `allow`, of a name or of all that a tag's models take.
+/// How many names; nothing when `word` is none of them, or the name is no name.
+std::optional<std::size_t> told( TelegraphTools &tools, std::string_view word,
+                                 std::string_view what )
+{
+    messaging::Dispatcher &dispatcher = *tools.dispatcher();
+    constexpr std::string_view tagged = "tag:";
+    const bool tag = what.starts_with( tagged );
+    const std::string_view text = tag ? what.substr( tagged.size() ) : what;
+    if( !messaging::valid_name( text ) ) {
+        return std::nullopt;
+    }
+    const auto say = [&]( auto by_name, auto by_tag ) -> std::size_t {
+        if( tag ) {
+            return by_tag( messaging::Tag::of( text ) );
+        }
+        tools.note( text );
+        return by_name( messaging::Name::of( text ) ) ? 1 : 0;
+    };
+    using messaging::Name;
+    using messaging::Tag;
+    if( word == "log" ) {
+        return say( [&]( Name n ) { return dispatcher.log( n ); },
+                    [&]( const Tag &t ) { return dispatcher.log( t ); } );
+    }
+    if( word == "quiet" ) {
+        return say( [&]( Name n ) { return dispatcher.quiet( n ); },
+                    [&]( const Tag &t ) { return dispatcher.quiet( t ); } );
+    }
+    if( word == "block" ) {
+        return say( [&]( Name n ) { return dispatcher.block( n ); },
+                    [&]( const Tag &t ) { return dispatcher.block( t ); } );
+    }
+    if( word == "allow" ) {
+        return say( [&]( Name n ) { return dispatcher.allow( n ); },
+                    [&]( const Tag &t ) { return dispatcher.allow( t ); } );
+    }
+    return std::nullopt;
+}
+
+void dispatcher_command( Console &console, const Args &args, void *context ) noexcept
+{
+    auto &tools = *static_cast<TelegraphTools *>( context );
+    const std::string_view word = args.size() > 1 ? args.text( 1 ) : std::string_view{};
+    const std::string_view what = args.size() > 2 ? args.text( 2 ) : std::string_view{};
+    if( args.size() == 1 ) {
+        print_models( console, *tools.dispatcher() );
+        return;
+    }
+    if( word == "dump" && args.size() == 2 ) {
+        print_names( console, tools );
+        return;
+    }
+    if( word == "find" && args.size() == 3 ) {
+        print_found( console, *tools.dispatcher(), what );
+        return;
+    }
+    std::optional<std::size_t> names;
+    const bool off = args.size() == 4 && args.text( 3 ) == "off";
+    if( word == "express" && messaging::valid_name( what ) && ( args.size() == 3 || off ) ) {
+        tools.note( what );
+        names = tools.dispatcher()->express( messaging::Name::of( what ), !off ) ? 1 : 0;
+    } else if( args.size() == 3 ) {
+        names = told( tools, word, what );
+    }
+    if( !names ) {
+        print_dispatcher_usage( console );
+        return;
+    }
+    const Level level = *names == 0 ? Level::warning : Level::info;
+    console.printf( level, "dispatcher: %.*s%s, %zu names", static_cast<int>( word.size() ),
+                    word.data(), off ? " off" : "", *names );
+}
+
 } // namespace
+
+TelegraphTools::TelegraphTools( messaging::Dispatcher &dispatcher, const char *directory ) noexcept
+    : TelegraphTools( dispatcher.ui(), directory )
+{
+    dispatcher_ = &dispatcher;
+}
+
+void TelegraphTools::attach() noexcept
+{
+    ui_.set_names( &names_ );
+    attach_tap();
+}
+
+void TelegraphTools::note( std::string_view name ) noexcept
+{
+    if( names_.text( messaging::Name::of( name ) ).empty() ) {
+        static_cast<void>( names_.add( name ) ); // full: shown as a number
+    }
+}
+
+void TelegraphTools::show_traffic() noexcept
+{
+    for( const messaging::Traffic &one : dispatcher_->take_traffic() ) {
+        const std::string from( dispatcher_->type_at( one.from ) );
+        std::string text = from + ( one.blocked ? " (blocked) " : " " );
+        const std::size_t length = write_telegram( one.telegram, one.data, names_, line_ );
+        text += length != 0 ? std::string_view( line_.data(), length ) : "a telegram too long";
+        say( Level::info, text );
+    }
+}
 
 TelegraphTools::TelegraphTools( messaging::TelegraphUi &ui, const char *directory ) noexcept
     : ui_( ui )
@@ -277,6 +450,14 @@ std::size_t TelegraphTools::add_commands( Console &console ) noexcept
     std::size_t refused = 0;
     if( console.add( "telegraph", telegraph_help, telegraph, this ) !=
         Commands::AddResult::added ) {
+        ++refused;
+    }
+    if( dispatcher_ != nullptr && console.add( "dispatcher", dispatcher_help, dispatcher_command,
+                                               this ) != Commands::AddResult::added ) {
+        ++refused;
+    }
+    if( dispatcher_ != nullptr &&
+        console.add_to_group( "telegraph", "dispatcher" ) != Groups::AddResult::added ) {
         ++refused;
     }
     if( console.add_to_group( "telegraph", "telegraph" ) != Groups::AddResult::added ) {
@@ -499,6 +680,9 @@ bool TelegraphTools::next_line( std::string_view &line ) noexcept
 
 void TelegraphTools::update( time::TimePoint now ) noexcept
 {
+    if( dispatcher_ != nullptr ) {
+        show_traffic();
+    }
     if( replay_fd_ < 0 ) {
         return;
     }

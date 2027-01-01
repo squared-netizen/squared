@@ -113,6 +113,12 @@ template<typename M>
     if constexpr( requires { requires NameList<decltype( T::hears )>; } ) {
         names.hears = T::hears;
     }
+    if constexpr( requires { std::span<const ServiceKind>( T::provides ); } ) {
+        names.provides = T::provides;
+    }
+    if constexpr( requires { std::span<const Tag>( T::tags ); } ) {
+        names.tags = T::tags;
+    }
     return names;
 }
 
