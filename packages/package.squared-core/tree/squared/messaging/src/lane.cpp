@@ -122,6 +122,15 @@ void Station::leave( std::shared_ptr<Task> task ) noexcept
     wake();
 }
 
+void Station::look_for_parcels() noexcept
+{
+    const std::scoped_lock hold( senders_ );
+    any_parcels_.store( true, std::memory_order_release );
+    if( lane_ != nullptr ) {
+        wake();
+    }
+}
+
 std::shared_ptr<Task> Station::take_done() noexcept
 {
     if( !any_done_.load( std::memory_order_acquire ) ) {
@@ -262,7 +271,8 @@ bool Station::empty() const noexcept
     return ( inbox == nullptr || !inbox->ring.front().has_value() ) &&
            ( express == nullptr || !express->ring.front().has_value() ) &&
            !any_late_.load( std::memory_order_acquire ) &&
-           !any_done_.load( std::memory_order_acquire );
+           !any_done_.load( std::memory_order_acquire ) &&
+           !any_parcels_.load( std::memory_order_acquire );
 }
 
 } // namespace sq::messaging::detail

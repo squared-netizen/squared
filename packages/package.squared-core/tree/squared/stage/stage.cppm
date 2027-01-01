@@ -326,16 +326,21 @@ class Stage final
          * ```
          *
          * For what matters only now. What a model wants shown it states, and
-         * a screen opened later has it. Empty when a model or another widget
-         * takes the name already.
+         * a screen opened later has it. A parcel (`ParcelKey`) is handed over
+         * whole, and one sent while no screen took its name comes at the next
+         * frame. Empty when a model or another widget takes the name already.
          */
         template<typename K, typename F>
         [[nodiscard]] Taken take( const K &key, F told )
         {
             using V = typename K::value_type;
             return take_name(
-                key.name(), [told = std::move( told )]( const messaging::Received &received ) {
-                    if constexpr( std::invocable<const F &, const messaging::Received &> ) {
+                key.name(), [key, told = std::move( told )]( const messaging::Received &received ) {
+                    if constexpr( messaging::is_parcel_key<K> ) {
+                        if( auto value = messaging::unpack( received, key ) ) {
+                            told( std::move( *value ) );
+                        }
+                    } else if constexpr( std::invocable<const F &, const messaging::Received &> ) {
                         told( received );
                     } else if constexpr( std::invocable<const F &> ) {
                         told();

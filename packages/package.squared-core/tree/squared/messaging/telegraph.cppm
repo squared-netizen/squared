@@ -6,6 +6,7 @@ export import :key;
 export import :list_window;
 export import :model_list;
 export import :name_table;
+export import :parcel;
 export import :service;
 export import :snapshot_key;
 export import :snapshot_view;
@@ -35,7 +36,10 @@ class Composite;
 enum class SendResult : std::uint8_t {
     /** In the ring. */
     sent,
-    /** A `state` held back, the ring being full: it goes when room frees, the latest value of its address. */
+    /**
+     * A `state` held back, the ring being full: it goes when room frees, the
+     * latest value of its address. Or a parcel no one takes yet: it waits.
+     */
     pending,
     /** No room now; nothing was sent. */
     full,
@@ -274,6 +278,14 @@ class Telegraph final
             const auto packed = detail::pack<T>( Verb::set, { key.name(), uid }, value );
             return ask( packed.telegram, packed.data ).result;
         }
+
+        /**
+         * @brief Send `what`, whole, to the screen, the widget or the model
+         * that takes `key`. `pending` when no one does yet: it waits for who
+         * does next. `full` past 32 waiting, or `blocked`: `what` is as it was.
+         */
+        template<typename T>
+        SendResult send( const ParcelKey<T> &key, std::type_identity_t<T> &&what );
 
         /**
          * @brief `event <key>` to every model and part that has `tag`, whatever
@@ -549,19 +561,22 @@ class Telegraph final
         [[nodiscard]] detail::Helpers &
         start_work( const std::shared_ptr<detail::Task> &task ) noexcept;
         std::uint32_t tell_done() noexcept;
+        // The next parcel for this model; nothing when there is none.
+        [[nodiscard]] std::unique_ptr<detail::Parcel> next_parcel() noexcept;
         void mark_quitting() noexcept;
 
         // For next(): what the harness does between two telegrams (the hooks
         // but receive; the milliseconds until the next of its timers), and
         // which telegram the loop still holds.
         using Between = int ( * )( void *harness, Telegraph &telegraph ) noexcept;
-        enum class Holding : std::uint8_t { nothing, from_ui, from_model, express };
+        enum class Holding : std::uint8_t { nothing, from_ui, from_model, express, parcel };
 
         Dispatcher &dispatcher_;
         detail::Lane &lane_;
         Between between_ = nullptr;
         void *harness_ = nullptr;
         std::vector<std::byte> late_text_; // of a state that waited (take_late)
+        std::unique_ptr<detail::Parcel> parcel_; // the loop's, until it asks for the next
         Holding holding_ = Holding::nothing;
         std::uint8_t express_run_ = 0; // taken one after another, by next()
 };
@@ -723,6 +738,14 @@ class TelegraphUi final
          * for `set` and `do`; nothing checks its type against a key.
          */
         SendResult send( const Telegram &telegram, std::span<const std::byte> data ) noexcept;
+
+        /**
+         * @brief Send `what`, whole, to the model (or the screen) that takes
+         * `key`. `pending` when no one does yet: it waits for who does next.
+         * `full` past 32 waiting, or `blocked`: `what` is as it was.
+         */
+        template<typename T>
+        SendResult send( const ParcelKey<T> &key, std::type_identity_t<T> &&what );
 
         /**
          * @brief Take what the models sent: each `state` into the cache, then
@@ -1068,6 +1091,17 @@ class Dispatcher final
         template<typename M>
         friend class Harness;
 
+        /// How many parcels of one name wait for a taker.
+        static constexpr std::size_t most_parcels = 32;
+
+        // Any thread: `parcel` on its way; left as it is when refused.
+        [[nodiscard]] SendResult post( std::unique_ptr<detail::Parcel> &parcel ) noexcept;
+        // The oldest parcel for `station` (0: the stage), on its own thread.
+        [[nodiscard]] std::unique_ptr<detail::Parcel> parcel_for( std::uint8_t station ) noexcept;
+        // Any thread: who takes `name` looks for its parcels. False: no one does.
+        bool call_taker( Name name, std::uint8_t from ) noexcept;
+        void call_stage() noexcept;
+
         // Any thread: whether `route` lets the telegram through; logged if it says so.
         [[nodiscard]] bool lets( detail::Route route, std::uint8_t from, const Telegram &telegram,
                                  std::span<const std::byte> data ) noexcept;
@@ -1126,6 +1160,10 @@ class Dispatcher final
         };
         std::vector<Own> own_;
 
+        std::mutex parcels_mutex_;
+        std::vector<std::unique_ptr<detail::Parcel>> parcels_; // parcels_mutex_ held
+        std::atomic<bool> stage_parcels_{ false };             // there may be one for the stage
+
         std::mutex traffic_mutex_;
         std::vector<Traffic> traffic_; // traffic_mutex_ held
         std::string missing_kind_;     // the same: no_provider's, until the stage says so
@@ -1171,6 +1209,48 @@ class TelegraphLine final
 };
 
 // ---- the templates, now that the dispatcher is complete --------------------------------------
+
+namespace detail
+{
+
+/// A parcel as its taker gets it.
+[[nodiscard]] inline Received received_of( Parcel &parcel ) noexcept
+{
+    return { .telegram = Telegram::empty( Verb::do_, { parcel.name, 0 } ),
+             .data = {},
+             .from = parcel.from,
+             .part = parcel.part,
+             .parcel = &parcel };
+}
+
+} // namespace detail
+
+template<typename T>
+SendResult Telegraph::send( const ParcelKey<T> &key, std::type_identity_t<T> &&what )
+{
+    std::unique_ptr<detail::Parcel> parcel =
+        std::make_unique<detail::ParcelOf<T>>( key.name(), std::move( what ) );
+    parcel->from = station();
+    parcel->part = lane_.part;
+    const SendResult result = dispatcher_.post( parcel );
+    if( parcel != nullptr ) {
+        what = std::move( static_cast<detail::ParcelOf<T> &>( *parcel ).value );
+    }
+    return result;
+}
+
+template<typename T>
+SendResult TelegraphUi::send( const ParcelKey<T> &key, std::type_identity_t<T> &&what )
+{
+    note( key );
+    std::unique_ptr<detail::Parcel> parcel =
+        std::make_unique<detail::ParcelOf<T>>( key.name(), std::move( what ) );
+    const SendResult result = dispatcher_.post( parcel );
+    if( parcel != nullptr ) {
+        what = std::move( static_cast<detail::ParcelOf<T> &>( *parcel ).value );
+    }
+    return result;
+}
 
 template<typename M>
 void Telegraph::start( M &model ) noexcept
@@ -1279,7 +1359,17 @@ std::uint32_t Telegraph::deliver( M &model ) noexcept
         give( *received );
         ++from_models;
     }
-    return handled + from_models + tell_done();
+    // Parcels last, at most as many as of one name may wait.
+    std::uint32_t parcels = 0;
+    while( parcels < Dispatcher::most_parcels ) {
+        const std::unique_ptr<detail::Parcel> parcel = next_parcel();
+        if( parcel == nullptr ) {
+            break;
+        }
+        give( detail::received_of( *parcel ) );
+        ++parcels;
+    }
+    return handled + from_models + parcels + tell_done();
 }
 
 namespace detail
@@ -1429,6 +1519,16 @@ std::uint32_t TelegraphUi::drain( H &handler ) noexcept
     for( const auto &lane : dispatcher_.lanes_ ) {
         if( lane != nullptr ) {
             taken += drain_from( *lane, handler );
+        }
+    }
+    if constexpr( requires( const Received &received ) { handler.asked( received ); } ) {
+        for( std::size_t i = 0; i < Dispatcher::most_parcels; ++i ) {
+            const std::unique_ptr<detail::Parcel> parcel = dispatcher_.parcel_for( 0 );
+            if( parcel == nullptr ) {
+                break;
+            }
+            handler.asked( detail::received_of( *parcel ) );
+            ++taken;
         }
     }
     return taken;

@@ -1,6 +1,7 @@
 export module sq.messaging:key;
 
 export import :name;
+export import :parcel;
 export import :src.value_type;
 export import :src.verb;
 import std;
@@ -61,9 +62,9 @@ class Key final
         const char *text_;
 };
 
-/** @brief Whether `K` is a `Key`. */
+/** @brief Whether `K` is a `Key`, or a `ParcelKey`: what names a place to send to. */
 template<typename K>
-inline constexpr bool is_key = false;
+inline constexpr bool is_key = is_parcel_key<K>;
 template<typename T, Verbs V, bool Uid>
 inline constexpr bool is_key<Key<T, V, Uid>> = true;
 
@@ -97,7 +98,8 @@ inline constexpr bool sends_as = [] {
  * mistake is a compile error, not a run-time one.
  */
 template<typename K, Verb verb, typename Value>
-concept sendable = is_key<std::remove_cvref_t<K>> && std::remove_cvref_t<K>::verbs.has( verb ) &&
+concept sendable = is_key<std::remove_cvref_t<K>> && !is_parcel_key<std::remove_cvref_t<K>> &&
+                   std::remove_cvref_t<K>::verbs.has( verb ) &&
                    ( std::is_same_v<Value, void>
                          ? std::is_same_v<typename std::remove_cvref_t<K>::value_type, void>
                          : detail::sends_as<typename std::remove_cvref_t<K>::value_type, Value> );

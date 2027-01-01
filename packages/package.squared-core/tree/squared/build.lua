@@ -276,6 +276,7 @@ local tests = {
   {"messaging", "value_cache_test", {"messaging"}},
   {"messaging", "watch_test", {"messaging"}},
   {"messaging", "workbench_test", {"messaging", "term"}},
+  {"messaging", "parcel_test", {"messaging"}},
 
   {"data", "zstd_test", {"data"}},
   {"data", "json_test", {"data"}},

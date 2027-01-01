@@ -1,5 +1,6 @@
 export module sq.messaging:telegram_ring;
 
+export import :parcel;
 export import :telegram;
 import std;
 
@@ -30,6 +31,8 @@ struct Received
         bool answer = false;
         /** Sent to everyone with a tag (`to_all`): the tag's short form (`Tag::brief`); 0: it was not. */
         std::uint16_t tag = 0;
+        /** A parcel, in place of a value: `unpack` opens it. */
+        detail::Parcel *parcel = nullptr;
 
         /**
          * @brief It without its bytes, to keep: for an `answer` later, once
@@ -39,6 +42,7 @@ struct Received
         {
             Received kept = *this;
             kept.data = {};
+            kept.parcel = nullptr;
             return kept;
         }
 
@@ -48,6 +52,18 @@ struct Received
             return { reinterpret_cast<const char *>( data.data() ), data.size() };
         }
 };
+
+/** @brief What a parcel of `key` holds, moved out of it; nothing when `received` is none of `key`'s. */
+template<typename T>
+[[nodiscard]] std::optional<T> unpack( const Received &received, const ParcelKey<T> &key )
+{
+    detail::Parcel *parcel = received.parcel;
+    if( parcel == nullptr || parcel->name != key.name() ||
+        parcel->type != &detail::parcel_type<T> ) {
+        return std::nullopt;
+    }
+    return std::optional<T>( std::move( static_cast<detail::ParcelOf<T> *>( parcel )->value ) );
+}
 
 /** @brief The value of `telegram`, as a key's type; nothing when it holds another. Text: a view of `data`. */
 template<typename T>
