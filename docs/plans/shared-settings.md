@@ -93,6 +93,15 @@ Weighed, and not done:
   and the faces would stay open (about 100 KB each). Worth a look if the
   page's RAM matters more one day.
 
+## The icons
+
+sqterm's cards had none because it did not open the symbols font its APK
+carries. They are cheap enough now for it to: `sq::icons::IconFont` reads the
+mapped file in place (it copied all 2.5 MB), keeps no second copy of its
+glyphs' pixels for a lost context (1 MB, the atlas is the copy), and takes the
+side of its atlas (256 is room for a settings screen's). About 3.5 MB less in
+sqIDE, and 64 KB and the texture in sqterm.
+
 ## Left
 
 - The player's cards have no icons: they come from the symbols font, 2.5 MB,
