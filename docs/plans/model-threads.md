@@ -471,25 +471,29 @@ service that has a provider. Waits on: Sprint 1.
 
 ### Sprint 5: models without the app
 
-Repos: squared, squared-pg's templates, sqterm and sqIDE to use it.
+Repos: squared, its template included. sqterm and sqIDE get it with their
+next copy of the template; until then they build and run as they did.
 
-- [ ] The dispatcher belongs to the process, and the stage comes and goes.
-- [ ] `app stop` leaves the models; `models stop` ends them.
-- [ ] An event with no one to take it never waits. 266 took 1,002 ms.
-- [ ] Every app packs the service. `background = true` stays and does nothing.
-- [ ] squared's own start: the line that says why, Android's question, the
-      warning with a button to its settings. A permission of the app's own is
-      one line in `build.lua`.
-- [ ] Models run on while the notification can be seen, and end with the app
+- [x] The dispatcher belongs to the process, and the stage comes and goes.
+- [x] `app stop` leaves the models; `models stop` ends them.
+- [x] An event with no one to take it never waits. 266 took 1,002 ms; 3,000
+      take 0.
+- [x] Every app packs the service. `background = true` stays and does nothing.
+- [x] squared's own start: the line that says why, Android's question, the
+      warning with a button to its settings.
+- [ ] A permission of the app's own is one line in `build.lua`. No app has
+      one that Android asks for; it waits for the first.
+- [x] Models run on while the notification can be seen, and end with the app
       when it cannot. Exit has them save first, with or without a window.
-- [ ] `ends_with_app`, for a model that should.
-- [ ] Headless apps.
+- [x] `ends_with_app`, for a model that should.
+- [x] Headless: `Dispatcher::launch`, models with no `App` and no stage.
 
-Done when: on the emulator, a shell started before `app stop` is there after
+Done when: on the phone, a shell started before `app stop` is there after
 `app start`, with what it printed in between. With the permission refused, the
 warning shows and nothing runs after the window closes. Exit with no window
 leaves each model's save as it was at that moment. sqterm and sqIDE build
-unchanged. Waits on: Sprint 1.
+unchanged. The tests do the first three with a stand-in for Android's part;
+on a phone they are still to do. Waits on: Sprint 1.
 
 ### Sprint 6: squared's own threads
 

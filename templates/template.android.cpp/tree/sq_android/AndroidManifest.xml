@@ -26,10 +26,10 @@
   There is no Java in this project. The activity, dev.squared.SquaredActivity,
   is a NativeActivity from squared's shim dex (about 1 KB, generated with no
   Java: tools/dexgen), whose one method of its own takes the text a keyboard
-  sends whole, a paste, which the NDK cannot read (squared's android/app/entry.cpp). With
-  BACKGROUND=1 (running in the background, app.keep_running) the build gives
-  the APK a copy of this file with squared's service in it; this file stays
-  as it is (sq_android/README.md).
+  sends whole, a paste, which the NDK cannot read (squared's android/app/entry.cpp).
+  The build gives the APK a copy of this file with squared's background
+  service in it, and the permissions that needs; this file stays as it is
+  (sq_android/README.md).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           package="{{package_name}}">

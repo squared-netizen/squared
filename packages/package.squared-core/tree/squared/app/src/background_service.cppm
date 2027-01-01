@@ -5,6 +5,13 @@ import std;
 export namespace sq::app
 {
 
+/** @brief Whether the person can see the app's notification. */
+enum class NotificationState : std::uint8_t {
+    on,        ///< It shows.
+    not_asked, ///< Android (13 and later) has not asked them yet: `ask_for_notification`.
+    off,       ///< They said no, or turned it off: only its settings can turn it on.
+};
+
 /**
  * @brief Running while the app is away: what the platform does to keep the
  * process, and its model, alive with the app off the screen (Android: a
@@ -38,6 +45,24 @@ class BackgroundService
 
         /** @brief Stop: the notification goes, and the wake lock if held. Idempotent. */
         virtual void stop_running() = 0;
+
+        /** @brief Whether its notification can be seen now. */
+        [[nodiscard]] virtual NotificationState notification() noexcept
+        {
+            return NotificationState::on;
+        }
+
+        /**
+         * @brief Have the platform ask, when it is `not_asked`: it does so once.
+         * `Application::resume` comes after their answer.
+         */
+        virtual void ask_for_notification() noexcept {}
+
+        /** @brief Show the platform's settings for the app's notifications. */
+        virtual void open_notification_settings() noexcept {}
+
+        /** @brief The app's name, as its icon has it; empty: not known. */
+        [[nodiscard]] virtual std::string_view app_name() const noexcept { return {}; }
 };
 
 } // namespace sq::app

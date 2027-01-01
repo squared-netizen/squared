@@ -72,9 +72,9 @@ template<typename F>
 template<typename M, typename... Args>
 [[nodiscard]] std::unique_ptr<Harness<M>> launch( Dispatcher &dispatcher, Args &&...args )
 {
-    const auto lane = dispatcher.open( detail::goes_by<M>(), detail::settings_of<M>() );
-    CHECK( lane.has_value() );
-    return std::make_unique<Harness<M>>( dispatcher, **lane, std::forward<Args>( args )... );
+    auto model = dispatcher.launch<M>( std::forward<Args>( args )... );
+    CHECK( model.has_value() );
+    return std::move( *model );
 }
 
 /// How many threads this process has.

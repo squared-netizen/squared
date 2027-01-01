@@ -213,6 +213,12 @@ class Application
      */
         virtual void surface_destroyed() {}
 
+        /**
+         * @brief The window closes for good (closed, or swiped from the recent
+         * apps), not to be made again for this launch: just before `dispose`.
+         */
+        virtual void closing() {}
+
         /** @brief Release logical and framework resources before destruction. */
         virtual void dispose() = 0;
 

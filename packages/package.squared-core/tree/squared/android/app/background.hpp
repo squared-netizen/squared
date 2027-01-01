@@ -16,7 +16,8 @@
 //
 // The notification: the app's title and text, tapped to open the app; Exit
 // (the app quits: QuitRequested, sent on the glue thread; with no activity
-// left, the service stops and the process ends); Acquire / Release wakelock
+// left, its models save and end, then the service stops and the process
+// ends); Acquire / Release wakelock
 // (PowerManager's partial wake lock: the CPU stays on with the screen off).
 // Never sticky: Android does not start it again by itself, in a process
 // where nothing has registered the natives.
@@ -55,6 +56,11 @@ class Background final : public sq::app::BackgroundService
         using Log = void ( * )( const char *line ) noexcept;
         void drain_log( Log out ) noexcept;
 
+        /// What Exit does with no activity left, on Android's UI thread, before
+        /// the process ends: the app's models save. No glue thread starts
+        /// meanwhile (set_glue waits).
+        void set_last_exit( void ( *models_end )() noexcept ) noexcept { last_exit_ = models_end; }
+
         /// Exit was tapped in the notification: true once, on the glue thread.
         [[nodiscard]] bool take_exit() noexcept { return exit_asked_.exchange( false ); }
 
@@ -68,6 +74,13 @@ class Background final : public sq::app::BackgroundService
         }
         bool keep_running( std::string_view title, std::string_view text ) override;
         void stop_running() override;
+        [[nodiscard]] sq::app::NotificationState notification() noexcept override;
+        void ask_for_notification() noexcept override;
+        void open_notification_settings() noexcept override;
+        [[nodiscard]] std::string_view app_name() const noexcept override
+        {
+            return app_name_.data();
+        }
 
     private:
         static jint on_start_command( JNIEnv *env, jobject service, jobject intent, jint flags,
@@ -77,6 +90,9 @@ class Background final : public sq::app::BackgroundService
 
         bool post() noexcept;
         void show( JNIEnv *env ) noexcept;
+        void make_channel( JNIEnv *env ) noexcept;
+        void show_settings( JNIEnv *env ) noexcept;
+        void read_app_name( JNIEnv *env ) noexcept;
         void set_wake_lock( JNIEnv *env, bool held ) noexcept;
         void exit( JNIEnv *env ) noexcept;
         [[nodiscard]] jobject service_intent( JNIEnv *env, const char *action ) noexcept;
@@ -90,6 +106,8 @@ class Background final : public sq::app::BackgroundService
         jobject context_{ nullptr }; ///< the application's context: a global reference
         jclass service_class_{ nullptr };
         int api_level_{ 0 };
+        std::array<char, 64> app_name_{};
+        void ( *last_exit_ )() noexcept { nullptr };
         std::atomic<bool> available_{ false };
 
         // What the App asked for: written on the glue thread, read on the UI's.
@@ -99,10 +117,14 @@ class Background final : public sq::app::BackgroundService
         std::uint8_t title_size_{ 0 };
         std::uint8_t text_size_{ 0 };
         bool want_running_{ false };
+        bool want_channel_{ false };
+        bool want_settings_{ false };
 
         // The glue thread that runs now: under its own lock, since the UI thread
         // wakes it while it may be ending.
-        std::mutex glue_mutex_;
+        // Recursive: Exit keeps it while the models end, whose App then says
+        // stop_running on the same thread.
+        std::recursive_mutex glue_mutex_;
         ALooper *glue_{ nullptr };
         Post post_{ nullptr };
         void *post_context_{ nullptr };

@@ -72,8 +72,8 @@ background ([Running in the background](#running-in-the-background)).
 | `workbench( at_once )` | how many jobs the workbench does at once ([messaging.md](messaging.md#work-that-takes-long)); 4 until said |
 | `running()`, `models()` | whether a model runs; how many, a `Composite` counting as one |
 | `quit()` | quit: the models save and stop, the platform closes the app |
-| `keep_running({ .title, .text })` | keep running while off the screen, with a notification saying so (below); false where the platform cannot, or the app did not declare it |
-| `stop_running()`, `keeps_running()` | stop that; whether it runs |
+| `keep_running({ .title, .text })` | what the notification says while the models go on without the window ([below](#running-in-the-background)) |
+| `stop_running()`, `keeps_running()` | the models end with the window instead; whether they go on |
 | `telegraph()` | the UI end of the Telegraph (`sq::messaging::TelegraphUi`): send to a model, read what they said |
 
 A model is a plain struct with `receive`, and optionally `start`, `tick`,
@@ -86,6 +86,7 @@ The App calls them through the Telegraph:
 | leaving the screen | `background( telegraph )`, then `save( sq::Save & )` if it has one: it may never come back. A model on the UI thread takes that turn at once |
 | coming back | `foreground( telegraph, elapsed )`, `elapsed` in milliseconds, deep sleep included |
 | short of memory | `low_memory( telegraph )` |
+| the window closed for good | goes on, while the notification shows ([below](#running-in-the-background)); otherwise as a quit |
 | a quit | `background`, if it was not already, then it is destroyed on its thread |
 
 **Quitting** comes from `app.quit()` or a `quit` tap. The model saves and
@@ -101,33 +102,71 @@ an app does not.
 
 ### Running in the background
 
-For a model whose work goes on with the app off the screen: a shell, a
-download, a long build. Android otherwise freezes a cached app's processes
-soon after it leaves the screen, and may end them.
+Your models go on when the window closes: the person swipes the app away, or
+the Console stops it. A notification says so for as long as they do, and can
+end them. There is nothing to write for it, and nothing to switch on:
 
 ```cpp
 void squared_main( sq::App &app )
 {
-    app.launch<Shell>();
-    app.keep_running( { .title = "sqterm", .text = "1 session" } );
+    app.launch<Shell>();           // goes on when the window closes
     app.stage.push<Terminal>();
 }
 ```
 
-| While it runs | |
-|---|---|
-| the notification | the title and text (each at most 63 bytes of UTF-8, cut at a character); tapped, it opens the app. Called again, the text changes |
-| Exit (in it) | the app gets `QuitRequested`, a quit: the model saves and stops, the service with it |
-| Acquire / Release wakelock (in it) | the CPU stays on with the screen off, until released or the service stops: the platform's own, the app is not told |
-| a swipe from the recent apps | the activity goes, the process and the model stay; the app opened again comes back to them (not a new launch) |
-| a quit, or `stop_running()` | the notification goes, and the wake lock |
+Opened again, the app runs `squared_main` from the start, or comes back to
+the screens it had. Either way `launch<Shell>()` finds the one that runs and
+hands it back (its arguments are for a new one), and the screens get the last
+value of everything it stated while nobody looked. What it only said once,
+an `event`, is lost while there is no window; it never waits for one.
 
-On Android it needs `BACKGROUND=1` in the app's Makefile (the service is
-squared's `dev.squared.ModelService`; the template's `sq_android/README.md`).
-Without it, or on a host build, `keep_running` returns false and does
-nothing else. Failure modes: false from `keep_running`; Android 13 and later
-ask for the notification permission the first time, and without it the
-service still runs with its notification hidden. Not bound to Lua.
+**When it ends:**
+
+| What happens | The models |
+|---|---|
+| a swipe from the recent apps, the window closed | go on, while the notification can be seen |
+| Exit, in the notification | save and end, with or without a window; then the app's process ends |
+| `app.quit()`, a `quit` tap | save and end |
+| Android ends the process, or it crashes | end: what they saved as the app left the screen is there at the next start |
+
+**The notification** is titled with your app's name and says "Working in the
+background". Give it your own words with `keep_running`, and again to change
+them:
+
+```cpp
+app.keep_running( { .title = "sqterm", .text = "1 session" } );
+```
+
+Tapped, it opens the app. It has Exit, and Acquire or Release wakelock, which
+keeps the CPU on with the screen off: the platform's own, the app is not told.
+
+**Android must allow it,** and squared sees to that. At the first open it says
+why in one line, then Android asks. Android asks once: "no" stands until the
+person changes it in the settings. So on a no, squared says that work stops
+when the app is closed, with a button to those settings. It says it once, and
+again only if the notification was on in between. A no locks nobody out: the
+app runs, and its models end with the window. An app with no such model never
+asks.
+
+**To end with the window instead,** an expert says so for one model:
+
+```cpp
+struct Player {
+    static constexpr sq::messaging::HarnessSettings harness{ .ends_with_app = true };
+```
+
+or for the app, in `squared_main`:
+
+| Call | Does |
+|---|---|
+| `stop_running()` | nothing goes on when the window closes, and there is no notification, until `keep_running` |
+| `keep_running( notice )` | the words; and for an app whose models are all on the UI thread, or end with it, the process kept running all the same. False when the platform cannot, or the notification is off |
+| `keeps_running()` | whether it shows now |
+
+A model on the UI thread (`on_ui_thread`) has no thread to go on with, so it
+ends with the window. On a host build nothing goes on and `keep_running`
+returns false. Each text is at most 63 bytes of UTF-8, cut at a character. Not
+bound to Lua.
 
 ## `sq::Stage`
 

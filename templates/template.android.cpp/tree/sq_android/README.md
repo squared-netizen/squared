@@ -20,7 +20,7 @@ squared's platform layer: the expert's way out. You should not need it.
 
 ## `AndroidManifest.xml`
 
-Two deliberate absences:
+Three deliberate absences:
 
 **No `<uses-sdk>`.** `minSdkVersion` and `targetSdkVersion` are passed to
 apkpack by the build (`app.min_sdk`, `app.target_sdk` in `build.lua`), so
@@ -35,9 +35,15 @@ builds never carry it. `app.debuggable = true` in `build.lua` sets it on a
 plain build too. Committing
 it here would ship a debuggable release.
 
-`android:hasCode="false"` and `android.app.NativeActivity` are what let this
-project have no Java: the APK carries no `classes.dex`, and the build needs a
-JDK only for signing.
+There is no Java in this project, and nothing of it is built: the APK's
+`classes.dex` is squared's own few classes, 2 KB, made without Java.
+
+**No background service either.** The build adds squared's to the copy the APK
+gets, with the permissions it needs: a foreground service, its notification
+and the wake lock. It is what lets your models go on when the window closes,
+with a notification that can end them (`App::keep_running` in squared's
+`docs/programmer/stage.md`). There is nothing to switch on. A model that
+should end with the window says `ends_with_app` in its `harness`.
 
 ## The icon
 

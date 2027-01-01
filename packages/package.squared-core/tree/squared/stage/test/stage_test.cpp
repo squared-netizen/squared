@@ -837,6 +837,24 @@ struct Scribe final
         std::string text_;
 };
 
+// Ends with the app, whatever the others do.
+inline constexpr sq::messaging::Key<std::int64_t, sq::messaging::state | sq::messaging::set> ends{
+    "ends.count"
+};
+struct Ends final
+{
+        static constexpr auto takes = sq::messaging::names_of( ends );
+        static constexpr sq::messaging::HarnessSettings harness{ .ends_with_app = true };
+        Ends() { ++made; }
+        ~Ends() { ++gone; }
+        void receive( sq::messaging::Telegraph &t, const sq::messaging::Received &r ) noexcept
+        {
+            static_cast<void>( t.state( ends, r.telegram.as_integer() ) );
+        }
+        static inline std::atomic<int> made{ 0 };
+        static inline std::atomic<int> gone{ 0 };
+};
+
 // --- squared_main, and how the test tells it what to do -------------------
 
 enum class Start : std::uint8_t {
@@ -845,6 +863,7 @@ enum class Start : std::uint8_t {
     no_model,
     two_models,
     one_composite,
+    goes_on,
     broken_layout,
 };
 
@@ -875,6 +894,10 @@ void squared_main( sq::App &app )
             break;
         case Start::one_composite:
             CHECK( ( app.launch<sq::messaging::Composite<Scribe, Tally>>() ) );
+            break;
+        case Start::goes_on:
+            CHECK( app.launch<Tally>() );
+            CHECK( app.launch<Ends>() );
             break;
         case Start::no_model:
         case Start::broken_layout:
@@ -2878,7 +2901,14 @@ struct Background final : sq::app::BackgroundService
         int stopped = 0;
         std::string title;
         std::string text;
+        sq::app::NotificationState state = sq::app::NotificationState::on;
+        int questions = 0;
+        int settings = 0;
         [[nodiscard]] bool available() const noexcept override { return declared; }
+        [[nodiscard]] sq::app::NotificationState notification() noexcept override { return state; }
+        void ask_for_notification() noexcept override { ++questions; }
+        void open_notification_settings() noexcept override { ++settings; }
+        [[nodiscard]] std::string_view app_name() const noexcept override { return "Demo"; }
         bool keep_running( std::string_view t, std::string_view x ) override
         {
             ++asked;
@@ -2962,6 +2992,150 @@ void keeps_running_in_the_background()
     CHECK( app.quit_requested() );
     app.dispose();
     CHECK( !background.running && background.stopped == 2 && !app.keeps_running() );
+    app.set_background_service( nullptr );
+}
+
+/// Models go on by themselves, with squared's notification and no word of the
+/// app's: through a closed window, and the Console's `app stop`.
+void models_go_on()
+{
+    using State = sq::app::NotificationState;
+    start = Start::goes_on;
+    reports.clear();
+    const std::string local = private_files( "goes_on" );
+    Background background;
+    sq::App &app = the_app;
+    app.set_background_service( &background );
+    const int made = Ends::made;
+    const int gone = Ends::gone;
+    const int mains_before = mains;
+    {
+        Platform platform( assets_directory(), local );
+        platform.open( app );
+        CHECK( app.models() == 2 && app.keeps_running() );
+        CHECK( background.asked == 1 && background.title == "Demo" &&
+               background.text == "Working in the background" );
+        CHECK( app.telegraph().set( tally, std::int64_t{ 5 } ) == sq::messaging::SendResult::sent );
+        CHECK( comes_to_be( platform, app, tally, 5 ) );
+        app.background();
+        app.closing(); // swiped from the recent apps
+        app.dispose();
+    }
+    CHECK( app.models() == 1 && Ends::gone == gone + 1 && background.running );
+    {
+        // Opened again: squared_main runs, and its launch hands back Tally,
+        // which still has its count; the other is a new one.
+        app.set_background_service( &background );
+        Platform platform( assets_directory(), local );
+        platform.open( app );
+        CHECK( mains == mains_before + 2 && app.models() == 2 );
+        platform.frame( app );
+        CHECK( app.telegraph().value( tally ) == 5 ); // known at once, and not from a save
+        CHECK( app.telegraph().set( tally, std::int64_t{ 1 } ) == sq::messaging::SendResult::sent );
+        CHECK( comes_to_be( platform, app, tally, 6 ) );
+        CHECK( app.telegraph().set( ends, std::int64_t{ 1 } ) == sq::messaging::SendResult::sent );
+        CHECK( comes_to_be( platform, app, ends, 1 ) ); // its thread has made it by now
+        CHECK( Ends::made == made + 2 );
+
+        // The Console's `app stop` and `app start`.
+        app.stop();
+        CHECK( app.models() == 1 && app.stage.depth() == 0 && background.running );
+        platform.open( app );
+        CHECK( mains == mains_before + 3 && app.models() == 2 );
+        platform.frame( app );
+        CHECK( app.telegraph().value( tally ) == 6 );
+        CHECK( std::ranges::none_of( reports, []( const std::string &line ) {
+            return line.starts_with( "app: launch" );
+        } ) );
+
+        // `models stop`: they save and end, and so does the notification.
+        app.stop_models();
+        CHECK( app.models() == 0 && !background.running && !app.keeps_running() );
+        CHECK( app.stage.depth() == 1 );
+        app.quit();
+        app.dispose();
+    }
+    CHECK( Ends::made == Ends::gone + made - gone );
+
+    // Exit with no window: what was not saved yet is, before they end.
+    {
+        app.set_background_service( &background );
+        Platform platform( assets_directory(), local );
+        platform.open( app );
+        CHECK( comes_to_be( platform, app, tally, 6 ) ); // what `models stop` kept
+        app.background();
+        app.closing();
+        app.dispose();
+        app.exit();
+        CHECK( app.models() == 0 && !background.running );
+        CHECK( std::filesystem::exists( local + "/squared/notification.told" ) == false );
+    }
+
+    // Android has not asked yet: squared says why first, and the models go on
+    // once the answer is yes.
+    background.state = State::not_asked;
+    {
+        app.set_background_service( &background );
+        Platform platform( assets_directory(), local );
+        platform.open( app );
+        CHECK( !app.keeps_running() && !background.running && background.questions == 0 );
+        platform.frame( app );
+        platform.frame( app );
+        CHECK( app.stage.panes() == 1 && app.stage.pane_open( "squared_notification_ask" ) );
+        tap( app, "Continue" );
+        platform.frame( app );
+        CHECK( background.questions == 1 && app.stage.panes() == 0 );
+        background.state = State::on;
+        app.resume(); // Android's question went away
+        CHECK( app.keeps_running() && background.running );
+        app.quit();
+        app.dispose();
+    }
+
+    // Said no: told once what that means, and nothing goes on unseen.
+    background.state = State::off;
+    background.asked = 0;
+    for( const int opening_number : { 1, 2 } ) {
+        app.set_background_service( &background );
+        Platform platform( assets_directory(), local );
+        platform.open( app );
+        platform.frame( app );
+        platform.frame( app );
+        CHECK( app.models() == 2 && !app.keeps_running() );
+        CHECK( app.stage.panes() == ( opening_number == 1 ? 1U : 0U ) );
+        if( opening_number == 1 ) {
+            tap( app, "Open settings" );
+            platform.frame( app );
+            CHECK( background.settings == 1 && app.stage.panes() == 0 );
+        }
+        app.background();
+        app.closing();
+        CHECK( app.models() == 0 ); // with the window
+        app.dispose();
+    }
+    CHECK( background.asked == 0 );
+
+    // Turned on again in the settings: they go on, and a later no is told again.
+    {
+        app.set_background_service( &background );
+        Platform platform( assets_directory(), local );
+        platform.open( app );
+        background.state = State::on;
+        app.resume();
+        CHECK( app.keeps_running() && background.running );
+        background.state = State::off;
+        app.resume();
+        CHECK( !app.keeps_running() && !background.running );
+        platform.frame( app );
+        CHECK( app.stage.pane_open( "squared_notification_off" ) );
+        // The app says that nothing goes on: no notification, no word of it.
+        app.stop_running();
+        background.state = State::on;
+        app.resume();
+        CHECK( !app.keeps_running() );
+        app.quit();
+        app.dispose();
+    }
     app.set_background_service( nullptr );
 }
 
@@ -3581,6 +3755,7 @@ int main()
     a_swipe_starts_fresh();
     ends_are_told();
     keeps_running_in_the_background();
+    models_go_on();
     a_pinch_zooms_the_ui();
     frames_after_a_build_allocate_nothing();
     navigation_from_act_waits();

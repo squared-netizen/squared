@@ -173,9 +173,45 @@ void Telegraph::publish_held() noexcept
     }
 }
 
+// No screen takes what the UI is told, and none may for hours: the model
+// takes it back off the ring itself. Its states it keeps, the latest of each,
+// for the next screen; the events were for who saw them. False when a screen
+// is there, or nothing came off.
+bool Telegraph::make_room_unseen() noexcept
+{
+    if( !dispatcher_.ui_away_.load( std::memory_order_acquire ) ) {
+        return false;
+    }
+    // The ring has one reader: the UI, or while it is away who holds this.
+    const std::scoped_lock hold_reader( dispatcher_.away_mutex_ );
+    if( !dispatcher_.ui_away_.load( std::memory_order_relaxed ) ) {
+        return false;
+    }
+    bool made = false;
+    while( const auto received = lane_.to_ui.front() ) {
+        const Telegram &telegram = received->telegram;
+        // One held back already is newer than what the ring has of it.
+        const bool keep =
+            telegram.verb() == Verb::state &&
+            ( lane_.held == nullptr || lane_.held->values.bindings( telegram.address() ) == 0 );
+        if( keep && hold( telegram, received->data ) == SendResult::full ) {
+            break;
+        }
+        lane_.to_ui.pop();
+        made = true;
+    }
+    return made;
+}
+
 template<typename F>
 bool Telegraph::wait_for_room( F attempt ) noexcept
 {
+    if( make_room_unseen() && attempt() ) {
+        return true;
+    }
+    if( dispatcher_.ui_away_.load( std::memory_order_relaxed ) ) {
+        return false; // no one to wait for
+    }
     // Inline, the UI cannot drain while the model waits: `full` at once.
     if( !lane_.threaded || telegraph_size::wait_ms == 0 ) {
         return false;
@@ -1083,8 +1119,23 @@ SendResult TelegraphUi::send_answer( const Received &request, const Telegram &te
     return said( dispatcher_.stations_[request.from].leave( mark.on( answer ), data ) );
 }
 
+void TelegraphUi::away( bool is ) noexcept
+{
+    // Taken and let go around the change: who read the rings before is done.
+    const std::scoped_lock hold( dispatcher_.away_mutex_ );
+    dispatcher_.ui_away_.store( is, std::memory_order_release );
+}
+
+bool TelegraphUi::is_away() const noexcept
+{
+    return dispatcher_.ui_away_.load( std::memory_order_relaxed );
+}
+
 bool TelegraphUi::ready_to_sleep() noexcept
 {
+    if( is_away() ) {
+        return true; // a model may be reading the rings
+    }
     if( !dispatcher_.own_.empty() ) {
         return false;
     }

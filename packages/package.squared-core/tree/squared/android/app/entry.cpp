@@ -1595,6 +1595,11 @@ struct Platform
                            ? 1
                            : 0;
             refused +=
+                console.add( "models", "models [stop]: the app's models; stop: they save and end",
+                             models_command, this ) != Added::added
+                    ? 1
+                    : 0;
+            refused +=
                 console.add( "screens",
                              "screens [read | low-memory]: the screen stack, its panes and what "
                              "each keeps; read: the words on screen and where, in pixels; "
@@ -1675,14 +1680,13 @@ struct Platform
                 app.surface_destroyed();
             }
             unwatch_wake();
+            app.stop(); // the models go on, if the notification shows
             app.dispose();
             if( text_input.active() ) {
                 text_input.stop();
             }
-            std::destroy_at( &app );
-            std::construct_at( &app );
 #ifdef SQUARED_CONSOLE
-            telegraph_tools.attach();
+            telegraph_tools.attach(); // the dispatcher may be a new one
 #endif
             created = false;
             app_stopped = true;
@@ -1705,12 +1709,6 @@ struct Platform
                 SQ_LOGI( "app: starts when the window returns" );
                 return;
             }
-            // A create() that failed may have left the object half made.
-            std::destroy_at( &app );
-            std::construct_at( &app );
-#ifdef SQUARED_CONSOLE
-            telegraph_tools.attach();
-#endif
             if( !start_app() ) {
                 app_stopped = true;
                 return;
@@ -1718,6 +1716,31 @@ struct Platform
             app.surface_created( graphics );
             sync_size( true );
             SQ_LOGI( "app: started" );
+        }
+
+        /// `models`: what runs, and where; `models stop`: all of them save and end.
+        static void models_command( sq::console::Console &out, const sq::console::Args &args,
+                                    void *context ) noexcept
+        {
+            auto &self = *static_cast<Platform *>( context );
+            if( args.text( 1 ) == "stop" ) {
+                self.app.stop_models();
+                out.print( "models: saved and ended" );
+                return;
+            }
+            if( !args.text( 1 ).empty() ) {
+                out.print( "models: models, or models stop", sq::console::Level::error );
+                return;
+            }
+            const sq::messaging::TelegraphUi &ui = self.app.telegraph();
+            for( std::size_t i = 0; i < ui.models(); ++i ) {
+                const std::string_view type = ui.model_stats( i ).type;
+                out.printf( sq::console::Level::info, "  %.*s", static_cast<int>( type.size() ),
+                            type.data() );
+            }
+            out.printf( sq::console::Level::info, "models: %zu running; they %s", ui.models(),
+                        self.app.keeps_running() ? "go on when the app closes"
+                                                 : "end when the app closes" );
         }
 
         static void app_command( sq::console::Console &out, const sq::console::Args &args,
@@ -2055,6 +2078,7 @@ struct Platform
             app.set_saved_state(
                 { static_cast<const std::byte *>( saved_state.get() ), saved_state_size } );
             // Before create: squared_main may ask to keep running at once.
+            static_cast<void>( jni() ); // attached: the App asks Android about its notification
             app.set_background_service( &sq_android::background() );
             const bool made = app.create( runtime );
             app.set_saved_state( {} );
@@ -2286,6 +2310,22 @@ struct Platform
         /// The application asked to go to the background (back at its root):
         /// the task moves back, as Home does. Through the UI thread; from here
         /// when there is none (the manifest without squared_on_create).
+        /// Android's word for it: the activity ends for good (closed, or swiped
+        /// from the recent apps), not to be made again, as for a rotation.
+        [[nodiscard]] bool is_finishing() noexcept
+        {
+            JNIEnv *java = jni();
+            if( java == nullptr ) {
+                return false;
+            }
+            jclass type = java->GetObjectClass( activity );
+            jmethodID ask = java->GetMethodID( type, "isFinishing", "()Z" );
+            const bool is = ask != nullptr && java->CallBooleanMethod( activity, ask ) == JNI_TRUE;
+            java->ExceptionClear();
+            java->DeleteLocalRef( type );
+            return is;
+        }
+
         void to_background()
         {
             if( !post_ui_job( native_activity, UiJob::to_back ) ) {
@@ -2918,6 +2958,9 @@ void android_main( android_app *app )
         platform->detach();
         platform->unwatch_wake();
         if( platform->created ) {
+            if( platform->is_finishing() ) {
+                platform->app.closing(); // for good: a swipe, not a new window to come
+            }
             platform->app.dispose();
         }
         // After dispose: a quit stops the background service, through the pipe.
@@ -3068,6 +3111,7 @@ extern "C" JNIEXPORT void squared_on_create( ANativeActivity *activity, void *sa
     // Running in the background (build.lua: background = true): the service's natives, once
     // a process, through this activity's class loader.
     static_cast<void>( sq_android::background().attach( activity ) );
+    sq_android::background().set_last_exit( []() noexcept { process_app().exit(); } );
     // A paste, and the Paste key: SquaredActivity's dispatchKeyEvent.
     attach_keyboard( activity );
 #ifdef SQUARED_TOOL_API

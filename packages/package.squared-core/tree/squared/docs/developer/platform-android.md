@@ -17,7 +17,7 @@ android/app/background.hpp/.cpp    running in the background: the service, its n
 | What | Where |
 | --- | --- |
 | Its name: the log's tag, the clipboard's label | `app.name` in `build.lua` |
-| The background service, the tool API the `sqterm-*` commands use | `app.background`, `app.tool_api` in `build.lua` |
+| The tool API the `sqterm-*` commands use | `app.tool_api` in `build.lua` |
 | A window held landscape (or upright) that turns with the phone while the keyboard is up, to type as it is held | `app.turn_to_type` in `build.lua` |
 | Its package, label, icon and permissions | `sq_android/` (the manifest, `res/`) |
 | Its screens and its model | `squared_main` |
@@ -101,33 +101,50 @@ character without them and the modifiers). What does not arrive: an
 input method's composition (accents built from two keys, CJK input, emoji),
 which needs a Java `InputConnection`. The volume keys are left to Android.
 
-**Running in the background** (`app.background = true` in `build.lua`;
-`background.hpp/.cpp`). For an app whose work goes on with the app off the
-screen (a shell, a download): `app.keep_running({.title = ..., .text = ...})`
-in `squared_main` starts a foreground service, `dev.squared.ModelService`,
-with a notification saying so, so Android neither freezes nor ends the
-process; and a swipe from the recent apps no longer starts the app afresh.
-The notification opens the app when tapped, and has **Exit** (the app gets
-`QuitRequested` and quits; with no activity left, the service stops and the
-process ends) and **Acquire / Release wakelock** (the CPU stays on with the
-screen off). Quitting stops it, as does `app.stop_running()`.
+**Running in the background** (`background.hpp/.cpp`; for every app, with
+nothing to switch on: since 1.86.0 and template.android.cpp 0.20.0). The
+App's models go on when the window closes, and Android freezes or ends a
+process like that unless it runs a foreground service with a notification.
+That is `dev.squared.ModelService`. When to start it, and what the person is
+asked and told, is `sq::App`'s ([stage.md](stage.md#running-in-the-background-126));
+this is how. The notification opens the app when tapped, and has **Exit** and
+**Acquire / Release wakelock** (the CPU stays on with the screen off).
+
+*Exit* with an activity is `QuitRequested`, a quit. With none, the glue's
+thread is gone and the models are all that runs: Android's main thread calls
+`App::exit` (`set_last_exit`), which has each model save and waits for its
+thread, then stops the service and ends the process. It holds `glue_mutex_`
+from the look to the end, so an activity made in that moment waits at
+`set_glue` and goes with the process.
+
+*The permission.* Apps made here target SDK 28. For those Android 13 and
+later ask when the app makes its first notification channel, once: a no
+stands until the app is installed again or the person changes it in the
+settings. So `ask_for_notification` makes the channel, and nothing else, and
+the App says why first. `notification()` reads `areNotificationsEnabled` and
+the channel's importance, on the glue's thread: no channel yet and not
+enabled is `not_asked`. Without the permission the service would run with its
+notification hidden. squared does not let it: what goes on must be seen, and
+must be there to end.
+
+*The activity's end.* `onDestroy` asks `isFinishing()`: true for a swipe or a
+close, and `App::closing` runs before `dispose`; false for a rotation or a
+dark-mode switch, which another activity follows.
 
 The service is a shim from squared's `tools/dexgen` (a constructor and three
-native methods, 812 bytes with the Console's): `BACKGROUND=1` packs it as the
-APK's `classes.dex`, and gives the APK a copy of your manifest with the
-service, `android:hasCode="true"` and the permissions it needs
-(`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `WAKE_LOCK`,
-`POST_NOTIFICATIONS`); your manifest is not edited. The service is declared
-`android:foregroundServiceType="specialUse"`, with the subtype property
-Android 14 asks for: an app that targets SDK 34 or later (the template's
-default) is stopped with `MissingForegroundServiceTypeException` when it
-starts a foreground service whose type the manifest does not declare. A
-specialUse service has no time limit, unlike dataSync from Android 15; an app
-published on Google Play explains its use in the Play Console. The natives are registered as the activity is made, through its class
-loader. Android 13 and later ask for the notification permission the first
-time, while the app is on screen; without it the service still runs, its
-notification hidden. Without `BACKGROUND=1`, `keep_running` returns false and
-the log says why.
+native methods). The template's build packs it in the APK's `classes.dex`,
+and gives the APK a copy of your manifest with the service and the
+permissions it needs (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`,
+`WAKE_LOCK`, `POST_NOTIFICATIONS`); your manifest is not edited. The service
+is declared `android:foregroundServiceType="specialUse"`, with the subtype
+property Android 14 asks for: an app that targets SDK 34 or later is stopped
+with `MissingForegroundServiceTypeException` when it starts a foreground
+service whose type the manifest does not declare. A specialUse service has no
+time limit, unlike dataSync from Android 15; an app published on Google Play
+explains its use in the Play Console. The natives are registered as the
+activity is made, through its class loader. In an APK without the service (an
+older template) `available()` is false, the log says so, and the models end
+with the window as before.
 
 **The clipboard.** `entry.cpp` also hands the `App` a
 `sq::app::ClipboardService` (`set_clipboard_service`, after `create()`):
@@ -146,8 +163,9 @@ scroll back, hold the input row for half a second to paste, `[x]` or Back
 to close. `copy` puts lines on the clipboard. Every other touch, and every
 key while it is closed, reaches the `App` as before.
 
-`app stop` disposes the `App` and puts a fresh, uncreated one in its place;
-`app start` creates it and hands it the surface again, as at launch;
+`app stop` disposes the `App` and calls `App::stop`: its screens go, and its
+models go on if the notification shows (until 1.86.0 the `App` was destroyed
+and made again); `app start` creates it and hands it the surface, as at launch;
 `app restart` does both. The process, the window, the graphics context and
 the Console stay, so this recovers from a stuck screen or bad state, not from
 a crash. While stopped, no method of the `App` is called and the screen is

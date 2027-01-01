@@ -709,6 +709,26 @@ model's thread never touches the UI's end, nor the UI the model; on its own
 thread the model is not reachable from the UI at all. Failure modes: none
 returned; a thread the system cannot make ends the program at start.
 
+`ends_with_app = true` ends the model with the app's window; left alone, it
+goes on ([stage.md](stage.md#running-in-the-background)).
+
+**With no window at all.** Models need no stage and no `App`. A tool or a
+test makes the dispatcher and launches them on it, and is their UI:
+
+```cpp
+sq::messaging::Dispatcher dispatcher;
+const auto git = dispatcher.launch<Git>( "~/squared" );       // on a thread of its own
+const auto log = dispatcher.launch<Log>( on_ui_thread );      // or here: (*log)->turn()
+dispatcher.ui().do_( names::git_refresh );
+```
+
+`launch` gives the harness, or the `LaunchRefusal` of a name that is taken. A
+model ends with its harness, which goes before the dispatcher; nothing is
+saved, since that is the App's. With every model on this thread and
+`dispatcher.workbench( 0 )` there are no threads at all, and the same run
+gives the same result every time. `sq::walk::Headless` is the other half: an
+App with its screens, and no window.
+
 **Waiting for room.** On its own thread, a model whose `event` finds the ring
 full, or whose `state` finds the pending table full too, waits up to
 `TELEGRAPH_WAIT_MS` (100 ms) for the UI to drain, then gets `full`. Inline,
