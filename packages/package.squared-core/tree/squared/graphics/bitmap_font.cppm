@@ -4,6 +4,7 @@ export import :src.bitmap_font_error;
 export import :src.bitmap_font_info;
 export import :src.bitmap_font_page;
 export import :src.bitmap_font_parse_limits;
+export import :src.bitmap_font_parts;
 export import :src.bitmap_glyph;
 export import :src.bitmap_kerning;
 import std;
@@ -32,6 +33,14 @@ class BitmapFont final
      */
         [[nodiscard]] BitmapFontResult load( std::string_view descriptor,
                                              const BitmapFontParseLimits &limits = {} ) noexcept;
+
+        /**
+         * @brief A font from its numbers, with no descriptor to write and read
+         * back (`font::BakedFont`'s). Held to what `load` holds one to.
+         * @return True after taking the parts; else the first failure, `at` the
+         * glyph's place in the parts, and this font unchanged.
+         */
+        [[nodiscard]] BitmapFontResult set( BitmapFontParts parts ) noexcept;
 
         /** @brief Remove all parsed metadata and return to the invalid state. */
         void clear() noexcept;
@@ -63,10 +72,9 @@ class BitmapFont final
         int page_width_{ 0 };
         int page_height_{ 0 };
         std::vector<BitmapFontPage> pages_;
+        /// By code point, and by pair: found by halving, no map beside them.
         std::vector<BitmapGlyph> glyphs_;
         std::vector<BitmapKerning> kernings_;
-        std::unordered_map<char32_t, std::size_t> glyph_indices_;
-        std::unordered_map<std::uint64_t, int> kerning_amounts_;
 };
 
 } // namespace sq::graphics

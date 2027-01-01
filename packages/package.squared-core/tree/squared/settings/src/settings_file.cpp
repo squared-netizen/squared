@@ -5,6 +5,7 @@ module sq.settings;
 import std;
 import sq.data;
 import sq.files;
+import sq.gui;
 import sq.preferences;
 import sq.stage;
 
@@ -195,12 +196,6 @@ bool declares_again( const preferences::Preferences &kept, const SettingSection 
 
 } // namespace
 
-Settings *start_settings( Stage &stage, std::string_view app_id, StandardSettings standard,
-                          SettingsError *file_error )
-{
-    return start_settings( stage, app_id, { .standard = standard, .file_error = file_error } );
-}
-
 Settings *start_settings( Stage &stage, std::string_view app_id, const SettingsStart &start )
 {
     SettingsError *const file_error = start.file_error;
@@ -224,12 +219,20 @@ Settings *start_settings( Stage &stage, std::string_view app_id, const SettingsS
         settings->register_view();
         return &*settings;
     }
-    if( files == nullptr ) {
+    // With no preferences there are no Settings to apply a look: a game's own
+    // is set all the same (any other app's, the Stage has from the start).
+    const auto without = [&]() -> Settings * {
+        if( const gui::BuiltInLook *own = gui::find_built_in_look( start.game_look ) ) {
+            stage.set_look( own->tokens() );
+        }
         return nullptr;
+    };
+    if( files == nullptr ) {
+        return without();
     }
     auto opened = preferences::Preferences::open( *files, app_id );
     if( !opened.has_value() ) {
-        return nullptr;
+        return without();
     }
     kept.emplace( std::move( *opened ) );
     preferences::set_current( &*kept ); // what app code reads its settings through
@@ -241,9 +244,9 @@ Settings *start_settings( Stage &stage, std::string_view app_id, const SettingsS
             static_cast<preferences::Preferences *>( context )->use_files( moved );
         },
         &*kept ) );
-    settings.emplace( stage, *kept, start.standard );
-    if( !start.default_look.empty() ) {
-        static_cast<void>( settings->set_default_look( start.default_look ) );
+    settings.emplace( stage, *kept );
+    if( !start.game_look.empty() ) {
+        static_cast<void>( settings->set_game_look( start.game_look ) );
     }
     settings->set_version( start.version, start.migrate );
     for( const SettingSection &section : start.sections ) {

@@ -363,7 +363,7 @@ void built_in_looks_and_their_cartridges()
 {
     // Squared's built-in looks, the default first, each found by its id.
     const std::span<const BuiltInLook> looks = built_in_looks();
-    CHECK( looks.size() == 4 && looks[0].id == "look.dark" );
+    CHECK( looks.size() == 4 && &looks[0] == &default_look() && looks[0].id == "look.motif-light" );
     CHECK( find_built_in_look( "look.bunker" ) != nullptr &&
            find_built_in_look( "look.bunker" )->title == "Bunker" );
     CHECK( find_built_in_look( "look.motif-light" ) != nullptr &&

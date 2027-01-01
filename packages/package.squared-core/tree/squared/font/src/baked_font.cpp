@@ -30,44 +30,31 @@ constexpr std::array<CodeRange, 19> interface_ranges{ {
     { 0x2713, 0x2718 }, // check marks, crosses
 } };
 
-/// A glyph rendered, kept until it is placed: render's bitmap is the face's
-/// until the next one.
-struct Rendered
-{
-        char32_t code = 0;
-        std::vector<std::uint8_t> coverage{};
-        std::uint16_t width = 0;
-        std::uint16_t height = 0;
-        std::int16_t left = 0;
-        std::int16_t top = 0;
-        std::int16_t advance = 0;
-        std::uint16_t x = 0;
-        std::uint16_t y = 0;
-};
-
-/// Shelves, tallest first, a texel apart: true when all fit `width` by `height`.
-bool place( std::vector<Rendered *> &order, std::uint16_t width, std::uint16_t height ) noexcept
+/// Shelves, tallest first (`order`), a texel apart: true when all fit `width` by `height`.
+bool place( std::span<BakedGlyph> glyphs, std::span<const std::uint16_t> order, std::uint16_t width,
+            std::uint16_t height ) noexcept
 {
     constexpr int gap = 1;
     int x = gap;
     int y = gap;
     int shelf = 0;
-    for( Rendered *glyph : order ) {
-        if( glyph->width == 0 || glyph->height == 0 ) {
+    for( const std::uint16_t at : order ) {
+        BakedGlyph &glyph = glyphs[at];
+        if( glyph.width == 0 || glyph.height == 0 ) {
             continue;
         }
-        if( x + glyph->width + gap > width ) {
+        if( x + glyph.width + gap > width ) {
             x = gap;
             y += shelf + gap;
             shelf = 0;
         }
-        if( x + glyph->width + gap > width || y + glyph->height + gap > height ) {
+        if( x + glyph.width + gap > width || y + glyph.height + gap > height ) {
             return false;
         }
-        glyph->x = static_cast<std::uint16_t>( x );
-        glyph->y = static_cast<std::uint16_t>( y );
-        x += glyph->width + gap;
-        shelf = std::max<int>( shelf, glyph->height );
+        glyph.x = static_cast<std::uint16_t>( x );
+        glyph.y = static_cast<std::uint16_t>( y );
+        x += glyph.width + gap;
+        shelf = std::max<int>( shelf, glyph.height );
     }
     return true;
 }
@@ -79,94 +66,124 @@ std::span<const CodeRange> interface_codes() noexcept
     return interface_ranges;
 }
 
-std::optional<BakedFont> bake( FontSet &fonts, std::span<const CodeRange> codes,
-                               std::uint16_t pixels, std::string_view page_file,
-                               std::uint16_t largest )
+FontBaker::FontBaker( FontSet &fonts, std::span<const CodeRange> codes, std::uint16_t pixels,
+                      std::uint16_t largest )
+    : fonts_( fonts )
+    , codes_( codes )
+    , largest_( largest )
 {
-    if( fonts.size() == 0 || pixels == 0 || !fonts.set_pixel_size( pixels ).has_value() ) {
-        return std::nullopt;
+    if( fonts.size() == 0 || pixels == 0 || codes.empty() ||
+        !fonts.set_pixel_size( pixels ).has_value() ) {
+        codes_ = {}; // nothing to do, and nothing to take
+        return;
     }
-    std::vector<Rendered> glyphs;
+    baked_.pixels = pixels;
+    baked_.line_height = fonts.metrics().cell_height;
+    baked_.base = fonts.metrics().ascender;
+    next_ = codes.front().first;
+    std::size_t most = 0;
     for( const CodeRange range : codes ) {
-        for( char32_t code = range.first; code <= range.last && code >= range.first; ++code ) {
-            const std::optional<GlyphBitmap> bitmap = fonts.render( code, {} );
-            if( !bitmap ) {
-                continue;
-            }
-            Rendered glyph{ .code = code,
-                            .width = bitmap->width,
-                            .height = bitmap->height,
-                            .left = bitmap->left,
-                            .top = bitmap->top,
-                            .advance = bitmap->advance };
-            glyph.coverage.reserve( std::size_t{ glyph.width } * glyph.height );
-            for( std::uint16_t row = 0; row < glyph.height; ++row ) {
-                const std::span<const std::uint8_t> line = bitmap->row( row );
-                glyph.coverage.insert( glyph.coverage.end(), line.begin(), line.end() );
-            }
-            glyphs.push_back( std::move( glyph ) );
+        most += range.last >= range.first ? std::size_t{ range.last - range.first } + 1 : 0;
+    }
+    most = std::min<std::size_t>( most, std::numeric_limits<std::uint16_t>::max() );
+    baked_.glyphs.reserve( most );
+    inked_.reserve( most );
+}
+
+void FontBaker::render_next()
+{
+    const CodeRange range = codes_[range_];
+    const char32_t code = next_;
+    // The next one: in this range, or the next range's first.
+    if( code >= range.last ) {
+        ++range_;
+        next_ = range_ < codes_.size() ? codes_[range_].first : 0;
+    } else {
+        ++next_;
+    }
+    if( code > range.last || baked_.glyphs.size() == baked_.glyphs.capacity() ) {
+        return;
+    }
+    const std::optional<GlyphBitmap> bitmap = fonts_.render( code, {} );
+    if( !bitmap ) {
+        return;
+    }
+    inked_.push_back( static_cast<std::uint32_t>( ink_.size() ) );
+    for( std::uint16_t row = 0; row < bitmap->height; ++row ) {
+        ink_.append_range( bitmap->row( row ) );
+    }
+    baked_.glyphs.push_back( { .code = code,
+                               .width = bitmap->width,
+                               .height = bitmap->height,
+                               .x_offset = bitmap->left,
+                               .y_offset = static_cast<std::int16_t>( baked_.base - bitmap->top ),
+                               .advance = bitmap->advance } );
+}
+
+bool FontBaker::step( std::chrono::nanoseconds time )
+{
+    const auto started = std::chrono::steady_clock::now();
+    while( range_ < codes_.size() ) {
+        render_next();
+        if( std::chrono::steady_clock::now() - started >= time ) {
+            break;
         }
     }
-    if( glyphs.empty() ) {
+    return range_ >= codes_.size();
+}
+
+std::optional<BakedFont> FontBaker::take()
+{
+    if( range_ < codes_.size() || baked_.glyphs.empty() ) {
         return std::nullopt;
     }
-    std::vector<Rendered *> order;
-    order.reserve( glyphs.size() );
-    for( Rendered &glyph : glyphs ) {
-        order.push_back( &glyph );
-    }
-    std::ranges::stable_sort( order, std::ranges::greater{}, &Rendered::height );
+    std::vector<std::uint16_t> order( baked_.glyphs.size() );
+    std::iota( order.begin(), order.end(), std::uint16_t{ 0 } );
+    // Of one height, in their own order: the same page every time.
+    std::ranges::sort( order, [this]( std::uint16_t a, std::uint16_t b ) {
+        const std::uint16_t a_height = baked_.glyphs[a].height;
+        const std::uint16_t b_height = baked_.glyphs[b].height;
+        return a_height != b_height ? a_height > b_height : a < b;
+    } );
 
     // The smallest page that holds them: square, or twice as wide as tall.
-    std::uint16_t width = 0;
-    std::uint16_t height = 0;
-    for( std::uint32_t side = 64; side <= largest && width == 0; side *= 2 ) {
+    // The first that fits is where they stay.
+    for( std::uint32_t side = 64; side <= largest_ && baked_.width == 0; side *= 2 ) {
         for( const std::uint32_t wide : { side, side * 2 } ) {
-            if( wide <= largest && place( order, static_cast<std::uint16_t>( wide ),
-                                          static_cast<std::uint16_t>( side ) ) ) {
-                width = static_cast<std::uint16_t>( wide );
-                height = static_cast<std::uint16_t>( side );
+            if( wide <= largest_ && place( baked_.glyphs, order, static_cast<std::uint16_t>( wide ),
+                                           static_cast<std::uint16_t>( side ) ) ) {
+                baked_.width = static_cast<std::uint16_t>( wide );
+                baked_.height = static_cast<std::uint16_t>( side );
                 break;
             }
         }
     }
-    if( width == 0 ) {
+    if( baked_.width == 0 ) {
+        baked_ = {};
         return std::nullopt;
     }
-    // Placed again at the size chosen: a failed larger try moved them.
-    static_cast<void>( place( order, width, height ) );
-
-    BakedFont baked;
-    baked.width = width;
-    baked.height = height;
-    baked.glyphs = glyphs.size();
-    baked.coverage.assign( std::size_t{ width } * height, 0 );
-    for( const Rendered &glyph : glyphs ) {
+    baked_.coverage.assign( std::size_t{ baked_.width } * baked_.height, 0 );
+    for( std::size_t i = 0; i < baked_.glyphs.size(); ++i ) {
+        const BakedGlyph &glyph = baked_.glyphs[i];
         for( std::uint16_t row = 0; row < glyph.height; ++row ) {
-            std::ranges::copy_n(
-                glyph.coverage.begin() + std::ptrdiff_t{ row } * glyph.width, glyph.width,
-                baked.coverage.begin() + ( std::ptrdiff_t{ glyph.y } + row ) * width + glyph.x );
+            std::copy_n( ink_.data() + inked_[i] + ( std::size_t{ row } * glyph.width ),
+                         glyph.width,
+                         baked_.coverage.data() +
+                             ( ( std::size_t{ glyph.y } + row ) * baked_.width ) + glyph.x );
         }
     }
+    ink_ = {};
+    inked_ = {};
+    return std::exchange( baked_, {} );
+}
 
-    const FontMetrics metrics = fonts.metrics();
-    const int base = metrics.ascender;
-    std::string &text = baked.descriptor;
-    text = std::format( "info face=\"baked\" size={} bold=0 italic=0 charset=\"\" unicode=1 "
-                        "stretchH=100 smooth=1 aa=1 padding=0,0,0,0 spacing=1,1\n",
-                        pixels );
-    text += std::format( "common lineHeight={} base={} scaleW={} scaleH={} pages=1 packed=0\n",
-                         metrics.cell_height, base, width, height );
-    text += std::format( "page id=0 file=\"{}\"\n", page_file );
-    text += std::format( "chars count={}\n", glyphs.size() );
-    for( const Rendered &glyph : glyphs ) {
-        text +=
-            std::format( "char id={} x={} y={} width={} height={} xoffset={} yoffset={} "
-                         "xadvance={} page=0 chnl=15\n",
-                         static_cast<std::uint32_t>( glyph.code ), glyph.x, glyph.y, glyph.width,
-                         glyph.height, glyph.left, base - glyph.top, glyph.advance );
+std::optional<BakedFont> bake( FontSet &fonts, std::span<const CodeRange> codes,
+                               std::uint16_t pixels, std::uint16_t largest )
+{
+    FontBaker baker( fonts, codes, pixels, largest );
+    while( !baker.step( std::chrono::nanoseconds::max() ) ) {
     }
-    return baked;
+    return baker.take();
 }
 
 } // namespace sq::font

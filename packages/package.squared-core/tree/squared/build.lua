@@ -338,7 +338,7 @@ local tests = {
    flags = {"-DICON_FONT=" .. quoted("../../../../assets/look.dark/tree/fonts/SymbolsNerdFontMono-Regular.ttf")}},
   {"gui", "layout_file_test", {"gui"}, flags = {"-DLAYOUT_FILE_CASES=" .. quoted("gui/test/layout_file_cases.txt")}},
 
-  {"font", "font_test", {"font"},
+  {"font", "font_test", {"font", "dev"},
    flags = {"-I" .. root .. "/font/src/freetype", "-I" .. root .. "/third_party/freetype/include"}},
 
   -- gles_test and console's gl_command_test are the gles backend's: an

@@ -31,7 +31,7 @@ clear before anything is read.
   | Role | Token | Means |
   |---|---|---|
   | Ground | `background` | the screen, behind everything |
-  | Behind a screen | `screen` | what the Stage clears to, where a screen draws nothing (the default look's slate; Motif's surface) |
+  | Behind a screen | `screen` | what the Stage clears to, where a screen draws nothing (Dark's slate; Motif's surface) |
   | Content | `surface` | a panel, a pane, a list's ground |
   | Control | `raised` | something to press: a button, a tab, a step |
   | Held | `pressed` | a control under a finger, or a sunken field |
@@ -182,9 +182,9 @@ SDK's looks are in `assets/`:
 
 | Look | Id | What |
 |---|---|---|
-| Dark | `look.dark` | squared's default: sqterm's dark palette, rounded corners |
-| Motif light | `look.motif-light` | Motif's greys, square corners, raised controls and sunken fields |
+| Motif light | `look.motif-light` | what every app starts in (`gui::default_look`): Motif's greys, square corners, raised controls and sunken fields |
 | Motif dark | `look.motif-dark` | the same shapes, in charcoal |
+| Dark | `look.dark` | a violet-black palette, rounded corners |
 | Bunker | `look.bunker` | flat and square: hard black, light grey text, a hard green accent, red for danger (CDDA's colours) |
 
 A new look keeps to the roles in section 1, passes `audit_skin`, and keeps

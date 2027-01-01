@@ -215,7 +215,6 @@ int main()
         CHECK( preferences.get_bool( "ui.zoom.pinch" ) &&
                !preferences.get_bool( "ui.motion.reduce" ) );
         CHECK( preferences.get_number( "ui.zoom.least" ) == sq::Stage::least_zoom );
-        CHECK( !preferences.get_bool( "input.keyboard_on_start" ) );
 
         // Its screen's node is on the Stage (another maker of the name is
         // refused), and still after the App cleared the Stage at a quit;
@@ -229,9 +228,13 @@ int main()
         settings.register_view();
         CHECK( !stage.custom( "settings_view", +other ) );
 
-        // Nothing kept: the dark look, squared's limits, pinch on.
+        // Nothing kept: the look every app starts in, which the Stage has
+        // before any Settings too; squared's limits, pinch on.
+        CHECK( same( stage.look().background, sq::gui::default_look().tokens().background ) );
         settings.apply();
-        CHECK( settings.look().id == "look.dark" && stage.look().bevel == 0.0F );
+        CHECK( sq::gui::default_look().id == "look.motif-light" );
+        CHECK( settings.look().id == "look.motif-light" && stage.look().bevel > 0.0F &&
+               same( stage.look().background, sq::gui::motif_light_tokens().background ) );
         CHECK( stage.zoom_least() == sq::Stage::least_zoom &&
                stage.zoom_most() == sq::Stage::most_zoom );
         CHECK( stage.pinch_zooms() );
@@ -260,7 +263,7 @@ int main()
         CHECK( !stage.reduces_motion() );
 
         // The look, kept by its id; sqIDE's older names still read; one
-        // that names no look is the default, which an app may choose.
+        // that names no look is the default, which only a game has its own of.
         CHECK( preferences.set( sq::Settings::look_key, sq::data::JsonValue( "look.motif-dark" ) )
                    .has_value() );
         settings.apply();
@@ -274,15 +277,21 @@ int main()
         CHECK( settings.look().id == "look.dark" );
         CHECK(
             preferences.set( sq::Settings::look_key, sq::data::JsonValue( "neon" ) ).has_value() );
-        CHECK( settings.look().id == "look.dark" );
-        CHECK( !settings.set_default_look( "look.neon" ) );
-        CHECK( settings.set_default_look( "look.motif-light" ) );
         CHECK( settings.look().id == "look.motif-light" );
+        CHECK( !settings.set_game_look( "look.neon" ) );
+        CHECK( settings.set_game_look( "look.bunker" ) );
+        CHECK( settings.look().id == "look.bunker" );
         settings.apply();
-        CHECK( same( stage.look().background, sq::gui::motif_light_tokens().background ) );
-        CHECK( settings.set_default_look( "look.dark" ) );
+        CHECK( same( stage.look().accent, sq::gui::bunker_tokens().accent ) );
+        // What the person picked stays picked, whatever the app starts in.
+        CHECK( preferences.set( sq::Settings::look_key, sq::data::JsonValue( "look.motif-dark" ) )
+                   .has_value() );
         settings.apply();
-        CHECK( stage.look().bevel == 0.0F );
+        CHECK( settings.look().id == "look.motif-dark" &&
+               same( stage.look().background, sq::gui::motif_dark_tokens().background ) );
+        CHECK( preferences.reset( sq::Settings::look_key ).has_value() );
+        settings.apply();
+        CHECK( settings.look().id == "look.bunker" && stage.look().bevel == 0.0F );
 
         // Applied again with nothing changed: nothing done, so an app may
         // call it at every frame. A change to the preferences, or a new
@@ -296,15 +305,12 @@ int main()
         settings.apply();
         CHECK( stage.zoom_least() == 75 && stage.zoom_most() == 210 );
         stage.set_zoom_range( 60, 120 );
-        CHECK( settings.set_default_look( "look.dark" ) ); // the same one: still nothing to do
+        CHECK( settings.set_game_look( "look.bunker" ) ); // the same one: still nothing to do
         settings.apply();
         CHECK( stage.zoom_most() == 120 );
-        CHECK( settings.set_default_look( "look.motif-light" ) );
+        CHECK( settings.set_game_look( "look.motif-light" ) );
         settings.apply();
         CHECK( stage.zoom_most() == 210 && stage.look().bevel > 0.0F );
-        CHECK( settings.set_default_look( "look.dark" ) );
-        settings.apply();
-        CHECK( stage.look().bevel == 0.0F );
 
         // A look cartridge imported: kept, offered after the built-in three,
         // chosen and applied; its tokens over the dark look's. One whose
@@ -335,7 +341,7 @@ int main()
                stage.look().background.green == 0.0F &&
                same( stage.look().text, sq::gui::Tokens{}.text ) );
         const std::vector<sq::LookName> offered = settings.looks();
-        CHECK( offered.size() == 5 && offered[0].id == "look.dark" &&
+        CHECK( offered.size() == 5 && offered[0].id == "look.motif-light" &&
                offered[3].id == "look.bunker" && offered[4].id == "look.neon" &&
                offered[4].title == "Neon" );
         const auto broken = settings.import_look( look_cartridge( "look.broken", "not json" ) );
@@ -352,7 +358,7 @@ int main()
         CHECK(
             preferences.forget_cartridge( sq::Settings::looks_folder, "look.neon" ).has_value() );
         settings.apply();
-        CHECK( settings.look().id == "look.dark" && stage.look().bevel == 0.0F );
+        CHECK( settings.look().id == "look.motif-light" && stage.look().bevel == 2.0F );
 
         // A plugin cartridge imported: kept, listed with its program, told
         // to the app; forgotten with its settings. One that names no
@@ -516,7 +522,7 @@ int main()
         }
 
         // The place it was opened from's buttons first, under Back; the app's
-        // sections before squared's when it asks.
+        // sections before squared's.
         {
             std::vector<std::string> words;
             words_of( *view, words );
@@ -528,8 +534,7 @@ int main()
                 sq::SettingEntry::toggle( "terminal.no", "Not an action" ),
             };
             settings.set_actions( quit );
-            settings.set_app_first( true );
-            CHECK( settings.app_first() && settings.actions().size() == 2 );
+            CHECK( settings.actions().size() == 2 );
             const std::unique_ptr<sq::gui::Widget> first = settings.make_view();
             words.clear();
             words_of( *first, words );
@@ -539,23 +544,35 @@ int main()
             CHECK( place_of( words, "Not an action" ) == words.size() );
             CHECK( place_of( words, "Terminal" ) < place_of( words, "Look" ) );
             settings.set_actions( {} );
-            settings.set_app_first( false );
             const std::unique_ptr<sq::gui::Widget> again = settings.make_view();
             words.clear();
             words_of( *again, words );
             CHECK( place_of( words, "Quit to title" ) == words.size() );
-            CHECK( place_of( words, "Look" ) < place_of( words, "Terminal" ) );
-            settings.set_app_first( true );
+            CHECK( place_of( words, "Terminal" ) < place_of( words, "Look" ) );
         }
 
-        // Only what the app keeps: none of squared's, none of its own.
-        sq::Settings bare( stage, preferences, sq::StandardSettings::none );
+        // Every app has squared's cards, the same ones in the same order
+        // after its own, whatever it adds: none to leave out, to order or to
+        // change. Plugins is there only where plugins run (2027-01-01:
+        // sqterm had no Look card, and the player one nothing read).
+        {
+            static constexpr std::array own{ sq::SettingEntry::toggle( "own.a", "A" ) };
+            using Ids = std::vector<std::string>;
+            sq::Settings plain( stage, preferences );
+            CHECK( ( plain.card_ids() == Ids{ "look", "zoom", "preferences" } ) );
+            CHECK( plain.add( { .title = "Own", .entries = own } ) );
+            CHECK( ( plain.card_ids() == Ids{ "own", "look", "zoom", "preferences" } ) );
+            plain.set_plugins_changed( [] {} );
+            CHECK( ( plain.card_ids() == Ids{ "own", "look", "zoom", "plugins", "preferences" } ) );
+            // A preview shows another app's own cards alone.
+            sq::Settings other( sq::Settings::preview, stage, preferences );
+            CHECK( other.card_ids().empty() );
+        }
+
+        // One more, for what follows.
+        sq::Settings bare( stage, preferences );
         CHECK( sq::Settings::current() == &bare );
         CHECK( bare.make_view() != nullptr );
-        CHECK( preferences.set( sq::Settings::look_key, sq::data::JsonValue( "look.motif-dark" ) )
-                   .has_value() );
-        bare.apply(); // no Zoom or Look section: the Stage is left as it is
-        CHECK( stage.zoom_least() == 75 && !stage.pinch_zooms() && stage.look().bevel == 0.0F );
 
         // Export and import: the preferences' own until the app sets its
         // own (null hides them); Export's name is the day's, the first not
@@ -581,8 +598,7 @@ int main()
     // Reset: squared's limits again.
     CHECK( preferences.reset_all().has_value() );
     {
-        sq::Settings settings( stage, preferences,
-                               sq::StandardSettings::zoom | sq::StandardSettings::input );
+        sq::Settings settings( stage, preferences );
         settings.apply();
         CHECK( stage.zoom_least() == sq::Stage::least_zoom &&
                stage.zoom_most() == sq::Stage::most_zoom );
@@ -632,7 +648,7 @@ int main()
             sq::Settings app_settings( stage, preferences );
             sq::Settings preview( sq::Settings::preview, stage, preferences );
             CHECK( sq::Settings::current() == &app_settings );
-            CHECK( preview.sections().empty() && preview.standard() == sq::StandardSettings::none );
+            CHECK( preview.sections().empty() && preview.card_ids().empty() );
             CHECK( file->add_to( preview ) && preview.sections().size() == 2 );
             CHECK( preview.make_view() != nullptr );
             CHECK( sq::Settings::current() == &app_settings );
@@ -866,9 +882,9 @@ int main()
     CHECK( sq::start_settings( stage, "dev.squared.test" ) == nullptr );
     static constexpr std::array<sq::SettingSection, 0> none{};
     CHECK( sq::start_settings( stage, "dev.squared.test",
-                               { .standard = sq::StandardSettings::zoom,
-                                 .default_look = "look.motif-light",
-                                 .sections = none } ) == nullptr );
+                               { .sections = none, .game_look = "look.bunker" } ) == nullptr );
+    CHECK( same( stage.look().accent,
+                 sq::gui::bunker_tokens().accent ) ); // a game's look all the same
 
     // Plugin health: facts, then the tool's lines, as one text.
     {
@@ -929,7 +945,7 @@ int main()
         CHECK( cards.add( { .title = "Code", .entries = code, .plugin = {}, .id = "code" } ) );
         CHECK( cards.add( { .title = "Other Things", .entries = two } ) );
         CHECK( ( cards.card_ids() == std::vector<std::string>{ "code", "other-things", "look",
-                                                               "zoom", "input", "preferences" } ) );
+                                                               "zoom", "preferences" } ) );
         CHECK( cards.open_card() == sq::Settings::no_card );
 
         // Each card's icon from the app's icons: the one it names, squared's
@@ -964,8 +980,8 @@ int main()
             sq::Settings iconed( stage, preferences );
             CHECK(
                 iconed.add( { .title = "Odd", .entries = one, .id = "odd", .icon = "md-odd" } ) );
-            CHECK( pictures( *iconed.make_view() ) == 5 );
-            CHECK( asked.size() == 6 && asked[0] == "md-odd" &&
+            CHECK( pictures( *iconed.make_view() ) == 4 );
+            CHECK( asked.size() == 5 && asked[0] == "md-odd" &&
                    asked[1] == "md-square_rounded_outline" && asked[2] == "md-palette_outline" );
             stage.set_icons( nullptr );
         }

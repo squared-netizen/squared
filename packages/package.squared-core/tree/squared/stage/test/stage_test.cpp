@@ -3273,6 +3273,18 @@ void a_pinch_zooms_the_ui()
     platform.frame( app );
     // The font is baked at the window's pixels to a unit, and again at a new
     // zoom, so text stays sharp with no restart; not while a pinch moves.
+    // Some glyphs a frame: the app does not sleep until it is done.
+    const auto bake = [&] {
+        int frames = 0;
+        while(
+            !near( sq::detail::StageProbe::baked_at( app.stage ), app.stage.pixels_per_unit() ) ) {
+            CHECK( app.idle_wait() == std::chrono::nanoseconds::zero() );
+            platform.frame( app );
+            CHECK( ++frames < 1000 );
+        }
+        return frames;
+    };
+    static_cast<void>( bake() ); // the zooms above
     const float at_100 = sq::detail::StageProbe::baked_at( app.stage );
     CHECK( at_100 > 0.0F && near( at_100, app.stage.pixels_per_unit() ) );
     finger( app, Type::PointerDown, 1, 300.0F, 1000.0F );
@@ -3285,11 +3297,24 @@ void a_pinch_zooms_the_ui()
     finger( app, Type::PointerUp, 2, 1220.0F, 1000.0F );
     finger( app, Type::PointerUp, 1, 300.0F, 1000.0F );
     CHECK( read_file( kept ) == "120\n" );
+    // No frame waits for all of it (sqterm stopped for 1.5 s, 2027-01-01).
     platform.frame( app );
+    CHECK( sq::detail::StageProbe::baked_at( app.stage ) == at_100 );
+    CHECK( bake() > 0 );
     CHECK( near( sq::detail::StageProbe::baked_at( app.stage ), at_100 * 1.2F ) );
     app.stage.set_zoom_range( sq::Stage::least_zoom, sq::Stage::most_zoom );
+    // A new size while one is being baked: the last one is what is made.
+    app.stage.set_zoom( 150 );
+    platform.frame( app );
     app.stage.set_zoom( 100 );
     platform.frame( app );
+    CHECK( bake() > 0 && near( sq::detail::StageProbe::baked_at( app.stage ), at_100 ) );
+    // Back at the size it has before that is done: nothing left to do.
+    app.stage.set_zoom( 150 );
+    platform.frame( app );
+    app.stage.set_zoom( 100 );
+    platform.frame( app );
+    CHECK( bake() == 0 );
 
     // A widget that takes the pinch gets it, and the UI is not zoomed. Its
     // first finger's press is cancelled: nothing under it is clicked.

@@ -707,15 +707,15 @@ the demo's `Services`, moved.
 The skin's styles are drawn from a look's tokens (`gui::apply_tokens`).
 `Stage::set_look(tokens)` chooses the look:
 
-- **Where tokens come from.** `gui::dark_tokens()` is the default and
-  sqterm's palette. `gui::motif_light_tokens()` and `gui::motif_dark_tokens()`
+- **Where tokens come from.** `gui::default_look()` is the look every app
+  starts in, Motif light; `gui::dark_tokens()` is Dark's. `gui::motif_light_tokens()` and `gui::motif_dark_tokens()`
   (1.68.0) are Motif's greys, light and dark, with square corners, a steel
   blue accent and bevels; `gui::motif_tokens()` is Motif light's older name.
   `gui::bunker_tokens()` (1.68.0) is Bunker: flat and square, a hard black
   ground and edges, a hard green accent and red for danger, code in hard
   colours on black (`docs/design/looks/bunker` at the repository's root).
   `gui::built_in_looks()` lists the four by cartridge id and title
-  (`look.dark`, `look.motif-light`, `look.motif-dark`, `look.bunker`), and
+  (`look.motif-light`, `look.motif-dark`, `look.dark`, `look.bunker`), and
   `gui::find_built_in_look(id)` finds one, so a setting can keep a look by
   its id. `gui::parse_look(json, why)` reads a look cartridge's `look.json`:
   colours `#rrggbb` or `#rrggbbaa`, measures within reason. A token the file
@@ -725,10 +725,10 @@ The skin's styles are drawn from a look's tokens (`gui::apply_tokens`).
   and right in `bottom_shadow`), held down or a field it is sunken (the two
   swapped), and a card, menu or window is raised. The art gains two white
   bevel pieces, nine-patched and tinted when drawn, so a look costs no new
-  texture. At 0 (the default look), every style is the flat drawable it was.
+  texture. At 0 (Dark's), every style is the flat drawable it was.
 - **The cartridges.** `assets/look.motif-light/` and `assets/look.motif-dark/`
   are the SDK's first look cartridges (sqcart format 3, kind `look`),
-  `assets/look.bunker/` the fourth, and `assets/look.dark/` the default's.
+  `assets/look.bunker/` the fourth, and `assets/look.dark/` Dark's.
   Each `tree/look.json` holds exactly the compiled tokens; `tokens_test`
   reads them all and fails if they drift.
 - **With a window up**, the Drawing restyles at once: the art is made again
@@ -766,13 +766,17 @@ it loads, as before; that is once a window.
 `resize` will (pixels to a unit), and the Drawing bakes the skin's
 `default.ttf` with `font::bake` at the bitmap font's size (`default.fnt`'s
 info size, 17) in those pixels: one Alpha8 page (its pixels retained for a
-lost context), a BMFont descriptor, and a FontResource drawn at
+lost context), a `BitmapFont` set from the bake's numbers, and a FontResource drawn at
 17/pixels, so text takes the room it did, but sharp, and with what
 `default.fnt`'s 96 ASCII glyphs lack: `font::interface_codes()` (Latin-1
 and Extended-A, Greek, Cyrillic, dashes, quotes, the bullet and the
 ellipsis, arrows, box drawing, shapes, check marks), what Droid Sans has
-not from the system's fonts (`FontSet::add_system_fallbacks`). A pinch
-zoom draws the page scaled until the next window. Without `default.ttf`,
+not from the system's fonts (`FontSet::add_system_fallbacks`). At a new
+zoom or window size it is baked again (`Drawing::Bake`), once no finger holds
+the size: `font::FontBaker` has 4 ms of each frame's `update`, the page before
+it is drawn scaled until the new one is done, and the app does not sleep
+meanwhile (1.90.0; all at once it stopped a debug build for 1.5 s,
+[the plan](https://github.com/squared-netizen/squared/blob/main/docs/plans/shared-settings.md)). Without `default.ttf`,
 or when it cannot be baked, the bitmap font is used, as before. Text now
 comes from its own texture, not the skin's atlas page: a texture switch
 between a widget's ground and its text.

@@ -49,6 +49,10 @@ constexpr float pinch_slop = 0.025F;
 /// is the look's (gui::Tokens::screen).
 constexpr graphics::Color dark_red{ .red = 0.55F, .green = 0.05F, .blue = 0.05F, .alpha = 1.0F };
 
+/// What a frame gives the font being baked at a new size: a quarter of a
+/// 60 Hz frame, the rest the frame's own.
+constexpr std::chrono::milliseconds font_bake_a_frame{ 4 };
+
 [[nodiscard]] bool is_pointer( app::Event::Type type ) noexcept
 {
     using Type = app::Event::Type;
@@ -392,6 +396,38 @@ struct Stage::Drawing final
         /// The pixels to a unit the font was baked at (0: the atlas's font,
         /// never baked again). Before `loaded`, whose making sets it.
         float baked_at = 0.0F;
+        /// Its size in logical units: the skin's default.fnt's.
+        int font_size = 0;
+        /// A bake of the skin's font at a size, in parts: what it reads, and its work.
+        struct Bake final
+        {
+                /// From the skin's font, `file`, and the system's for what it has not.
+                Bake( std::vector<std::byte> file, std::uint16_t pixels, float at )
+                    : ttf( std::move( file ) )
+                    , fonts( open_fonts( ttf ) )
+                    , baker( fonts, font::interface_codes(), pixels )
+                    , pixels_per_unit( at )
+                {}
+                /// None when `ttf` is not a font: then there is nothing to bake.
+                [[nodiscard]] static font::FontSet open_fonts( std::span<const std::byte> ttf )
+                {
+                    font::FontSet fonts;
+                    font::Face face;
+                    if( face.open_memory( ttf ).has_value() &&
+                        fonts.add( std::move( face ) ).has_value() ) {
+                        static_cast<void>( fonts.add_system_fallbacks() );
+                    }
+                    return fonts;
+                }
+
+                std::vector<std::byte> ttf; ///< the first face reads from it
+                font::FontSet fonts;
+                font::FontBaker baker; ///< over `fonts`
+                float pixels_per_unit;
+        };
+        /// The font being baked at a new size, some glyphs a frame; null when
+        /// it is not. The one before is drawn until it is done.
+        std::unique_ptr<Bake> baking;
         bool loaded;
         graphics::OrthographicCamera camera{ logical_short_side, logical_short_side };
         gui::BatchPainter painter{ batch, font.get() };
@@ -476,13 +512,15 @@ struct Stage::Drawing final
         [[nodiscard]] bool bake_font( files::FileSystem &files, float pixels_per_unit );
 
     public:
+        /// The font's faces opened, for a bake at `pixels_per_unit`; null when they cannot be.
+        [[nodiscard]] std::unique_ptr<Bake> start_bake( files::FileSystem &files,
+                                                        float pixels_per_unit ) const;
         /**
-         * The font baked again at `pixels_per_unit` (a new zoom or window
-         * size), in place: the styles and the painter keep pointing at the
-         * same FontResource, and the old page goes. False, the font as it
-         * was, when it was never baked or the bake fails.
+         * The font as `bake` made it, in place: the styles and the painter
+         * keep pointing at the same FontResource, and the old page goes.
+         * False, the font as it was, when it cannot be.
          */
-        [[nodiscard]] bool bake_again( files::FileSystem &files, float pixels_per_unit );
+        [[nodiscard]] bool finish_bake( Bake &bake );
 };
 
 Stage::Drawing::Drawing( files::FileSystem &files, float pixels_per_unit, const gui::Tokens &tokens,
@@ -498,39 +536,55 @@ Stage::Drawing::Drawing( files::FileSystem &files, float pixels_per_unit, const 
     }
 }
 
-bool Stage::Drawing::bake_font( files::FileSystem &files, float pixels_per_unit )
+std::unique_ptr<Stage::Drawing::Bake> Stage::Drawing::start_bake( files::FileSystem &files,
+                                                                  float pixels_per_unit ) const
 {
-    // The skin's default.fnt names its size (BMFont's info size): the same
-    // font from default.ttf, at that size in this window's pixels, then
-    // drawn at 1/pixels_per_unit, takes the room the bitmap font did, sharp,
-    // with what the bitmap font has not (accents, dashes, the ellipsis,
-    // arrows, check marks), and the system's fonts for what it has not.
-    const std::string directory( skin_directory );
-    const files::FileTextResult fnt = files.internal( directory + "/default.fnt" ).read_string();
-    const files::FileReadResult ttf = files.internal( directory + "/default.ttf" ).read_bytes();
-    if( !fnt.has_value() || !ttf.has_value() || !std::isfinite( pixels_per_unit ) ||
-        pixels_per_unit <= 0.0F ) {
+    // The font from default.ttf, at the size the skin's default.fnt names
+    // (`font_size`) in this window's pixels, then drawn at 1/pixels_per_unit,
+    // takes the room the bitmap font did, sharp, with what the bitmap font
+    // has not (accents, dashes, the ellipsis, arrows, check marks), and the
+    // system's fonts for what it has not.
+    if( font_size <= 0 || !std::isfinite( pixels_per_unit ) || pixels_per_unit <= 0.0F ) {
+        return nullptr;
+    }
+    files::FileReadResult ttf =
+        files.internal( std::string( skin_directory ) + "/default.ttf" ).read_bytes();
+    if( !ttf.has_value() ) {
+        return nullptr;
+    }
+    const float wanted = static_cast<float>( font_size ) * pixels_per_unit;
+    return std::make_unique<Bake>(
+        std::move( ttf ).value(),
+        static_cast<std::uint16_t>( std::clamp( std::lround( wanted ), 6L, 256L ) ),
+        pixels_per_unit );
+}
+
+bool Stage::Drawing::finish_bake( Bake &bake )
+{
+    std::optional<font::BakedFont> baked = bake.baker.take();
+    if( !baked ) {
         return false;
     }
-    graphics::BitmapFont sized;
-    if( !sized.load( *fnt ).has_value() || sized.info().size <= 0 ) {
-        return false;
+    graphics::BitmapFontParts parts{ .info = { .face = "baked", .size = baked->pixels },
+                                     .line_height = baked->line_height,
+                                     .baseline = baked->base,
+                                     .page_width = baked->width,
+                                     .page_height = baked->height };
+    parts.info.unicode = true;
+    parts.pages.push_back( { .id = 0, .file = "default.ttf" } );
+    parts.glyphs.reserve( baked->glyphs.size() );
+    for( const font::BakedGlyph &glyph : baked->glyphs ) {
+        parts.glyphs.push_back( { .codepoint = glyph.code,
+                                  .x = glyph.x,
+                                  .y = glyph.y,
+                                  .width = glyph.width,
+                                  .height = glyph.height,
+                                  .x_offset = glyph.x_offset,
+                                  .y_offset = glyph.y_offset,
+                                  .x_advance = glyph.advance } );
     }
-    const float wanted = static_cast<float>( sized.info().size ) * pixels_per_unit;
-    const auto pixels = static_cast<std::uint16_t>( std::clamp( std::lround( wanted ), 6L, 256L ) );
-    font::Face face;
-    if( !face.open_memory( *ttf ).has_value() ) {
-        return false;
-    }
-    font::FontSet fonts;
-    if( !fonts.add( std::move( face ) ).has_value() ) {
-        return false;
-    }
-    static_cast<void>( fonts.add_system_fallbacks() );
-    std::optional<font::BakedFont> baked =
-        font::bake( fonts, font::interface_codes(), pixels, "default.ttf" );
     graphics::BitmapFont bitmap;
-    if( !baked || !bitmap.load( baked->descriptor ).has_value() ) {
+    if( !bitmap.set( std::move( parts ) ).has_value() ) {
         return false;
     }
     auto page = std::make_unique<graphics::Texture>();
@@ -543,28 +597,40 @@ bool Stage::Drawing::bake_font( files::FileSystem &files, float pixels_per_unit 
     std::vector<graphics::TextureRegion> pages{ graphics::TextureRegion( *page ) };
     gui::ResourceResult<gui::FontResource> resource = gui::FontResource::resolved_from(
         "default.fnt", std::move( bitmap ), std::move( pages ),
-        static_cast<float>( sized.info().size ) / static_cast<float>( pixels ) );
+        static_cast<float>( font_size ) / static_cast<float>( baked->pixels ) );
     if( !resource.has_value() ) {
         return false;
     }
+    // The texture the font draws from is swapped with it; the old one is
+    // freed here, between frames, as no draw is queued in the batch.
     glyphs = std::move( page );
     if( font != nullptr && baked_at > 0.0F ) {
         *font = std::move( *resource ); // the styles and the painter hold this one
     } else {
         font = std::make_shared<gui::FontResource>( std::move( *resource ) );
     }
-    baked_at = pixels_per_unit;
+    baked_at = bake.pixels_per_unit;
     return true;
 }
 
-bool Stage::Drawing::bake_again( files::FileSystem &files, float pixels_per_unit )
+bool Stage::Drawing::bake_font( files::FileSystem &files, float pixels_per_unit )
 {
-    if( baked_at <= 0.0F || font == nullptr ) {
+    // The window's first: its size is the bitmap font's, which is read for
+    // that alone, and all of it is baked now, as nothing can be drawn before.
+    const files::FileTextResult fnt =
+        files.internal( std::string( skin_directory ) + "/default.fnt" ).read_string();
+    graphics::BitmapFont sized;
+    if( !fnt.has_value() || !sized.load( *fnt ).has_value() ) {
         return false;
     }
-    // The texture the font draws from is swapped with it; the old one is
-    // freed here, between frames, as no draw is queued in the batch.
-    return bake_font( files, pixels_per_unit );
+    font_size = sized.info().size;
+    const std::unique_ptr<Bake> bake = start_bake( files, pixels_per_unit );
+    if( bake == nullptr ) {
+        return false;
+    }
+    while( !bake->baker.step( std::chrono::nanoseconds::max() ) ) {
+    }
+    return finish_bake( *bake );
 }
 
 bool Stage::Drawing::load_font( files::FileSystem &files, std::string &why )
@@ -637,7 +703,7 @@ bool Stage::Drawing::load( files::FileSystem &files, float pixels_per_unit,
     }
     // The look, over the atlas skin: every style drawn from the tokens
     // (gui::apply_tokens), the atlas keeping the font and what tokens do not
-    // name. The default look is sqterm's dark palette (set_look: another).
+    // name.
     return restyle( tokens, why );
 }
 
@@ -817,7 +883,9 @@ void Stage::attach( app::Runtime &runtime )
     // 2026-12-23: 2456, what the screen shown takes Back for, and its
     // context (16; plugin Sprint 6b).
     // 2026-12-30: 2464, the Ui's touches in a flat map, whose room stays (8).
-    static_assert( sizeof( Drawing ) == 2464 + tables );
+    // 1.90.0: 2480, the font's size (4, beside what it was baked at) and the
+    // one being baked (8, padded).
+    static_assert( sizeof( Drawing ) == 2480 + tables );
     // The skin is compiled in: the app's own files are not read for it.
     files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
     std::string why;
@@ -962,7 +1030,6 @@ void Stage::resize( int pixel_width, int pixel_height ) noexcept
 
 void Stage::settle() noexcept
 {
-    bake_font_again();
     // A rotation brings a size and new insets, often one call each: laid
     // out once, with both, and nothing built again.
     if( layout_due_ ) {
@@ -975,26 +1042,46 @@ float Stage::font_baked_at() const noexcept
     return drawing_ != nullptr ? drawing_->baked_at : 0.0F;
 }
 
+bool Stage::font_waits() const noexcept
+{
+    // Not while a pinch zooms or a finger holds a widget (Settings' Zoom
+    // slider dragged): the size is not the last one yet.
+    return drawing_->pinch.pinching || drawing_->ui.held();
+}
+
 void Stage::bake_font_again() noexcept
 {
     // A new zoom or window size: the font is baked again at the new pixels
-    // to a unit, so text stays sharp with no restart. Not while a pinch
-    // zooms or a finger holds a widget (Settings' Zoom slider dragged): a
-    // bake is a few milliseconds, so it waits for the finger to lift, and
-    // the text is drawn scaled until then. Not for a change under a
-    // hundredth, which no one sees.
-    if( drawing_ == nullptr || drawing_->baked_at <= 0.0F || drawing_->pinch.pinching ||
-        drawing_->ui.held() ) {
+    // to a unit, so text stays sharp with no restart. Some glyphs a frame,
+    // so no frame is late for it (all at once stopped sqterm for 1.5 s,
+    // 2027-01-01); the text is drawn scaled until then. Not for a change
+    // under a hundredth, which no one sees.
+    if( drawing_ == nullptr || drawing_->baked_at <= 0.0F || font_waits() ) {
         return;
     }
     const float now = pixels_per_unit();
-    const float was = drawing_->baked_at;
-    if( now <= 0.0F || std::abs( now - was ) <= was * 0.01F ) {
+    const auto near = [now]( float at ) {
+        return now <= 0.0F || std::abs( now - at ) <= at * 0.01F;
+    };
+    std::unique_ptr<Drawing::Bake> &baking = drawing_->baking;
+    if( near( drawing_->baked_at ) ) {
+        baking.reset(); // back where it was
         return;
     }
-    files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
-    if( !drawing_->bake_again( skin, now ) ) {
-        drawing_->baked_at = now; // tried once at this size; the font stays as it was
+    if( baking == nullptr || !near( baking->pixels_per_unit ) ) {
+        files::FileSystem &skin = skin_files_ != nullptr ? *skin_files_ : default_skin_files();
+        baking = drawing_->start_bake( skin, now );
+        if( baking == nullptr ) {
+            drawing_->baked_at = now; // tried once at this size; the font stays as it was
+        }
+        return; // its faces opened: enough for this frame
+    }
+    if( !baking->baker.step( font_bake_a_frame ) ) {
+        return;
+    }
+    const std::unique_ptr<Drawing::Bake> done = std::move( baking );
+    if( !drawing_->finish_bake( *done ) ) {
+        drawing_->baked_at = now;
         return;
     }
     // Measured again with the new glyphs, and drawn again whole.
@@ -1376,7 +1463,8 @@ void Stage::update( std::chrono::nanoseconds delta ) noexcept
             }
             void asked( const messaging::Received &received ) noexcept { stage->asked( received ); }
     };
-    settle(); // a list knows its height before it asks for rows
+    bake_font_again(); // once a frame: it takes its part of each
+    settle();          // a list knows its height before it asks for rows
     Showing showing{ this };
     static_cast<void>( telegraph_.drain( showing ) );
     say_missing();
@@ -1474,7 +1562,7 @@ void Stage::render( graphics::Context &graphics ) noexcept
     }
     const bool all = drawn.width == width && drawn.height == height;
     // Behind every screen, the look's: what shows where a screen draws nothing.
-    const graphics::Color ground = look_ != nullptr ? look_->screen : gui::Tokens{}.screen;
+    const graphics::Color ground = look().screen;
     if( all ) {
         graphics.clear( ground );
     } else {
@@ -1515,6 +1603,9 @@ std::chrono::nanoseconds Stage::idle_wait() noexcept
     const Drawing::Redraw &redraw = drawing_->redraw;
     if( layout_due_ || pending_count_ > 0 || redraw.drew || redraw.whole ) {
         return nanoseconds::zero();
+    }
+    if( drawing_->baking != nullptr && !font_waits() ) {
+        return nanoseconds::zero(); // the next part of it
     }
     for( const ListBinding &list : drawing_->lists ) {
         if( list.reset_unsent || list.view_unsent ) {

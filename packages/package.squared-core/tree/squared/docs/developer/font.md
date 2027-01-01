@@ -106,6 +106,17 @@ is short and stable; fonts.xml's format changed across Android releases).
 `open_file` reads a font through FreeType's stream, on demand: a 20 MB
 Noto CJK collection is not read whole.
 
+## FontBaker
+
+What `bake` is, in parts. `step` renders glyphs until its time is up (the
+clock read after each: tens of nanoseconds to a glyph's tens of microseconds),
+their pixels one after another in one vector; `take` sorts indexes by height,
+finds the smallest page by placing them in shelves, and copies the rows. About
+34 allocations for 993 glyphs, none of them a glyph's: in a debug build each
+one in a frame costs a walk of the stack (sq.dev), which was most of a bake
+when each glyph had a vector and a line of a descriptor's text. This module
+and FreeType are compiled at `-O2` in a debug build too (`build/squared.lua`).
+
 ## GlyphAtlas
 
 - **Storage**, at construction only: the image (`unique_ptr<uint8_t[]>`,

@@ -87,6 +87,21 @@ tablet's), Noto Sans Symbols; then a Debian desktop's Noto Sans CJK and
 DejaVu. A wide character drawn by a fallback is about an em wide, less than
 its two cells: centre it in them.
 
+## A bitmap font, made at run time
+
+`bake( fonts, codes, pixels )` renders every code point of `codes` the fonts
+have into one page (`BakedFont`: the glyphs by code point, the coverage, the
+line), for `graphics::BitmapFont::set`. `interface_codes()` is what an
+interface's text uses. A thousand glyphs take a few milliseconds on a desktop
+and many more on a phone, so a thread with frames to draw takes it in parts:
+
+```cpp
+sq::font::FontBaker baker( fonts, sq::font::interface_codes(), 26 );  // `fonts` outlives it
+if( baker.step( std::chrono::milliseconds( 4 ) ) ) {                  // each frame, until true
+    const auto font = baker.take();  // nothing: no face, no size, or no page holds them
+}
+```
+
 ## GlyphAtlas
 
 ```cpp

@@ -169,9 +169,9 @@ namespace
 {
 
 constexpr std::array<BuiltInLook, 4> built_in{ {
-    { "look.dark", "Dark", &dark_tokens },
     { "look.motif-light", "Motif light", &motif_light_tokens },
     { "look.motif-dark", "Motif dark", &motif_dark_tokens },
+    { "look.dark", "Dark", &dark_tokens },
     { "look.bunker", "Bunker", &bunker_tokens },
 } };
 
@@ -180,6 +180,11 @@ constexpr std::array<BuiltInLook, 4> built_in{ {
 std::span<const BuiltInLook> built_in_looks() noexcept
 {
     return built_in;
+}
+
+const BuiltInLook &default_look() noexcept
+{
+    return built_in.front();
 }
 
 const BuiltInLook *find_built_in_look( std::string_view id ) noexcept

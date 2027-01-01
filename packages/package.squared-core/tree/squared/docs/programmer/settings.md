@@ -7,7 +7,7 @@ card holds its settings, an Advanced fold when 3 or more are rarely used,
 and its own Reset. Typing in the search line shows only the cards with a
 match, each open with just the matching settings and their one-line
 descriptions. The app's cards come first, then squared's own (Look, Zoom,
-Input, Preferences, Plugins).
+Plugins where the app runs them, Preferences).
 
 The plan behind it is in the squared repository, `docs/plans/settings-cards.md`.
 
@@ -27,6 +27,24 @@ No code is needed to add one. In sqIDE's GUI editor, open Settings:
 Each change is checked as the app will read it (a key twice, a plugin's
 prefix) and written to the app's `sq_app/assets/settings.json` at once, or
 not at all.
+
+## What every app gets
+
+```cpp
+sq::start_settings( app.stage, "com.example.game" );                          // squared's cards, and settings.json's
+sq::start_settings( app.stage, "dev.squared.sqterm", { .sections = terminal } ); // and some in code
+```
+
+Look, Zoom and Preferences are in every app, the same and in the same order,
+after the app's own cards, and every app starts in the same look, Motif
+light, until the person picks another. An app adds cards; it does not leave
+squared's out, move them, or start in a look of its own. Two things differ by
+what the app is, not by what it prefers:
+
+- **Plugins** is there in an app that runs plugins: one that asked to be told
+  when they change (`Settings::set_plugins_changed`).
+- **A game** whose own screens are drawn in one look's colours may start in
+  it: `{ .game_look = "look.bunker" }`. A look the person picks still wins.
 
 ## Reading a value
 

@@ -92,9 +92,9 @@ key outside its prefix, and any other card with a key under `plugin.`
 (`Settings::reset_plugin(id)`, through `Preferences::reset_prefix`), which
 leaves the app's and the other plugins' settings as they are.
 
-**Plugin cartridges** (built 2026-12-16). An app that runs plugins keeps
-`StandardSettings::plugins` (not in `all`), and its screen gets a Plugins
-card: each imported plugin with a Remove, then Import a plugin....
+**Plugin cartridges** (built 2026-12-16). An app that runs plugins asks
+to be told when they change (`Settings::set_plugins_changed`), and its
+screen gets a Plugins card: each imported plugin with a Remove, then Import a plugin....
 `Settings::import_plugin(path)` keeps a cartridge of kind `plugin` through
 `Preferences::keep_cartridge(path, "plugin", "plugins")`; its manifest's
 `consumers.squared.plugin` names the `program` the app calls as an SDK tool
@@ -192,14 +192,14 @@ it changes.
 
 | Card | Entries |
 |---|---|
-| Look (1.69.0) | Look: one of the built-in looks (Dark, Motif light, Motif dark), kept in `ui.look` by its cartridge id and applied at once; `Settings::set_default_look` sets an app's own default. Import a look... keeps a look cartridge (`tree/looks/<id>/`) and offers it after the built-in ones (2026-12-16; design/default-settings.md, section 2). Reduce motion (`ui.motion.reduce`, 2026-12-16): drawers open at once, scrolls do not fling |
+| Look (1.69.0) | Look: one of the built-in looks (Motif light, Motif dark, Dark, Bunker), kept in `ui.look` by its cartridge id and applied at once; every app starts in Motif light (`gui::default_look`), a game in its own if it has one (`SettingsStart::game_look`). Import a look... keeps a look cartridge (`tree/looks/<id>/`) and offers it after the built-in ones (2026-12-16; design/default-settings.md, section 2). Reduce motion (`ui.motion.reduce`, 2026-12-16): drawers open at once, scrolls do not fling |
 | Zoom | Zoom: the UI's size, a slider from the least to the most, in the Stage's steps (5%), applied live · Pinch to zoom: on or off · Least and Most: the range a pinch and the slider keep to, within squared's 50% to 300% |
 | Text | Font: the skin's bitmap fonts, or a TTF/OTF file (the bundled ones and `tree/fonts/`, or Add font..., which copies one in) · Size |
 | Colours | the theme's palette, when the app declares one (16 + 4 for a terminal) |
-| Input | Keyboard on start |
 | Preferences | Export..., Import..., Reset all |
 
-An app turns any of these off, and adds its own.
+Every app has all of these, and adds its own before them
+([../plans/shared-settings.md](../plans/shared-settings.md)).
 
 ### An app's own cards
 
@@ -301,15 +301,13 @@ sqterm and sqIDE keep no start of their own. A `SettingsStart` says the rest:
 ```cpp
 static constexpr std::array terminal{ sq::SettingSection{ .title = "Terminal", .entries = entries } };
 sq::start_settings( app.stage, "dev.squared.sqterm",
-                    { .standard = sq::StandardSettings::zoom | sq::StandardSettings::preferences,
-                      .default_look = "look.motif-light",  // and StandardSettings::look
-                      .sections = terminal } );
+                    { .sections = terminal } );
 sq::preferences::Preferences &kept = sq::Settings::current()->preferences();
 ```
 
-- `standard`: squared's cards the app keeps; `default_look`: the look
-  before the person chooses one; `sections`: the app's own cards, in code, before
-  its settings.json's. An app built on another adds its cards after
+- `sections`: the app's own cards, in code, before its settings.json's.
+  squared's cards and the look an app starts in are not the app's to say
+  (1.90.0); `game_look` is a game's. An app built on another adds its cards after
   (`Settings::add`: sqIDE's Code after sqterm's Terminal).
 - `Settings::apply` does nothing when the preferences' generation and the
   default look are as they were at the last apply, so an app may call it at

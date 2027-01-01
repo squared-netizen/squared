@@ -1,7 +1,7 @@
 # look.dark
 
-squared's default look, as a cartridge (kind `look`): its tokens in
-`look.json` (the values `gui::dark_tokens()` has compiled in) and its icon
+squared's Dark look, as a cartridge (kind `look`), the one apps started in
+before 1.90.0 (Motif light since): its tokens in `look.json` (the values `gui::dark_tokens()` has compiled in) and its icon
 font.
 
 | File | What |

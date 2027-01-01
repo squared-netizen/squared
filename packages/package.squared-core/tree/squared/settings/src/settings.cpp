@@ -152,9 +152,6 @@ constexpr std::array zoom_entries{
     SettingEntry::number( Settings::zoom_most, "Most", Stage::least_zoom, Stage::most_zoom,
                           Stage::zoom_step, Stage::most_zoom ),
 };
-constexpr std::array input_entries{
-    SettingEntry::toggle( Settings::keyboard_on_start, "Keyboard on start", false ),
-};
 
 const SettingEntry &reduce_motion_entry = look_entries[0];
 const SettingEntry &pinch_entry = zoom_entries[0];
@@ -163,26 +160,17 @@ const SettingEntry &most_entry = zoom_entries[2];
 
 } // namespace
 
-Settings::Settings( Stage &stage, preferences::Preferences &preferences,
-                    StandardSettings standard ) noexcept
+Settings::Settings( Stage &stage, preferences::Preferences &preferences ) noexcept
     : stage_( stage )
     , preferences_( preferences )
-    , standard_( standard )
     , export_to_( export_preferences )
     , import_from_( import_preferences )
-    , default_look_( gui::built_in_looks().data() )
+    , default_look_( &gui::default_look() )
 {
     the_settings = this;
     register_view();
-    if( has( standard_, StandardSettings::look ) ) {
-        static_cast<void>( preferences_.declare( { .title = "Look", .entries = look_entries } ) );
-    }
-    if( has( standard_, StandardSettings::zoom ) ) {
-        static_cast<void>( preferences_.declare( { .title = "Zoom", .entries = zoom_entries } ) );
-    }
-    if( has( standard_, StandardSettings::input ) ) {
-        static_cast<void>( preferences_.declare( { .title = "Input", .entries = input_entries } ) );
-    }
+    static_cast<void>( preferences_.declare( { .title = "Look", .entries = look_entries } ) );
+    static_cast<void>( preferences_.declare( { .title = "Zoom", .entries = zoom_entries } ) );
 }
 
 void Settings::register_view() noexcept
@@ -193,8 +181,8 @@ void Settings::register_view() noexcept
 Settings::Settings( Preview, Stage &stage, preferences::Preferences &preferences ) noexcept
     : stage_( stage )
     , preferences_( preferences )
-    , standard_( StandardSettings::none )
-    , default_look_( gui::built_in_looks().data() )
+    , preview_( true )
+    , default_look_( &gui::default_look() )
 {}
 
 Settings::~Settings()
@@ -203,10 +191,9 @@ Settings::~Settings()
     for( const SettingSection &section : sections() ) {
         preferences_.undeclare( section );
     }
-    if( standard_ != StandardSettings::none ) {
+    if( !preview_ ) {
         preferences_.undeclare( { .title = {}, .entries = look_entries } );
         preferences_.undeclare( { .title = {}, .entries = zoom_entries } );
-        preferences_.undeclare( { .title = {}, .entries = input_entries } );
     }
     if( the_settings == this ) {
         the_settings = nullptr;
@@ -290,7 +277,7 @@ bool Settings::reset_plugin( std::string_view id ) noexcept
     return true;
 }
 
-bool Settings::set_default_look( std::string_view id ) noexcept
+bool Settings::set_game_look( std::string_view id ) noexcept
 {
     const gui::BuiltInLook *found = gui::find_built_in_look( id );
     if( found == nullptr ) {
@@ -799,23 +786,21 @@ void Settings::apply() noexcept
         return; // nothing changed since the last
     }
     applied_generation_ = preferences_.generation();
-    if( has( standard_, StandardSettings::look ) ) {
-        LookName chosen = look();
-        if( chosen.id != applied_look_ ) {
-            std::optional<gui::Tokens> tokens = look_tokens( chosen.id );
-            if( !tokens.has_value() ) {
-                // A kept look that no longer reads: the default instead.
-                chosen.id = default_look_->id;
-                tokens = default_look_->tokens();
-            }
-            applied_look_ = std::move( chosen.id );
-            stage_.set_look( *tokens );
+    if( preview_ ) {
+        return; // the Stage is the app's own Settings' to set
+    }
+    LookName chosen = look();
+    if( chosen.id != applied_look_ ) {
+        std::optional<gui::Tokens> tokens = look_tokens( chosen.id );
+        if( !tokens.has_value() ) {
+            // A kept look that no longer reads: the default instead.
+            chosen.id = default_look_->id;
+            tokens = default_look_->tokens();
         }
-        stage_.set_reduce_motion( reduce_motion_entry.get_bool( &preferences_ ) );
+        applied_look_ = std::move( chosen.id );
+        stage_.set_look( *tokens );
     }
-    if( !has( standard_, StandardSettings::zoom ) ) {
-        return;
-    }
+    stage_.set_reduce_motion( reduce_motion_entry.get_bool( &preferences_ ) );
     stage_.set_zoom_range(
         static_cast<int>( std::lround( least_entry.get_number( &preferences_ ) ) ),
         static_cast<int>( std::lround( most_entry.get_number( &preferences_ ) ) ) );
@@ -1251,37 +1236,21 @@ bool Settings::back_taken() noexcept
 std::vector<Settings::CardRef> Settings::cards() const
 {
     std::vector<CardRef> out;
-    out.reserve( sections_.size() + 5 );
-    const auto app = [&] {
-        for( std::size_t at = 0; at < sections_.size(); ++at ) {
-            out.push_back( { .kind = CardRef::Kind::app, .section = at } );
-        }
-    };
-    const auto standard = [&] {
-        if( has( standard_, StandardSettings::look ) ) {
-            out.push_back( { .kind = CardRef::Kind::look, .section = 0 } );
-        }
-        if( has( standard_, StandardSettings::zoom ) ) {
-            out.push_back( { .kind = CardRef::Kind::zoom, .section = 0 } );
-        }
-        if( has( standard_, StandardSettings::input ) ) {
-            out.push_back( { .kind = CardRef::Kind::input, .section = 0 } );
-        }
-    };
-    // The app's first ("The app's first", 2026-12-23), unless it asks otherwise.
-    if( app_first_ ) {
-        app();
-        standard();
-    } else {
-        standard();
-        app();
+    out.reserve( sections_.size() + 4 );
+    // The app's first ("The app's first", 2026-12-23), then squared's, in
+    // one order in every app.
+    for( std::size_t at = 0; at < sections_.size(); ++at ) {
+        out.push_back( { .kind = CardRef::Kind::app, .section = at } );
     }
-    if( has( standard_, StandardSettings::plugins ) ) {
-        out.push_back( { .kind = CardRef::Kind::plugins, .section = 0 } );
+    if( preview_ ) {
+        return out;
     }
-    if( has( standard_, StandardSettings::preferences ) ) {
-        out.push_back( { .kind = CardRef::Kind::preferences, .section = 0 } );
+    out.push_back( { .kind = CardRef::Kind::look, .section = 0 } );
+    out.push_back( { .kind = CardRef::Kind::zoom, .section = 0 } );
+    if( plugins_changed_ ) {
+        out.push_back( { .kind = CardRef::Kind::plugins, .section = 0 } ); // it runs them
     }
+    out.push_back( { .kind = CardRef::Kind::preferences, .section = 0 } );
     return out;
 }
 
@@ -1292,8 +1261,6 @@ std::string Settings::card_id( CardRef card ) const
             return "look";
         case CardRef::Kind::zoom:
             return "zoom";
-        case CardRef::Kind::input:
-            return "input";
         case CardRef::Kind::plugins:
             return "plugins";
         case CardRef::Kind::preferences:
@@ -1347,8 +1314,6 @@ std::string Settings::card_title( CardRef card ) const
             return "Look";
         case CardRef::Kind::zoom:
             return "Zoom";
-        case CardRef::Kind::input:
-            return "Input";
         case CardRef::Kind::plugins:
             return "Plugins";
         case CardRef::Kind::preferences:
@@ -1369,9 +1334,6 @@ gui::DrawablePtr Settings::card_icon( CardRef card ) const
             break;
         case CardRef::Kind::zoom:
             name = "md-magnify_plus_outline";
-            break;
-        case CardRef::Kind::input:
-            name = "md-keyboard_outline";
             break;
         case CardRef::Kind::plugins:
             name = "md-puzzle_outline";
@@ -1412,9 +1374,6 @@ std::string Settings::card_line( CardRef card ) const
         case CardRef::Kind::zoom:
             names = { "Zoom", "Pinch to zoom", "Least", "Most" };
             break;
-        case CardRef::Kind::input:
-            names = { "Keyboard on start" };
-            break;
         case CardRef::Kind::plugins:
             for( const PluginName &one : plugins() ) {
                 titles.push_back( one.title );
@@ -1454,8 +1413,6 @@ bool Settings::card_changed( CardRef card ) const
             return kept( look_key ) || kept( reduce_motion_key );
         case CardRef::Kind::zoom:
             return kept( zoom_pinch ) || kept( zoom_least ) || kept( zoom_most );
-        case CardRef::Kind::input:
-            return kept( keyboard_on_start );
         case CardRef::Kind::plugins:
         case CardRef::Kind::preferences:
             return false;
@@ -1482,7 +1439,6 @@ bool Settings::card_resets( CardRef card ) const
     switch( card.kind ) {
         case CardRef::Kind::look:
         case CardRef::Kind::zoom:
-        case CardRef::Kind::input:
             return true;
         case CardRef::Kind::plugins:
         case CardRef::Kind::preferences:
@@ -1504,9 +1460,6 @@ void Settings::reset_card( CardRef card )
             break;
         case CardRef::Kind::zoom:
             keys = { zoom_pinch, zoom_least, zoom_most };
-            break;
-        case CardRef::Kind::input:
-            keys = { keyboard_on_start };
             break;
         case CardRef::Kind::plugins:
         case CardRef::Kind::preferences:
@@ -1810,15 +1763,6 @@ std::size_t Settings::card_rows( CardRef card, gui::Table &table, bool advanced,
             range_row( "Most", zoom_most, false );
             break;
         }
-        case CardRef::Kind::input: {
-            auto &box = rows.across(
-                std::make_unique<gui::CheckBox>( std::string( input_entries[0].label ),
-                                                 input_entries[0].get_bool( &preferences_ ) ) );
-            box.set_on_change( [this]( bool on ) {
-                static_cast<void>( input_entries[0].set_bool( preferences_, on ) );
-            } );
-            break;
-        }
         case CardRef::Kind::plugins: {
             for( PluginName &one : plugins() ) {
                 // Its declared settings first, then its Remove.
@@ -1870,11 +1814,6 @@ std::size_t Settings::card_rows( CardRef card, gui::Table &table, bool advanced,
 void Settings::set_actions( std::span<const SettingEntry> actions ) noexcept
 {
     actions_ = actions;
-}
-
-void Settings::set_app_first( bool first ) noexcept
-{
-    app_first_ = first;
 }
 
 void Settings::set_transfer( Transfer export_to, Transfer import_from ) noexcept
