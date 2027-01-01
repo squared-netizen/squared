@@ -33,6 +33,12 @@ struct HarnessSettings
          * given a job, and hand back its answer.
          */
         std::uint32_t helpers = 0;
+        /**
+         * @brief The model ends as its app's window closes for good, or as the
+         * Console stops the app. false, the default: it goes on, while the
+         * notification that can end it shows (`App::keep_running`).
+         */
+        bool ends_with_app = false;
 };
 
 namespace detail

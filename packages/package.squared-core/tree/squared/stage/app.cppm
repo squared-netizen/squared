@@ -30,6 +30,10 @@ class ModelHolder
 
         /** @brief Whether it runs on the UI thread: then it needs every turn. */
         [[nodiscard]] virtual bool on_ui_thread() const noexcept = 0;
+
+        std::string_view type;      ///< the model's, as the dispatcher has it
+        bool ends_with_app = false; ///< `HarnessSettings::ends_with_app`
+        bool kept = false; ///< it goes on from an earlier launch, which a new one may ask for
 };
 
 /** @brief Where a model runs: the app's dispatcher, and its line there. */
@@ -177,6 +181,12 @@ class App final : public app::Application
          * talks to it: every model is reached by the names it takes and
          * hears, wherever it runs.
          *
+         * It goes on when the app's window closes, for as long as squared's
+         * notification shows that it does (see `keep_running`), and a later
+         * `launch` of the same model then hands back the running one: `args`
+         * are for a new one. A model whose `harness` says `ends_with_app`
+         * ends with the window.
+         *
          * False, and reported, when it cannot be: another model takes one of
          * its names (both cannot be sent the same `do`), a second one takes
          * whatever no other does, or `Dispatcher::most_models` run.
@@ -203,6 +213,9 @@ class App final : public app::Application
         template<typename M, typename... Args>
         bool run( Args &&...args )
         {
+            if( still_runs( messaging::detail::goes_by<M>().type ) ) {
+                return true;
+            }
             if( !models_.empty() ) {
                 report_( "app: run: a model runs already; launch() starts another" );
                 return false;
@@ -226,19 +239,27 @@ class App final : public app::Application
         void quit() noexcept { quit_ = true; }
 
         /**
-         * @brief Keep running while the app is off the screen, with a
-         * notification saying so (Android: a foreground service, so the
-         * system neither freezes nor ends the process): for a model whose
-         * work goes on, a shell, a download. Again to change the text.
+         * @brief What the notification says while the app goes on off the
+         * screen. squared shows it by itself when a model on a thread of its
+         * own goes on (Android: a foreground service, so the system neither
+         * freezes nor ends the process); this gives it the app's own words,
+         * and asks for it when no such model runs. Again to change the text.
+         *
+         * It can end the models, so they go on only while it can be seen.
+         * Android asks the person for it once: squared says why first, and
+         * when it is off, says that work stops as the app is closed, with a
+         * way to Android's settings. An app writes nothing for this.
          *
          * While it runs, a new launch (a swipe from the recent apps, then
          * the app opened again) comes back to the model that runs, rather
-         * than starting afresh. Quitting stops it, and so does
-         * `stop_running`. Exit in the notification is a quit.
+         * than starting afresh. Quitting stops it. Exit in the notification
+         * is a quit, with or without a window: every model saves first.
          *
-         * False when the platform cannot (a host build), or the app has not
-         * declared it (Android: dev.squared.ModelService in the manifest;
-         * see the template's README). Nothing is allocated.
+         * `stop_running`: nothing goes on off the screen from now, and the
+         * models end with the window, until `keep_running` again.
+         *
+         * False when the platform cannot (a host build, or an APK without
+         * squared's service), or the notification is off.
          *
          * @code
          * app.keep_running( { .title = "sqterm", .text = "1 session" } );
@@ -262,6 +283,17 @@ class App final : public app::Application
         bool at_end( EndHook hook, void *context ) noexcept;
         /** @brief Stop calling `hook` with `context` (a module that goes). */
         void drop_at_end( EndHook hook, void *context ) noexcept;
+
+        /**
+         * @brief End this launch as the Console's `app stop` does: the screens
+         * go, and the models go on, if the notification shows; the next
+         * window's `squared_main` finds them running.
+         */
+        void stop() noexcept;
+        /** @brief End every model, the notification with them; the screens stay (the Console's `models stop`). */
+        void stop_models() noexcept;
+        /** @brief Exit with no window, on the one thread left: every model saves and ends. */
+        void exit() noexcept { shut_down(); }
         /** @brief How many `at_end` hooks an App holds. */
         static constexpr std::size_t max_end_hooks = 8;
 
@@ -287,6 +319,8 @@ class App final : public app::Application
         void render( graphics::Context &graphics ) override;
         void foreground() override;
         void background() override;
+        void resume() override;
+        void closing() override;
         void low_memory() override;
         void resize( int width, int height ) override;
         void safe_area_changed( const app::SafeArea &area ) override;
@@ -312,6 +346,13 @@ class App final : public app::Application
         };
         void tell_end( Ending ending ) noexcept;
         void shut_down() noexcept;
+        void end_launch() noexcept;
+        void end_with_app() noexcept;
+        void forget_launch() noexcept;
+        [[nodiscard]] bool still_runs( std::string_view type ) noexcept;
+        void settle_notification() noexcept;
+        void say_notification();
+        void answered( std::int64_t what ) noexcept;
         void find_saves( files::FileSystem &files );
         // The saves of a launched model, by `detail::saved_as`; none: run()'s one.
         [[nodiscard]] detail::ModelFile model_file( std::span<const std::string_view> types );
@@ -325,8 +366,11 @@ class App final : public app::Application
         template<typename M, typename... Args>
         bool start_model( std::span<const std::string_view> types, Args &&...args )
         {
-            messaging::detail::Lane *lane =
-                place_for( messaging::detail::goes_by<M>(), messaging::detail::settings_of<M>() );
+            static constexpr messaging::ModelNames names = messaging::detail::goes_by<M>();
+            if( still_runs( names.type ) ) {
+                return true;
+            }
+            messaging::detail::Lane *lane = place_for( names, messaging::detail::settings_of<M>() );
             if( lane == nullptr ) {
                 return false;
             }
@@ -338,6 +382,9 @@ class App final : public app::Application
                 models_.push_back(
                     std::make_unique<detail::ModelOf<M>>( at, std::forward<Args>( args )... ) );
             }
+            models_.back()->type = names.type;
+            models_.back()->ends_with_app = messaging::detail::settings_of<M>().ends_with_app;
+            settle_notification();
             return true;
         }
         void restore_screens( std::string_view saved );
@@ -359,6 +406,20 @@ class App final : public app::Application
         bool started_ = false;
         /// The platform's, for the process (outlives each activity).
         app::BackgroundService *background_ = nullptr;
+        /// What the app gave the notification; empty: squared's own words.
+        std::string notice_title_;
+        std::string notice_text_;
+        /// The notification's panes, and where it is kept that one was said.
+        Taken notice_answer_;
+        /// Whether the app goes on off the screen: when a model does, when the
+        /// app said so (keep_running), or not at all (stop_running).
+        enum class Keep : std::uint8_t { by_models, asked, declined };
+        Keep keep_ = Keep::by_models;
+        /// A pane to show: why it asks, or that it is off; once there is a screen.
+        enum class Say : std::uint8_t { nothing, why, off };
+        Say say_ = Say::nothing;
+        bool starting_ = false; ///< squared_main runs
+        bool asking_ = false;   ///< Android's question is up
         bool quit_ = false;
         bool keeping_ = false;
         bool visible_ = true;

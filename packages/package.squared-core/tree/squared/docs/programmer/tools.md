@@ -84,8 +84,7 @@ The archive leaves out Obsidian state (`.obsidian/`, `.trash/`), editor scratch 
 ## dexgen.sh
 
 Maintainer tool: checks, rewrites or prints the shim dex: squared's classes
-Android calls into (`dev.squared.ModelService`, which `BACKGROUND=1` packs
-into an app; the Console's monitor activity). You do not need it to build an
+Android calls into (`dev.squared.ModelService`, which every app carries; the Console's monitor activity). You do not need it to build an
 app. It builds `dexgen` through the framework's make (`tools/dexgen.sh`, as the
 tests are built: it imports `std`).
 

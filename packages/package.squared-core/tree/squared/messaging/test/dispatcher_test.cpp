@@ -150,9 +150,9 @@ struct Log
 template<typename M, typename... Args>
 [[nodiscard]] std::unique_ptr<Harness<M>> launch( Dispatcher &dispatcher, Args &&...args )
 {
-    const auto lane = dispatcher.open( detail::goes_by<M>(), detail::settings_of<M>() );
-    CHECK( lane.has_value() );
-    return std::make_unique<Harness<M>>( dispatcher, **lane, std::forward<Args>( args )... );
+    auto model = dispatcher.launch<M>( std::forward<Args>( args )... );
+    CHECK( model.has_value() );
+    return std::move( *model );
 }
 
 void scene( const char *how, TelegraphUi &ui, const std::function<void()> &turn )
@@ -975,6 +975,62 @@ void services_across_threads()
                  static_cast<long long>( refused.load() ) );
 }
 
+// Off the screen no frame takes what a model says. It waits for no one, and
+// the next screen has the latest of each state.
+struct Busy
+{
+        static constexpr auto takes = names_of( names::go );
+        explicit Busy( std::atomic<std::int64_t> *took_ms ) noexcept
+            : took_ms_( took_ms )
+        {}
+        void receive( Telegraph &t, const Received & /*received*/ ) noexcept
+        {
+            const auto from = std::chrono::steady_clock::now();
+            for( std::int64_t i = 1; i <= 3000; ++i ) {
+                static_cast<void>( t.event( names::mark, i ) );
+                if( i % 3 == 0 ) {
+                    CHECK( t.state( names::levels, static_cast<std::uint32_t>( i % 30 ) + 1, i ) !=
+                           SendResult::full );
+                }
+            }
+            CHECK( t.state( names::level, std::int64_t{ 7 } ) != SendResult::full );
+            const auto took = std::chrono::steady_clock::now() - from;
+            took_ms_->store(
+                std::chrono::duration_cast<std::chrono::milliseconds>( took ).count() );
+        }
+        std::atomic<std::int64_t> *took_ms_;
+};
+
+void no_one_to_take_it()
+{
+    Dispatcher dispatcher;
+    TelegraphUi &ui = dispatcher.ui();
+    std::atomic<std::int64_t> took{ -1 };
+    const auto busy = launch<Busy>( dispatcher, &took );
+    for( int round = 0; round < 3; ++round ) {
+        took = -1;
+        CHECK( ui.do_( names::go, std::int64_t{ 1 } ).result == SendResult::sent );
+        ui.away( true );
+        CHECK( ui.drain() == 0 );
+        for( int i = 0; took == -1 && i < 5000; ++i ) {
+            std::this_thread::sleep_for( 1ms );
+        }
+        CHECK( took >= 0 && took < 500 ); // 3,000 events with 100 ms each to wait: five minutes
+        CHECK( ui.wait_stats( 0 ).waits == 0 );
+        ui.away( false );
+        CHECK( wait_for( ui, [&] { return ui.value( names::level ) == 7; } ) );
+        for( std::int64_t i = 2971; i <= 3000; ++i ) {
+            if( i % 3 == 0 ) {
+                CHECK( wait_for( ui, [&] {
+                    return ui.value( names::levels, static_cast<std::uint32_t>( i % 30 ) + 1 ) == i;
+                } ) );
+            }
+        }
+    }
+    std::printf( "no one to take it: 3,000 events in %lld ms, the states kept\n",
+                 static_cast<long long>( took.load() ) );
+}
+
 // Takes and drops a name while another model sends to it.
 struct Comes
 {
@@ -1052,6 +1108,7 @@ int main()
     to_all_with_a_tag();
     services_of_an_app();
     services_across_threads();
+    no_one_to_take_it();
     taken_while_running();
     std::puts( "the express line, blocks and logs, tags, services, names taken while running" );
     std::printf(

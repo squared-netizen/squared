@@ -117,23 +117,53 @@ the risk.
 
 ## Running in the background (12.6)
 
-`App::keep_running(RunningNotice)` forwards to the platform's
-`app::BackgroundService` (a pointer, given before `create`, the process's)
-and remembers that it runs (`keeping_`, a bool: the pointer and the flag fit
-the App's padding, 92,864 bytes as before). Two rules follow from it:
+Since 1.86.0 the models outlive the window by default, and the App looks
+after the notification that says so. Jesse's reasons and the choices he made
+are in the repository's `docs/plans/model-threads-decisions.md`.
 
-- **A new launch keeps the run** while it keeps running. `create` starts
-  afresh after a swipe from the recent apps (`started_` with nothing kept)
-  only when `keeping_` is false: the notification says the app is at work,
-  and its model (the shell) is.
-- **A quit stops it**: `shut_down` calls `stop_running` first, so Exit in the
-  notification (`QuitRequested`, a quit) and `app.quit()` both take the
-  notification down with the model.
+**Whose the dispatcher is.** The App holds it, and the App is the process's
+(a static in `android/app/entry.cpp`), not an activity's. An activity's end
+is `dispose`; the models, the dispatcher and its table stay.
 
-`RunningNotice` is two `string_view`s, read during the call: the platform
-copies them (63 bytes each, cut at a character). Chosen over the App keeping
-the strings (a `std::string` pair, 64 bytes of App and a heap block, for a
-notification the platform has already copied: priority 1).
+**How a launch ends:**
+
+| | `tell_end` | the models | the screens | the notification |
+|---|---|---|---|---|
+| `shut_down`: a quit, Exit, or an end with nothing that may go on | the process | save and end | go | goes |
+| `end_launch`: `app stop`; a swipe, when some model ends with the app | the launch | those with `ends_with_app` end, the rest are `kept` | go | stays |
+| `closing` with none of those | | stay | kept for the next activity | stays |
+
+`launch` looks for a `kept` model of the same type first and hands it back. A
+kept one is handed back once: a second `launch` of its type in the same
+`squared_main` is a second model, and is refused as always.
+
+**Nobody takes what they say.** Without a frame nobody drains the ring, and a
+model that waited for room in it stood still for a tenth of a second each
+time: 266 events took 1,002 ms. `TelegraphUi::away( true )`, from `dispose`
+until the next `create`, changes what a full ring means
+(`Telegraph::make_room_unseen`): the latest of each state moves to the
+model's held table, as it does for any full ring, and events are dropped. The
+model never waits. The UI gets each state's last value when it drains again.
+
+**`settle_notification`** brings the two together, and runs after
+`squared_main`, a launch, `keep_running`, `stop_running` and each `resume`.
+It is wanted when the app asked (`keep_running`), or when a model on a thread
+of its own does not end with the app. Wanted and allowed: shown. Not asked
+yet: `AskPane`, then Android's question. Off: `OffPane`, once; a file beside
+the models' saves, `squared/notification.told`, remembers it, and goes when
+the notification is on again. The panes are C++ screens opened by
+`say_notification` at the next frame that has a screen under them, and what
+they answer is a name the stage takes (`squared.notification`). Turned off
+while the app is away, the service is stopped at the next `resume`.
+
+**The words.** `RunningNotice` is two `string_view`s. The App keeps them as
+strings (64 bytes of App) because the notification may be allowed later than
+it is asked for. Without words of the app's: its name, and "Working in the
+background".
+
+**Coming back.** An activity made again in the same process never called
+`foreground`, so the models thought that the app was still away, and did not
+save when it next left. `create` tells them now, before `squared_main`.
 
 ## `App::launch` and `detail::ModelHolder`
 

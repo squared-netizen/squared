@@ -142,18 +142,24 @@ one); 0 from `text` for no text; false from `set_text`. Not bound to Lua.
 ## Running in the background
 
 `sq::app::BackgroundService` (`squared/app/src/background_service.cppm`) keeps
-the process running with the app off the screen (Android: the template's
-`sq_android::Background`, a foreground service with a notification). An app
-using `sq::App` calls `app.keep_running(...)` ([stage.md](stage.md#running-in-the-background));
-this is the platform's side.
+the process running with the app off the screen (Android: squared's
+`sq_android::Background`, a foreground service with a notification). `sq::App`
+does all of this by itself ([stage.md](stage.md#running-in-the-background));
+this is the platform's side, for an `Application` of your own.
 
 | Member | Does |
 |---|---|
-| `available()` | the app declared it and the platform can do it (Android: `BACKGROUND=1`) |
+| `available()` | whether the platform can. Every app made from squared's Android template since 0.20.0 carries the service |
+| `notification()` | `on`, `not_asked` (Android has not asked the person yet) or `off` |
+| `ask_for_notification()` | have Android ask: it does so once. The answer shows in `notification()` at the next `resume()` |
+| `open_notification_settings()` | Android's page for the app's notifications |
+| `app_name()` | the app's name as the launcher shows it; empty when not known |
 | `keep_running(title, text)` | keep running, the notification titled `title` saying `text` (each at most 63 bytes); again to change the text; false when not available |
 | `stop_running()` | stop: the notification goes, and the wake lock; idempotent |
 
 Exit in the notification reaches the application as `Event::Type::QuitRequested`.
+`Application::closing()` is called when the activity ends for good, before
+`dispose()`: not for a rotation, after which another is made.
 
 ## The safe area
 

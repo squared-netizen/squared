@@ -418,6 +418,15 @@ class Harness final
         bool keeps_lane_ = false;
 };
 
+template<typename M, typename... Args>
+std::expected<std::unique_ptr<Harness<M>>, LaunchRefusal> Dispatcher::launch( Args &&...args )
+{
+    return open( detail::goes_by<M>(), detail::settings_of<M>() )
+        .transform( [&]( detail::Lane *lane ) {
+            return std::make_unique<Harness<M>>( *this, *lane, std::forward<Args>( args )... );
+        } );
+}
+
 /** @brief The harness's name until 1.83.0. */
 template<typename M>
 using ModelRunner = Harness<M>;

@@ -520,6 +520,7 @@ class Telegraph final
         // each time it does, until it succeeds (true) or the wait ends.
         template<typename F>
         bool wait_for_room( F attempt ) noexcept;
+        bool make_room_unseen() noexcept;
         // On the model's thread, between turns: send what is held back, wake
         // the UI for what this turn sent, and sleep until the UI sends, a
         // lifecycle signal, room for what is held, or `timeout_ms` (-1: none).
@@ -795,6 +796,15 @@ class TelegraphUi final
         /** @brief Android's lifecycle, for the model: it gets them at its next turn. */
         void background() noexcept;
         void foreground( std::uint64_t elapsed_milliseconds ) noexcept;
+
+        /**
+         * @brief No frame drains from now on (the app is off the screen), or
+         * one does again. Away, a model whose ring is full waits for no one:
+         * it keeps the latest of each state for the next screen, and its
+         * events go to no one. `drain` takes nothing until it is back.
+         */
+        void away( bool is ) noexcept;
+        [[nodiscard]] bool is_away() const noexcept;
         void low_memory() noexcept;
         void quit() noexcept;
 
@@ -982,6 +992,18 @@ class Dispatcher final
         [[nodiscard]] const TelegraphUi &ui() const noexcept { return ui_; }
 
         /**
+         * @brief Launch the model `M` with no `App`: in a tool, in a test.
+         * `App::launch` for the rest: made from `args` on a thread of its
+         * own, or with `on_ui_thread` first on this one, where the harness's
+         * `turn()` runs it. It ends with the harness, which goes before the
+         * dispatcher. Refused when one of its names is taken. Nothing is
+         * kept of it: that is the App's. The UI's thread.
+         */
+        template<typename M, typename... Args>
+        [[nodiscard]] std::expected<std::unique_ptr<Harness<M>>, LaunchRefusal>
+        launch( Args &&...args );
+
+        /**
          * @brief Room for a model that goes by `names`, for its `Harness`;
          * what is sent to it from now on waits for it. Refused, with nothing
          * changed, when a name is taken. The UI's thread.
@@ -1081,6 +1103,10 @@ class Dispatcher final
 
         // The app is off the screen or on it, for a model launched later.
         bool visible_ = true;
+
+        // No frame drains: a model may read its own ring to the UI, with the lock.
+        std::atomic<bool> ui_away_{ false };
+        std::mutex away_mutex_;
 
         std::atomic<bool> ui_sleeping_{ false }; // until a model sends
         Wake ui_wake_;
@@ -1393,6 +1419,9 @@ template<typename H>
 std::uint32_t TelegraphUi::drain( H &handler ) noexcept
 {
     std::uint32_t taken = 0;
+    if( is_away() ) {
+        return 0;
+    }
     for( const Dispatcher::Own &own : std::exchange( dispatcher_.own_, {} ) ) {
         hand( { .telegram = own.telegram, .data = own.data }, handler );
         ++taken;

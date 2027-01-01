@@ -26,7 +26,9 @@
 --     optimize = true,            -- false: -O0 -g (squared's too) instead of -O2
 --     min_sdk = 28,               -- the sysroot package's API level
 --     target_sdk = 28,
---     background = false,         -- the background service (BACKGROUND=1)
+--     background = true,          -- nothing since 0.20.0: every app carries
+--                                 -- squared's background service, so that
+--                                 -- its models can go on off the screen
 --     debuggable = false,         -- a release build that run-as reaches
 --     console = true,             -- the debug build's Console (CONSOLE=app)
 --     dev_log = 5555,             -- and its log, to this UDP port (DEV_LOG=1)
@@ -378,11 +380,12 @@ end
 apk_files[#apk_files + 1] = {"classes.dex", sq .. "/tools/dexgen/shims.dex"}
 
 -- The manifest: the build's copy, with versionCode and versionName from the
--- workspace's version (build/version.lua: docs/plans/versions.md), and the
--- background service added (app.background), each change made once. The
--- file in sq_android/ is never written.
+-- workspace's version (build/version.lua: docs/plans/versions.md), and
+-- squared's background service added: a model goes on when the window closes
+-- while its notification shows (App::keep_running). Each change is made
+-- once, and the file in sq_android/ is never written.
 local manifest = version.manifest("sq_android/AndroidManifest.xml", numbers)
-if a.background then
+do
   local out = toolchain.build .. "/background/AndroidManifest.xml"
   local sqedit = {"sqedit", "sub", "--in-place", "--expect", "1"}
   target{out = out, ins = {manifest}, desc = "manifest (background service)", cmds = {
@@ -398,7 +401,7 @@ if a.background then
      '{1}    <service android:name="dev.squared.ModelService" android:exported="false" ' ..
      'android:foregroundServiceType="specialUse">\\n' ..
      '{1}        <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" ' ..
-     'android:value="Keeps the app running in the background when the user asks it to (app.keep_running)" />\\n' ..
+     'android:value="Keeps the work going that the user started when they leave the app, until they end it from the notification" />\\n' ..
      '{1}    </service>\\n{1}</application>{2}', out},
   }}
   manifest = out

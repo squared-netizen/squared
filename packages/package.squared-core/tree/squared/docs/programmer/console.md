@@ -50,6 +50,7 @@ With `CONSOLE=app` the Android template draws the Console over the upper half of
 | copy | `copy`, `copy errors` or `copy 20` |
 | close it | `[x]`, Back, or `close` |
 | stop, start or restart your app | `app stop`, `app start`, `app restart` (`app` says which it is) |
+| see or end the models that go on without it | `models`, `models stop` |
 | quit, app and Console together | `quit` |
 | see how the last run ended (a `quit`, a swipe away) | `log previous` |
 | use it from Termux instead | `sqmake console` in the project (below) |
@@ -60,7 +61,7 @@ With `CONSOLE=app` the Android template draws the Console over the upper half of
 | see what it loaded | `libs` |
 | run a group of commands | `dump sys` (every system command), `dump memory`, `dump crash` (the last crash, the last run's log, the system log), `dump state` (every value the UI holds), `dump telegraph`; several at once: `dump sys state`; everything: `dump all`; `dump` lists them; `dump stop` |
 
-`app stop` disposes your `App` and leaves a fresh one, not yet created, in its place; `app start` creates it and gives it the surface, as at launch. It all happens in this process, so it recovers from a stuck screen or bad state, not from a crash (a crash ends the process, Console included: the next launch shows its report, and `sqmake console` waits for the app to come back). If your `App::create()` fails in a Console build, the Console opens instead of a black window, and `app start` tries again.
+`app stop` takes down your app's screens; its models go on if the notification shows (`models` says whether they do, and `models stop` has them save and end). `app start` runs `squared_main` and gives it the surface, as at launch, and a model that went on is there with what it did in between. It all happens in this process, so it recovers from a stuck screen or bad state, not from a crash (a crash ends the process, Console included: the next launch shows its report, and `sqmake console` waits for the app to come back). If your `App::create()` fails in a Console build, the Console opens instead of a black window, and `app start` tries again.
 
 **Which build has it.** The debug build does: `sqmake --debug install` (and `--debug run`), each time, and a plain `sqmake install` builds without it. What the debug build carries is the project's `build.lua` to say:
 

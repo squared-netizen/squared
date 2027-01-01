@@ -33,6 +33,9 @@ constexpr jint kFlagUpdateCurrent = 0x08000000;
 constexpr jint kFlagImmutable = 0x04000000; // API 23
 constexpr int kForegroundServiceApi = 26;   // startForegroundService, channels
 constexpr int kImmutableApi = 23;
+constexpr int kNotificationsEnabledApi = 24; // areNotificationsEnabled
+constexpr int kNotificationQuestionApi = 33; // Android asks before an app may show any
+constexpr jint kFlagNewTask = 0x10000000;    // Intent.FLAG_ACTIVITY_NEW_TASK
 constexpr jint kFrame = 64;
 
 bool failed( JNIEnv *env ) noexcept
@@ -181,6 +184,7 @@ bool Background::attach( ANativeActivity *activity ) noexcept
                 service_class_ = static_cast<jclass>( env->NewGlobalRef( shim ) );
                 context_ = env->NewGlobalRef( application );
                 found = true;
+                read_app_name( env );
             }
             failed( env );
         }
@@ -188,7 +192,7 @@ bool Background::attach( ANativeActivity *activity ) noexcept
     env->PopLocalFrame( nullptr );
     available_.store( found, std::memory_order_release );
     say( found ? "background: dev.squared.ModelService found, natives registered"
-               : "background: no dev.squared.ModelService in this APK (BACKGROUND=1 packs it)" );
+               : "background: no dev.squared.ModelService in this APK: an older template" );
     return found;
 }
 
@@ -238,6 +242,133 @@ void Background::stop_running()
     static_cast<void>( post() );
 }
 
+// On the glue thread: Android's answers, asked where they are needed. Both
+// calls go to the system and may be made on any thread.
+sq::app::NotificationState Background::notification() noexcept
+{
+    using State = sq::app::NotificationState;
+    if( !available() || api_level_ < kNotificationsEnabledApi ) {
+        return available() ? State::on : State::off;
+    }
+    JNIEnv *env = nullptr;
+    if( vm_->GetEnv( reinterpret_cast<void **>( &env ), JNI_VERSION_1_6 ) != JNI_OK ||
+        env->PushLocalFrame( kFrame ) != JNI_OK ) {
+        return State::on; // not a thread of Java's: nothing is known, so nothing is said
+    }
+    bool shown = true;
+    bool asked = true;
+    jobject manager = system_service( env, context_, "notification" );
+    jclass type = manager != nullptr ? env->GetObjectClass( manager ) : nullptr;
+    if( jmethodID enabled = method( env, type, "areNotificationsEnabled", "()Z" ) ) {
+        shown = env->CallBooleanMethod( manager, enabled ) == JNI_TRUE;
+        failed( env );
+    }
+    if( api_level_ >= kForegroundServiceApi ) {
+        // The channel is made once and Android keeps it: with none, this app
+        // has not been asked for yet; turned off by itself, it is hidden too.
+        jmethodID get = method( env, type, "getNotificationChannel",
+                                "(Ljava/lang/String;)Landroid/app/NotificationChannel;" );
+        jobject channel = get != nullptr
+                              ? env->CallObjectMethod( manager, get, env->NewStringUTF( kChannel ) )
+                              : nullptr;
+        asked = failed( env ) || channel != nullptr;
+        jmethodID importance = channel != nullptr ? method( env, env->GetObjectClass( channel ),
+                                                            "getImportance", "()I" )
+                                                  : nullptr;
+        if( importance != nullptr ) {
+            shown = shown && env->CallIntMethod( channel, importance ) != 0; // IMPORTANCE_NONE
+            failed( env );
+        }
+    }
+    env->PopLocalFrame( nullptr );
+    if( shown ) {
+        return State::on;
+    }
+    return !asked && api_level_ >= kNotificationQuestionApi ? State::not_asked : State::off;
+}
+
+void Background::ask_for_notification() noexcept
+{
+    {
+        const std::lock_guard lock( asked_mutex_ );
+        want_channel_ = true;
+    }
+    static_cast<void>( post() );
+}
+
+void Background::open_notification_settings() noexcept
+{
+    {
+        const std::lock_guard lock( asked_mutex_ );
+        want_settings_ = true;
+    }
+    static_cast<void>( post() );
+}
+
+void Background::read_app_name( JNIEnv *env ) noexcept
+{
+    jclass context_class = find( env, "android/content/Context" );
+    jmethodID get_info = method( env, context_class, "getApplicationInfo",
+                                 "()Landroid/content/pm/ApplicationInfo;" );
+    jmethodID get_manager =
+        method( env, context_class, "getPackageManager", "()Landroid/content/pm/PackageManager;" );
+    if( get_info == nullptr || get_manager == nullptr ) {
+        return;
+    }
+    jobject info = env->CallObjectMethod( context_, get_info );
+    jobject manager = env->CallObjectMethod( context_, get_manager );
+    if( failed( env ) || info == nullptr || manager == nullptr ) {
+        return;
+    }
+    jmethodID load = method( env, env->GetObjectClass( info ), "loadLabel",
+                             "(Landroid/content/pm/PackageManager;)Ljava/lang/CharSequence;" );
+    jobject label = load != nullptr ? env->CallObjectMethod( info, load, manager ) : nullptr;
+    if( failed( env ) || label == nullptr ) {
+        return;
+    }
+    jmethodID to_string =
+        method( env, env->GetObjectClass( label ), "toString", "()Ljava/lang/String;" );
+    auto text = to_string != nullptr
+                    ? static_cast<jstring>( env->CallObjectMethod( label, to_string ) )
+                    : nullptr;
+    if( failed( env ) || text == nullptr ) {
+        return;
+    }
+    if( const char *chars = env->GetStringUTFChars( text, nullptr ) ) {
+        keep( chars, app_name_ );
+        env->ReleaseStringUTFChars( text, chars );
+    }
+}
+
+void Background::show_settings( JNIEnv *env ) noexcept
+{
+    jclass intent_class = find( env, "android/content/Intent" );
+    jclass context_class = find( env, "android/content/Context" );
+    jmethodID make = method( env, intent_class, "<init>", "(Ljava/lang/String;)V" );
+    jmethodID put = method( env, intent_class, "putExtra",
+                            "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;" );
+    jmethodID flags = method( env, intent_class, "addFlags", "(I)Landroid/content/Intent;" );
+    jmethodID name = method( env, context_class, "getPackageName", "()Ljava/lang/String;" );
+    jmethodID start = method( env, context_class, "startActivity", "(Landroid/content/Intent;)V" );
+    if( make == nullptr || put == nullptr || flags == nullptr || name == nullptr ||
+        start == nullptr ) {
+        return;
+    }
+    // Android 8 and later have a page for the app's notifications.
+    jobject intent = env->NewObject(
+        intent_class, make, env->NewStringUTF( "android.settings.APP_NOTIFICATION_SETTINGS" ) );
+    jobject package = env->CallObjectMethod( context_, name );
+    if( !failed( env ) && intent != nullptr ) {
+        env->CallObjectMethod( intent, put,
+                               env->NewStringUTF( "android.provider.extra.APP_PACKAGE" ), package );
+        env->CallObjectMethod( intent, flags, kFlagNewTask );
+        env->CallVoidMethod( context_, start, intent );
+    }
+    if( failed( env ) ) {
+        say( "background: Android's notification settings would not open" );
+    }
+}
+
 jobject Background::service_intent( JNIEnv *env, const char *action ) noexcept
 {
     jclass intent_class = find( env, "android/content/Intent" );
@@ -262,12 +393,22 @@ void Background::apply( JNIEnv *env ) noexcept
         return;
     }
     bool want = false;
+    bool channel = false;
+    bool settings = false;
     {
         const std::lock_guard lock( asked_mutex_ );
         want = want_running_;
+        channel = std::exchange( want_channel_, false );
+        settings = std::exchange( want_settings_, false );
     }
     if( env->PushLocalFrame( kFrame ) != JNI_OK ) {
         return;
+    }
+    if( channel ) {
+        make_channel( env ); // and Android asks, this being the app's first
+    }
+    if( settings ) {
+        show_settings( env );
     }
     jclass context_class = find( env, "android/content/Context" );
     jobject intent = service_intent( env, kActionStart );
@@ -302,6 +443,34 @@ void Background::apply( JNIEnv *env ) noexcept
     env->PopLocalFrame( nullptr );
 }
 
+// The channel, once (Android 8 and later). Android 13 asks for the
+// notification permission when an app targeting Android 12 or earlier makes
+// its first, while it is on screen: once, until it is installed again.
+void Background::make_channel( JNIEnv *env ) noexcept
+{
+    if( api_level_ < kForegroundServiceApi || channel_made_ ) {
+        return;
+    }
+    jclass channel_class = find( env, "android/app/NotificationChannel" );
+    jmethodID make =
+        method( env, channel_class, "<init>", "(Ljava/lang/String;Ljava/lang/CharSequence;I)V" );
+    jobject manager = system_service( env, context_, "notification" );
+    jmethodID create = manager != nullptr ? method( env, env->GetObjectClass( manager ),
+                                                    "createNotificationChannel",
+                                                    "(Landroid/app/NotificationChannel;)V" )
+                                          : nullptr;
+    if( make == nullptr || create == nullptr ) {
+        return;
+    }
+    jobject channel =
+        env->NewObject( channel_class, make, env->NewStringUTF( kChannel ),
+                        env->NewStringUTF( "Running in the background" ), kImportanceLow );
+    if( !failed( env ) && channel != nullptr ) {
+        env->CallVoidMethod( manager, create, channel );
+        channel_made_ = !failed( env );
+    }
+}
+
 void Background::show( JNIEnv *env ) noexcept
 {
     if( service_ == nullptr || env->PushLocalFrame( kFrame ) != JNI_OK ) {
@@ -318,28 +487,7 @@ void Background::show( JNIEnv *env ) noexcept
     }
     jobject context = service_;
     jclass context_class = env->GetObjectClass( context );
-    // The channel, once (Android 8 and later). Android 13 asks for the
-    // notification permission when an app targeting Android 12 or earlier
-    // makes its first, while it is on screen.
-    if( api_level_ >= kForegroundServiceApi && !channel_made_ ) {
-        jclass channel_class = find( env, "android/app/NotificationChannel" );
-        jmethodID make = method( env, channel_class, "<init>",
-                                 "(Ljava/lang/String;Ljava/lang/CharSequence;I)V" );
-        jobject manager = system_service( env, context, "notification" );
-        jmethodID create = manager != nullptr ? method( env, env->GetObjectClass( manager ),
-                                                        "createNotificationChannel",
-                                                        "(Landroid/app/NotificationChannel;)V" )
-                                              : nullptr;
-        if( make != nullptr && create != nullptr ) {
-            jobject channel =
-                env->NewObject( channel_class, make, env->NewStringUTF( kChannel ),
-                                env->NewStringUTF( "Running in the background" ), kImportanceLow );
-            if( !failed( env ) && channel != nullptr ) {
-                env->CallVoidMethod( manager, create, channel );
-                channel_made_ = !failed( env );
-            }
-        }
-    }
+    make_channel( env );
     jclass builder_class = find( env, "android/app/Notification$Builder" );
     jobject builder = nullptr;
     if( builder_class != nullptr ) {
@@ -505,19 +653,21 @@ void Background::set_wake_lock( JNIEnv *env, bool held ) noexcept
 
 void Background::exit( JNIEnv *env ) noexcept
 {
-    {
-        // An activity runs: the app quits there (QuitRequested on the glue
-        // thread), and quitting stops the service.
-        const std::lock_guard lock( glue_mutex_ );
-        if( glue_ != nullptr ) {
-            exit_asked_.store( true );
-            ALooper_wake( glue_ );
-            return;
-        }
+    // An activity runs: the app quits there (QuitRequested on the glue
+    // thread), and quitting stops the service.
+    const std::lock_guard lock( glue_mutex_ );
+    if( glue_ != nullptr ) {
+        exit_asked_.store( true );
+        ALooper_wake( glue_ );
+        return;
     }
-    // None: nothing runs the app's code but its model. Stop the service and
-    // end the process; the model saved when the app left the screen.
-    say( "background: Exit with no activity: the service stops, the process ends" );
+    // None: nothing runs the app's code but its models. They save and end,
+    // then the service stops and the process ends. A glue thread that starts
+    // now waits at set_glue for a lock this never gives back.
+    say( "background: Exit with no activity: the models save, the process ends" );
+    if( last_exit_ != nullptr ) {
+        last_exit_();
+    }
     set_wake_lock( env, false );
     if( service_ != nullptr && env->PushLocalFrame( kFrame ) == JNI_OK ) {
         jclass type = env->GetObjectClass( service_ );
