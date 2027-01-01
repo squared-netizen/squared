@@ -28,7 +28,9 @@
 --     debug = false,          -- -O0 -g instead of -O2 -DNDEBUG
 --     flags = {},             -- what the app and squared must agree on: the
 --                             -- Telegraph's and the Console's sizes
---                             -- (-DSQUARED_TELEGRAPH_RING=..., -DSQUARED_CONSOLE=1)
+--                             -- (-DSQUARED_TELEGRAPH_RING=..., -DSQUARED_CONSOLE=1);
+--                             -- a size goes to the one module that reads it
+--                             -- (its_own, below), and the app reads it there
 --   }
 --
 -- Every library gives its users the include root (<squared/...>) and those
@@ -49,7 +51,26 @@ local optimise = s.debug and {"-O0", "-g"} or {"-O2", "-DNDEBUG"}
 local warnings = {"-Wall", "-Wextra", "-Wpedantic", "-Wshadow", "-Wconversion", "-Wsign-conversion"}
 -- -fPIC: the libraries go into the app's shared library.
 local codegen = {"-fno-common", "-ffunction-sections", "-fdata-sections", "-fvisibility=hidden", "-fPIC"}
-local shared = {"-I" .. public_root, s.flags or {}}
+-- A size one module reads is that module's flag alone: on every command, a
+-- change to one would compile every file there is (docs/plans/rebuild-size.md).
+-- The rest (SQUARED_CONSOLE and the like) are read in many places: everyone's.
+local its_own = {SQUARED_TELEGRAPH_ = "messaging", SQUARED_CONSOLE_ = "console"}
+local sizes, everyones = {messaging = {}, console = {}}, {}
+local function sort_flag(f)
+  if type(f) == "table" then
+    for _, v in ipairs(f) do sort_flag(v) end
+    return
+  end
+  for prefix, name in pairs(its_own) do
+    if f:find("-D" .. prefix, 1, true) == 1 then
+      sizes[name][#sizes[name] + 1] = f
+      return
+    end
+  end
+  everyones[#everyones + 1] = f
+end
+sort_flag(s.flags or {})
+local shared = {"-I" .. public_root, everyones}
 local cxx = {optimise, warnings, codegen, shared, "-Xclang", "-fmodules-embed-all-files"}
 -- Third-party C: its own warnings are not squared's to keep.
 local c = {"-x", "c", "-std=c11", optimise, codegen, "-w"}
@@ -143,7 +164,7 @@ local function module(name, deps, extra, more)
   local use = {}
   for _, d in ipairs(deps) do use[#use + 1] = libs[d] or d end
   libs[name] = library{name = "squared_" .. name, srcs = srcs, deps = use,
-                       flags = {cxx, (more or {}).flags or {}, "-I" .. dir .. "/src"},
+                       flags = {cxx, sizes[name] or {}, (more or {}).flags or {}, "-I" .. dir .. "/src"},
                        public = {flags = shared}, after = (more or {}).after}
   return libs[name]
 end

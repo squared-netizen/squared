@@ -1,8 +1,8 @@
 // The Telegraph's capacities: compile-time knobs, like the Console's, set
 // with -D (-DSQUARED_TELEGRAPH_RING=512 in a project's build.lua flags, which
-// build/squared.lua gives the framework and the app alike). The
-// defaults suit a small app; a large one raises them, from what the
-// Console's `telegraph` command shows of the highest fill.
+// build/squared.lua gives this module alone: an app reads a size here, never
+// the macro). The defaults suit a small app; a large one raises them, from
+// what the Console's `telegraph` command shows of the highest fill.
 
 export module sq.messaging:src.telegraph_config;
 
