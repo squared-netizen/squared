@@ -72,6 +72,13 @@ class IconFont final
          */
         [[nodiscard]] std::optional<graphics::TextureRegion> region( char32_t code ) noexcept;
 
+        /**
+         * @brief The texture's graphics context is gone with its app's window
+         * (an Exit that left the process): forgotten without a call to it, and
+         * made again in the next one's. For an IconFont that outlives its Stage:
+         * call it as the next app starts.
+         */
+        void forget_texture() noexcept;
         /** @brief The texture again, after a lost context (from the atlas). */
         [[nodiscard]] bool restore( const graphics::Context &graphics ) noexcept;
 

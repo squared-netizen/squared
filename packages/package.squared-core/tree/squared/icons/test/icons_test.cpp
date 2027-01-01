@@ -127,6 +127,10 @@ void font()
         CHECK( small.region( code ).has_value() == icons.region( code ).has_value() );
     }
 
+    // The next app of the process: its texture made again, the glyphs kept.
+    small.forget_texture();
+    CHECK( small.region( *icon_code( "md-pencil" ) ).has_value() );
+
     // Not a name: no drawable; a codepoint the font has not: nothing drawn.
     CHECK( icons.icon( "md-no_such_icon" ) == nullptr );
     painter.drawn.clear();

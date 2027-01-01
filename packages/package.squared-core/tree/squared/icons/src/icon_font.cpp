@@ -132,6 +132,12 @@ bool IconFont::regenerate( void *icons, graphics::TextureRecoveryTarget &target 
     return target.upload_alpha( atlas.width(), atlas.height(), atlas.pixels().data() );
 }
 
+void IconFont::forget_texture() noexcept
+{
+    texture_.invalidate();
+    texture_made_ = false;
+}
+
 bool IconFont::restore( const graphics::Context &graphics ) noexcept
 {
     return !texture_made_ || texture_.restore( graphics );
