@@ -33,6 +33,7 @@ term::PtyResult NvimClient::start( const Options &options )
     }
     stopping_ = false;
     ended_ = false;
+    exit_seen_.reset();
     reader_ = std::thread( [this] { read_loop(); } );
     writer_ = std::thread( [this] { write_loop(); } );
     return {};
@@ -136,11 +137,26 @@ std::vector<data::RpcMessage> NvimClient::poll()
 
 bool NvimClient::running() noexcept
 {
-    if( !reader_.joinable() || process_.poll_exit() ) {
+    if( !reader_.joinable() ) {
         return false;
     }
-    const std::lock_guard lock( mutex_ );
-    return !ended_;
+    const bool exited = process_.poll_exit().has_value();
+    bool read = false;
+    {
+        const std::lock_guard lock( mutex_ );
+        read = ended_;
+    }
+    if( exited == read ) {
+        return !exited;
+    }
+    // It has exited and what it said last is still being read (one that could
+    // not start is gone before the reader has looked once), or the other way
+    // round: a moment more. No longer: a program it started may hold its pipes.
+    const auto now = std::chrono::steady_clock::now();
+    if( !exit_seen_ ) {
+        exit_seen_ = now;
+    }
+    return now - *exit_seen_ < std::chrono::milliseconds( 200 );
 }
 
 std::optional<term::ProcessExit> NvimClient::exit_status() noexcept
@@ -192,6 +208,10 @@ void NvimClient::read_loop()
             errors_.append( reinterpret_cast<const char *>( buffer.data() ), err );
         }
         if( process_.closed() ) {
+            // Why it ended is in its errors: all of them.
+            while( const std::size_t more = process_.read_errors( buffer ) ) {
+                errors_.append( reinterpret_cast<const char *>( buffer.data() ), more );
+            }
             ended_ = true;
             return;
         }
