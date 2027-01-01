@@ -43,7 +43,10 @@ One at a time.
 
 ### Q1. Where is it fixed: in sqmake, or in the source?
 
-1. **sqmake goes by what each file used (the pick).** clang writes down which
+**Answered by Jesse, Jan 1, 2027: "Yes, in sqmake".** The source is not
+rearranged for it.
+
+1. **sqmake goes by what each file used (chosen).** clang writes down which
    declarations each file read, and sqmake leaves alone the files that read
    none of the changed ones. The average one-line change goes from 98 s to
    28 s of compiling. No source changes, and every squared app gets it. It
@@ -97,9 +100,10 @@ Sprint 1's rule alone.
 The new sqmake in sqterm's packages; the week's changes built again on the
 phone and timed, before and after.
 
-**Sprint 4. What still reaches too far.** (squared, sqIDE; if Q1 is 3)
-Only what the numbers show by then. Today's first ones: `PlayNow`, `Stage`,
-and `native_code.cpp`, which alone is 10 s of the 64 sqIDE's own files take.
+Not a sprint, since Q1's answer: the types that are used nearly everywhere
+(today `PlayNow` and `Stage`) and `native_code.cpp`, which alone is 10 s of the
+64 sqIDE's own files take. Sprint 3's times are written down, and Jesse decides
+then whether any of them is worth splitting.
 
 ## Tasks
 
