@@ -30,6 +30,8 @@ struct PtyConfig
         std::string_view directory{};
         std::uint16_t columns = 80;
         std::uint16_t rows = 24;
+        /** A `PipedProcess`: its stderr comes with its stdout, in the order written (a build's output). */
+        bool errors_with_output = false;
 };
 
 } // namespace sq::term

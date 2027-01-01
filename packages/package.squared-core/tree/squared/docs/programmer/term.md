@@ -30,7 +30,7 @@ Developer counterpart: [../developer/term.md](../developer/term.md)
 | `TerminalModes` | `squared/term/terminal_modes.cppm` | What a program has set that changes what the owner does: cursor keys, cursor visible, bracketed paste, alternate screen, autowrap, insert |
 | `TerminalEvents` | `squared/term/terminal_events.cppm` | The bell rang; the title changed |
 | `Pty` | `squared/term/pty.cppm` | A program in a pseudo-terminal: start it, read what it writes, write keys, resize, see it end, hang up |
-| `PipedProcess` | `squared/term/piped_process.cppm` | A program on pipes, not a terminal (`nvim --embed`): its stdin written, its stdout and stderr read, see it end, end it (1.39.0) |
+| `PipedProcess` | `squared/term/piped_process.cppm` | A program on pipes, not a terminal (`nvim --embed`): its stdin written, its stdout and stderr read, see it end, end it (1.39.0). `errors_with_output` in its config puts both on one pipe, in order, and `fd()` is what a model watches (1.88.0) |
 | `run_to_end`, `RunOutput`, `RunLimits` | `squared/term/piped_process.cppm` | A short command run whole on pipes (`git status`): its stdout and stderr read to their end, how it ended; ended when it runs longer or writes more than its limits. Blocks: a model's or a worker's thread |
 | `PtyConfig` | `squared/term/pty_config.cppm` | The program (a path, or a name looked up on PATH), arguments, environment, directory, and the terminal's size |
 | `PtyError`, `PtyErrorCode` | `squared/term/pty_error.cppm` | Why starting it failed: the step, and its `errno` |

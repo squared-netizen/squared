@@ -289,3 +289,13 @@ choices are made and logged here, not asked.
     nothing of squared and runs without it, and no app starts one: only the
     engine's tests do. When the player saves through it, that is a job
     `in_order`, and the thread goes from the engine then.
+11. **Programs start with `vfork`** (squared 1.88.0). Once several threads start
+    programs, a forked child can be born holding another thread's lock, for
+    good. sqIDE's device test showed it: the emulator's arm64 translator is such
+    a lock. The child now uses the app's memory while only the calling thread
+    waits, and nothing of the app is copied. sqIDE's Runner, the last app code
+    with a `fork` of its own, runs on squared's `PipedProcess`.
+12. **What a screen says last stays said.** An answer that came after it (the
+    workspace's details, slow on a busy machine) wiped off why the Play window
+    did not open. Home keeps the line until a button is pressed or another
+    workspace is opened.

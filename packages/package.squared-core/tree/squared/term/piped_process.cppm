@@ -52,9 +52,13 @@ class PipedProcess final
         [[nodiscard]] bool errors_closed() const noexcept { return err_ < 0; }
         /** Its stdin closed: a program that reads it sees the end. It goes on running. */
         void close_input() noexcept;
+        /** SIGTERM to it and what it started; no wait: `closed` and `poll_exit` say when it has. */
+        void ask_to_end() noexcept;
         /** Its stdin closed (it reads the end), then SIGTERM, then SIGKILL after 200 ms. */
         void end() noexcept;
 
+        /** Its stdout's descriptor, for a model's `Telegraph::watch`; -1 once it has ended. */
+        [[nodiscard]] int fd() const noexcept { return out_; }
         /** The program's process; 0 when none. */
         [[nodiscard]] int pid() const noexcept { return pid_; }
 
