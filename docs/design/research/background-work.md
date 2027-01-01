@@ -1,9 +1,10 @@
 # Research: work that runs off the UI in the apps today
 
-Status: findings, 2026-12-30. Input to the plan for models on several
-threads, which Jesse has yet to settle. Nothing here is built. He chose on
-2026-12-30 to move sqIDE's threads after that plan, so the faults below are
-still in sqIDE.
+Status: findings of 2026-12-30, **acted on 2027-01-01.** They were input to
+[the plan for models on several threads](../../plans/model-threads.md). sqIDE's
+ten places below are jobs and models now, and the faults' test passes; how, and
+what was chosen, is in [the decisions](../../plans/model-threads-decisions.md),
+part 6. It has yet to run on his phone.
 
 Jesse, 2026-12-30, on apps with threads of their own: "Not using squared's
 framework abstractions means that an alternative per app path ia created. a

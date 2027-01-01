@@ -726,10 +726,9 @@ void Dispatcher::call_stage() noexcept
 std::unique_ptr<detail::Parcel> Dispatcher::parcel_for( std::uint8_t station ) noexcept
 {
     // Said before the look, so one that comes during it is looked for again.
-    const bool look = station == 0
-                          ? stage_parcels_.load( std::memory_order_relaxed ) &&
-                                stage_parcels_.exchange( false, std::memory_order_acq_rel )
-                          : stations_[station].parcels();
+    const bool look = station == 0 ? stage_parcels_.load( std::memory_order_relaxed ) &&
+                                         stage_parcels_.exchange( false, std::memory_order_acq_rel )
+                                   : stations_[station].parcels();
     if( !look ) {
         return nullptr;
     }
@@ -817,7 +816,8 @@ std::optional<Received> Telegraph::next() noexcept
         if( const auto received = here().take_late( late_text_ ) ) {
             return received;
         }
-        if( ( parcel_ = next_parcel() ) != nullptr ) {
+        parcel_ = next_parcel();
+        if( parcel_ != nullptr ) {
             holding_ = Holding::parcel;
             lane_.person = parcel_->from == 0;
             return detail::received_of( *parcel_ );

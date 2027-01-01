@@ -575,7 +575,7 @@ class Telegraph final
         detail::Lane &lane_;
         Between between_ = nullptr;
         void *harness_ = nullptr;
-        std::vector<std::byte> late_text_; // of a state that waited (take_late)
+        std::vector<std::byte> late_text_;       // of a state that waited (take_late)
         std::unique_ptr<detail::Parcel> parcel_; // the loop's, until it asks for the next
         Holding holding_ = Holding::nothing;
         std::uint8_t express_run_ = 0; // taken one after another, by next()

@@ -11,7 +11,8 @@ RAM, speed, developer ergonomics, extensibility.
 
 **Where it stands (2026-12-31):** all six are answered, and two things came
 with the answers: requests for a service (part 4) and the notification that
-every app gets from squared (part 5). Sprint 1 is being built.
+every app gets from squared (part 5). Sprints 1, 2, 4 and 5 are built and ran on
+his phone. Sprint 3, sqIDE's move, is built (part 6) and waits for his phone.
 
 ## Part 1. Settled with Jesse, 2026-12-30
 
@@ -249,3 +250,42 @@ What Android says about it, looked up 2026-12-31:
   service and ends the process (`android/app/background.cpp`, `exit`). The
   models save when the app leaves the screen, not at that moment, so Sprint 5
   has them save first.
+
+## Part 6. sqIDE moves over (Sprint 3), chosen while building it
+
+Jesse, 2026-12-31, 8:41 PM: "ok start." His standing brief is that design
+choices are made and logged here, not asked.
+
+1. **Which models.** Two: sqIDE's own work, one `Composite` of eight parts
+   (Workspaces, Runner, Editor, Git, Refactors, PluginCalls, Play, Servers), and
+   the terminal on a thread of its own. A model for each part would have been
+   nine threads that sleep: what takes long is a job now, and a job takes a
+   helper's thread and not the model's.
+2. **The terminal apart.** It is what has to go on whatever else happens, and
+   what makes most telegrams. Measured on a PC: one thread more, 0.2 to 0.4 MB
+   of private memory, 55 KB of heap.
+3. **Parcels** (squared 1.87.0). A plan of edits, a started clangd, a git
+   answer of any size had no way from a model to a screen: a telegram's text
+   stops at 2 KB and a snapshot keeps the newest only. Three ways were looked
+   at: bigger rings (RAM for every model, always), a text handle to fetch the
+   rest by (two trips, and text only), or a whole object moved. The third is one
+   allocation for an answer, and nothing for who sends none.
+4. **A parcel waits for its taker**, 32 of a name. Android makes the window
+   again at a turn of the phone; an answer that comes just then was lost
+   before. The sender does not have to know.
+5. **What must not stop half way** uses `finish`: a git commit, a refactor
+   being written, a workspace exploded, created, exported or removed. A clone,
+   a search and a plan may be stopped, and are when asked for again or left.
+6. **Order** is by what is written: `in_order( the workspace's path )` for git
+   and for a workspace's files, so two workspaces never wait on each other.
+7. **The Play window is a model.** It opened only if Home or Code was looking
+  . Now a part asks for it and watches the link; screens show what it
+   says, by version, and ask nothing each frame.
+8. **No exception crosses a job.** The six `catch( ... )` went with the
+   threads; what failed is a field of the answer.
+9. **The build stops at a thread.** `squared.no_threads` runs over sqIDE's
+   sources in its build and in its tests.
+10. **sqgame's `Background` stays for now.** It is the engine's, which knows
+    nothing of squared and runs without it, and no app starts one: only the
+    engine's tests do. When the player saves through it, that is a job
+    `in_order`, and the thread goes from the engine then.

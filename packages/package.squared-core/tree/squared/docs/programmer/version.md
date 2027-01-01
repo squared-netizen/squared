@@ -21,7 +21,7 @@ differ.
 
 - **The app:** `SQ-INF/manifest.json`'s `"version"` and `"stage"`
   (prototype, pre-alpha, alpha, beta, release: they mean what the developer
-  says), and the commit of the repository holding the workspace.
+  says; the line leaves out one that is not there), and the commit of the repository holding the workspace.
 - **squared:** squared-core's package version and the commit it was built
   from: a clone's package manifest and `.git`, or, beside a vendored copy
   (sqterm's and sqIDE's `squared/`), the `SQUARED_VERSION` and

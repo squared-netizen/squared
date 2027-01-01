@@ -336,6 +336,7 @@ class Stage final
             using V = typename K::value_type;
             return take_name(
                 key.name(), [key, told = std::move( told )]( const messaging::Received &received ) {
+                    static_cast<void>( key ); // a parcel's alone to open
                     if constexpr( messaging::is_parcel_key<K> ) {
                         if( auto value = messaging::unpack( received, key ) ) {
                             told( std::move( *value ) );
