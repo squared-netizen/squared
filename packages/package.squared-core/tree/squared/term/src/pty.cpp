@@ -7,6 +7,7 @@ module;
 #include <stdlib.h>
 #include <sys/ioctl.h>
 #include <sys/resource.h>
+#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <termios.h>
 #include <time.h>
@@ -152,7 +153,8 @@ void say( std::string_view text ) noexcept
 // package update or an app's own repair writing it as a terminal starts;
 // Jesse's sqIDE after an update, 2026-12-29), for up to 3 s. In the child,
 // so async-signal-safe only: execve and nanosleep. Returns why it failed.
-int exec_waiting( const Exec &exec, char *const *environment ) noexcept
+// `busy`, when given: no wait here, told instead (start_child).
+int exec_waiting( const Exec &exec, char *const *environment, volatile bool *busy ) noexcept
 {
     constexpr int tries = 30;
     for( int i = 0;; ++i ) {
@@ -160,6 +162,10 @@ int exec_waiting( const Exec &exec, char *const *environment ) noexcept
         const int error = errno;
         if( error != ETXTBSY || i + 1 >= tries ) {
             return error;
+        }
+        if( busy != nullptr ) {
+            *busy = true;
+            ::_exit( 127 );
         }
         timespec pause{ .tv_sec = 0, .tv_nsec = 100'000'000 };
         while( ::nanosleep( &pause, &pause ) != 0 && errno == EINTR ) {
@@ -233,8 +239,65 @@ void say_reason( int error ) noexcept
     }
 }
 
-// The child, between fork and exec: async-signal-safe calls only.
-[[noreturn]] void run_child( int slave, int max_fd, const Exec &exec ) noexcept
+// A process that does `run( busy )`, which execs or exits; its id, or -1 and
+// errno. vfork: the child uses our memory, and this thread alone waits, until
+// it has exec'd. Nothing of the app is copied (a fork copies the page tables of
+// all of it), and a lock another thread holds just then is let go of as ever: a
+// forked child would wait for it for good. So the child touches its own stack,
+// `busy` and the kernel, and every signal is held: no handler of ours runs in
+// it. A program being written just now is waited for in a forked child, as that
+// wait can be 3 s and this thread has others to serve.
+template<typename Run>
+[[gnu::noinline]] pid_t start_child( const Run &run ) noexcept
+{
+    sigset_t all{};
+    sigset_t before{};
+    ::sigfillset( &all );
+    ::pthread_sigmask( SIG_SETMASK, &all, &before );
+    volatile bool busy = false;
+    // NOLINTNEXTLINE(bugprone-unsafe-functions,clang-analyzer-security.insecureAPI.vfork): the comment above
+    pid_t child = ::vfork();
+    if( child == 0 ) {
+        run( &busy ); // NOLINT(clang-analyzer-unix.Vfork): execs or _exits, async-signal-safe
+    }
+    if( child > 0 && busy ) {
+        while( ::waitpid( child, nullptr, 0 ) < 0 && errno == EINTR ) {
+        }
+        child = ::fork();
+        if( child == 0 ) {
+            run( nullptr );
+        }
+    }
+    const int error = errno;
+    ::pthread_sigmask( SIG_SETMASK, &before, nullptr );
+    errno = error;
+    return child;
+}
+
+// The child's own descriptors from 3 on closed, its signals as a new program
+// expects them. Asked of the kernel and not the C library, whose memory is still
+// the app's: Android's `close` looks up who owns a descriptor and its
+// `sigaction` (ART's sigchain) keeps the app's crash handlers in a table of its
+// own, which this would have emptied.
+void start_afresh( int max_fd ) noexcept
+{
+    for( int fd = 3; fd < max_fd; ++fd ) {
+        ::syscall( SYS_close, fd );
+    }
+    // The kernel's sigaction, all zero: SIG_DFL, no flags, an empty mask.
+    constexpr std::size_t mask_size = 8;
+    const std::array<unsigned long, 8> initial{};
+    for( int signal = 1; signal <= 64; ++signal ) {
+        ::syscall( SYS_rt_sigaction, signal, initial.data(), nullptr, mask_size );
+    }
+    sigset_t none{};
+    ::sigemptyset( &none );
+    ::sigprocmask( SIG_SETMASK, &none, nullptr );
+}
+
+// The child, until exec: async-signal-safe calls only (start_child).
+[[noreturn, gnu::noinline]] void run_child( int slave, int max_fd, const Exec &exec,
+                                            volatile bool *busy ) noexcept
 {
     ::setsid();
     ::ioctl( slave, TIOCSCTTY, 0 );
@@ -243,25 +306,14 @@ void say_reason( int error ) noexcept
     ::dup2( slave, STDERR_FILENO );
     // Nothing of this process's own reaches the program: an app's binder,
     // its sockets, its files.
-    for( int fd = 3; fd < max_fd; ++fd ) {
-        ::close( fd );
-    }
-    struct sigaction initial{};
-    initial.sa_handler = SIG_DFL;
-    ::sigemptyset( &initial.sa_mask );
-    for( int signal = 1; signal < NSIG; ++signal ) {
-        ::sigaction( signal, &initial, nullptr );
-    }
-    sigset_t none{};
-    ::sigemptyset( &none );
-    ::sigprocmask( SIG_SETMASK, &none, nullptr );
+    start_afresh( max_fd );
     if( exec.directory != nullptr && ::chdir( exec.directory ) != 0 ) {
         say( "pty: cannot change to the directory asked for; staying where it was\n" );
     }
     char *const *environment = exec.envp.empty() ? environ : exec.envp.data();
     int error = ENOENT; // not on PATH
     if( exec.path != nullptr ) {
-        error = exec_waiting( exec, environment );
+        error = exec_waiting( exec, environment, busy );
     }
     say( exec.failure, exec.failure_size );
     say_reason( error );
@@ -349,15 +401,13 @@ PtyResult Pty::spawn( const PtyConfig &config )
     if( ::getrlimit( RLIMIT_NOFILE, &files ) == 0 && files.rlim_cur != RLIM_INFINITY ) {
         max_fd = static_cast<int>( std::min<rlim_t>( files.rlim_cur, 65536 ) );
     }
-    const pid_t child = ::fork();
+    const pid_t child =
+        start_child( [&]( volatile bool *busy ) { run_child( slave, max_fd, exec, busy ); } );
     if( child < 0 ) {
         const int error = errno;
         ::close( slave );
         ::close( master );
         return fail( PtyErrorCode::fork, error );
-    }
-    if( child == 0 ) {
-        run_child( slave, max_fd, exec );
     }
     ::close( slave );
     ::fcntl( master, F_SETFL, ::fcntl( master, F_GETFL ) | O_NONBLOCK );
@@ -508,49 +558,34 @@ namespace sq::term
 namespace
 {
 
-// The child, between fork and exec: its stdin, stdout and stderr the
-// pipes' far ends; async-signal-safe calls only, as run_child.
-[[noreturn]] void run_piped_child( int in, int out, int err, int max_fd, const Exec &exec ) noexcept
+// The child, until exec: its stdin, stdout and stderr the pipes' far ends;
+// async-signal-safe calls only, as run_child.
+[[noreturn, gnu::noinline]] void run_piped_child( int in, int out, int err, int max_fd,
+                                                  const Exec &exec, volatile bool *busy ) noexcept
 {
     ::setsid(); // its own session: SIGTERM to its group reaches what it starts
     ::dup2( in, STDIN_FILENO );
     ::dup2( out, STDOUT_FILENO );
     ::dup2( err, STDERR_FILENO );
-    for( int fd = 3; fd < max_fd; ++fd ) {
-        ::close( fd );
-    }
-    struct sigaction initial{};
-    initial.sa_handler = SIG_DFL;
-    ::sigemptyset( &initial.sa_mask );
-    for( int signal = 1; signal < NSIG; ++signal ) {
-        ::sigaction( signal, &initial, nullptr );
-    }
-    sigset_t none{};
-    ::sigemptyset( &none );
-    ::sigprocmask( SIG_SETMASK, &none, nullptr );
+    start_afresh( max_fd );
     if( exec.directory != nullptr && ::chdir( exec.directory ) != 0 ) {
         say( "pipes: cannot change to the directory asked for; staying where it was\n" );
     }
     char *const *environment = exec.envp.empty() ? environ : exec.envp.data();
     int error = ENOENT;
     if( exec.path != nullptr ) {
-        error = exec_waiting( exec, environment );
+        error = exec_waiting( exec, environment, busy );
     }
     say( exec.failure, exec.failure_size );
     say_reason( error );
     ::_exit( 127 );
 }
 
-/// A pipe, both ends close-on-exec: [0] read, [1] write.
+/// A pipe, both ends close-on-exec from the start (another thread may start a
+/// program between two calls): [0] read, [1] write.
 bool make_pipe( std::array<int, 2> &ends ) noexcept
 {
-    if( ::pipe( ends.data() ) != 0 ) {
-        return false;
-    }
-    for( const int fd : ends ) {
-        ::fcntl( fd, F_SETFD, FD_CLOEXEC );
-    }
-    return true;
+    return ::pipe2( ends.data(), O_CLOEXEC ) == 0;
 }
 
 void close_fd( int &fd ) noexcept
@@ -626,7 +661,8 @@ PtyResult PipedProcess::spawn( const PtyConfig &config )
     std::array<int, 2> in{ -1, -1 };
     std::array<int, 2> out{ -1, -1 };
     std::array<int, 2> err{ -1, -1 };
-    if( !make_pipe( in ) || !make_pipe( out ) || !make_pipe( err ) ) {
+    if( !make_pipe( in ) || !make_pipe( out ) ||
+        ( !config.errors_with_output && !make_pipe( err ) ) ) {
         const int error = errno;
         for( int *fd : { &in[0], &in[1], &out[0], &out[1], &err[0], &err[1] } ) {
             close_fd( *fd );
@@ -639,7 +675,10 @@ PtyResult PipedProcess::spawn( const PtyConfig &config )
     if( ::getrlimit( RLIMIT_NOFILE, &files ) == 0 && files.rlim_cur != RLIM_INFINITY ) {
         max_fd = static_cast<int>( std::min<rlim_t>( files.rlim_cur, 65536 ) );
     }
-    const pid_t child = ::fork();
+    const int errors_to = config.errors_with_output ? out[1] : err[1];
+    const pid_t child = start_child( [&]( volatile bool *busy ) {
+        run_piped_child( in[0], out[1], errors_to, max_fd, exec, busy );
+    } );
     if( child < 0 ) {
         const int error = errno;
         for( int *fd : { &in[0], &in[1], &out[0], &out[1], &err[0], &err[1] } ) {
@@ -647,14 +686,13 @@ PtyResult PipedProcess::spawn( const PtyConfig &config )
         }
         return fail( PtyErrorCode::fork, error );
     }
-    if( child == 0 ) {
-        run_piped_child( in[0], out[1], err[1], max_fd, exec );
-    }
     close_fd( in[0] );
     close_fd( out[1] );
     close_fd( err[1] );
     for( const int fd : { in[1], out[0], err[0] } ) {
-        ::fcntl( fd, F_SETFL, ::fcntl( fd, F_GETFL ) | O_NONBLOCK );
+        if( fd >= 0 ) {
+            ::fcntl( fd, F_SETFL, ::fcntl( fd, F_GETFL ) | O_NONBLOCK );
+        }
     }
     in_ = in[1];
     out_ = out[0];
@@ -753,6 +791,13 @@ std::optional<ProcessExit> PipedProcess::poll_exit() noexcept
         return decode( 0 );
     }
     return std::nullopt;
+}
+
+void PipedProcess::ask_to_end() noexcept
+{
+    if( pid_ > 0 && !exited_ ) {
+        ::kill( -pid_, SIGTERM );
+    }
 }
 
 void PipedProcess::end() noexcept

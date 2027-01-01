@@ -4,6 +4,7 @@
 // that ignores its stdin; run_to_end reads a short one whole, and ends one
 // that runs too long or writes too much.
 
+#include <signal.h>
 #include <stdio.h>
 
 import std;
@@ -140,6 +141,70 @@ void runs_to_end()
     CHECK( !sq::term::run_to_end( config ).has_value() );
 }
 
+// Both on one pipe, in the order written; asked to end, with no wait.
+void errors_with_output()
+{
+    PipedProcess p;
+    PtyConfig config;
+    config.program = "sh";
+    config.errors_with_output = true;
+    const std::array<std::string_view, 2> args{ "-c", "echo 1; echo 2 >&2; echo 3; sleep 30" };
+    config.arguments = args;
+    CHECK( p.spawn( config ).has_value() && p.fd() >= 0 && p.errors_closed() );
+    CHECK( read_while( p, false, []( const std::string &s ) { return s.size() >= 6; } ) ==
+           "1\n2\n3\n" );
+    p.ask_to_end();
+    const auto ended = wait_exit( p );
+    CHECK( ended && ended->signal == SIGTERM );
+}
+
+int handled = 0;
+void on_signal( int ) noexcept
+{
+    ++handled;
+}
+
+// A program starts afresh: no signal of ours ignored or held, and what we do
+// with them is as it was, though the child shared our memory. From several
+// threads at once, each has its own output.
+void starts_afresh()
+{
+    struct sigaction ours{};
+    ours.sa_handler = on_signal;
+    CHECK( ::sigaction( SIGUSR1, &ours, nullptr ) == 0 );
+    ours.sa_handler = SIG_IGN;
+    CHECK( ::sigaction( SIGPIPE, &ours, nullptr ) == 0 );
+    PtyConfig config;
+    config.program = "sh";
+    const std::array<std::string_view, 2> args{
+        "-c", "sed -n 's/^Sig\\(Blk\\|Ign\\|Cgt\\):\\t//p' /proc/self/status | tr -d '0\\n'"
+    };
+    config.arguments = args;
+    const auto ran = sq::term::run_to_end( config );
+    CHECK( ran.has_value() && ran->exit.code == 0 && ran->output.empty() );
+    ::raise( SIGUSR1 );
+    CHECK( handled == 1 );
+    struct sigaction now{};
+    CHECK( ::sigaction( SIGPIPE, nullptr, &now ) == 0 && now.sa_handler == SIG_IGN );
+
+    std::atomic<int> right = 0;
+    {
+        std::vector<std::jthread> threads;
+        for( int t = 0; t < 8; ++t ) {
+            threads.emplace_back( [&right, t] {
+                for( int i = 0; i < 25; ++i ) {
+                    const std::string word = std::to_string( ( t * 100 ) + i );
+                    const std::array<std::string_view, 1> say{ word };
+                    const auto said =
+                        sq::term::run_to_end( { .program = "echo", .arguments = say } );
+                    right += said.has_value() && said->output == word + "\n" ? 1 : 0;
+                }
+            } );
+        }
+    }
+    CHECK( right == 200 );
+}
+
 } // namespace
 
 int main()
@@ -149,6 +214,8 @@ int main()
     missing_program();
     end_stops_one_that_will_not();
     runs_to_end();
+    errors_with_output();
+    starts_afresh();
     std::printf( "piped_process_test: ok (sizeof(PipedProcess) %zu)\n", sizeof( PipedProcess ) );
     return 0;
 }

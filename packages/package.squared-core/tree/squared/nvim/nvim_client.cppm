@@ -126,6 +126,8 @@ class NvimClient final
         std::string outbox_; ///< queued, not yet written
         bool stopping_ = false;
         bool ended_ = false; ///< the reader saw stdout end
+        /// When `running` first saw one of the two: its exit, its output's end.
+        std::optional<std::chrono::steady_clock::time_point> exit_seen_;
         std::thread reader_;
         std::thread writer_;
 };
