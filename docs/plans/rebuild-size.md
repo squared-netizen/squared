@@ -1,0 +1,113 @@
+# A small change rebuilds only the files that use it
+
+Jan 1, 2027. **Status: draft. Nothing is built until Jesse has answered the
+questions below.** Research and measurements:
+[../design/research/rebuild-size.md](../design/research/rebuild-size.md).
+
+## The problem
+
+Jesse, Jan 1, 2027: "I am concerned that when we add features or repair
+bugs; as now, that a lot ot source is getting rebuild. That signals to ms
+that the changes are effecting too much of the code base."
+
+A repair in squared this week compiled 109 files of sqIDE's build. 104 came
+out exactly as they were. sqmake compiles every file that can see a change.
+Few of them use it.
+
+## The end goal
+
+**Must**
+
+- A `.cpp` that does not use what changed is not compiled again.
+- An incremental build never gives a program that differs from a clean one.
+  When sqmake cannot tell, it compiles.
+- Nothing to learn and nothing to write: no new flag in a `build.lua`, in any
+  squared app.
+- `sqmake --explain` says why a file is compiled, and which were left alone.
+
+**Should**
+
+- A define reaches only the module that reads it.
+- CI says when a change makes an interface reach many more files.
+
+**Could**
+
+- The shared cache goes by what a file used, too.
+
+**Not wanted**: another compiler, another build tool, a list of dependencies
+kept by hand.
+
+## Questions
+
+One at a time.
+
+### Q1. Where is it fixed: in sqmake, or in the source?
+
+1. **sqmake goes by what each file used (the pick).** clang writes down which
+   declarations each file read, and sqmake leaves alone the files that read
+   none of the changed ones. The average one-line change goes from 98 s to
+   28 s of compiling. No source changes, and every squared app gets it. It
+   leans on a clang option made for debugging clang; without that option
+   sqmake builds as it does now.
+2. **Rearrange the source.** Smaller imports in some 300 files of squared,
+   sqterm and sqIDE. 102 s to 94 s on average, and it has to be kept up by
+   hand.
+3. **Both, sqmake first.** Then the source only where the numbers show a type
+   that reaches too far.
+
+### Q2. May the debugger's line numbers be out of date in a file left alone?
+
+Asked after Q1. Lines added above an inline function move it. A file that has
+that function in it, and was left alone, would give the debugger the old line.
+
+1. **No: compile it (the pick).** An incremental build is then the same as a
+   clean one. Of 26 real changes, 22 cost at most three files more, and the
+   worst 22 more.
+2. **Yes.** Fewer files still, and lldb can point at the wrong line until the
+   next full build.
+
+### Q3. Does CI refuse a change that makes an interface reach too far?
+
+Asked after Q2: refuse, say so, or nothing.
+
+## Decided while planning, Jesse's to change
+
+- **Release builds stay as they are.** What he gives to others is compiled
+  from everything that changed.
+- **Interfaces are always compiled again** when something they import
+  changes. They are 5 s of the 81.
+- **sqmake checks itself.** `sqmake --check-kept` compiles what was left alone
+  and compares. sqmake's CI runs it over a list of edits made to break the
+  rule, and squared's over real ones.
+
+## Sprints
+
+**Sprint 1. sqmake goes by contents.** (sqmake)
+A file whose contents are the same is not a change: a pull that only touches
+it, or a module file that came out as it was. The state file keeps a hash a
+line of each interface, which Sprint 2 needs.
+
+**Sprint 2. sqmake goes by what each file used.** (sqmake)
+clang's list, kept small in the state file (about 84,000 line ranges for all
+of sqIDE). The rule from the research, with everything it cannot judge
+compiled. `--explain` and `--check-kept`. Where clang has no such option,
+Sprint 1's rule alone.
+
+**Sprint 3. On the phone.** (sqterm, squared, sqIDE, sqgame)
+The new sqmake in sqterm's packages; the week's changes built again on the
+phone and timed, before and after.
+
+**Sprint 4. What still reaches too far.** (squared, sqIDE; if Q1 is 3)
+Only what the numbers show by then. Today's first ones: `PlayNow`, `Stage`,
+and `native_code.cpp`, which alone is 10 s of the 64 sqIDE's own files take.
+
+## Tasks
+
+- [ ] `SQUARED_TELEGRAPH_SNAPSHOTS` reaches `sq.messaging` alone, not every
+      command. It compiled all 702 files on Jan 1.
+- [ ] The shared cache's limit: the phone pruned 1,252 entries after one
+      build (his log, Dec 24). See whether 512 MB holds squared, sqterm,
+      sqIDE and sqgame's debug builds, and say so when it does not.
+- [ ] Guidelines: what an interface change costs, and how to see it
+      (`sqmake --explain`).
+- [ ] sqmake's spec: 2.2, when a target is out of date.
